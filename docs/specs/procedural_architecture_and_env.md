@@ -40,7 +40,7 @@ WebGL 環境（Three.js）での高フレームレート維持とピクセル/�
 
 ### 2.2 ビルド時変換（`npm run assets:generate`）
 1. すべての建物モジュール 4面図を読み込み、1 枚のテクスチャアトラス（`public/assets/buildings/building_atlas.png`）および UV 領域メタデータ（`public/assets/buildings/building_atlas_meta.json`）へパッキングする。
-2. 緑地の草・低木は既存の `assets_src/props/` の 4面図パイプライン経由で `*_slices.png` と `assets_atlas_meta.json` へ出力する。
+2. 緑地の草は、断面テクスチャ `grass_shells.png` を手続き生成する（スプライトの 4面図 `assets_src/props/` は廃止した）。
 3. 実行時は `THREE.NearestFilter` と `THREE.SRGBColorSpace` で読み込み、ドット絵調の輪郭を保持する。
 4. 建物インスタンスごとの色バリエーションは、外壁ベース色（`colorHex`）を頂点カラーに乗算することで 1 枚のアトラスから多彩な外観を生成する。日本都市の景観に合わせ、`BUILDING_PALETTES` は高彩度なパステル調を避け、低彩度な日本都市準拠の配色を採用する：
    * **マンション・アパート (`mansion_building` / `apartment_building`)**: サンドベージュ・アイボリー・オフホワイト・ウォームグレー・落ち着いたタイル茶系

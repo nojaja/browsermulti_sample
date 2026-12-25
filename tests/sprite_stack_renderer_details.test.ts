@@ -175,26 +175,6 @@ describe('アイテムの描画', () => {
   });
 });
 
-describe('固定の配置物', () => {
-  it('最も長い辺を指定の大きさに合わせ、向きと高さを付けて置く', () => {
-    const { renderer, load } = createRenderer();
-    expect(renderer.addStaticProp('lamp', 1, 2, 3)).toBeNull();
-    load('props/lamp');
-    const mesh = renderer.addStaticProp('lamp', 1, 2, 3, 0.5, 4.2);
-    if (!mesh) throw new Error('配置物が無い');
-    expect(mesh.position.toArray()).toEqual([1, 2 + RENDER_LAYERS.VEHICLE.yOffset, 3]);
-    expect(mesh.rotation.y).toBe(-0.5);
-    expect(renderer.group.getObjectById(mesh.id)).toBe(mesh);
-    mesh.geometry.computeBoundingBox();
-    const box = mesh.geometry.boundingBox as THREE.Box3;
-    expect(box.max.x - box.min.x).toBeCloseTo(4.2, 5);
-    const disposed = vi.fn();
-    mesh.geometry.addEventListener('dispose', disposed);
-    renderer.dispose();
-    expect(disposed).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe('描画の組み立てと毎フレームの更新', () => {
   it('タイヤ痕は最低 4096 本を持ち、指定がそれより多ければ合わせる', () => {
     /**

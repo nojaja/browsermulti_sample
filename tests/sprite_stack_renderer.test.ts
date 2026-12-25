@@ -6,10 +6,10 @@ import { WorldState } from '../src/game-app/game/WorldState';
 import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
-const PLAYER_SKY_KEY = 'characters/player_sky';
-const PLAYER_SKY_SLICES_PATH = 'assets/characters/player_sky_slices.png';
-const PLAYER_SKY_DOWNED_KEY = 'characters/player_sky_downed';
-const PLAYER_SKY_DOWNED_SLICES_PATH = 'assets/characters/player_sky_downed_slices.png';
+const PLAYER_KEY = 'characters/player';
+const PLAYER_SLICES_PATH = 'assets/characters/player_slices.png';
+const PLAYER_DOWNED_KEY = 'characters/player_downed';
+const PLAYER_DOWNED_SLICES_PATH = 'assets/characters/player_downed_slices.png';
 
 /**
  * シーングラフから指定ベースキーのキャラクターグループを検索する。
@@ -111,8 +111,8 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
           sliceH: 40,
           sliceCount: 15,
         },
-        [PLAYER_SKY_KEY]: {
-          path: PLAYER_SKY_SLICES_PATH,
+        [PLAYER_KEY]: {
+          path: PLAYER_SLICES_PATH,
           category: 'character',
           sliceW: 16,
           sliceH: 16,
@@ -128,7 +128,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
       },
     };
     assetsAny.textures.set('vehicles/police', dummyTex);
-    assetsAny.textures.set(PLAYER_SKY_KEY, dummyTex);
+    assetsAny.textures.set(PLAYER_KEY, dummyTex);
     assetsAny.textures.set('items/pickup_health', dummyTex);
     assetsAny.ready = true;
 
@@ -327,15 +327,15 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     };
     assetsAny.meta = {
       assets: {
-        [PLAYER_SKY_KEY]: {
-          path: PLAYER_SKY_SLICES_PATH,
+        [PLAYER_KEY]: {
+          path: PLAYER_SLICES_PATH,
           category: 'character',
           sliceW: 16,
           sliceH: 16,
           sliceCount: 8,
         },
-        [PLAYER_SKY_DOWNED_KEY]: {
-          path: PLAYER_SKY_DOWNED_SLICES_PATH,
+        [PLAYER_DOWNED_KEY]: {
+          path: PLAYER_DOWNED_SLICES_PATH,
           category: 'character',
           sliceW: 16,
           sliceH: 20,
@@ -357,8 +357,8 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
         },
       },
     };
-    assetsAny.textures.set(PLAYER_SKY_KEY, dummyTex);
-    assetsAny.textures.set('characters/player_sky_downed', dummyDownedTex);
+    assetsAny.textures.set(PLAYER_KEY, dummyTex);
+    assetsAny.textures.set('characters/player_downed', dummyDownedTex);
     assetsAny.textures.set('characters/ped_casual', dummyTex);
     assetsAny.textures.set('characters/ped_casual_downed', dummyDownedTex);
     assetsAny.ready = true;
@@ -403,7 +403,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     // リスポーン後は通常の立ちメッシュに戻る
     for (let i = 0; i < 190; i++) world.step(1 / 60);
     renderer.sync(world, 1 / 60, 'p1');
-    const playerGroup = pedGroups.find((g) => g.userData.baseKey === PLAYER_SKY_KEY)!;
+    const playerGroup = pedGroups.find((g) => g.userData.baseKey === PLAYER_KEY)!;
     expect((playerGroup.userData.stackMesh as THREE.Mesh).visible).toBe(true);
     expect((playerGroup.userData.downedStackMesh as THREE.Mesh).visible).toBe(false);
 
@@ -411,9 +411,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     const allPedGroupsAfterRespawn = renderer.group.children.filter(
       (c) => c instanceof THREE.Group && c.renderOrder === RENDER_LAYERS.PED.renderOrder,
     ) as THREE.Group[];
-    const corpseGroup = allPedGroupsAfterRespawn.find(
-      (g) => g !== playerGroup && g.userData.baseKey === PLAYER_SKY_KEY,
-    );
+    const corpseGroup = allPedGroupsAfterRespawn.find((g) => g !== playerGroup && g.userData.baseKey === PLAYER_KEY);
     expect(corpseGroup).toBeDefined();
     expect(corpseGroup!.userData.usingSpriteStack).toBe(true);
     expect((corpseGroup!.userData.stackMesh as THREE.Mesh).visible).toBe(false);
@@ -485,15 +483,15 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     };
     assetsAny.meta = {
       assets: {
-        [PLAYER_SKY_KEY]: {
-          path: PLAYER_SKY_SLICES_PATH,
+        [PLAYER_KEY]: {
+          path: PLAYER_SLICES_PATH,
           category: 'character',
           sliceW: 16,
           sliceH: 16,
           sliceCount: 8,
         },
-        [PLAYER_SKY_DOWNED_KEY]: {
-          path: PLAYER_SKY_DOWNED_SLICES_PATH,
+        [PLAYER_DOWNED_KEY]: {
+          path: PLAYER_DOWNED_SLICES_PATH,
           category: 'character',
           sliceW: 16,
           sliceH: 20,
@@ -501,8 +499,8 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
         },
       },
     };
-    assetsAny.textures.set(PLAYER_SKY_KEY, dummyTex);
-    assetsAny.textures.set(PLAYER_SKY_DOWNED_KEY, dummyDownedTex);
+    assetsAny.textures.set(PLAYER_KEY, dummyTex);
+    assetsAny.textures.set(PLAYER_DOWNED_KEY, dummyDownedTex);
     assetsAny.ready = true;
 
     const world = new WorldState({
@@ -532,7 +530,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
         (c) =>
           c instanceof THREE.Group &&
           c.renderOrder === RENDER_LAYERS.PED.renderOrder &&
-          c.userData.baseKey === PLAYER_SKY_KEY,
+          c.userData.baseKey === PLAYER_KEY,
       ) as THREE.Group;
 
     const g = getPlayerGroup();
@@ -572,15 +570,15 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     };
     assetsAny.meta = {
       assets: {
-        [PLAYER_SKY_KEY]: {
-          path: PLAYER_SKY_SLICES_PATH,
+        [PLAYER_KEY]: {
+          path: PLAYER_SLICES_PATH,
           category: 'character',
           sliceW: 16,
           sliceH: 16,
           sliceCount: 8,
         },
-        [PLAYER_SKY_DOWNED_KEY]: {
-          path: PLAYER_SKY_DOWNED_SLICES_PATH,
+        [PLAYER_DOWNED_KEY]: {
+          path: PLAYER_DOWNED_SLICES_PATH,
           category: 'character',
           sliceW: 16,
           sliceH: 20,
@@ -588,8 +586,8 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
         },
       },
     };
-    assetsAny.textures.set(PLAYER_SKY_KEY, dummyTex);
-    assetsAny.textures.set(PLAYER_SKY_DOWNED_KEY, dummyDownedTex);
+    assetsAny.textures.set(PLAYER_KEY, dummyTex);
+    assetsAny.textures.set(PLAYER_DOWNED_KEY, dummyDownedTex);
     assetsAny.ready = true;
 
     const world = new WorldState({
@@ -610,7 +608,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     world.elapsedSec = 0.05;
     renderer.sync(world, 1 / 60, 'p1');
 
-    const g = findCharacterGroup(renderer, PLAYER_SKY_KEY) as THREE.Group;
+    const g = findCharacterGroup(renderer, PLAYER_KEY) as THREE.Group;
     const stackMesh = g.userData.stackMesh as THREE.Mesh;
     const downedMesh = g.userData.downedStackMesh as THREE.Mesh;
     const lean1 = stackMesh.rotation.z;
@@ -667,7 +665,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
         c instanceof THREE.Group &&
         c !== g &&
         c.renderOrder === RENDER_LAYERS.PED.renderOrder &&
-        c.userData.baseKey === PLAYER_SKY_KEY,
+        c.userData.baseKey === PLAYER_KEY,
     ) as THREE.Group;
     expect(corpseGroup).toBeDefined();
     expect((corpseGroup.userData.downedStackMesh as THREE.Mesh).rotation.z).toBe(0);
@@ -716,7 +714,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     expect(renderer.vfxPool.hasActiveKind('muzzle_flash')).toBe(true);
     expect(renderer.vfxPool.hasActiveKind('smoke_plume')).toBe(true);
 
-    const playerGroup = findCharacterGroup(renderer, PLAYER_SKY_KEY);
+    const playerGroup = findCharacterGroup(renderer, PLAYER_KEY);
     expect(playerGroup).toBeDefined();
     expect(playerGroup!.userData.recoilTimer).toBeGreaterThan(0);
   });

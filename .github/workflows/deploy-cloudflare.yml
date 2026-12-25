@@ -1,0 +1,85 @@
+name: Deploy to Cloudflare Pages
+
+# gh-pages ブランチの内容（ビルド済み資材＋事前配置アセット）をそのまま配信する。ここではビルドしない。
+#   - gh-pages の更新       → tokyo-car-thief-dev
+#   - gh-pages に付けたタグ → tokyo-car-thief
+#
+# 注意: push / タグのイベントは「push されたコミット内のワークフロー」で起動するため、
+# 本ファイルは main に加えて gh-pages ブランチにも同じ内容で置く必要がある。
+on:
+  # build-and-deploy.yml は GITHUB_TOKEN で gh-pages へ push するため push イベントが発生しない。
+  # そのため完了イベントを受けて後続として動く（main 上の本ファイルが使われる）。
+  workflow_run:
+    workflows:
+      - Build and Deploy to GitHub Pages
+    types:
+      - completed
+    branches:
+      - main
+  # 手動での gh-pages への push（アセットの事前配置など）とタグ付け
+  push:
+    branches:
+      - gh-pages
+    tags:
+      - '**'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '本番へデプロイする gh-pages 上のタグ（空欄なら gh-pages の最新を dev へ）'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-pages-${{ (inputs.tag || github.ref_type == 'tag') && 'production' || 'dev' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Cloudflare Pages
+    # 後続起動は main への push が成功したときだけ（PR のビルド完了では動かさない）
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    env:
+      PROJECT_NAME: ${{ (inputs.tag || github.ref_type == 'tag') && 'tokyo-car-thief' || 'tokyo-car-thief-dev' }}
+      TARGET_REF: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || (github.ref_type == 'tag' && github.ref || 'refs/heads/gh-pages') }}
+    steps:
+      # wrangler が git のブランチ名を拾わないよう、作業ルートではなく site/ に取得する
+      - name: Checkout gh-pages contents
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TARGET_REF }}
+          path: site
+          fetch-depth: 0
+          persist-credentials: false
+
+      # main など gh-pages 以外に付けたタグは配信対象にしない
+      - name: Check that the target belongs to gh-pages
+        id: target
+        run: |
+          if git -C site merge-base --is-ancestor HEAD refs/remotes/origin/gh-pages; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::${TARGET_REF} は gh-pages 上のコミットではないため、デプロイをスキップします。"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Prepare files
+        if: steps.target.outputs.deploy == 'true'
+        run: |
+          test -f site/index.html
+          echo "Deploying $(git -C site rev-parse HEAD) (${TARGET_REF}) to ${PROJECT_NAME}"
+          rm -rf site/.git site/.github
+
+      # --branch を指定しないため、各プロジェクトの本番環境へデプロイされる
+      - name: Deploy to Cloudflare Pages
+        if: steps.target.outputs.deploy == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy site --project-name=${{ env.PROJECT_NAME }}

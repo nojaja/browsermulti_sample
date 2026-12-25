@@ -6,7 +6,6 @@ export function isWindowPixel(r: number, g: number, b: number, a?: number): bool
 
 export function ensureDefaultBuildingSources(srcBuildingsDir: string): void;
 
-export function ensureGrassClumpSource(srcPropsDir: string): void;
 
 export function generateAllBuildingAtlas(
   srcBuildingsDir: string,

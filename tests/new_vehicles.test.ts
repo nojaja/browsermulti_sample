@@ -106,7 +106,7 @@ describe('車両の破損・黒焦げ差分テクスチャは atlas メタから
     const jobs = listVehicleVariantTextures({
       'vehicles/adtruck': { path: 'a', category: 'vehicle', sliceW: 1, sliceH: 1, sliceCount: 1 },
       'vehicles/postvan': { path: 'b', category: 'vehicle', sliceW: 1, sliceH: 1, sliceCount: 1 },
-      'props/trash_bin': { path: 'c', category: 'prop', sliceW: 1, sliceH: 1, sliceCount: 1 },
+      'items/pickup_health': { path: 'c', category: 'item', sliceW: 1, sliceH: 1, sliceCount: 1 },
     });
     expect(jobs).toEqual([
       { key: 'vehicles/adtruck_burned', url: './assets/vehicles/adtruck_burned_slices.png' },

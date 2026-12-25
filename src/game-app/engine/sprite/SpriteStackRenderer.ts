@@ -63,7 +63,6 @@ export class SpriteStackRenderer {
   readonly lightPool = new DynamicLightPool(16);
   readonly lightningRenderer = new LightningRenderer();
 
-  private readonly staticPropGroup = new THREE.Group();
   private readonly pickupMeshes = new Map<string, THREE.Object3D>();
   private readonly geoCache: StackGeometryCache;
   private readonly shadeTracker = new ActorShadeTracker();
@@ -131,7 +130,6 @@ export class SpriteStackRenderer {
     this.group.add(
       this.decals.mesh,
       this.skidMarks.mesh,
-      this.staticPropGroup,
       this.vfxPool.group,
       this.explosionVfx.group,
       this.muzzleVfx.group,
@@ -163,37 +161,6 @@ export class SpriteStackRenderer {
    */
   setTimeOfDay(timeOfDay: TimeOfDay): void {
     this.vehicleVisuals.setTimeOfDay(timeOfDay);
-  }
-
-  /**
-   * 静的プロップ配置
-   *
-   * 仕様 2.1 / 6節に基づき、静的プロップをワールド空間 Z 積層メッシュとして配置する。
-   * 街灯や信号機・ベンチなどの固定配置物を共通パイプラインで立体描画するため。
-   * @param propId プロップ識別子
-   * @param x ワールド X 座標
-   * @param z ワールド Z 高度
-   * @param y ワールド Y 座標
-   * @param angleRad 回転角度（ラジアン）
-   * @param scaleMeters 最大辺の目標サイズ（メートル）
-   * @returns 配置されたプロップメッシュ、アセット未ロード時は null
-   */
-  addStaticProp(propId: string, x: number, z: number, y: number, angleRad = 0, scaleMeters = 1.8): THREE.Mesh | null {
-    const key = `props/${propId}`;
-    const tex = this.assets.getTexture(key);
-    const meta = this.assets.getMeta(key);
-    if (!tex || !meta) return null;
-
-    const pxToMeters = scaleMeters / Math.max(meta.sliceW, meta.sliceH);
-    const geo = this.geoCache.getOrCreate(key, scaledDisplaySize(meta, pxToMeters), 0);
-    if (!geo) return null;
-
-    const mesh = new THREE.Mesh(geo, createSpriteStackMaterial(tex));
-    mesh.position.set(x, z + RENDER_LAYERS.VEHICLE.yOffset, y);
-    mesh.rotation.y = -angleRad;
-    mesh.renderOrder = RENDER_LAYERS.VEHICLE.renderOrder;
-    this.staticPropGroup.add(mesh);
-    return mesh;
   }
 
   /**

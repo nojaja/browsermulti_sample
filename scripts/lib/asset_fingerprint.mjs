@@ -9,7 +9,7 @@ const STAMP_FILE = path.join('.cache', 'assets-fingerprint.json');
 const ATLAS_META_FILE = path.join('public', 'assets', 'assets_atlas_meta.json');
 const GENERATOR_ENTRY = 'scripts/generate_assets.mjs';
 const LIBRARY_MANIFEST = 'assets/assets_manifest.csv';
-const SOURCE_DIRS = ['vehicles', 'characters', 'props', 'items', 'buildings', 'audio'].map((dir) => `assets_src/${dir}`);
+const SOURCE_DIRS = ['vehicles', 'characters', 'items', 'buildings', 'audio'].map((dir) => `assets_src/${dir}`);
 const IMPORT_PATTERN = /from\s+['"](\.[^'"]+)['"]/g;
 
 /**

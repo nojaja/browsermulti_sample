@@ -50,7 +50,7 @@ const ng = (msg) => {
  * @returns 一致すれば true
  */
 const sameCanvas = (a, b) => a.width === b.width && a.height === b.height && Buffer.compare(Buffer.from(a.data), Buffer.from(b.data)) === 0;
-const sources = S.readSpriteSources(path.join(repo, 'assets_src'), ['vehicles', 'characters', 'props', 'items']).filter(
+const sources = S.readSpriteSources(path.join(repo, 'assets_src'), ['vehicles', 'characters', 'items']).filter(
   (s) => s.config.slicer === 'cook' && (!only || s.id === only),
 );
 

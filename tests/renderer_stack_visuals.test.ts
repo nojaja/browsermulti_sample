@@ -24,7 +24,7 @@ import { getLiveSun, setShadowSun } from '../src/map/SunShadow';
 import { computeVehicleContactAoTransform, RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 
 const sun = { ...getLiveSun() };
-const base = 'characters/player_rose';
+const base = 'characters/player';
 const sedan = 'vehicles/taxi';
 
 /**

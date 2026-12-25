@@ -8,7 +8,6 @@ import { bakeUiIconFromSlices, createDamagedVariant, readPng, writePng } from '.
 import { generateAllAudioAssets } from './generate_audio_assets.mjs';
 import {
   ensureDefaultBuildingSources,
-  ensureGrassClumpSource,
   generateAllBuildingAtlas,
   generateGrassShellTexture,
 } from './building_atlas.mjs';
@@ -18,7 +17,7 @@ import { generateAllVfxTextures } from './vfx_textures.mjs';
 const ROOT = process.cwd();
 const SRC_DIR = path.join(ROOT, 'assets_src');
 /** スプライトのカテゴリ（assets_src / public/assets のディレクトリ名 → atlas メタのカテゴリ） */
-const SPRITE_CATEGORIES = { vehicles: 'vehicle', characters: 'character', props: 'prop', items: 'item' };
+const SPRITE_CATEGORIES = { vehicles: 'vehicle', characters: 'character', items: 'item' };
 const OUT_ASSETS_DIR = path.join(ROOT, 'public', 'assets');
 
 /** 使用ライブラリの台帳（手動管理）。生成物ではないためゲーム内クレジットにだけ載せる */
@@ -176,9 +175,8 @@ async function main() {
     }
   }
 
-  // 0.5. デフォルト建物モジュール 4面図・草パッチ 4面図ソースの生成（既存があれば保持）
+  // 0.5. デフォルト建物モジュール 4面図ソースの生成（既存があれば保持）
   ensureDefaultBuildingSources(path.join(SRC_DIR, 'buildings'));
-  ensureGrassClumpSource(path.join(SRC_DIR, 'props'));
 
   // 1. スプライト (assets_src/<cat>/<id>/ の 4面図 + <id>.json) と車両の黒焦げ差分
   for (const source of readSpriteSources(SRC_DIR, Object.keys(SPRITE_CATEGORIES))) {
