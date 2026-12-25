@@ -266,4 +266,41 @@ describe('スプライトアトラスの読み込み', () => {
     }
     expect(context.clearRect).toHaveBeenCalledTimes(1);
   });
+
+  it('20層キャラクター素体では歩行脚部の実層数(9層)と胴体開始層(10層目)で合成する', async () => {
+    vi.useFakeTimers();
+    const tallAtlas: SpriteStackAtlasMeta = {
+      ...atlas,
+      assets: {
+        [BASE]: { path: `assets/${BASE}.png`, category: 'character', sliceW: 16, sliceH: 16, sliceCount: 20 },
+        'characters/walk_1': { path: 'assets/characters/walk_1.png', category: 'character', sliceW: 16, sliceH: 16, sliceCount: 9 },
+        'characters/weapon_pistol': {
+          path: 'assets/characters/weapon_pistol.png',
+          category: 'character',
+          sliceW: 16,
+          sliceH: 16,
+          sliceCount: 5,
+        },
+      },
+    };
+    const { requests } = installAtlas(tallAtlas);
+    const assets = new SpriteStackAssets();
+    const loading = assets.loadAll();
+    await vi.advanceTimersByTimeAsync(0);
+    for (const image of requests) image.onload?.();
+    await loading;
+
+    const context = { clearRect: vi.fn(), drawImage: vi.fn(), imageSmoothingEnabled: true };
+    const canvas = { width: 0, height: 0, getContext: vi.fn().mockReturnValue(context) };
+    vi.stubGlobal('document', { createElement: vi.fn().mockReturnValue(canvas) });
+
+    assets.getComposedCharacterTexture(BASE, 1, 'pistol');
+    expect(canvas).toMatchObject({ width: 320, height: 16 });
+    expect(context.clearRect).toHaveBeenCalledExactlyOnceWith(0, 0, 144, 16);
+    expect(context.drawImage.mock.calls).toEqual([
+      [requests[0], 0, 0],
+      [requests[1], 0, 0],
+      [requests[2], 160, 0],
+    ]);
+  });
 });

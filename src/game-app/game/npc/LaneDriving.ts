@@ -7,7 +7,7 @@ import {
   projectOnLane,
 } from '../../../domain/road/laneNetwork';
 import type { TrafficLightZone } from '../../../map/MapData';
-import { VEHICLES } from '../constants';
+import { VEHICLES, type VehicleCategory } from '../constants';
 import { aimFromRearAxle, REAR_AXLE_RATIO } from '../systems/vehicle/FrontWheelSteering';
 import type { VehicleActor, IWorldState as WorldState } from '../WorldTypes';
 import { rightTurnYieldSpeed } from './RightTurnYield';
@@ -59,6 +59,53 @@ const BLOCKED_FALLBACK_SEC = 8;
 const FALLBACK_SEC = 4;
 /** ノードに信号機ゾーンが無いときの信号サイクル（ノードの hasTrafficLight のみの場合） */
 const DEFAULT_SIGNAL: Omit<TrafficLightZone, 'x' | 'y'> = { id: 'node', radius: 14, cycleSec: 12, phaseOffsetSec: 0 };
+/** 左側端走行車両の車線中心から路肩側への寄せ基準距離 [m]（最小車線半幅 1.45m − 路肩余裕 0.2m） */
+const LEFT_EDGE_OUTER_LIMIT = 1.25;
+
+/**
+ * 車道の左側端を走る車両の、0 番車線中心から進行方向左（路肩側）へのオフセット距離を返す。
+ * @param category 車両カテゴリ
+ * @returns 左方向オフセット [m]（通常車両は 0）
+ */
+export function computeLeftEdgeOffset(category?: VehicleCategory): number {
+  if (!category) return 0;
+  const spec = VEHICLES[category];
+  if (!spec?.keepLeftEdge) return 0;
+  return Math.max(0, LEFT_EDGE_OUTER_LIMIT - spec.widthMeters / 2);
+}
+
+/**
+ * 経路上の点を進行方向の左（路肩側）へオフセットする（座標系 X=東, Y=南 における左法線は (sin θ, -cos θ)）。
+ * @param pt 経路上の点と向き
+ * @param pt.x X 座標
+ * @param pt.y Y 座標
+ * @param pt.heading 進行方向 [rad]
+ * @param leftOffset 左方向オフセット [m]
+ * @returns オフセット後の点と向き
+ */
+export function offsetPointToLeftEdge(
+  pt: { x: number; y: number; heading: number },
+  leftOffset: number,
+): { x: number; y: number; heading: number } {
+  if (leftOffset <= 0) return pt;
+  return {
+    x: pt.x + Math.sin(pt.heading) * leftOffset,
+    y: pt.y - Math.cos(pt.heading) * leftOffset,
+    heading: pt.heading,
+  };
+}
+
+/**
+ * 同じ方向の車線のうち最も左（0 番・路肩側）の車線を返す。
+ * @param net 車線ネットワーク
+ * @param path 基準車線
+ * @returns 最も左の車線
+ */
+function leftmostSibling(net: LaneNetwork, path: LanePath): LanePath {
+  let first = path;
+  for (let p = sideLane(net, path.leftId); p; p = sideLane(net, p.leftId)) first = p;
+  return first;
+}
 
 /**
  * 右車線を好む車両か（生成時に決める）
@@ -71,10 +118,12 @@ export function decidePreferRightLane(random: () => number): boolean {
 
 /**
  * 候補位置を最寄りの車線の中心線上へ寄せる（車両のスポーンは車道の上だけ。§7.5）
+ * keepLeftEdge 車両の場合は最も左（0 番）の車線へ寄せ、さらに車道の左側端へオフセットする。
  * @param net 車線ネットワーク
  * @param x 候補 X
  * @param y 候補 Y
  * @param heading 望ましい向き（無ければ向きを問わず最寄り）
+ * @param category 車両カテゴリ（左側端走行の判定用。任意）
  * @returns 車線上の位置・向き・車線（車線が無ければ null）
  */
 export function snapToLane(
@@ -82,13 +131,21 @@ export function snapToLane(
   x: number,
   y: number,
   heading?: number,
+  category?: VehicleCategory,
 ): { x: number; y: number; angle: number; path: LanePath; s: number } | null {
   // 交差点の中（接続路の上）も車道なので候補に含める
   const hit = net.nearestLane(x, y, heading, true) ?? net.nearestLane(x, y, undefined, true);
   if (!hit) return null;
-  const s = Math.max(0.5, Math.min(hit.path.length - 0.5, hit.s));
-  const p = lanePointAt(hit.path, s);
-  return { x: p.x, y: p.y, angle: p.heading, path: hit.path, s };
+  const leftOffset = computeLeftEdgeOffset(category);
+  let targetPath = hit.path;
+  let rawS = hit.s;
+  if (leftOffset > 0 && targetPath.kind === 'lane' && targetPath.laneIndex > 0) {
+    targetPath = leftmostSibling(net, targetPath);
+    rawS = projectOnLane(targetPath, x, y).s;
+  }
+  const s = Math.max(0.5, Math.min(targetPath.length - 0.5, rawS));
+  const p = offsetPointToLeftEdge(lanePointAt(targetPath, s), leftOffset);
+  return { x: p.x, y: p.y, angle: p.heading, path: targetPath, s };
 }
 
 /**
@@ -241,7 +298,8 @@ export class LaneDriver {
     const next = speed < cur ? speed : Math.min(speed, cur + ACCEL * dt);
     // 先読み距離は、車線をなぞる後輪軸から測る（車体中心から測ると長い車ほど内側へ切れ込む）
     const rearS = s - VEHICLES[v.category].lengthMeters * REAR_AXLE_RATIO;
-    const target = this.pointAhead(v, net, path, rearS + Math.max(LOOKAHEAD_MIN, LOOKAHEAD_PER_SPEED * next));
+    const rawTarget = this.pointAhead(v, net, path, rearS + Math.max(LOOKAHEAD_MIN, LOOKAHEAD_PER_SPEED * next));
+    const target = offsetPointToLeftEdge(rawTarget, computeLeftEdgeOffset(v.category));
     this.steer(v, aimFromRearAxle(v, target.x, target.y), next, dt);
     if (next < 0.05) {
       v.vx = 0;
@@ -324,14 +382,18 @@ export class LaneDriver {
    * 次の交差点で選択可能な進路候補を収集する
    * @param net 車線ネットワーク
    * @param path 現在の車線
+   * @param keepLeftEdge 左側端走行車両として 0 番車線からの接続のみに限定するか
    * @returns 進路候補一覧
    */
   private collectRouteOptions(
     net: LaneNetwork,
     path: LanePath,
+    keepLeftEdge = false,
   ): Array<{ edgeId: string; turn: LanePath['turn']; laneIndex: number }> {
     const options = new Map<string, { edgeId: string; turn: LanePath['turn']; laneIndex: number }>();
-    for (const lane of this.siblings(net, path)) {
+    const lanes = this.siblings(net, path);
+    const targetLanes = keepLeftEdge && lanes.length > 0 ? [lanes[0]] : lanes;
+    for (const lane of targetLanes) {
       this.addLaneRouteOptions(net, lane, options);
     }
     return [...options.values()];
@@ -346,7 +408,7 @@ export class LaneDriver {
   private decideRoute(v: VehicleActor, net: LaneNetwork, path: LanePath): void {
     const ai = v.aiDriver;
     if (!ai) return;
-    const list = this.collectRouteOptions(net, path);
+    const list = this.collectRouteOptions(net, path, Boolean(VEHICLES[v.category]?.keepLeftEdge));
     if (list.length === 0) return;
     const straight = list.filter((o) => o.turn === 'straight');
     const pool = this.signalZone(net, path) || straight.length === 0 ? list : straight;
@@ -401,6 +463,10 @@ export class LaneDriver {
   ): number {
     const ai = v.aiDriver;
     if (!ai) return path.laneIndex;
+    if (VEHICLES[v.category]?.keepLeftEdge) {
+      ai.preferRightLane = false;
+      return 0;
+    }
     const remaining = path.length - s;
     // 右車線を好むかは最初に車線を走るときに決める（スポーンで乱数を消費しないため）
     if (ai.preferRightLane === undefined) {
@@ -827,14 +893,19 @@ export class LaneDriver {
   }
 
   /**
-   * 経路上の弧長 s の点（経路の終点を越えたら次の経路へ続ける）
+   * 経路上の弧長 s の点と向き（経路の終点を越えたら次の経路へ続ける）
    * @param v 車両
    * @param net 車線ネットワーク
    * @param path 経路
    * @param s 弧長
-   * @returns 点
+   * @returns 点と向き
    */
-  private pointAhead(v: VehicleActor, net: LaneNetwork, path: LanePath, s: number): { x: number; y: number } {
+  private pointAhead(
+    v: VehicleActor,
+    net: LaneNetwork,
+    path: LanePath,
+    s: number,
+  ): { x: number; y: number; heading: number } {
     if (s <= path.length) return lanePointAt(path, s);
     const nextId = v.aiDriver?.laneNextId ?? this.pickNext(v, path);
     const next = nextId ? net.paths.get(nextId) : undefined;

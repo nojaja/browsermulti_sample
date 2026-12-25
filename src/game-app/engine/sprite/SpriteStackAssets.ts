@@ -250,27 +250,17 @@ export class SpriteStackAssets {
     if (!ctx) return this.textures.get(baseKey);
     ctx.imageSmoothingEnabled = false;
 
-    // ベース素体 (8層)
+    // ベース素体
     ctx.drawImage(baseImg, 0, 0);
+    this.compositeWalkLegs(ctx, meta, walkIndex);
 
-    // 脚部差分 (z=0..3) 上書き
-    const walkImg = this.images.get(`characters/walk_${walkIndex}`);
-    if (walkImg && walkIndex !== 0) {
-      ctx.clearRect(0, 0, meta.sliceW * 4, meta.sliceH);
-      ctx.drawImage(walkImg, 0, 0);
-      if (meta.partColors) {
-        const legs = ctx.getImageData(0, 0, meta.sliceW * 4, meta.sliceH);
-        recolorPixels(legs.data, meta.partColors);
-        ctx.putImageData(legs, 0, 0);
-      }
-    }
-
-    // 腕・武器差分 (z=4..5) 合成
+    // 腕・武器差分の合成（胴体開始層 = 下半分直上へ配置）
+    const weaponStartSlice = Math.floor(meta.sliceCount / 2);
     const weaponPartKey =
       weaponId === 'fist' && walkIndex !== 0 ? `characters/weapon_fist_w${walkIndex}` : `characters/weapon_${weaponId}`;
     const weaponImg = this.images.get(weaponPartKey) ?? this.images.get(`characters/weapon_${weaponId}`);
     if (weaponImg) {
-      ctx.drawImage(weaponImg, meta.sliceW * 4, 0);
+      ctx.drawImage(weaponImg, meta.sliceW * weaponStartSlice, 0);
     }
 
     const tex = new THREE.CanvasTexture(canvas);
@@ -281,5 +271,29 @@ export class SpriteStackAssets {
     tex.needsUpdate = true;
     this.composedCharTextures.set(cacheKey, tex);
     return tex;
+  }
+
+  /**
+   * 歩行脚部差分を素体スライスシートの下層へ上書き合成する。
+   * @param ctx オフスクリーンキャンバス描画コンテキスト
+   * @param meta ベース素体メタ情報
+   * @param walkIndex 歩行フレームインデックス
+   */
+  private compositeWalkLegs(ctx: CanvasRenderingContext2D, meta: SpriteStackMetaEntry, walkIndex: number): void {
+    if (walkIndex === 0) return;
+    const walkKey = `characters/walk_${walkIndex}`;
+    const walkImg = this.images.get(walkKey);
+    if (!walkImg) return;
+    const walkMeta = this.getMeta(walkKey);
+    const walkSlices =
+      walkMeta && walkMeta.sliceCount < meta.sliceCount ? walkMeta.sliceCount : Math.floor(meta.sliceCount / 2);
+    const walkWidth = meta.sliceW * walkSlices;
+    ctx.clearRect(0, 0, walkWidth, meta.sliceH);
+    ctx.drawImage(walkImg, 0, 0);
+    if (meta.partColors) {
+      const legs = ctx.getImageData(0, 0, walkWidth, meta.sliceH);
+      recolorPixels(legs.data, meta.partColors);
+      ctx.putImageData(legs, 0, 0);
+    }
   }
 }

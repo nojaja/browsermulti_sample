@@ -337,10 +337,11 @@ describe('Sprite Stacking Asset Pipeline', () => {
     }
     expect(rocketColors.size).toBeGreaterThanOrEqual(3);
 
-    // player_green は陰影・肩・顔等のディテールで 4色以上持つこと
+    // player_green は陰影・肩・顔等のディテールで 4色以上・自然な身長(20層)を持つこと
     const playerPng = PNG.sync.read(
       fs.readFileSync(path.join(ROOT, 'public', 'assets', 'characters', 'player_green_slices.png')),
     );
+    expect(playerPng.width / playerPng.height).toBe(20);
     const playerColors = new Set<string>();
     for (let i = 0; i < playerPng.data.length; i += 4) {
       if (playerPng.data[i + 3] >= 128) {

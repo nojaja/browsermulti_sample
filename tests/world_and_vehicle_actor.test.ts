@@ -92,6 +92,7 @@ describe('WorldActor・VehicleActor 基底クラス階層と VehiclePool', () =>
       ae86: StandardVehicle,
       ev_delivery_truck: StandardVehicle,
       luxury_minivan: StandardVehicle,
+      kickboard: StandardVehicle,
       bus: TransitVehicle,
       taxi: TransitVehicle,
       police: EmergencyVehicle,

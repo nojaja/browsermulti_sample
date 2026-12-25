@@ -130,6 +130,16 @@ export interface VehicleSpec {
   kingpinOffsetMeters?: number;
   /** セミトレーラの車体中心から後輪（中央軸）までの前方オフセット [m]（後方は負） */
   axleOffsetMeters?: number;
+  /** 乗車中も搭乗者（プレイヤー・NPC）が車外から見えているオープン車両か（電動キックボード等） */
+  openRider?: boolean;
+  /** オープン車両の搭乗者立ち位置オフセット（車体中心からの前方・上方向距離 [m]） */
+  riderOffset?: { forward: number; up: number };
+  /** 扉を持つか（false の場合は扉パネル描画・開閉モーションを省略する） */
+  hasDoors?: boolean;
+  /** 車道を走行する際に車道の一番左寄り（左側端）を通行する車両か */
+  keepLeftEdge?: boolean;
+  /** 電動モーター等の静音車両としてガソリンエンジン音を鳴らさないか */
+  silentEngine?: boolean;
 }
 
 /** 車両の周囲に流す BGM の設定（assets_src/vehicles/<id>/<id>.json の spec.music） */

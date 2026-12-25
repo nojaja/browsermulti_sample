@@ -251,7 +251,9 @@ export abstract class VehicleActor extends WorldActor {
     const wasOpen = this.doorTimer > 0;
     this.doorTimer = Math.max(0, this.doorTimer - dt);
     if (wasOpen && this.doorTimer === 0) {
-      this.bodySway = -DOOR_SLAM_SWAY * openDoorSide(resolveVehicleDoors(this.spec), this.openDoors);
+      if (this.spec.hasDoors !== false) {
+        this.bodySway = -DOOR_SLAM_SWAY * openDoorSide(resolveVehicleDoors(this.spec), this.openDoors);
+      }
       this.openDoors = 0;
       return;
     }

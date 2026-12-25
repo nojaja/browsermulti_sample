@@ -5,8 +5,9 @@ import { computePaletteUnit } from '../../game/ActorLook';
 import { type BoardingState, isBeingDraggedOut } from '../../game/BoardingState';
 import { type CharacterActor, PlayerActor } from '../../game/CharacterActor';
 import type { ActorRole } from '../../game/config/actorConfig';
-import { PLAYER_COLORS } from '../../game/constants';
+import { PLAYER_COLORS, VEHICLES } from '../../game/constants';
 import type { WorldState } from '../../game/WorldState';
+import type { VehicleActor } from '../../game/WorldTypes';
 import type { DynamicLightPool } from '../lighting/DynamicLightPool';
 import type { CombatVfxPool } from '../vfx/CombatVfxPool';
 import type { ActorShadeTracker } from './ActorShadeTracker';
@@ -61,6 +62,7 @@ export class CharacterStackVisuals {
   private readonly playerCorpseMeshes = new Map<string, THREE.Group>();
   readonly pedestrianMeshes = new Map<string, THREE.Group>();
   readonly pedestrianShadows = new Map<string, THREE.Mesh>();
+  readonly openRiderMeshes = new Map<string, THREE.Group>();
   private readonly sunDirTmp = { x: 0, y: 0 };
   private readonly activeIdsBuf = new Set<string>();
 
@@ -297,6 +299,11 @@ export class CharacterStackVisuals {
     dt = 0,
   ): void {
     this.upgradeCharacterToSpriteStack(mesh);
+    const ridingVeh = this.resolveOpenRidingVehicle(actor, world);
+    if (ridingVeh) {
+      this.syncOpenRidingActor(actor, ridingVeh, mesh, shadow, world, dt);
+      return;
+    }
     const { isAliveOnFoot, isStunnedOrDowned, isDowned, isVisible } = this.resolveVisibility(actor, isDownedDead);
     mesh.visible = isVisible;
     const groundZ = this.resolveActorGroundZ(actor, mesh, world);
@@ -781,11 +788,127 @@ export class CharacterStackVisuals {
   }
 
   /**
+   * キャラクターがオープン車両（搭乗者可視）へ乗車中であればその車両を返す。
+   * @param actor キャラクターアクター
+   * @param world ワールド状態
+   * @returns 乗車中のオープン車両（該当しない場合は null）
+   */
+  private resolveOpenRidingVehicle(actor: CharacterActor, world: WorldState): VehicleActor | null {
+    if (!actor.alive || actor.vehicleId === null || actor.boarding?.pose.hidden) return null;
+    const veh = world.vehicles?.get(actor.vehicleId);
+    if (!veh || veh.exploded || !VEHICLES[veh.category]?.openRider) return null;
+    return veh;
+  }
+
+  /**
+   * オープン車両の搭乗者立ち位置（ワールド座標）を算出する。
+   * @param v 車両アクター
+   * @returns 搭乗者の位置（x, y, z）
+   */
+  private computeOpenRiderPosition(v: VehicleActor): { x: number; y: number; z: number } {
+    const offset = VEHICLES[v.category]?.riderOffset;
+    const forward = offset?.forward ?? 0;
+    const up = offset?.up ?? 0;
+    return {
+      x: v.x + Math.cos(v.angle) * forward,
+      y: v.y + Math.sin(v.angle) * forward,
+      z: v.z + up,
+    };
+  }
+
+  /**
+   * オープン車両に乗車中の実体キャラクター（プレイヤー・実体 NPC）をデッキ上へ同期する。
+   * @param actor キャラクターアクター
+   * @param veh 乗車中のオープン車両
+   * @param mesh キャラクターメッシュグループ
+   * @param shadow 接地影メッシュ
+   * @param world ワールド状態
+   * @param dt 経過時間（秒）
+   */
+  private syncOpenRidingActor(
+    actor: CharacterActor,
+    veh: VehicleActor,
+    mesh: THREE.Group,
+    shadow: THREE.Mesh | undefined,
+    world: WorldState,
+    dt: number,
+  ): void {
+    mesh.visible = true;
+    if (shadow) shadow.visible = false;
+    const pos = this.computeOpenRiderPosition(veh);
+    this.applyCharacterShade(mesh, this.shadeTracker.stepSinglePointShade(actor.id, pos.x, pos.y, pos.z, dt));
+    mesh.position.set(pos.x, pos.z + RENDER_LAYERS.PED.yOffset, pos.y);
+    mesh.rotation.y = -veh.angle;
+    mesh.scale.setScalar(actor.invisTimer > 0 ? 0.85 : 1.0);
+    this.applyCharacterDownedPose(mesh, false);
+    this.updateCharacterTexture(mesh, 0, 'fist', world.elapsedSec);
+    this.applyCharacterWalkMotion(mesh, 0, false, world.elapsedSec, 0);
+    this.emitCharacterFireVfx(actor, mesh, dt);
+  }
+
+  /**
+   * オープン車両の運転者がプレイヤーまたは実体歩行者として既に描画されているか判定する。
+   * @param v 対象車両
+   * @param world ワールド状態
+   * @returns 実体キャラクターが運転中なら true
+   */
+  private hasEntityDriver(v: VehicleActor, world: WorldState): boolean {
+    if (v.driverId === null) return false;
+    if (world.players.has(v.driverId)) return true;
+    return world.npcManager.pedestrians.some((ped) => ped.id === v.driverId && ped.vehicleId === v.id);
+  }
+
+  /**
+   * 仮想 NPC ドライバー（およびゲスト側で乗車中フラグのみ同期された車両）のオープン車両搭乗者を同期する。
+   * @param world ワールド状態
+   * @param dt 経過時間（秒）
+   * @param camX カメラ注目 X
+   * @param camY カメラ注目 Y
+   * @param hasCam カメラ対象が存在するか
+   */
+  syncOpenVehicleRiders(world: WorldState, dt = 0, camX = 0, camY = 0, hasCam = false): void {
+    const activeIds = this.activeIdsBuf;
+    activeIds.clear();
+    for (const v of world.vehicles.values()) {
+      if (v.exploded || !VEHICLES[v.category]?.openRider) continue;
+      const occupied = v.driverId !== null || v.lightsOccupied === true;
+      if (!occupied || this.hasEntityDriver(v, world)) continue;
+      activeIds.add(v.id);
+      if (hideIfOutOfRenderRange(v.x, v.y, camX, camY, hasCam, this.openRiderMeshes.get(v.id))) continue;
+      let mesh = this.openRiderMeshes.get(v.id);
+      if (!mesh) {
+        const { baseKey, fallbackColor, paletteUnit } = this.getRoleAppearance('civilian', v.id, v.numericId);
+        mesh = this.createCharacterMesh(fallbackColor, baseKey, false);
+        mesh.userData.paletteUnit = paletteUnit;
+        mesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
+        this.openRiderMeshes.set(v.id, mesh);
+        this.group.add(mesh);
+      }
+      this.upgradeCharacterToSpriteStack(mesh);
+      mesh.visible = true;
+      const pos = this.computeOpenRiderPosition(v);
+      this.applyCharacterShade(mesh, this.shadeTracker.stepSinglePointShade(v.id, pos.x, pos.y, pos.z, dt));
+      mesh.position.set(pos.x, pos.z + RENDER_LAYERS.PED.yOffset, pos.y);
+      mesh.rotation.y = -v.angle;
+      mesh.scale.setScalar(1.0);
+      this.applyCharacterDownedPose(mesh, false);
+      this.updateCharacterTexture(mesh, 0, 'fist', world.elapsedSec);
+      this.applyCharacterWalkMotion(mesh, 0, false, world.elapsedSec, 0);
+    }
+    this.pruneInactiveMeshes(activeIds, this.openRiderMeshes);
+  }
+
+  /**
    * 管理中の全キャラクター・死体メッシュグループを収集する。
    * @returns メッシュグループ配列
    */
   collectOwnedGroups(): THREE.Group[] {
-    return [...this.playerMeshes.values(), ...this.playerCorpseMeshes.values(), ...this.pedestrianMeshes.values()];
+    return [
+      ...this.playerMeshes.values(),
+      ...this.playerCorpseMeshes.values(),
+      ...this.pedestrianMeshes.values(),
+      ...this.openRiderMeshes.values(),
+    ];
   }
 
   /**
@@ -803,6 +926,7 @@ export class CharacterStackVisuals {
     this.playerMeshes.clear();
     this.playerCorpseMeshes.clear();
     this.pedestrianMeshes.clear();
+    this.openRiderMeshes.clear();
     this.playerShadows.clear();
     this.pedestrianShadows.clear();
   }
