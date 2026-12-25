@@ -2537,89 +2537,181 @@
         "#0f172a": "#14201f"
       }
     },
-    "characters/player_green": {
-      "path": "assets/characters/player_green_slices.png",
+    "characters/player": {
+      "path": "assets/characters/player_slices.png",
       "category": "character",
       "sliceW": 16,
       "sliceH": 16,
-      "sliceCount": 20
+      "sliceCount": 20,
+      "paletteColumns": 6
     },
-    "characters/player_green_downed": {
-      "path": "assets/characters/player_green_downed_slices.png",
-      "category": "character",
-      "sliceW": 16,
-      "sliceH": 20,
-      "sliceCount": 4
-    },
-    "characters/player_orange": {
-      "path": "assets/characters/player_orange_slices.png",
+    "characters/player_c1": {
+      "path": "assets/characters/player_c1_slices.png",
       "category": "character",
       "sliceW": 16,
       "sliceH": 16,
-      "sliceCount": 20
+      "sliceCount": 20,
+      "partColors": {
+        "#22c55e": "#38bdf8",
+        "#4ade80": "#38bdf8",
+        "#15803d": "#0284c7",
+        "#713f12": "#451a03",
+        "#a16207": "#451a03",
+        "#3f3f46": "#1e293b",
+        "#27272a": "#0f172a"
+      }
     },
-    "characters/player_orange_downed": {
-      "path": "assets/characters/player_orange_downed_slices.png",
-      "category": "character",
-      "sliceW": 16,
-      "sliceH": 20,
-      "sliceCount": 4
-    },
-    "characters/player_purple": {
-      "path": "assets/characters/player_purple_slices.png",
-      "category": "character",
-      "sliceW": 16,
-      "sliceH": 16,
-      "sliceCount": 20
-    },
-    "characters/player_purple_downed": {
-      "path": "assets/characters/player_purple_downed_slices.png",
-      "category": "character",
-      "sliceW": 16,
-      "sliceH": 20,
-      "sliceCount": 4
-    },
-    "characters/player_rose": {
-      "path": "assets/characters/player_rose_slices.png",
+    "characters/player_c2": {
+      "path": "assets/characters/player_c2_slices.png",
       "category": "character",
       "sliceW": 16,
       "sliceH": 16,
-      "sliceCount": 20
+      "sliceCount": 20,
+      "partColors": {
+        "#22c55e": "#f43f5e",
+        "#4ade80": "#f43f5e",
+        "#15803d": "#991b1b",
+        "#713f12": "#18181b",
+        "#a16207": "#27272a",
+        "#3f3f46": "#1e293b",
+        "#27272a": "#0f172a"
+      }
     },
-    "characters/player_rose_downed": {
-      "path": "assets/characters/player_rose_downed_slices.png",
-      "category": "character",
-      "sliceW": 16,
-      "sliceH": 20,
-      "sliceCount": 4
-    },
-    "characters/player_sky": {
-      "path": "assets/characters/player_sky_slices.png",
-      "category": "character",
-      "sliceW": 16,
-      "sliceH": 16,
-      "sliceCount": 20
-    },
-    "characters/player_sky_downed": {
-      "path": "assets/characters/player_sky_downed_slices.png",
-      "category": "character",
-      "sliceW": 16,
-      "sliceH": 20,
-      "sliceCount": 4
-    },
-    "characters/player_yellow": {
-      "path": "assets/characters/player_yellow_slices.png",
+    "characters/player_c3": {
+      "path": "assets/characters/player_c3_slices.png",
       "category": "character",
       "sliceW": 16,
       "sliceH": 16,
-      "sliceCount": 20
+      "sliceCount": 20,
+      "partColors": {
+        "#22c55e": "#facc15",
+        "#4ade80": "#facc15",
+        "#15803d": "#ca8a04",
+        "#713f12": "#451a03",
+        "#a16207": "#451a03",
+        "#3f3f46": "#27272a",
+        "#27272a": "#18181b"
+      }
     },
-    "characters/player_yellow_downed": {
-      "path": "assets/characters/player_yellow_downed_slices.png",
+    "characters/player_c4": {
+      "path": "assets/characters/player_c4_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 16,
+      "sliceCount": 20,
+      "partColors": {
+        "#22c55e": "#c084fc",
+        "#4ade80": "#c084fc",
+        "#15803d": "#71717a",
+        "#713f12": "#18181b",
+        "#a16207": "#27272a",
+        "#3f3f46": "#1e293b",
+        "#27272a": "#0f172a"
+      }
+    },
+    "characters/player_c5": {
+      "path": "assets/characters/player_c5_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 16,
+      "sliceCount": 20,
+      "partColors": {
+        "#22c55e": "#fb923c",
+        "#4ade80": "#fdba74",
+        "#15803d": "#a16207",
+        "#713f12": "#451a03",
+        "#a16207": "#451a03",
+        "#3f3f46": "#334155",
+        "#27272a": "#1e293b"
+      }
+    },
+    "characters/player_downed": {
+      "path": "assets/characters/player_downed_slices.png",
       "category": "character",
       "sliceW": 16,
       "sliceH": 20,
-      "sliceCount": 4
+      "sliceCount": 4,
+      "paletteColumns": 6
+    },
+    "characters/player_downed_c1": {
+      "path": "assets/characters/player_downed_c1_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4,
+      "partColors": {
+        "#22c55e": "#38bdf8",
+        "#4ade80": "#38bdf8",
+        "#15803d": "#0284c7",
+        "#713f12": "#451a03",
+        "#a16207": "#451a03",
+        "#3f3f46": "#1e293b",
+        "#27272a": "#0f172a"
+      }
+    },
+    "characters/player_downed_c2": {
+      "path": "assets/characters/player_downed_c2_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4,
+      "partColors": {
+        "#22c55e": "#f43f5e",
+        "#4ade80": "#f43f5e",
+        "#15803d": "#991b1b",
+        "#713f12": "#18181b",
+        "#a16207": "#27272a",
+        "#3f3f46": "#1e293b",
+        "#27272a": "#0f172a"
+      }
+    },
+    "characters/player_downed_c3": {
+      "path": "assets/characters/player_downed_c3_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4,
+      "partColors": {
+        "#22c55e": "#facc15",
+        "#4ade80": "#facc15",
+        "#15803d": "#ca8a04",
+        "#713f12": "#451a03",
+        "#a16207": "#451a03",
+        "#3f3f46": "#27272a",
+        "#27272a": "#18181b"
+      }
+    },
+    "characters/player_downed_c4": {
+      "path": "assets/characters/player_downed_c4_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4,
+      "partColors": {
+        "#22c55e": "#c084fc",
+        "#4ade80": "#c084fc",
+        "#15803d": "#71717a",
+        "#713f12": "#18181b",
+        "#a16207": "#27272a",
+        "#3f3f46": "#1e293b",
+        "#27272a": "#0f172a"
+      }
+    },
+    "characters/player_downed_c5": {
+      "path": "assets/characters/player_downed_c5_slices.png",
+      "category": "character",
+      "sliceW": 16,
+      "sliceH": 20,
+      "sliceCount": 4,
+      "partColors": {
+        "#22c55e": "#fb923c",
+        "#4ade80": "#fdba74",
+        "#15803d": "#a16207",
+        "#713f12": "#451a03",
+        "#a16207": "#451a03",
+        "#3f3f46": "#334155",
+        "#27272a": "#1e293b"
+      }
     },
     "characters/police_officer": {
       "path": "assets/characters/police_officer_slices.png",
@@ -2634,53 +2726,6 @@
       "sliceW": 16,
       "sliceH": 20,
       "sliceCount": 4
-    },
-    "props/grass_clump": {
-      "path": "assets/props/grass_clump_slices.png",
-      "category": "prop",
-      "sliceW": 16,
-      "sliceH": 16,
-      "sliceCount": 10,
-      "display": {
-        "widthMeters": 1.2,
-        "lengthMeters": 1.2,
-        "heightMeters": 0.7
-      }
-    },
-    "props/guard_rail": {
-      "path": "assets/props/guard_rail_slices.png",
-      "category": "prop",
-      "sliceW": 16,
-      "sliceH": 6,
-      "sliceCount": 8
-    },
-    "props/street_tree": {
-      "path": "assets/props/street_tree_slices.png",
-      "category": "prop",
-      "sliceW": 16,
-      "sliceH": 16,
-      "sliceCount": 16
-    },
-    "props/traffic_light": {
-      "path": "assets/props/traffic_light_slices.png",
-      "category": "prop",
-      "sliceW": 10,
-      "sliceH": 10,
-      "sliceCount": 16
-    },
-    "props/trash_bin": {
-      "path": "assets/props/trash_bin_slices.png",
-      "category": "prop",
-      "sliceW": 10,
-      "sliceH": 10,
-      "sliceCount": 10
-    },
-    "props/vending_machine": {
-      "path": "assets/props/vending_machine_slices.png",
-      "category": "prop",
-      "sliceW": 14,
-      "sliceH": 12,
-      "sliceCount": 14
     },
     "items/pickup_armor": {
       "path": "assets/items/pickup_armor_slices.png",
