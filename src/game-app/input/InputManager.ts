@@ -192,6 +192,8 @@ export class InputManager {
   private hasOneShotTouchAim = false;
   /** ゲームパッドの右スティックの向き [rad]（倒していなければ null） */
   private gamepadAimAngle: number | null = null;
+  /** 最後の操作がゲームパッドか（画面に触れると false に戻る） */
+  private gamepadInUse = false;
   private seq = 0;
   private mouseActions = 0;
   private oneShotWeaponSlot = 0;
@@ -602,6 +604,21 @@ export class InputManager {
   }
 
   /**
+   * 最後の操作がゲームパッドかどうかを返す（スマホの仮想コントローラを隠す判定に使う）
+   * @returns ゲームパッドを操作した後、まだ画面に触れていなければ true
+   */
+  isGamepadInUse(): boolean {
+    return this.gamepadInUse;
+  }
+
+  /**
+   * 画面に触れたことを記録し、ゲームパッド操作中の扱いを解く
+   */
+  noteScreenTouch(): void {
+    this.gamepadInUse = false;
+  }
+
+  /**
    * ゲームパッド入力のポーリング
    * 接続中の先頭のゲームパッドから、左スティック（移動）・右スティック（照準）・ボタンのアクションを取得する。
    * sampleStateの分岐ネストを解消し、ブラウザ非対応環境での安全性を分離するために実装。
@@ -624,6 +641,7 @@ export class InputManager {
     for (const [button, action] of GAMEPAD_BUTTON_ACTIONS) {
       if (pad.buttons[button]?.pressed) gActions |= action;
     }
+    if (moving || aiming || pad.buttons.some((b) => b.pressed)) this.gamepadInUse = true;
     return { gx: moving ? ax : 0, gy: moving ? ay : 0, aimAngle: aiming ? Math.atan2(ry, rx) : null, gActions };
   }
 

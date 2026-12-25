@@ -2,7 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { createVehicleActor } from '../src/game-app/game/VehicleActor';
 
 /** 生成引数がそのまま入る項目 */
-const IDENTITY = new Set(['id', 'numericId', 'category', 'x', 'y', 'angle', 'turretAngle', 'hp', 'maxHp']);
+const IDENTITY = new Set([
+  'id',
+  'numericId',
+  'category',
+  'x',
+  'y',
+  'angle',
+  'turretAngle',
+  'turretHullAngle',
+  'hp',
+  'maxHp',
+]);
 /** 初期値が 0 でない数値項目 */
 const NON_ZERO: Record<string, number> = { gear: 1, direction: 1 };
 /** 生成直後は未設定の項目 */

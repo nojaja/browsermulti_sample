@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VEHICLES, WEAPONS } from '../src/game-app/game/constants';
+import { followHullWithTurret } from '../src/game-app/game/systems/vehicle/TankTurret';
 import type { VehicleActor } from '../src/game-app/game/WorldTypes';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { createDriveFixture, driveInput, makeDrivePlayer, makeDriveVehicle } from './helpers/vehicleDriveFixture';
@@ -103,7 +104,9 @@ describe('戦車の砲塔: 旋回入力', () => {
     ['左キー', TURRET_LEFT, 0, 0.8],
     ['右キー', TURRET_RIGHT, 0, 1.2],
     ['左右同時', TURRET_LEFT | TURRET_RIGHT, 0, 1],
-    ['照準', MOUSE_AIM, 2.5, 2.5],
+    ['照準は旋回の速さで近づく', MOUSE_AIM, 2.5, 1.2],
+    ['照準まで 1 ティックで届くなら行き過ぎない', MOUSE_AIM, 1.05, 1.05],
+    ['照準は近い回り方（±π をまたぐ向き）で旋回する', MOUSE_AIM, -3, 1.2],
     ['照準角が不正', MOUSE_AIM, Number.NaN, 1],
     ['旋回キーと照準の同時は旋回キー優先', TURRET_LEFT | MOUSE_AIM, 2.5, 0.8],
   ])('%s', (_label, actions, aimAngle, expected) => {
@@ -121,6 +124,24 @@ describe('戦車の砲塔: 旋回入力', () => {
     const yaw = v.angle - 0.4;
     expect(yaw).toBeCloseTo(0.45 * VEHICLES.tank.turnRate * 0.5 * DT, 10);
     expect(v.turretAngle - 1).toBeCloseTo(yaw, 10);
+  });
+
+  it('曲がろうとした車体が障害物に押し戻されたら、砲塔だけが残らず一緒に戻る', () => {
+    const v = makeDriveVehicle({ category: 'tank', angle: 0.4, turretAngle: 1, vx: 3 });
+    const { ctrl } = createDriveFixture();
+    for (let i = 0; i < 20; i++) {
+      ctrl.driveVehicle(makeDrivePlayer(), v, driveInput(1, 0), DT);
+      v.angle = 0.4;
+      followHullWithTurret(v);
+    }
+    expect(v.turretAngle).toBeCloseTo(1, 9);
+  });
+
+  it('戦車以外の砲塔は車体の向きに追従させない', () => {
+    const v = makeDriveVehicle({ category: 'firetruck', turretAngle: 1 });
+    v.angle = 0.5;
+    followHullWithTurret(v);
+    expect(v.turretAngle).toBe(1);
   });
 
   it('ハンドブレーキ中は旋回倍率を掛けて回る', () => {

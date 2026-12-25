@@ -299,11 +299,14 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
     try {
       const audio = new AudioEngine();
       audio.unlock();
-      // テスト用に各ラジオ局のバッファを登録
       const internalBuffers = (audio as unknown as { buffers: Map<string, unknown> }).buffers;
-      for (const st of RADIO_STATIONS) {
-        if (st.assetKey) internalBuffers.set(st.assetKey, fakeBuffer);
-      }
+      /** 各ラジオ局の曲を読み込み済みにする（鳴らしていない曲は、メモリ節約のため手放される） */
+      const loadAllStations = (): void => {
+        for (const st of RADIO_STATIONS) {
+          if (st.assetKey) internalBuffers.set(st.assetKey, fakeBuffer);
+        }
+      };
+      loadAllStations();
 
       // 車両Aに初めて乗る -> ランダムに局と開始時間(0.42 -> 42秒)が選ばれる
       const stA1 = audio.enterVehicleRadio('veh_A', () => 0.42);
@@ -318,6 +321,7 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
       audio.exitVehicleRadio('veh_A');
 
       // 別の車両Bに初めて乗る -> 車両Bは別のランダム選定(0.15 -> 15秒)になる
+      loadAllStations();
       const stB = audio.enterVehicleRadio('veh_B', () => 0.15);
       expect(stB.id).not.toBe('off');
       expect(stB.id).not.toBe(stA1.id);
@@ -326,6 +330,7 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
       audio.exitVehicleRadio('veh_B');
 
       // 車両Aに再度乗る -> 前回と同じ局、前回の続き (約47秒付近) から再生される
+      loadAllStations();
       const stA2 = audio.enterVehicleRadio('veh_A', () => 0.99);
       expect(stA2.id).toBe(stA1.id);
       audio.updateEngine(true, 10, 1, 0.016, 'taxi');

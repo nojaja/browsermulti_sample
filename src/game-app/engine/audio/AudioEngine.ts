@@ -1,7 +1,15 @@
 import type { PedestrianSignalAudioMode } from '../../../domain/road/signalTiming';
 import { VEHICLES, type VehicleCategory, type WeaponId } from '../../game/constants';
 import { type AirExhaustKind, computeAirBrakeGain, playAirExhaust } from './AirBrakeAudio';
-import { AUDIO_ASSET_PATHS, isLazyAudioKey, RADIO_STATIONS, type RadioStation } from './audioConfig';
+import {
+  AUDIO_ASSET_PATHS,
+  BGM_IDLE_RELEASE_SEC,
+  isBgmKey,
+  isLazyAudioKey,
+  MENU_BGM_KEY,
+  RADIO_STATIONS,
+  type RadioStation,
+} from './audioConfig';
 import {
   computePedestrianSignalGain,
   Koito1015SynthEngine,
@@ -99,6 +107,10 @@ export class AudioEngine {
   private seVolume = 0.8;
   private buffers = new Map<string, AudioBuffer>();
   private rawAudioCache = new Map<string, ArrayBuffer>();
+  /** 読み込み中の音源（同じ音源を二重にデコードしないため） */
+  private readonly inflightLoads = new Map<string, Promise<boolean>>();
+  /** 鳴らしていない曲の、鳴らさなくなってからの時間 [秒] */
+  private readonly idleBgmSec = new Map<string, number>();
   /** 遅延読み込み中・取得に失敗した音声アセットキー */
   private loadingKeys = new Set<string>();
   private failedKeys = new Set<string>();
@@ -268,7 +280,11 @@ export class AudioEngine {
    * @returns 読み込み試行完了時に解決する Promise
    */
   async preloadNonBgmAssets(): Promise<void> {
-    const keys = Object.keys(AUDIO_ASSET_PATHS).filter((key) => !isLazyAudioKey(key));
+    // タイトル曲はデコードすると約 100MB になるため、メニューで流すとき以外はデコードしない
+    const skipTitle = this.ctx !== null && !this.menuBgmDesired;
+    const keys = Object.keys(AUDIO_ASSET_PATHS).filter(
+      (key) => !isLazyAudioKey(key) && !(skipTitle && key === MENU_BGM_KEY),
+    );
     await Promise.allSettled(
       keys.map(async (key) => {
         if (this.ctx) {
@@ -311,20 +327,93 @@ export class AudioEngine {
    * @param key 音声アセットキー
    * @returns 読み込めたら true
    */
-  private async loadBuffer(key: string): Promise<boolean> {
-    const urlOrUrls = AUDIO_ASSET_PATHS[key];
-    if (this.buffers.has(key)) return true;
-    if (!this.ctx || !urlOrUrls) return false;
+  private loadBuffer(key: string): Promise<boolean> {
+    if (this.buffers.has(key)) return Promise.resolve(true);
+    if (!this.ctx || !AUDIO_ASSET_PATHS[key]) return Promise.resolve(false);
+    const load = this.inflightLoads.get(key) ?? this.fetchAndDecode(key, this.ctx);
+    this.inflightLoads.set(key, load);
+    return load;
+  }
+
+  /**
+   * 音源 1 件を取得してデコードし、バッファへ入れる（loadBuffer から、読み込み中でないときだけ呼ぶ）
+   * 圧縮された元データは、手放して読み直すことのある曲（bgm/*）の分だけ残す。
+   * @param key 音声アセットキー
+   * @param ctx デコードに使う AudioContext
+   * @returns 読み込めたら true
+   */
+  private async fetchAndDecode(key: string, ctx: AudioContext): Promise<boolean> {
     try {
       const raw = await this.prefetchRawBuffer(key);
       if (!raw) return false;
       const rawForDecode = typeof raw.slice === 'function' ? raw.slice(0) : raw;
-      const decoded = await this.ctx.decodeAudioData(rawForDecode);
-      this.buffers.set(key, decoded);
+      this.buffers.set(key, await ctx.decodeAudioData(rawForDecode));
+      if (!isBgmKey(key)) this.rawAudioCache.delete(key);
       return true;
     } catch {
       return false;
+    } finally {
+      this.inflightLoads.delete(key);
     }
+  }
+
+  /**
+   * 曲が鳴っている（またはメニュー・乗っている車のラジオで、これから鳴らす）か
+   * @param key 音声アセットキー
+   * @returns 使っていれば true
+   */
+  private isBgmInUse(key: string): boolean {
+    if (key === MENU_BGM_KEY) return this.menuBgmDesired;
+    if (this.activeVehicleId && this.getCurrentStation().assetKey === key) return true;
+    return this.radioLoop?.key === key || this.vehicleMusicLoops.has(key);
+  }
+
+  /**
+   * 鳴らしていない曲のデコード済みデータを手放す
+   * 1 曲で 60〜100MB あり、残すと局を替えるたびに増えてスマホのメモリを使い切るため。
+   * 降りてすぐ乗り直したときのために最後の 1 曲だけ少し残し、手放した曲は次に鳴らすときにデコードし直す。
+   * @param dt 経過時間（秒）
+   */
+  private releaseIdleBgmBuffers(dt: number): void {
+    let newestIdle: string | null = null;
+    for (const key of [...this.buffers.keys()].filter(isBgmKey)) {
+      if (this.isBgmInUse(key)) {
+        this.idleBgmSec.delete(key);
+        continue;
+      }
+      const elapsed = this.idleBgmSec.get(key);
+      if (elapsed === undefined) {
+        // 読み込み終わった直後の曲は、これから鳴らすところなので、次の更新まで手放さない
+        this.idleBgmSec.set(key, 0);
+        continue;
+      }
+      const idle = elapsed + dt;
+      this.idleBgmSec.set(key, idle);
+      if (idle >= BGM_IDLE_RELEASE_SEC) this.releaseBgmBuffer(key);
+      else if (newestIdle === null) newestIdle = key;
+      else newestIdle = this.releaseOlderIdleBgm(newestIdle, key);
+    }
+  }
+
+  /**
+   * 鳴らしていない 2 曲のうち、鳴らさなくなってから長い方を手放す
+   * @param a 曲
+   * @param b 曲
+   * @returns 残した曲
+   */
+  private releaseOlderIdleBgm(a: string, b: string): string {
+    const older = (this.idleBgmSec.get(a) ?? 0) >= (this.idleBgmSec.get(b) ?? 0) ? a : b;
+    this.releaseBgmBuffer(older);
+    return older === a ? b : a;
+  }
+
+  /**
+   * 曲のデコード済みデータを手放す
+   * @param key 音声アセットキー
+   */
+  private releaseBgmBuffer(key: string): void {
+    this.buffers.delete(key);
+    this.idleBgmSec.delete(key);
   }
 
   /**
@@ -799,9 +888,15 @@ export class AudioEngine {
   startMenuBgm(): void {
     this.menuBgmDesired = true;
     if (!this.ctx || !this.masterGain) return;
-    const buf = this.buffers.get('bgm/title_theme');
-    if (!buf) return;
     if (this.menuBgmLoop) return;
+    const buf = this.buffers.get(MENU_BGM_KEY);
+    if (!buf) {
+      // 試合中に手放しているので、メニューへ戻ったら読み直す
+      void this.loadBuffer(MENU_BGM_KEY).then((ok) => {
+        if (ok && this.menuBgmDesired && this.buffers.has(MENU_BGM_KEY)) this.startMenuBgm();
+      });
+      return;
+    }
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     src.loop = true;
@@ -809,7 +904,7 @@ export class AudioEngine {
     gain.gain.value = 0.22;
     src.connect(gain).connect(this.bgmGain ?? this.masterGain);
     src.start();
-    this.menuBgmLoop = { key: 'bgm/title_theme', source: src, gain };
+    this.menuBgmLoop = { key: MENU_BGM_KEY, source: src, gain };
   }
 
   /**
@@ -820,6 +915,7 @@ export class AudioEngine {
    */
   stopMenuBgm(): void {
     this.menuBgmDesired = false;
+    this.releaseBgmBuffer(MENU_BGM_KEY);
     if (!this.menuBgmLoop) return;
     try {
       this.menuBgmLoop.source.stop();
@@ -852,6 +948,7 @@ export class AudioEngine {
     extras?: EngineUpdateExtras,
   ): void {
     if (!this.ctx || !this.masterGain) return;
+    this.releaseIdleBgmBuffers(dt);
     if (!active) {
       this.stopEngineNodes();
       this.stopRadioLoop();

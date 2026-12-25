@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorldState } from '../src/game-app/game/WorldState';
+import { SPAWN_ZOOM_DURATION_SEC } from '../src/shared/BaseCameraController';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**
@@ -591,6 +592,66 @@ describe('GameApp のロード画面とアセット待ち', () => {
       [ASSET_LOAD, 82],
       [SHADER_PREP, 95],
     ]);
+  });
+});
+
+describe('GameSceneRuntime.prewarmFirstView', () => {
+  /**
+   * 開始時の視点を描ける状態のアプリを作る
+   * @returns アプリと、描画・カメラの更新の記録
+   */
+  function createPrewarmApp() {
+    const app = createApp();
+    const steps: number[] = [];
+    const target = app as unknown as Record<string, unknown>;
+    const renderScene = vi.fn();
+    Object.assign(target, {
+      world: {},
+      renderer: { getContext: vi.fn(() => ({})) },
+      cameraCtrl: { snapTo: vi.fn() },
+      spriteRenderer: { sync: vi.fn() },
+      resolveFocusPlayer: vi.fn(() => ({ id: 'p1', x: 3, y: 4 })),
+      startSpawnZoomFromMapCenter: vi.fn(),
+      updateCameraAndSeeThrough: vi.fn((_p: unknown, _i: unknown, dt: number) => steps.push(dt)),
+      updateDayCycle: vi.fn(),
+      updatePostFx: vi.fn(),
+      updateNightLights: vi.fn(),
+      renderScene,
+    });
+    /** @returns 先描きの完了 */
+    const run = () => (target.prewarmFirstView as () => Promise<void>).call(app);
+    return { target, steps, renderScene, run };
+  }
+
+  it('ロード画面の裏で、広域表示から寄り終わる手前までを描く（寄りは終わらせない）', async () => {
+    const { target, steps, renderScene, run } = createPrewarmApp();
+    await run();
+    expect((target.cameraCtrl as { snapTo: unknown }).snapTo).toHaveBeenCalledWith(3, 4);
+    expect(target.startSpawnZoomFromMapCenter).toHaveBeenCalledTimes(1);
+    expect(renderScene).toHaveBeenCalledTimes(steps.length);
+    const total = steps.reduce((sum, dt) => sum + dt, 0);
+    expect(total).toBeGreaterThan(SPAWN_ZOOM_DURATION_SEC * 0.9);
+    expect(total).toBeLessThan(SPAWN_ZOOM_DURATION_SEC);
+  });
+
+  it('描いている途中で試合が破棄されたら、残りは描かない', async () => {
+    const { target, renderScene, run } = createPrewarmApp();
+    renderScene.mockImplementationOnce(() => {
+      target.world = null;
+    });
+    await run();
+    expect(renderScene).toHaveBeenCalledTimes(1);
+  });
+
+  it('観戦では寄らずに描き、自機がいなければ何もしない', async () => {
+    const { target, renderScene, run } = createPrewarmApp();
+    target.isSpectator = true;
+    await run();
+    expect(target.startSpawnZoomFromMapCenter).not.toHaveBeenCalled();
+    renderScene.mockClear();
+    target.resolveFocusPlayer = vi.fn();
+    await run();
+    expect(renderScene).not.toHaveBeenCalled();
   });
 });
 

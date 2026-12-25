@@ -167,17 +167,23 @@ describe('光だまりと発光面の地形追従', () => {
     const position = mesh?.geometry.getAttribute('position');
     const uv = mesh?.geometry.getAttribute('uv');
     const colors = mesh?.geometry.getAttribute('color');
-    expect(position?.count).toBe(390);
-    expect(Array.from(position?.array.slice(0, 9) ?? [])).toEqual(float32(2, 8.62, 10, 3, 8.87, 10, 3, 9.37, 11));
-    expect(Array.from(position?.array.slice(36, 39) ?? [])).toEqual(float32(4, 8.12, 10));
-    expect(Array.from(uv?.array.slice(0, 6) ?? [])).toEqual([0, 0, 0.125, 0, 0.125, 0.125]);
-    expect(Array.from(uv?.array.slice(756, 762) ?? [])).toEqual([0.875, 0.875, 1, 0.875, 1, 1]);
-    expect(Array.from(position?.array.slice(-3) ?? [])).toEqual([11, 9, 24]);
-    expect(Array.from(uv?.array.slice(-4) ?? [])).toEqual([0.5, 0.5, 0.5, 0.5]);
-    expect(Array.from(colors?.array.slice(-18, -9) ?? [])).toEqual([
-      1, 0.5, 0.125, 0.5, 0.25, 0.0625, 0.25, 0.125, 0.03125,
+    // 光だまりは 8×8 の格子（頂点は隣の区画と共有）、発光面は 4 頂点
+    expect(position?.count).toBe(85);
+    expect(mesh?.geometry.index?.count).toBe(65 * 6);
+    // 凸部のある区画の 4 隅だけが、埋もれない高さまで上がる
+    expect(Array.from(position?.array.slice(0, 15) ?? [])).toEqual(
+      float32(2, 8.62, 10, 3, 8.87, 10, 4, 8.12, 10, 5, 8.37, 10, 6, 6.62, 10),
+    );
+    expect([uv?.getX(1), uv?.getY(1), uv?.getX(80), uv?.getY(80)].map((v) => Number(v?.toFixed(4)))).toEqual([
+      0.125, 0, 1, 1,
     ]);
-    expect(Array.from(colors?.array.slice(-3) ?? [])).toEqual([0, 0, 0]);
-    expect(mesh?.geometry.getAttribute('glowGroup').getX(384)).toBe(2);
+    expect(Array.from(position?.array.slice(-6) ?? [])).toEqual([11, 9, 24, 13, 9, 24]);
+    expect(Array.from(uv?.array.slice(-4) ?? [])).toEqual([32768, 32768, 32768, 32768]);
+    // 角の順は [0,0]・[1,0]・[0,1]・[1,1]（明るさの係数は 1・0.5・0・0.25）
+    expect(Array.from(colors?.array.slice(-16) ?? [])).toEqual([
+      255, 128, 32, 255, 128, 64, 16, 255, 0, 0, 0, 255, 64, 32, 8, 255,
+    ]);
+    expect(mesh?.geometry.getAttribute('glowGroup').getX(80)).toBe(0);
+    expect(mesh?.geometry.getAttribute('glowGroup').getX(81)).toBe(2);
   });
 });

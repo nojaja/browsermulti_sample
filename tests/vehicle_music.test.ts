@@ -106,6 +106,7 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
   it('起動時の一括読み込みではラジオ曲を取得しない', async () => {
     fake = installFakeAudio();
     const audio = new AudioEngine();
+    audio.startMenuBgm();
     audio.unlock();
     await flushPromises();
     expect(fake.fetched).toContain(RADIO_STATIC_URL);
@@ -120,6 +121,8 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
       vi.stubGlobal('fetch', undefined);
       try {
         audio.unlock();
+        // 初期化時の読み込みが（取得できずに）終わるまで待つ
+        await flushPromises();
       } finally {
         vi.unstubAllGlobals();
       }
@@ -128,7 +131,10 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
     await audio.preloadNonBgmAssets();
     const clickUrl = 'assets/sfx/ui_click.wav';
     expect(fake.fetched).toContain(clickUrl);
-    expect(fake.fetched.filter((url) => url.startsWith('assets/bgm/'))).toEqual(['assets/bgm/title_theme.ogg']);
+    expect(fake.fetched.filter((url) => url.startsWith('assets/bgm/'))).toEqual(
+      // タイトル曲は、メニューで流すとき以外はデコードしない（初期化前はバイト列だけ取得しておく）
+      unlocked ? [] : ['assets/bgm/title_theme.ogg'],
+    );
 
     if (!unlocked) {
       audio.unlock();

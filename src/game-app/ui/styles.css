@@ -599,6 +599,11 @@ body:-webkit-full-screen,
   -webkit-touch-callout: none;
 }
 
+/* ゲームパッドで操作している間は隠す（配置の計算に大きさを使うため、display では消さない） */
+.touch-overlay.is-gamepad-hidden {
+  visibility: hidden;
+}
+
 @media (pointer: coarse), (max-width: 900px) {
   .touch-overlay {
     display: block;

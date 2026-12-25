@@ -26,6 +26,7 @@ import type { MapProject } from '../../domain/schema/mapSchema';
 import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
 import { buildBuildingSignageMesh } from '../BuildingSignageMesh';
 import { buildBusStopPolesGroup, busStopShadowCasters } from '../BusStopMesh';
+import { compactStaticGeometry } from '../CompactGeometry';
 import { buildGiantVisionGlowMesh, buildGiantVisionMesh } from '../GiantVisionMesh';
 import { buildGlassGlareMesh } from '../GlassGlareMesh';
 import { buildParkingLotsMesh } from '../ParkingLotMesh';
@@ -405,6 +406,7 @@ export function buildChunkEnvGroup(
   const detailObjects: THREE.Object3D[] = [];
   for (const obj of candidates) {
     if (!obj) continue;
+    compactStaticGeometry(obj);
     group.add(obj);
     if (DETAIL_CULL_NAMES.has(obj.name)) detailObjects.push(obj);
   }

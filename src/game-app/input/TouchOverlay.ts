@@ -41,6 +41,8 @@ const PLAN_F_CANCEL_ACTIONS: readonly InputAction[] = [
 const ENTER_CONTEXT_CLASS = 'is-context';
 /** 後進中の跳躍/ブレーキボタン強調クラス */
 const REVERSING_CLASS = 'is-reversing';
+/** ゲームパッド操作中に仮想コントローラを隠すクラス */
+const GAMEPAD_HIDDEN_CLASS = 'is-gamepad-hidden';
 const ZERO_TRANSLATE = 'translate(0px, 0px)';
 /** 案E乗車時のブレーキスティック基準位置（ボタン下端からの距離 px） */
 const BRAKE_CENTER_BOTTOM_OFFSET = 18;
@@ -919,6 +921,18 @@ export class TouchOverlay {
     this.resetBrakeStick();
     if (this.controlMode === PLAN_F_MODE) this.cancelPlanFActiveInputs();
     this.refreshLayout();
+  }
+
+  /**
+   * 処理名: ゲームパッド操作中の非表示切替
+   * 処理概要: ゲームパッドで操作している間、仮想コントローラ全体を見えなくし、タッチにも反応しないようにする。
+   * 画面を押さえている途中では隠さない（押したままの入力が残らないようにするため）。
+   * 実装理由: 外付けコントローラを使うとき、使わない仮想コントローラで画面をふさがないようにするため。
+   * @param inUse ゲームパッドで操作中なら true
+   */
+  setGamepadInUse(inUse: boolean): void {
+    const holding = this.stickPointerId !== null || this.firePointerId !== null || this.jumpPointerId !== null;
+    this.root.classList.toggle(GAMEPAD_HIDDEN_CLASS, inUse && !holding);
   }
 
   /**

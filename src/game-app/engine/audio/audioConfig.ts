@@ -133,8 +133,23 @@ export const AUDIO_ASSET_PATHS: Record<string, string | string[]> = {
   'bgm/title_theme': ['assets/bgm/title_theme.ogg', 'assets/bgm/title_theme.mp3'],
 };
 
+/** タイトル・メニューの曲のキー */
+export const MENU_BGM_KEY = 'bgm/title_theme';
+
+/** 鳴らさなくなった曲のデコード済みデータを手放すまでの時間 [秒] */
+export const BGM_IDLE_RELEASE_SEC = 10;
+
 /** 起動時に読み込む BGM（タイトル画面ですぐ流すため） */
-const EAGER_BGM_KEYS: ReadonlySet<string> = new Set(['bgm/title_theme']);
+const EAGER_BGM_KEYS: ReadonlySet<string> = new Set([MENU_BGM_KEY]);
+
+/**
+ * 曲（長くて、デコードすると大きい音源）のキーか
+ * @param key 音声アセットキー
+ * @returns 曲なら true
+ */
+export function isBgmKey(key: string): boolean {
+  return key.startsWith('bgm/');
+}
 
 /**
  * 遅延読み込みする音声か
@@ -144,5 +159,5 @@ const EAGER_BGM_KEYS: ReadonlySet<string> = new Set(['bgm/title_theme']);
  * @returns 遅延読み込みなら true
  */
 export function isLazyAudioKey(key: string): boolean {
-  return key.startsWith('bgm/') && !EAGER_BGM_KEYS.has(key);
+  return isBgmKey(key) && !EAGER_BGM_KEYS.has(key);
 }

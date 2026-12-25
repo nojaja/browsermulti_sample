@@ -5,6 +5,10 @@ import { flushPromises } from './helpers/fakeAudio';
 import { installTracedAudio, nodeOf, stubAudioFetch, type TracedAudio, type TracedNode } from './helpers/tracedAudio';
 
 const TITLE_THEME = 'title_theme';
+/** タイトル曲 */
+const TITLE_KEY = 'bgm/title_theme';
+/** 試合中に流れる曲 */
+const SONG_KEY = 'bgm/full_throttle';
 const COLLISION_KEY = 'sfx/collision';
 
 describe('AudioEngine の初期化と出力バス', () => {
@@ -97,16 +101,21 @@ describe('AudioEngine の初期化と出力バス', () => {
     expect(fake.sourcesOf(TITLE_THEME)).toHaveLength(0);
 
     audio.startMenuBgm();
+    await flushPromises();
     const [src] = fake.sourcesOf(TITLE_THEME);
     const gain = src.targets[0] as TracedNode;
     expect(src).toMatchObject({ loop: true, started: true });
     expect(gain.gain.assigned).toEqual([0.22]);
-    expect(audio['menuBgmLoop']?.key).toBe('bgm/title_theme');
+    expect(audio['menuBgmLoop']?.key).toBe(TITLE_KEY);
     expect(gain.targets).toEqual([audio['bgmGain']]);
 
     audio.stopMenuBgm();
     expect(src).toMatchObject({ stopped: true, disconnected: true });
     expect(gain.disconnected).toBe(true);
+    // 試合中はタイトル曲のデコード済みデータを持たず、読み込み直しでも作らない
+    expect(audio['buffers'].has(TITLE_KEY)).toBe(false);
+    await audio.preloadNonBgmAssets();
+    expect(audio['buffers'].has(TITLE_KEY)).toBe(false);
   });
 
   it('読み込み前に取り消したタイトル BGM は読み込み完了後も再生しない', async () => {
@@ -194,7 +203,7 @@ describe('AudioEngine の音源読み込み', () => {
     expect(await audio['loadBuffer'](COLLISION_KEY)).toBe(false);
   });
 
-  it('デコードには取得したバイト列の複製を渡し、元のバイト列はキャッシュに残す', async () => {
+  it('デコードには取得したバイト列の複製を渡し、元のバイト列は手放すことのある曲だけ残す', async () => {
     audio['ensureAudioContext']();
     const raw = new ArrayBuffer(8);
     stubAudioFetch(raw);
@@ -203,7 +212,63 @@ describe('AudioEngine の音源読み込み', () => {
     const passed = decode.mock.calls[0][0] as ArrayBuffer;
     expect(passed).not.toBe(raw);
     expect(passed.byteLength).toBe(8);
-    expect(audio['rawAudioCache'].get(COLLISION_KEY)).toBe(raw);
+    expect(audio['rawAudioCache'].has(COLLISION_KEY)).toBe(false);
+    expect(await audio['loadBuffer'](SONG_KEY)).toBe(true);
+    expect(audio['rawAudioCache'].get(SONG_KEY)).toBe(raw);
+  });
+
+  it('同じ音源を同時に求められても、デコードは 1 回だけ行う', async () => {
+    audio['ensureAudioContext']();
+    const decode = vi.spyOn(globalThis.AudioContext.prototype, 'decodeAudioData');
+    expect(await Promise.all([audio['loadBuffer'](COLLISION_KEY), audio['loadBuffer'](COLLISION_KEY)])).toEqual([
+      true,
+      true,
+    ]);
+    expect(decode).toHaveBeenCalledTimes(1);
+  });
+
+  it('鳴らしていない曲は 10 秒で手放し、2 曲以上あれば長く鳴らしていない方をすぐ手放す', async () => {
+    const [older, newer] = [SONG_KEY, 'bgm/catch_the_fire'];
+    audio['ensureAudioContext']();
+    /** @returns デコード済みデータを持っている曲 */
+    const held = () => [older, newer].filter((key) => audio['buffers'].has(key));
+    await audio['loadBuffer'](older);
+    audio['releaseIdleBgmBuffers'](1);
+    audio['releaseIdleBgmBuffers'](1);
+    await audio['loadBuffer'](newer);
+    // 読み込み終わった直後は、鳴らし始めるまで待つ
+    audio['releaseIdleBgmBuffers'](1);
+    expect(held()).toEqual([older, newer]);
+    audio['releaseIdleBgmBuffers'](1);
+    expect(held()).toEqual([newer]);
+    audio['releaseIdleBgmBuffers'](8.9);
+    expect(held()).toEqual([newer]);
+    audio['releaseIdleBgmBuffers'](0.2);
+    expect(held()).toEqual([]);
+    // 手放した曲は、次に鳴らすときに読み込み直せる
+    expect(await audio['loadBuffer'](older)).toBe(true);
+  });
+
+  it('乗っている車のラジオで選んでいる曲は手放さず、降りたら手放す', async () => {
+    audio['ensureAudioContext']();
+    const key = audio.enterVehicleRadio('car', () => 0).assetKey ?? '';
+    await audio['loadBuffer'](key);
+    for (let i = 0; i < 30; i++) audio['releaseIdleBgmBuffers'](1);
+    expect(audio['buffers'].has(key)).toBe(true);
+    audio.exitVehicleRadio('car');
+    for (let i = 0; i < 12; i++) audio['releaseIdleBgmBuffers'](1);
+    expect(audio['buffers'].has(key)).toBe(false);
+  });
+
+  it('鳴っている曲と効果音は手放さない', async () => {
+    const key = SONG_KEY;
+    audio['ensureAudioContext']();
+    await audio['loadBuffer'](key);
+    await audio['loadBuffer'](COLLISION_KEY);
+    audio['syncVehicleMusicLoop']({ track: key, gain: 0.1, pan: 0, randomStart: false });
+    for (let i = 0; i < 30; i++) audio['releaseIdleBgmBuffers'](1);
+    expect(audio['buffers'].has(key)).toBe(true);
+    expect(audio['buffers'].has(COLLISION_KEY)).toBe(true);
   });
 
   it('デコードに失敗した音源は false を返す', async () => {

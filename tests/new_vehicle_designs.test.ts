@@ -79,19 +79,18 @@ describe('戦車砲塔回転・ロケット発射・入力', () => {
     expect(tank.honking).toBe(false);
   });
 
-  it('戦車はタッチエイム（MOUSE_AIM）時に aimAngle に砲塔を向ける', () => {
+  it('戦車はタッチエイム（MOUSE_AIM）時に aimAngle へ砲塔を旋回させる', () => {
     const world = createEmptyFlatWorld();
     const p = world.addPlayer('p1', 'Tester', false);
     const tank = world.spawnVehicle('tank', p.x, p.y, 0);
     tank.driverId = p.id;
     p.vehicleId = tank.id;
 
-    world.vehiclePhysics.driveVehicle(
-      p,
-      tank,
-      { seq: 1, moveX: 0, moveY: 0, aimAngle: 1.25, actions: InputAction.MOUSE_AIM | InputAction.TOUCH_DIRECT_STEER },
-      1 / 60,
-    );
+    const actions = InputAction.MOUSE_AIM | InputAction.TOUCH_DIRECT_STEER;
+    const input = { seq: 1, moveX: 0, moveY: 0, aimAngle: 1.25, actions };
+    world.vehiclePhysics.driveVehicle(p, tank, input, 1 / 60);
+    expect(tank.turretAngle).toBeCloseTo(2 / 60, 5);
+    for (let i = 0; i < 60; i++) world.vehiclePhysics.driveVehicle(p, tank, input, 1 / 60);
     expect(tank.turretAngle).toBeCloseTo(1.25, 5);
   });
 

@@ -570,13 +570,18 @@ describe('GameApp.initThreeScene（v3 マップ）', () => {
     expect(app.v4ChunkStreamer).not.toBeNull();
     expect(fakes.knockableDispose).toBe(0);
     expect(fakes.streamerDispose).toBe(0);
-    // dispose 済みの資源を残したまま作り直す
+    // チャンクの逐次読込は、シーンの破棄と一緒に手放す（結果画面の間もメッシュを抱え続けないため）
+    app.disposeThreeScene();
+    expect(app.v4ChunkStreamer).toBeNull();
+    expect(fakes.streamerDispose).toBe(1);
+    expect(fakes.knockableDispose).toBe(1);
+    app.initThreeScene(world);
+    // 配置物描画が残っていても、作り直すときに捨てる
     const keepKnockable = app.knockableRenderer;
+    expect(keepKnockable).not.toBeNull();
     vi.spyOn(app, 'disposeThreeScene').mockImplementation(() => undefined);
     app.initThreeScene(world);
-    expect(keepKnockable).not.toBeNull();
-    expect(fakes.knockableDispose).toBe(1);
-    expect(fakes.streamerDispose).toBe(1);
+    expect(fakes.knockableDispose).toBe(2);
   });
 });
 

@@ -98,6 +98,29 @@ export function resolveMissionMarkerFrame(
   return { x, y, yaw, size: Math.max(MISSION_MARKER_SIZE_METERS, road?.width ?? 0, vehicleLength) };
 }
 
+/** 目的地の種類（車を売る・NPC を乗せる・NPC を降ろす） */
+export type MissionMarkerKind = 'sell' | 'pickup' | 'dropoff';
+
+/**
+ * ミッションの目的地の種類を返す（マーカーと矢印の色分けに使う）
+ * タクシーは段階で、バスは乗客が乗っているかで、乗せる・降ろすを分ける。それ以外の車両は車を売る場所とみなす。
+ * @param mission ミッション
+ * @param mission.mode ミッション種別
+ * @param mission.phase ミッションの段階
+ * @param mission.onboardPassengerCount バスに乗っている人数
+ * @returns 目的地の種類
+ */
+export function missionMarkerKindOf(mission: {
+  mode: string;
+  phase: string;
+  onboardPassengerCount?: number;
+}): MissionMarkerKind {
+  const { mode, phase, onboardPassengerCount = 0 } = mission;
+  if (mode === 'taxi') return phase === 'driving' || phase === 'alighting' ? 'dropoff' : 'pickup';
+  if (mode === 'bus') return onboardPassengerCount > 0 ? 'dropoff' : 'pickup';
+  return 'sell';
+}
+
 /**
  * ミッションの目的地マーカーの枠を返す
  * @param mission 目的地

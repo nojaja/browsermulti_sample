@@ -36,7 +36,7 @@ interface StreetFrontCacheEntry {
   parkingLots: readonly ParkingLotDescriptor[];
 }
 
-const EMPTY_PLAN: StreetDressingPlan = { awnings: [], flags: [], entrances: [], signs: [] };
+const EMPTY_PLAN: StreetDressingPlan = { awnings: [], flags: [], entrances: [], signs: [], kickboards: [] };
 const EMPTY_PARKING_LOTS: readonly ParkingLotDescriptor[] = [];
 const entryCache = new WeakMap<MapProject, StreetFrontCacheEntry>();
 

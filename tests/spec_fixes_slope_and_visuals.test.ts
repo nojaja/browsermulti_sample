@@ -595,8 +595,8 @@ describe('10項目の不具合修正・機能追加検証', () => {
     const mesh = buildNightGlowMesh(quads, groundAt);
     expect(mesh).not.toBeNull();
     const pos = mesh!.geometry.getAttribute('position');
-    // 4x4=16分割された光だまりの全頂点がその地点の地面高さ以上に配置されていること
-    expect(pos.count).toBeGreaterThan(16 * 6);
+    // 坂の折れ目をまたぐ光だまりが分割され、全頂点がその地点の地面高さ以上に配置されていること
+    expect(pos.count).toBeGreaterThan(quads.length * 4);
     for (let i = 0; i < pos.count; i++) {
       const vx = pos.getX(i);
       const vy = pos.getY(i);

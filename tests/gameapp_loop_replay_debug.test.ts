@@ -57,6 +57,7 @@ interface LoopReplayDebugAccess {
   cameraCtrl: {
     camera: THREE.PerspectiveCamera;
     getHudZoomScale: () => number;
+    isSpawnZooming?: () => boolean;
     getHeight: () => number;
     getCenterX: () => number;
     getCenterY: () => number;
@@ -270,6 +271,7 @@ describe('GameApp のゲームループ・リプレイ・デバッグ API', () =
     app.cameraCtrl = {
       camera: new THREE.PerspectiveCamera(60, 1, 0.1, 1000),
       getHudZoomScale: vi.fn(() => 1.5),
+      isSpawnZooming: vi.fn(() => false),
       getHeight: vi.fn(() => 40),
       getCenterX: vi.fn(() => 0),
       getCenterY: vi.fn(() => 0),

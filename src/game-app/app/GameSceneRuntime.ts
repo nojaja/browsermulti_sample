@@ -29,7 +29,7 @@ import {
 import { setShadowSun } from '../../map/SunShadow';
 import type { TrafficSignalLights } from '../../map/TrafficSignalMesh';
 import { getCachedV3MapProject } from '../../map/V3RuntimeBridge';
-import { populateV3SceneGroup, updateV3SceneCulling } from '../../map/V3SceneBuilder';
+import { populateV3SceneGroup, releaseGpuGeometry, updateV3SceneCulling } from '../../map/V3SceneBuilder';
 import { type ExtraLoadArea, V4ChunkSceneStreamer } from '../../map/v4ChunkStreamer';
 import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../../map/WorldLightShader';
 import { configureGameToneMapping, setupDaylightScene } from '../../shared/DaylightScene';
@@ -60,6 +60,7 @@ import { createPostFxPipeline } from '../../shared/PostFxPipeline';
 import { AudioEngine } from '../engine/audio/AudioEngine';
 import { CameraController, computeShockStrength } from '../engine/camera/CameraController';
 import { FreeCameraOverride } from '../engine/camera/FreeCameraOverride';
+import { waitForGpu } from '../engine/gpuFence';
 import { SearchlightRenderer } from '../engine/lighting/SearchlightRenderer';
 import { VehicleLightPoolRenderer } from '../engine/lighting/VehicleLightPoolRenderer';
 import { SpriteStackRenderer } from '../engine/sprite/SpriteStackRenderer';
@@ -70,7 +71,7 @@ import { KnockablePropRenderer } from '../engine/world/KnockablePropRenderer';
 import { PigeonFlockRenderer } from '../engine/world/PigeonFlockRenderer';
 import type { ExplosionClass } from '../game/constants';
 import { KnockablePropSystem } from '../game/KnockablePropSystem';
-import { missionMarkerFrameOf } from '../game/systems/MissionMarkerFrame';
+import { missionMarkerFrameOf, missionMarkerKindOf } from '../game/systems/MissionMarkerFrame';
 import type { VehicleMissionState } from '../game/systems/VehicleMissionSystem';
 import { type VehicleActor, WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
@@ -93,6 +94,10 @@ import { MOBILE_BASE_ZOOM, StorageService } from './StorageService';
 
 /** v3 マップの See-Through 遮蔽判定（レイキャスト）の間隔 [秒] */
 const V3_OCCLUSION_CHECK_INTERVAL_SEC = 0.1;
+
+/** 開始前に裏で描く視点の数と間隔 [秒]（寄り 2.5 秒が終わる直前まで。終わるとマップの中心を手放してしまうため） */
+const PREWARM_VIEW_STEPS = 8;
+const PREWARM_VIEW_STEP_SEC = 0.3;
 
 /** スポーンの寄りを始めるマップの中心で読み込む半径 [m]（高さ 180m から見える範囲） */
 const SPAWN_VIEW_LOAD_RADIUS = 200;
@@ -149,7 +154,7 @@ export interface ThreeResourceHolder {
   knockableRenderer?: { dispose(): void } | null;
   vehicleLightPools?: { dispose(): void } | null;
   searchlight?: { dispose(): void } | null;
-  renderer: { dispose(): void } | null;
+  renderer: { dispose(): void; forceContextLoss?(): void } | null;
   envRenderTarget?: { dispose(): void } | null;
   postFx?: { dispose(): void } | null;
   scene: THREE.Scene | null;
@@ -158,14 +163,19 @@ export interface ThreeResourceHolder {
 }
 
 /**
- * 保持中の Three.js リソース（SpriteStackRenderer・WebGLRenderer）を解放し参照をクリアする
+ * 保持中の Three.js リソース（SpriteStackRenderer・シーンの頂点データ・WebGLRenderer）を解放し参照をクリアする
+ * 使い回すマテリアルが前の試合の描画コンテキストを参照し続けるため、コンテキストごと明示して手放す
+ * （手放さないと、試合を重ねるたびに前の試合の頂点データとテクスチャが GPU に残り、スマホのメモリ上限を超える）。
  * @param target 解放対象のリソース保持オブジェクト
  */
 export function disposeThreeResources(target: ThreeResourceHolder): void {
+  const { renderer } = target;
+  if (target.scene) releaseGpuGeometry(target.scene);
   for (const key of DISPOSABLE_KEYS) {
     target[key]?.dispose();
     target[key] = null;
   }
+  renderer?.forceContextLoss?.();
   target.scene = null;
   target.v3WorldGroup = null;
   target.chunkRenderer = null;
@@ -581,7 +591,31 @@ export abstract class GameSceneRuntime extends GameViewport {
     update('描画シェーダを準備しています...', 95);
     await new Promise<void>((r) => setTimeout(r, 0));
     this.warmUpSceneShaders();
+    await this.prewarmFirstView();
     this.clearOverlay();
+  }
+
+  /**
+   * 開始時の広域表示から自機へ寄る間に映るものを、ロード画面の裏で一度描いておく
+   * 初めて描くときの頂点データの転送とシェーダの準備で、試合が始まってから画面と操作が 2 秒ほど止まるのを防ぐ。
+   * カメラはこの後の focusSpawnCamera が初めの位置へ戻す。
+   */
+  private async prewarmFirstView(): Promise<void> {
+    const local = this.resolveFocusPlayer();
+    if (!local || !this.world || !this.renderer || !this.cameraCtrl || !this.spriteRenderer) return;
+    this.cameraCtrl.snapTo(local.x, local.y);
+    if (!this.isSpectator) this.startSpawnZoomFromMapCenter();
+    this.spriteRenderer.sync(this.world, 0, local.id);
+    for (let i = 0; i < PREWARM_VIEW_STEPS; i++) {
+      this.updateCameraAndSeeThrough(local, null, PREWARM_VIEW_STEP_SEC, null);
+      this.updateDayCycle(0);
+      this.updatePostFx(this.cameraCtrl, 0);
+      this.updateNightLights(local);
+      this.renderScene();
+      await waitForGpu(this.renderer.getContext());
+      // 待っている間に画面が破棄されたら、残りは描かない
+      if (!this.world || !this.renderer || !this.cameraCtrl) return;
+    }
   }
 
   /**
@@ -694,8 +728,6 @@ export abstract class GameSceneRuntime extends GameViewport {
       const targetGroup = this.v3WorldGroup;
       const seeThrough = createSeeThroughUniforms();
       this.v3SeeThrough = seeThrough;
-      this.v4ChunkStreamer?.dispose();
-      this.v4ChunkStreamer = null;
       const worldLight = toWorldLightOptions(this.graphicsFeatures);
       const sceneOptions = {
         includePickupMarkers: false,
@@ -1035,6 +1067,8 @@ export abstract class GameSceneRuntime extends GameViewport {
 
     if (mission) {
       const { x, y, yaw, size } = missionMarkerFrameOf(mission);
+      // 同じミッションのまま、乗せる所から降ろす所へ変わることがある
+      marker.setKind(missionMarkerKindOf(mission));
       if (this.lastShownMissionId !== mission.id) {
         this.lastShownMissionId = mission.id;
         marker.show(x, y, mission.destZ, yaw, size);
@@ -1210,6 +1244,9 @@ export abstract class GameSceneRuntime extends GameViewport {
    * 現在の Three.js シーン・スプライトレンダラー・WebGLRenderer を解放する
    */
   protected disposeThreeScene(): void {
+    // 読み込み済みのチャンクとワールドのメッシュを、結果画面やタイトルの間まで抱え続けない
+    this.v4ChunkStreamer?.dispose();
+    this.v4ChunkStreamer = null;
     disposeThreeResources(this as unknown as ThreeResourceHolder);
   }
 }
