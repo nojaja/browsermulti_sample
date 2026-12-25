@@ -205,9 +205,6 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
         inVehicle: false,
         sirenType: 'none',
         sirenDistance: Infinity,
-        trainActive: false,
-        trainSpeed: 0,
-        trainDistance: Infinity,
         vehicleMusic: [{ track: TRACK_CURIOSITY, gain: 0.3, pan: 0 }],
       });
     };
@@ -226,9 +223,6 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
       inVehicle: false,
       sirenType: 'none',
       sirenDistance: Infinity,
-      trainActive: false,
-      trainSpeed: 0,
-      trainDistance: Infinity,
       vehicleMusic: [],
     });
     expect(loops[0].stopped).toBe(true);
@@ -247,9 +241,6 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
         inVehicle: false,
         sirenType: 'none',
         sirenDistance: Infinity,
-        trainActive: false,
-        trainSpeed: 0,
-        trainDistance: Infinity,
         vehicleMusic: [
           { track: TRACK_CURIOSITY, gain: 0.3, pan: 0, randomStart: true },
           { track: TRACK_KIRAKIRA, gain: 0.3, pan: 0, randomStart: false },
@@ -261,9 +252,6 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
         inVehicle: false,
         sirenType: 'none',
         sirenDistance: Infinity,
-        trainActive: false,
-        trainSpeed: 0,
-        trainDistance: Infinity,
         vehicleMusic: [
           { track: TRACK_CURIOSITY, gain: 0.3, pan: 0, randomStart: true },
           { track: TRACK_KIRAKIRA, gain: 0.3, pan: 0, randomStart: false },

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { type GroundHeightFn, groundTiltQuaternion, sampleGroundSlope } from './groundSlope';
 
 /** 発光型目的地マーカーのデフォルト色パレット */
 export const DESTINATION_MARKER_COLORS = {
@@ -19,6 +20,14 @@ const PILLAR_HEIGHT = 11.5;
 const GROUND_GLOW_Y_OFFSET = 0.022;
 const GROUND_FRAME_Y_OFFSET = 0.038;
 const CHEVRON_BASE_Y = 7.2;
+/** 水平の板を寝かせる回転 */
+const FLAT_ON_GROUND = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+/** 枠が路面に埋まらないか調べる点（半辺に対する比） */
+const DRAPE_SAMPLES: ReadonlyArray<readonly [number, number]> = [-1, -0.5, 0, 0.5, 1].flatMap((u) =>
+  [-1, -0.5, 0, 0.5, 1].map((v) => [u, v] as const),
+);
+/** 枠を持ち上げる上限 [m]（これより高い隣は崖や擁壁の上とみなして合わせない） */
+const MAX_DRAPE_LIFT = 1.0;
 const SPAWN_DURATION_SEC = 0.34;
 const DESPAWN_REACHED_DURATION_SEC = 0.32;
 const DESPAWN_CANCELLED_DURATION_SEC = 0.22;
@@ -224,8 +233,13 @@ export class DestinationMarkerVfx {
   private markerSize = DEFAULT_MARKER_SIZE;
   private emitting = false;
   private particleSeed = 1337;
+  private readonly tilt = new THREE.Quaternion();
 
-  constructor() {
+  /**
+   * マーカーの部品を作る
+   * @param groundAt 接地面の高さ（渡すと枠と照り返しを坂の傾きに沿わせる）
+   */
+  constructor(private readonly groundAt: GroundHeightFn | null = null) {
     this.group.visible = false;
 
     const frameTex = createGroundFrameTexture();
@@ -395,6 +409,38 @@ export class DestinationMarkerVfx {
   }
 
   /**
+   * 枠と照り返しを接地面に沿わせる
+   * 坂では水平の枠の片側が路面に埋まり、反対側が浮くため、傾けたうえで路面に埋まらない高さまで上げる。
+   * @param x ワールド X
+   * @param y ワールド Y
+   * @param z 目的地の高さ
+   * @param yawRad 水平回転角（rad）
+   */
+  private drapeOnGround(x: number, y: number, z: number, yawRad: number): void {
+    const { groundAt } = this;
+    if (!groundAt) return;
+    const half = this.markerSize / 2;
+    const world = sampleGroundSlope(groundAt, x, y, half, z);
+    const c = Math.cos(yawRad);
+    const s = Math.sin(yawRad);
+    // マーカー自身の向きから見た勾配（group がヨー回転しているため）
+    const local = { slopeX: world.slopeX * c + world.slopeY * s, slopeY: world.slopeY * c - world.slopeX * s };
+    let lift = 0;
+    for (const [u, v] of DRAPE_SAMPLES) {
+      const lx = u * half;
+      const ly = v * half;
+      const rise = groundAt(x + lx * c - ly * s, y + lx * s + ly * c, z) - z;
+      const gap = rise - (local.slopeX * lx + local.slopeY * ly);
+      if (gap <= MAX_DRAPE_LIFT) lift = Math.max(lift, gap);
+    }
+    groundTiltQuaternion(local, this.tilt).multiply(FLAT_ON_GROUND);
+    this.frameMesh.quaternion.copy(this.tilt);
+    this.glowMesh.quaternion.copy(this.tilt);
+    this.frameMesh.position.y = GROUND_FRAME_Y_OFFSET + lift;
+    this.glowMesh.position.y = GROUND_GLOW_Y_OFFSET + lift;
+  }
+
+  /**
    * 指定ワールド座標・水平角にマーカーを表示（出現演出開始）する。
    * @param worldX ゲームワールドX座標
    * @param worldY ゲームワールドY座標（Three.js Z軸）
@@ -412,6 +458,7 @@ export class DestinationMarkerVfx {
     this.group.visible = true;
     this.resetParticles();
     this.applyScale();
+    this.drapeOnGround(worldX, worldY, worldZ, yawRad);
   }
 
   /**
@@ -422,8 +469,12 @@ export class DestinationMarkerVfx {
    * @param yawRad 水平回転角（rad）
    */
   setTransform(worldX: number, worldY: number, worldZ: number, yawRad = 0): void {
-    this.group.position.set(worldX, worldZ, worldY);
-    this.group.rotation.y = -yawRad;
+    const { position, rotation } = this.group;
+    // 毎フレーム呼ばれるため、動いていなければ接地面を調べ直さない
+    if (position.x === worldX && position.y === worldZ && position.z === worldY && rotation.y === -yawRad) return;
+    position.set(worldX, worldZ, worldY);
+    rotation.y = -yawRad;
+    this.drapeOnGround(worldX, worldY, worldZ, yawRad);
   }
 
   /**

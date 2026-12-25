@@ -9,6 +9,17 @@ export interface RailTrackPoint {
   z?: number;
 }
 
+/** 線路を支える・覆う構造（走行音の響きに使う） */
+export interface RailStructure {
+  /** 高架橋の上か */
+  viaduct: boolean;
+  /** 周りを覆われているか（トンネル・人工地盤の下） */
+  tunnel: boolean;
+}
+
+/** 地上の線路 */
+const GROUND_RAIL_STRUCTURE: RailStructure = { viaduct: false, tunnel: false };
+
 /** 運行対象の鉄道路線定義 */
 export interface RailTrack {
   id: string;
@@ -17,6 +28,8 @@ export interface RailTrack {
   closed: boolean;
   /** 上り・下りの組になる相手の線路 ID（1 本だけの路線には無い。列車は points の順に走る） */
   pairedTrackId?: string;
+  /** 点 i から次の点までの構造（省略時は地上） */
+  segmentStructures?: RailStructure[];
 }
 
 /** プレイ可能境界（セーフエリア）の判定情報 */
@@ -123,6 +136,32 @@ export function buildRailArcLengths(
 }
 
 /**
+ * 列車が走っている線分の番号を返す（線分 i は点 i から次の点まで）
+ * @param track 路線定義（点は 2 つ以上）
+ * @param nextWaypointIndex 次に目指すウェイポイントインデックス
+ * @param direction 進行方向 (+1 / -1)
+ * @returns 線分の番号
+ */
+function currentSegmentIndex(track: RailTrack, nextWaypointIndex: number, direction: 1 | -1): number {
+  const n = track.points.length;
+  // 順方向なら目指す点の手前、逆方向なら目指す点から始まる線分にいる
+  const seg = direction === 1 ? nextWaypointIndex - 1 : nextWaypointIndex;
+  return track.closed ? (seg + n) % n : Math.max(0, Math.min(n - 2, seg));
+}
+
+/**
+ * 列車が走っている線路の構造（高架・トンネル）を返す
+ * @param track 路線定義（無ければ地上とみなす）
+ * @param nextWaypointIndex 次に目指すウェイポイントインデックス
+ * @param direction 進行方向 (+1 / -1)
+ * @returns 線路の構造
+ */
+export function railStructureAt(track: RailTrack | null, nextWaypointIndex: number, direction: 1 | -1): RailStructure {
+  if (!track?.segmentStructures) return GROUND_RAIL_STRUCTURE;
+  return track.segmentStructures[currentSegmentIndex(track, nextWaypointIndex, direction)] ?? GROUND_RAIL_STRUCTURE;
+}
+
+/**
  * 現在位置と目標ウェイポイントから、先頭車両の路線上での累積距離 [m] を求める。
  * @param track 路線定義
  * @param cumulative 累積距離テーブル
@@ -143,10 +182,7 @@ export function projectTrainArcDistance(
   const n = track.points.length;
   if (n < 2) return 0;
 
-  // 区間 i は点 i から点 i + 1 まで。順方向なら目指す点の手前、逆方向なら目指す点から始まる区間にいる
-  const seg = direction === 1 ? nextWaypointIndex - 1 : nextWaypointIndex;
-  const segIdx = track.closed ? (seg + n) % n : Math.max(0, Math.min(n - 2, seg));
-
+  const segIdx = currentSegmentIndex(track, nextWaypointIndex, direction);
   const a = track.points[segIdx];
   const b = track.points[(segIdx + 1) % n];
   const vx = b.x - a.x;

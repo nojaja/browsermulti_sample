@@ -195,7 +195,9 @@ describe('巨大ビジョンと重なる看板', () => {
   it('壁の両端の袖看板と、画面の上下に収まる看板は残す', () => {
     const signs = planBuildingSignage(rowOfBuildings(COMMERCIAL, 20, 40, 200), SURFACES);
     const vision = signs.filter((s) => s.kind === 'led_vision');
-    const near = signs.filter((s) => vision.some((v) => v !== s && Math.abs(v.y - s.y) < 2 && Math.abs(v.x - s.x) < 10));
+    const near = signs.filter((s) =>
+      vision.some((v) => v !== s && Math.abs(v.y - s.y) < 2 && Math.abs(v.x - s.x) < 10),
+    );
     expect(near.some((s) => s.kind === 'facade_banner')).toBe(true);
     expect(near.some((s) => s.kind === 'vertical_sign' && vision.some((v) => Math.abs(v.x - s.x) > 8))).toBe(true);
     const middleBelow = near.filter((s) => s.kind === 'vertical_sign' && vision.some((v) => Math.abs(v.x - s.x) < 1));

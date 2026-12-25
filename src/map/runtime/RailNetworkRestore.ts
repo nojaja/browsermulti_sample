@@ -12,6 +12,9 @@ import {
 import { isRailEdge } from '../../domain/rail/railEdge';
 import { buildRailLineTracks, pairRailArms, type RailArm, type RailSection } from '../../domain/rail/railLines';
 import type { RailPath } from '../../domain/rail/trainStations';
+import type { RailStructure } from '../../domain/rail/trainTracks';
+import { pointAtDistance, polylineLength } from '../../domain/road/centerline';
+import { resolveEdgeEffectiveMode } from '../../domain/road/network/EdgeElevation';
 import { ROAD_LANE_COUNT } from '../../domain/road/profiles';
 import type { MapEdge, MapNode, MapProject } from '../../domain/schema/mapSchema';
 import { ELEVATION_STEP_METERS, type ElevatedNetwork } from '../MapTypes';
@@ -131,6 +134,30 @@ function sampleRailEdgePoints(
     const z = edge.elevationMode === 'custom' ? (edge.customHeightMeters ?? groundZ) : groundZ + viaductOff;
     return { x, y, z };
   });
+}
+
+/**
+ * 鉄道エッジの構造（高架・トンネル）を返す。トンネルかどうかは、エッジの中央の地面と比べて決める（road_geometry_and_junction §9.5）。
+ * @param edge 鉄道エッジ
+ * @param nodeById ノード辞書
+ * @param surface 地形サーフェス（無ければ null）
+ * @returns 線路の構造
+ */
+function resolveRailStructure(
+  edge: MapEdge,
+  nodeById: ReadonlyMap<string, MapNode>,
+  surface: TerrainSurface | null,
+): RailStructure {
+  const a = nodeById.get(edge.from) as MapNode;
+  const b = nodeById.get(edge.to) as MapNode;
+  const line = evaluateEdgeCenterline(edge, a, b);
+  const { point } = pointAtDistance(line, polylineLength(line) / 2);
+  const groundZ = surface ? surface.evaluate(point[0], point[1]).z : (a.z + b.z) / 2;
+  const mode = resolveEdgeEffectiveMode(edge, groundZ);
+  return {
+    viaduct: mode === 'viaduct',
+    tunnel: mode === 'tunnel' || (edge.kind === 'station' && edge.stationForm === 'overtrack'),
+  };
 }
 
 /**
@@ -282,7 +309,8 @@ export function buildRailEdgeTracks(project: MapProject): RailTrack[] {
       used.add(edge.id);
       const points = sampleRailEdgePoints(edge, nodeById, surface);
       if (reversed) points.reverse();
-      return { points, trackCount: ROAD_LANE_COUNT[edge.roadProfile] };
+      const structure = resolveRailStructure(edge, nodeById, surface);
+      return { points, trackCount: ROAD_LANE_COUNT[edge.roadProfile], structure };
     });
     return buildRailLineTracks(start.id, sections, closed);
   });

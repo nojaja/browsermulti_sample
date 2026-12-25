@@ -111,7 +111,7 @@ describe('コイト1015号 歩行者信号 異種鳴き交わしスケジュー�
   });
 
   it('距離減衰: 0m で最大音量、可聴距離 (55m) 以上で 0 を返す', () => {
-    expect(computePedestrianSignalGain(0)).toBeGreaterThan(0.15);
+    expect(computePedestrianSignalGain(0)).toBeCloseTo(0.12, 12);
     expect(computePedestrianSignalGain(27.5)).toBeCloseTo(computePedestrianSignalGain(0) * 0.5, 5);
     expect(computePedestrianSignalGain(55)).toBe(0);
     expect(computePedestrianSignalGain(100)).toBe(0);

@@ -438,7 +438,8 @@ describe('SettingsAndResultScreens 単体テスト', () => {
            * クレジットの一覧を返す
            * @returns 一覧
            */
-          json: () => Promise.resolve([entry, { ...entry, category: 'vehicle' }, { ...entry, assetPath: 'javascript:1' }]),
+          json: () =>
+            Promise.resolve([entry, { ...entry, category: 'vehicle' }, { ...entry, assetPath: 'javascript:1' }]),
         }),
       );
       const overlay = document.createElement('div');

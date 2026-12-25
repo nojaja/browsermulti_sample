@@ -214,9 +214,6 @@ describe('AudioEngine の新しい効果音', () => {
       inVehicle: false,
       sirenType: 'none' as const,
       sirenDistance: Infinity,
-      trainActive: false,
-      trainSpeed: 0,
-      trainDistance: Infinity,
     };
 
     audio.updateSpatialAmbience({ ...base, rocketDistance: 20, rocketPan: 0.3 });

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RENDER_LAYERS } from '../../../shared/LightingShadowSystem';
+import { type GroundHeightFn, groundTiltQuaternion, sampleGroundSlope } from './groundSlope';
 
 export type SkidSize = 'small' | 'medium' | 'big' | 'huge';
 
@@ -9,6 +10,10 @@ const SKID_SIZE_SCALES: Record<SkidSize, { sx: number; sy: number }> = {
   big: { sx: 1.3, sy: 1.35 },
   huge: { sx: 1.65, sy: 1.75 },
 };
+
+/** 倍率 1 のデカールの長さと幅 [m] */
+const DECAL_LENGTH = 1.15;
+const DECAL_WIDTH = 0.32;
 
 /**
  * 固定長リングバッファによる GC ゼロの路面デカールレンダラ（タイヤ痕・焦げ跡）
@@ -20,6 +25,8 @@ export class DecalParticlePool {
   private cursor = 0;
   private dummy = new THREE.Object3D();
   private color = new THREE.Color();
+  private groundAt: GroundHeightFn | null = null;
+  private readonly tilt = new THREE.Quaternion();
 
   /**
    * デカールプール初期化
@@ -29,7 +36,7 @@ export class DecalParticlePool {
    * @param maxDecals リングバッファの最大デカール保持数
    */
   constructor(private maxDecals = 2048) {
-    const geo = new THREE.PlaneGeometry(1.15, 0.32);
+    const geo = new THREE.PlaneGeometry(DECAL_LENGTH, DECAL_WIDTH);
     const mat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
@@ -51,6 +58,14 @@ export class DecalParticlePool {
       this.mesh.setMatrixAt(i, this.dummy.matrix);
       this.mesh.setColorAt(i, this.color.setHex(0x05070a));
     }
+  }
+
+  /**
+   * 接地面の高さの参照元を設定する（設定すると痕を坂の傾きに沿わせる）
+   * @param fn 接地面の高さ
+   */
+  setGroundHeightSource(fn: GroundHeightFn): void {
+    this.groundAt = fn;
   }
 
   /**
@@ -145,6 +160,11 @@ export class DecalParticlePool {
 
     this.dummy.position.set(x, groundZ + RENDER_LAYERS.DECAL.yOffset, y);
     this.dummy.rotation.set(-Math.PI / 2, 0, -angle);
+    if (this.groundAt) {
+      const half = Math.max(0.5, Math.max(sx * DECAL_LENGTH, sy * DECAL_WIDTH) / 2);
+      const slope = sampleGroundSlope(this.groundAt, x, y, half, groundZ);
+      this.dummy.quaternion.premultiply(groundTiltQuaternion(slope, this.tilt));
+    }
     this.dummy.scale.set(sx, sy, 1);
     this.dummy.updateMatrix();
 

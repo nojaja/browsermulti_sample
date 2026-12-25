@@ -29,7 +29,7 @@ vi.resetModules();
 const { GameApp } = await import('../src/game-app/app/GameApp');
 const { CameraController } = await import('../src/game-app/engine/camera/CameraController');
 const { TileType } = await import('../src/map/MapData');
-const { MISSION_MARKER_SIZE_METERS } = await import('../src/game-app/game/systems/VehicleMissionSystem');
+const { MISSION_MARKER_SIZE_METERS } = await import('../src/game-app/game/systems/MissionMarkerFrame');
 afterAll(() => {
   vi.resetModules();
 });
@@ -275,6 +275,30 @@ describe('GameApp.startGameLoop', () => {
     expect(loop.step).not.toHaveBeenCalled();
   });
 
+  it('画面が隠れて更新が止まると、描画を省いて進行と音を進め、ループを止めるとやめる', () => {
+    const app = createApp();
+    app.world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    app.world.addPlayer(app.localPlayerId, 'P', false);
+    installRenderStubs(app);
+    const loop = manualRaf(app);
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    vi.stubGlobal('Worker', undefined);
+    app.startGameLoop();
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    vi.spyOn(performance, 'now').mockReturnValue(500);
+    vi.advanceTimersByTime(20);
+    expect(loop.step).toHaveBeenCalled();
+    expect(app.updateLocalPlayerPresentation).toHaveBeenCalledTimes(1);
+    expect(app.updateWorldHudAndRender).not.toHaveBeenCalled();
+    loop.step.mockClear();
+    app.cleanupFpsOverlay();
+    vi.advanceTimersByTime(200);
+    expect(loop.step).not.toHaveBeenCalled();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
   it('ゲストは止めていなければワールド時刻を進め、リプレイのポーズ中は進めない', () => {
     const app = createApp();
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
@@ -402,6 +426,33 @@ describe('GameApp のカメラ追従と透かし', () => {
     expect(update.mock.calls[2]![10]).toBe(0);
   });
 
+  it('自分が復活した瞬間だけ、復活地点へ移して広域表示から寄る', () => {
+    const app = createApp();
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const p = world.addPlayer('p1', 'P', false);
+    const other = world.addPlayer('p2', 'Q', false);
+    app.world = world;
+    installRenderStubs(app);
+    const zoom = vi.spyOn(app.cameraCtrl!, 'startSpawnZoom');
+    const snap = vi.spyOn(app.cameraCtrl!, 'snapTo');
+    app.updateViewCamera(p, null, 0.02, 0, 0);
+    p.alive = false;
+    app.updateViewCamera(p, null, 0.02, 0, 0);
+    expect(zoom).not.toHaveBeenCalled();
+    Object.assign(p, { alive: true, x: 30, y: 40 });
+    app.updateViewCamera(p, null, 0.02, 0, 0);
+    app.updateViewCamera(p, null, 0.02, 0, 0);
+    expect(zoom).toHaveBeenCalledTimes(1);
+    expect(snap.mock.calls).toEqual([[30, 40]]);
+    // 1 チャンク = 200m 四方のマップの中心
+    expect(zoom).toHaveBeenCalledWith({ x: 100, y: 100, z: expect.any(Number) });
+    other.alive = false;
+    app.updateViewCamera(other, null, 0.02, 0, 0);
+    other.alive = true;
+    app.updateViewCamera(other, null, 0.02, 0, 0);
+    expect(zoom).toHaveBeenCalledTimes(1);
+  });
+
   it('フリーカメラ中は追従せず、フリーカメラを進めてゲームのカメラへ写す', () => {
     const app = createApp();
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
@@ -443,8 +494,50 @@ describe('GameApp のカメラ追従と透かし', () => {
     const streamer = { update: vi.fn() };
     app.v4ChunkStreamer = streamer;
     app.updateV3SeeThrough(head, screen, 0.01);
-    expect(streamer.update).toHaveBeenCalledWith(center.x, center.y, app.world.elapsedSec);
+    expect(streamer.update).toHaveBeenCalledWith(center, app.world.elapsedSec, { cullCenter: center, extraArea: null });
     expect(st.updateV3SceneCulling).toHaveBeenCalledTimes(3);
+  });
+
+  it('寄っている間は画面の中央を描き、マップの中心と自分の周りを読み込んだままにする', () => {
+    const app = createApp();
+    const world = createMinimalTestWorld({ chunksX: 2, chunksY: 2 });
+    app.world = world;
+    installRenderStubs(app);
+    app.v3WorldGroup = new THREE.Group();
+    app.v3SeeThrough = {};
+    const streamer = { update: vi.fn() };
+    app.v4ChunkStreamer = streamer;
+    const screen = { screenU: 0.5, screenV: 0.5, fragZ: 0.1, resW: 800, resH: 600, radiusPx: 30, headWorldY: 1 };
+    const area = { x: 200, y: 200, radius: 200 };
+    const me = { x: 3, y: 4 };
+    app.updateV3SeeThrough(new THREE.Vector3(3, 1, 4), screen, 0.01);
+    expect(streamer.update).toHaveBeenLastCalledWith(me, world.elapsedSec, { cullCenter: me, extraArea: null });
+    app.cameraCtrl!.startSpawnZoom({ x: 200, y: 200, z: 0 });
+    app.updateV3SeeThrough(new THREE.Vector3(3, 1, 4), screen, 0.01);
+    expect(streamer.update).toHaveBeenLastCalledWith(me, world.elapsedSec, {
+      cullCenter: { x: 200, y: 200 },
+      extraArea: area,
+    });
+  });
+
+  it('倒れている間に、復活で映すマップの中心を読み込んでおく', () => {
+    const app = createApp();
+    const world = createMinimalTestWorld({ chunksX: 2, chunksY: 2 });
+    const p = world.addPlayer('p1', 'P', false);
+    app.world = world;
+    installRenderStubs(app);
+    app.v3WorldGroup = new THREE.Group();
+    app.v3SeeThrough = {};
+    const streamer = { update: vi.fn() };
+    app.v4ChunkStreamer = streamer;
+    p.alive = false;
+    app.updateViewCamera(p, null, 0.02, 0, 0);
+    const screen = { screenU: 0.5, screenV: 0.5, fragZ: 0.1, resW: 800, resH: 600, radiusPx: 30, headWorldY: 1 };
+    app.updateV3SeeThrough(new THREE.Vector3(3, 1, 4), screen, 0.01);
+    expect(streamer.update).toHaveBeenLastCalledWith({ x: 3, y: 4 }, world.elapsedSec, {
+      cullCenter: { x: 3, y: 4 },
+      extraArea: { x: 200, y: 200, radius: 200 },
+    });
   });
 });
 
@@ -471,6 +564,9 @@ describe('GameApp の目的地マーカー同期', () => {
     expect(marker.show).toHaveBeenCalledTimes(1);
     expect(marker.setTransform).toHaveBeenCalledWith(9, 2, 3, 0.5);
     expect(marker.update.mock.calls).toEqual([[0.1], [0.2]]);
+    app.lastShownMissionId = null;
+    app.syncDestinationMarkerVfx({ ...mission, marker: { x: 4, y: 5, yaw: 0.7, size: 13 } }, 'p1', 0);
+    expect(marker.show).toHaveBeenLastCalledWith(4, 5, 3, 0.7, 13);
     app.lastShownMissionId = null;
     app.syncDestinationMarkerVfx(null, 'p1', 0.3);
     expect(marker.hide).not.toHaveBeenCalled();
@@ -545,7 +641,14 @@ describe('GameApp.updateWorldHudAndRender', () => {
    */
   function installFrameParts(app: FrameAccess) {
     const parts = {
-      postFx: { update: vi.fn(), render: vi.fn(), setDayBlend: vi.fn(), setNightTone: vi.fn(), dispose: vi.fn() },
+      postFx: {
+        update: vi.fn(),
+        render: vi.fn(),
+        setDayBlend: vi.fn(),
+        setNightTone: vi.fn(),
+        setZoomBlur: vi.fn(),
+        dispose: vi.fn(),
+      },
       crow: { update: vi.fn(), dispose: vi.fn() },
       pigeon: { update: vi.fn(), dispose: vi.fn() },
       signal: { update: vi.fn(), setGlowStrength: vi.fn() },
@@ -588,6 +691,7 @@ describe('GameApp.updateWorldHudAndRender', () => {
     expect(app.worldLightTime).toBeCloseTo(1.05);
     expect(parts.postFx.update).toHaveBeenCalledWith(0.05, app.cameraCtrl!.camera);
     expect(parts.postFx.render).toHaveBeenCalled();
+    expect(parts.postFx.setZoomBlur).toHaveBeenCalledWith(0);
     expect(parts.crow.update).toHaveBeenCalledWith(0.05, expect.anything(), expect.any(Boolean));
     expect(parts.pigeon.update).toHaveBeenCalledWith(0.05, expect.anything(), expect.any(Boolean));
     expect(parts.signal.update).toHaveBeenCalledWith(12);

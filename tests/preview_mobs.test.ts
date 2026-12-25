@@ -113,9 +113,10 @@ describe('実ゲームプレビューの音', () => {
     expect(stop).toHaveBeenCalled();
   });
 
-  it('最初の操作で再生を解除し、タブが隠れたらループを止める', () => {
+  it('最初の操作で再生を解除し、タブが隠れてもループを止めず、戻ったら止められた音を再開する', () => {
     const unlock = vi.spyOn(AudioEngine.prototype, 'unlock').mockImplementation(() => undefined);
     const stop = vi.spyOn(AudioEngine.prototype, 'stopAllGameLoops').mockImplementation(() => undefined);
+    const resume = vi.spyOn(AudioEngine.prototype, 'resumeIfStopped').mockImplementation(() => undefined);
     const win = new EventTarget();
     const doc = Object.assign(new EventTarget(), { hidden: false });
     vi.stubGlobal('window', win);
@@ -126,11 +127,13 @@ describe('実ゲームプレビューの音', () => {
     win.dispatchEvent(new Event('keydown'));
     win.dispatchEvent(new Event('pointerdown'));
     expect(unlock).toHaveBeenCalledTimes(2);
-    doc.dispatchEvent(new Event('visibilitychange'));
-    expect(stop).not.toHaveBeenCalled();
     doc.hidden = true;
     doc.dispatchEvent(new Event('visibilitychange'));
-    expect(stop).toHaveBeenCalledTimes(1);
+    expect(stop).not.toHaveBeenCalled();
+    doc.hidden = false;
+    doc.dispatchEvent(new Event('visibilitychange'));
+    win.dispatchEvent(new Event('focus'));
+    expect(resume).toHaveBeenCalledTimes(3);
   });
 });
 

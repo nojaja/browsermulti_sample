@@ -18,6 +18,59 @@ const CLASSIC_SOUTH_OFFSET = 1.5;
 /** すべての追従カメラで共通の基礎ズーム倍率。 */
 const GLOBAL_BASE_ZOOM = 1.7;
 
+/** スポーン時の広域表示の高さ（カメラ〜注視点の距離 [m]） */
+export const SPAWN_ZOOM_WIDE_HEIGHT = 180;
+/** スポーン時に寄る段数（最後の段で通常の画角になる） */
+const SPAWN_ZOOM_STEPS = 2;
+/** 各段で寄る前に止まる時間 [s] */
+const SPAWN_ZOOM_HOLD_SEC = 0.35;
+/** 各段で寄るのに掛ける時間 [s]（目で追える速さにする） */
+const SPAWN_ZOOM_MOVE_SEC = 0.9;
+/** スポーン時の寄りの全体の時間 [s] */
+export const SPAWN_ZOOM_DURATION_SEC = SPAWN_ZOOM_STEPS * (SPAWN_ZOOM_HOLD_SEC + SPAWN_ZOOM_MOVE_SEC);
+
+/**
+ * スポーン時の寄りの残り（1 = 広域表示、0 = 通常の画角）
+ * 「止まる → 寄る」を段数だけ繰り返し、1 段ごとに等しい倍率で寄る。各段はゆっくり動き出し、ゆっくり止まる。
+ * @param elapsedSec 開始からの経過時間 [s]
+ * @returns 残り（0〜1）
+ */
+export function spawnZoomRemaining(elapsedSec: number): number {
+  const stepSec = SPAWN_ZOOM_HOLD_SEC + SPAWN_ZOOM_MOVE_SEC;
+  const step = Math.min(SPAWN_ZOOM_STEPS, Math.floor(elapsedSec / stepSec));
+  const t = Math.max(0, Math.min(1, (elapsedSec - step * stepSec - SPAWN_ZOOM_HOLD_SEC) / SPAWN_ZOOM_MOVE_SEC));
+  const eased = t * t * (3 - 2 * t);
+  return Math.max(0, 1 - (step + eased) / SPAWN_ZOOM_STEPS);
+}
+
+/**
+ * スポーン時の寄りで残っている横移動（1 = マップの中心、0 = 自機の真上）
+ * 1 段目で移り終え、残りの段は画面の中央へまっすぐ寄る。
+ * @param zoomRemaining 寄りの残り（0〜1）
+ * @returns 残り（0〜1）
+ */
+function spawnPanRemaining(zoomRemaining: number): number {
+  return Math.max(0, 1 - (1 - zoomRemaining) * SPAWN_ZOOM_STEPS);
+}
+
+/**
+ * スポーン時の寄りのスピード感のぼかしの強さ（寄る速さに比例する。各段の中間が 1、止まっている間は 0）
+ * @param elapsedSec 開始からの経過時間 [s]
+ * @returns 強さ（0〜1）
+ */
+function spawnZoomBlurAt(elapsedSec: number): number {
+  const inStep = elapsedSec % (SPAWN_ZOOM_HOLD_SEC + SPAWN_ZOOM_MOVE_SEC);
+  const t = Math.max(0, (inStep - SPAWN_ZOOM_HOLD_SEC) / SPAWN_ZOOM_MOVE_SEC);
+  return 4 * t * (1 - t);
+}
+
+/** ワールド座標の点（z は標高） */
+export interface WorldPoint3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
 /** Three.js 空間座標（X=worldX, Y=高度, Z=worldY） */
 export interface CameraVec3 {
   x: number;
@@ -77,6 +130,8 @@ export class BaseCameraController {
   private baseZoom = 1;
   /** 注視点の高さ（自機の標高を平滑化したもの） */
   private currentZ: number | null = null;
+  /** スポーン時の寄りの経過時間 [s] と始点（していなければ null） */
+  private spawnZoom: { elapsed: number; origin: WorldPoint3 } | null = null;
   private shakeAmplitude = 0;
   private shakeTimer = 0;
   private shakeDuration = 0.35;
@@ -175,6 +230,67 @@ export class BaseCameraController {
   }
 
   /**
+   * スポーン時の寄りを始める
+   * 始点の広域表示から 2 段で寄り、1 段目で自機の真上へ移り、2 段目で通常の画角になる（engine_rendering_and_sprite_stacking）。
+   * @param origin 始点（マップの中心）
+   */
+  startSpawnZoom(origin: WorldPoint3): void {
+    this.spawnZoom = { elapsed: 0, origin };
+    this.currentX = origin.x;
+    this.currentY = origin.y;
+    this.currentZ = origin.z;
+    this.currentHeight = SPAWN_ZOOM_WIDE_HEIGHT;
+  }
+
+  /** @returns スポーン時の寄りの最中か */
+  isSpawnZooming(): boolean {
+    return this.spawnZoom !== null;
+  }
+
+  /** @returns スポーン時の寄りのスピード感のぼかしの強さ（0〜1。寄っていなければ 0） */
+  getSpawnZoomBlur(): number {
+    return this.spawnZoom ? spawnZoomBlurAt(this.spawnZoom.elapsed) : 0;
+  }
+
+  /**
+   * スポーン時の寄りを 1 フレーム進める（注視点と高さを、その段の値にする）
+   * @param target 自機を映す通常の注視点
+   * @param desiredHeight 通常の画角の高さ
+   * @param dt 経過時間（秒）
+   * @returns 寄っていれば true（通常の追従をしない）
+   */
+  private advanceSpawnZoom(target: WorldPoint3, desiredHeight: number, dt: number): boolean {
+    if (!this.spawnZoom) return false;
+    this.spawnZoom.elapsed += dt;
+    const { elapsed, origin } = this.spawnZoom;
+    const remaining = spawnZoomRemaining(elapsed);
+    const pan = spawnPanRemaining(remaining);
+    this.currentX = target.x + (origin.x - target.x) * pan;
+    this.currentY = target.y + (origin.y - target.y) * pan;
+    this.currentZ = target.z + (origin.z - target.z) * pan;
+    this.currentHeight = desiredHeight * (SPAWN_ZOOM_WIDE_HEIGHT / desiredHeight) ** remaining;
+    if (remaining <= 0) this.spawnZoom = null;
+    return true;
+  }
+
+  /**
+   * 注視点と高さを、目標へ滑らかに近づける
+   * @param target 自機を映す通常の注視点
+   * @param desiredHeight 通常の画角の高さ
+   * @param kFollow 注視点が近づく速さ
+   * @param kZoom 高さが近づく速さ
+   * @param dt 経過時間（秒）
+   */
+  private followTarget(target: WorldPoint3, desiredHeight: number, kFollow: number, kZoom: number, dt: number): void {
+    const smooth = 1 - Math.exp(-kFollow * dt);
+    this.currentX += (target.x - this.currentX) * smooth;
+    this.currentY += (target.y - this.currentY) * smooth;
+    this.currentHeight += (desiredHeight - this.currentHeight) * (1 - Math.exp(-kZoom * dt));
+    // 注視点の高さは基準標高へ追従させる（初回はそのまま。坂道の上り下りで画面が揺れないよう平滑化する）
+    this.currentZ = this.currentZ === null ? target.z : this.currentZ + (target.z - this.currentZ) * smooth;
+  }
+
+  /**
    * 汎用シェイク発動
    *
    * 指定された振幅と持続時間でシェイクを開始する。現在より強い揺れであれば上書きする。
@@ -236,12 +352,12 @@ export class BaseCameraController {
 
     const kFollow = isDead && isAirborneOrMovingFast ? 5.5 : 8;
     const kZoom = isDead && isAirborneOrMovingFast ? 3.2 : 4;
-    const smooth = 1 - Math.exp(-kFollow * dt);
-    this.currentX += (desiredX - this.currentX) * smooth;
-    this.currentY += (desiredY - this.currentY) * smooth;
-    this.currentHeight += (desiredHeight - this.currentHeight) * (1 - Math.exp(-kZoom * dt));
-    // 注視点の高さは基準標高へ追従させる（初回はそのまま。坂道の上り下りで画面が揺れないよう平滑化する）
-    this.currentZ = this.currentZ === null ? targetZ : this.currentZ + (targetZ - this.currentZ) * smooth;
+    // 寄っている途中で倒れたら、寄りをやめて通常の追従へ戻す
+    if (isDead) this.spawnZoom = null;
+    const target = { x: desiredX, y: desiredY, z: targetZ };
+    if (!this.advanceSpawnZoom(target, desiredHeight, dt)) {
+      this.followTarget(target, desiredHeight, kFollow, kZoom, dt);
+    }
 
     const { shakeOffsetX, shakeOffsetY } = this.advanceShake(dt);
 
@@ -251,7 +367,7 @@ export class BaseCameraController {
       this.currentX,
       this.currentY,
       this.currentHeight,
-      this.currentZ,
+      this.currentZ ?? targetZ,
     );
 
     // Three.js 空間: X=worldX, Y=高度(Z), Z=worldY

@@ -17,7 +17,7 @@
 
 PC版ではデフォルト配置（Type1）のほか、旧作準拠のクラシック配置（Type2）、およびコントローラー配置がプリセットとして用意されている。
 
-> **本プロジェクトの実装**: プリセットは `type1`（Type1・矢印タンク。武器切替 `Z`/`X`/`1`〜`0`）と `casual`（カジュアル。キーボード＋マウス、徒歩はマウス方向へ即座に向き、車両はスマホ仮想スティック同等の直接操舵・`Shift` でバック）の 2 つ。Type2 は廃止。詳細は [shadow_sfx_and_casual_controls.md](./shadow_sfx_and_casual_controls.md) §3。
+> **本プロジェクトの実装**: プリセットは `type1`（Type1・矢印タンク。武器切替 `Z`/`X`/`1`〜`0`）と `casual`（カジュアル。キーボード＋マウス、徒歩はマウス方向へ即座に向き、車両はスマホ仮想スティック同等の直接操舵・`Shift` でバック）の 2 つ。Type2 は廃止。詳細は [shadow_sfx_and_casual_controls.md](./shadow_sfx_and_casual_controls.md) §3。コントローラの割り当ては [multiplayer_and_ui_controls.md](./multiplayer_and_ui_controls.md) §3.2。
 
 | 操作項目 | PC（Default） | PC（'Classic'） | PlayStation | Dreamcast | 主な機能（徒歩 / 車両） |
 | :--- | :--- | :--- | :--- | :--- | :--- |

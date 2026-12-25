@@ -149,11 +149,10 @@ describe('MatchAudioDirector', () => {
       hornDistance: 10,
       hornPan: -0.24,
       vehicleMusic: [],
+      otherEngines: [],
       rocketDistance: Infinity,
       rocketPan: 0,
-      trainActive: false,
-      trainSpeed: 0,
-      trainDistance: Infinity,
+      train: null,
       pedSignal: {
         signalId: null,
         mode: 'none',

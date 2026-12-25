@@ -18,27 +18,29 @@ const LABEL_MOVE = '移動 / 運転';
 const LABEL_ENTER_EXIT = '車に乗降';
 const LABEL_JUMP_BRAKE = 'ジャンプ / ブレーキ';
 const LABEL_WEAPON_SWITCH = '武器切替';
+const LABEL_ATTACK = '攻撃 / パンチ';
+const LABEL_SPECIAL = '特殊 / クラクション';
 
 /** プリセットごとのPCキー操作ガイド（shadow_sfx_and_casual_controls_spec §3） */
 const CONTROL_HELP_ROWS: Record<ControlPreset, ControlHelpRow[]> = {
   type1: [
     [LABEL_MOVE, '↑↓←→ / WASD'],
     ['通常歩行（減速）', 'Shift（押下中）'],
-    ['攻撃 / パンチ', 'Ctrl / J'],
+    [LABEL_ATTACK, 'Ctrl / J'],
     [LABEL_ENTER_EXIT, 'Enter / F'],
     [LABEL_JUMP_BRAKE, 'Space'],
     [LABEL_WEAPON_SWITCH, 'Z / X / 1〜0'],
-    ['特殊 / クラクション', 'Tab / E'],
+    [LABEL_SPECIAL, 'Tab / E'],
     ['ラジオ / ポーズ', 'R / Esc'],
   ],
   casual: [
     [LABEL_MOVE, 'WASD（徒歩:マウス照準）'],
     ['通常歩行 / 車両バック', 'Shift（押下中）'],
-    ['攻撃 / パンチ', '左クリック'],
+    [LABEL_ATTACK, '左クリック'],
     [LABEL_ENTER_EXIT, 'Enter / F'],
     [LABEL_JUMP_BRAKE, 'Space'],
     [LABEL_WEAPON_SWITCH, 'ホイール / 1〜0'],
-    ['特殊 / クラクション', '右クリック'],
+    [LABEL_SPECIAL, '右クリック'],
     ['ラジオ / ポーズ', 'R / Esc'],
   ],
 };
@@ -87,6 +89,18 @@ const TOUCH_CONTROL_HELP_ROWS: Record<ControlPreset, ControlHelpRow[]> = {
   ],
 };
 
+/** ゲームパッド（標準配置）の操作ガイド */
+const GAMEPAD_HELP_ROWS: ControlHelpRow[] = [
+  [LABEL_MOVE, '左スティック'],
+  ['向き / エイム', '右スティック'],
+  [LABEL_ATTACK, '右トリガー (RT)'],
+  [LABEL_JUMP_BRAKE, 'A'],
+  [LABEL_ENTER_EXIT, 'Y'],
+  [LABEL_SPECIAL, '左トリガー (LT)'],
+  [LABEL_WEAPON_SWITCH, 'LB / RB'],
+  ['後進（徒歩・車）', 'B'],
+];
+
 /** マップ設置アイテムの画像ガイド定義 */
 const PICKUP_HELP_ITEMS: PickupHelpItem[] = [
   { iconUrl: './assets/ui/icon_pickup_weapon.png', label: '武器', description: '銃器・火炎放射器・ロケット等を取得' },
@@ -119,6 +133,14 @@ export function getControlHelpRows(
   if (touchMode === 'plan_a') return baseRows;
   const modeRows = TOUCH_MODE_ACTION_ROWS[touchMode];
   return [baseRows[0], ...modeRows, ...baseRows.slice(3)];
+}
+
+/**
+ * ゲームパッドの操作ガイド行を返す
+ * @returns 操作名とボタンの行
+ */
+export function getGamepadHelpRows(): ControlHelpRow[] {
+  return GAMEPAD_HELP_ROWS;
 }
 
 /**

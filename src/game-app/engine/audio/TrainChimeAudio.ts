@@ -10,8 +10,24 @@ import { JRE_IKST_010_01_MML, type MmlNoteEvent, type ParsedDepartureMml, parseD
 const SAFE_MIN_GAIN = 0.0001;
 
 /** 電車チャイムの最大ゲインと可聴距離 [m] */
-export const TRAIN_CHIME_MAX_GAIN = 0.42;
-export const TRAIN_CHIME_MAX_DISTANCE = 110;
+export const TRAIN_CHIME_MAX_GAIN = 0.28;
+export const TRAIN_CHIME_MAX_DISTANCE = 75;
+/** 鳴り始めに聞こえなくても再生を始める距離 [m]（鳴っている間に車で近づけば途中から聞こえる） */
+export const TRAIN_CHIME_START_DISTANCE = 250;
+/** これ以下の音量は聞こえないものとして扱う */
+const INAUDIBLE_GAIN = 0.005;
+/** 再生中の音量を変えるときの時定数 [s] */
+const DISTANCE_GAIN_SMOOTH_SEC = 0.05;
+
+/** 再生中の駅の音 */
+export interface TrainChimePlayback {
+  /**
+   * 音の位置までの距離に合わせて音量を変える
+   * @param distanceMeters 距離 [m]
+   * @returns まだ鳴っているなら true（残響まで消えたら false）
+   */
+  setDistance(distanceMeters: number): boolean;
+}
 
 /** ATOS 7音アルペジオ仕様（E4 → A4 → E5 → B5 → E6 → A6短 → G#6） */
 export interface AtosNoteSpec {
@@ -175,6 +191,47 @@ function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
+/** 駅の音の PA・残響の設定 */
+interface StationPaConfig {
+  hpfHz: number;
+  peakHz: number;
+  peakGainDb: number;
+  lpfHz: number;
+  drive: number;
+  reverbWet: number;
+  rt60Sec: number;
+  irSeed: number;
+}
+
+/** 駅の音の種類 */
+type ChimeKind = 'approach' | 'departure';
+
+const STATION_PA_CONFIGS: Readonly<Record<ChimeKind, StationPaConfig>> = {
+  approach: {
+    hpfHz: 260,
+    peakHz: 2900,
+    peakGainDb: 4.0,
+    lpfHz: 7800,
+    drive: 1.8,
+    reverbWet: 0.34,
+    rt60Sec: 1.45,
+    irSeed: 20260408,
+  },
+  departure: {
+    hpfHz: 140,
+    peakHz: 2400,
+    peakGainDb: 4.5,
+    lpfHz: 7800,
+    drive: 1.45,
+    reverbWet: 0.36,
+    rt60Sec: 1.8,
+    irSeed: 20260101,
+  },
+};
+
+/** 発車メロディの音符を 1 フレームに予約する数（一度に千個を超えるノードを作ると、画面が止まる） */
+const NOTES_PER_FRAME = 12;
+
 /**
  * 駅ホーム PA EQ＋tanh 飽和＋プロシージャル残響の共通バスを構築する。
  * @param ctx AudioContext
@@ -186,23 +243,14 @@ function midiToFreq(midi: number): number {
  * @param config.lpfHz ローパスカットオフ [Hz]
  * @param config.drive tanh 飽和ドライブ
  * @param config.reverbWet 残響 Wet 量
- * @param config.rt60Sec 残響時間 [s]
- * @param config.irSeed IR 用シード
+ * @param impulse 残響のインパルス応答
  * @returns 入力バスノード
  */
 function createStationPaBus(
   ctx: BaseAudioContext,
   destination: AudioNode,
-  config: {
-    hpfHz: number;
-    peakHz: number;
-    peakGainDb: number;
-    lpfHz: number;
-    drive: number;
-    reverbWet: number;
-    rt60Sec: number;
-    irSeed: number;
-  },
+  config: StationPaConfig,
+  impulse: AudioBuffer,
 ): GainNode {
   const input = ctx.createGain();
   const hpf = ctx.createBiquadFilter();
@@ -226,7 +274,7 @@ function createStationPaBus(
   const wet = ctx.createGain();
   wet.gain.value = config.reverbWet;
   const convolver = ctx.createConvolver();
-  convolver.buffer = generateStationIR(ctx, config.rt60Sec, config.irSeed);
+  convolver.buffer = impulse;
 
   input.connect(hpf);
   hpf.connect(peak);
@@ -240,12 +288,30 @@ function createStationPaBus(
   return input;
 }
 
+/** 接近チャイムが残響まで消えるまでの時間 [s]（最後の音の開始 0.9 + 音 2.54 + 残響 1.45） */
+const APPROACH_TOTAL_SEC = 4.9;
+/** 発車メロディの最後の音符の後、余韻（1.54 以下）と残響（1.8）が消えるまでの時間 [s] */
+const DEPARTURE_TAIL_SEC = 3.4;
+
+/** 駅の音の出力 */
+interface ChimePaBus {
+  /** 距離で音量を変えるバス */
+  busGain: GainNode;
+  /** 音を入れるノード */
+  input: GainNode;
+}
+
 /**
  * 電車到着前の ATOS 型接近チャイムと発車時の JRE-IKST-010-01 発車メロディを再生するシンセ。
  */
 export class TrainChimeSynth {
   private readonly noiseBuf: AudioBuffer;
   private readonly parsedDeparture: ParsedDepartureMml;
+  /** 鳴り始める順に並べた、発車メロディの音符 */
+  private readonly departureNotes: readonly MmlNoteEvent[];
+  private readonly impulses: Partial<Record<ChimeKind, AudioBuffer>> = {};
+  /** 鳴り終わって、次に使い回せる PA バス（残響の準備が重いため） */
+  private readonly idleBuses: Record<ChimeKind, ChimePaBus[]> = { approach: [], departure: [] };
   private lastApproachAtMs = -Infinity;
   private lastDepartureAtMs = -Infinity;
 
@@ -261,81 +327,141 @@ export class TrainChimeSynth {
   ) {
     this.noiseBuf = generateNoiseBuffer(ctx, 0.08, 918273);
     this.parsedDeparture = parseDepartureMml(departureMml);
+    this.departureNotes = [...this.parsedDeparture.events].sort((a, b) => a.startStep - b.startStep);
   }
 
   /**
-   * 再生ゲイン付き PA バスを構築する共通ヘルパー。
-   * @param gain 再生ゲイン
-   * @param config PA/残響設定
-   * @param config.hpfHz ハイパス周波数 [Hz]
-   * @param config.peakHz ピーキング周波数 [Hz]
-   * @param config.peakGainDb ピーキングゲイン [dB]
-   * @param config.lpfHz ローパス周波数 [Hz]
-   * @param config.drive tanh ドライブ
-   * @param config.reverbWet 残響 Wet 量
-   * @param config.rt60Sec 残響時間 [s]
-   * @param config.irSeed IR シード
-   * @returns 入力バスノード
+   * 駅の音が鳴る瞬間にまとめて計算しないよう、先に残響を作っておく
+   * @returns 1 つずつ呼び出す処理
    */
-  private createChimePaBus(gain: number, config: Parameters<typeof createStationPaBus>[2]): GainNode {
+  prepareSteps(): Array<() => void> {
+    return (['approach', 'departure'] as const).flatMap((kind) => [
+      () => void this.getImpulse(kind),
+      () => void this.idleBuses[kind].push(this.createChimePaBus(kind)),
+    ]);
+  }
+
+  /**
+   * 残響のインパルス応答（初めて使うときに作り、使い回す）
+   * @param kind 駅の音の種類
+   * @returns インパルス応答
+   */
+  private getImpulse(kind: ChimeKind): AudioBuffer {
+    const { rt60Sec, irSeed } = STATION_PA_CONFIGS[kind];
+    return (this.impulses[kind] ??= generateStationIR(this.ctx, rt60Sec, irSeed));
+  }
+
+  /**
+   * 音量を変えられる PA バスを作る（出力へは、鳴らすときにつなぐ）
+   * @param kind 駅の音の種類
+   * @returns 入力バスノードと、音量を変えるバス
+   */
+  private createChimePaBus(kind: ChimeKind): ChimePaBus {
     const busGain = this.ctx.createGain();
-    busGain.gain.value = Math.min(1, gain);
-    busGain.connect(this.destination);
-    return createStationPaBus(this.ctx, busGain, config);
+    return { busGain, input: createStationPaBus(this.ctx, busGain, STATION_PA_CONFIGS[kind], this.getImpulse(kind)) };
+  }
+
+  /**
+   * 空いている PA バスを出力へつなぐ（無ければ作る）
+   * @param kind 駅の音の種類
+   * @param gain 再生ゲイン
+   * @returns PA バス
+   */
+  private openBus(kind: ChimeKind, gain: number): ChimePaBus {
+    const bus = this.idleBuses[kind].pop() ?? this.createChimePaBus(kind);
+    bus.busGain.gain.cancelScheduledValues(0);
+    bus.busGain.gain.value = Math.min(1, gain);
+    bus.busGain.connect(this.destination);
+    return bus;
+  }
+
+  /**
+   * 再生中の音量を距離で変えるための操作を作る。鳴り終わった PA バスは、次の再生で使い回す。
+   * @param kind 駅の音の種類
+   * @param bus PA バス
+   * @param endSec 残響まで消える時刻 [s]
+   * @param scheduleMore 残りの音符を 1 フレーム分予約する処理
+   * @returns 再生中の音
+   */
+  private createPlayback(
+    kind: ChimeKind,
+    bus: ChimePaBus,
+    endSec: number,
+    scheduleMore?: () => void,
+  ): TrainChimePlayback {
+    const { busGain } = bus;
+    let current = busGain.gain.value;
+    let isOpen = true;
+    return {
+      /**
+       * @param distanceMeters 距離 [m]
+       * @returns まだ鳴っているなら true
+       */
+      setDistance: (distanceMeters) => {
+        if (this.ctx.currentTime >= endSec) {
+          if (isOpen) {
+            busGain.disconnect(this.destination);
+            this.idleBuses[kind].push(bus);
+          }
+          isOpen = false;
+          return false;
+        }
+        scheduleMore?.();
+        const gain = computeTrainChimeGain(distanceMeters);
+        if (gain !== current) {
+          current = gain;
+          busGain.gain.setTargetAtTime(gain, this.ctx.currentTime, DISTANCE_GAIN_SMOOTH_SEC);
+        }
+        return true;
+      },
+    };
   }
 
   /**
    * ATOS 型 7 音接近チャイムを再生する。
    * @param gain 再生ゲイン (0..1)
    * @param nowMs 重複抑止用の現在時刻 [ms]
-   * @returns 実際に発音を開始した場合は true
+   * @returns 再生中の音（重複のため鳴らさない場合は null）
    */
-  playApproachChime(gain: number, nowMs = Date.now()): boolean {
-    if (gain <= 0.005 || nowMs - this.lastApproachAtMs < 2500) return false;
-    this.lastApproachAtMs = nowMs;
-    const paInput = this.createChimePaBus(gain, {
-      hpfHz: 260,
-      peakHz: 2900,
-      peakGainDb: 4.0,
-      lpfHz: 7800,
-      drive: 1.8,
-      reverbWet: 0.34,
-      rt60Sec: 1.45,
-      irSeed: 20260408,
-    });
+  playApproachChime(gain: number, nowMs = Date.now()): TrainChimePlayback | null {
+    if (nowMs - this.lastApproachAtMs < 2500) return null;
+    if (gain > INAUDIBLE_GAIN) this.lastApproachAtMs = nowMs;
+    const bus = this.openBus('approach', gain);
     const startBase = this.ctx.currentTime + 0.02;
     for (const note of ATOS_CHIME_NOTES) {
-      this.scheduleAtosNote(note, startBase + note.offsetSec, paInput);
+      this.scheduleAtosNote(note, startBase + note.offsetSec, bus.input);
     }
-    return true;
+    return this.createPlayback('approach', bus, startBase + APPROACH_TOTAL_SEC);
   }
 
   /**
-   * JRE-IKST-010-01 発車メロディを再生する。
+   * JRE-IKST-010-01 発車メロディを再生する。音符は、戻り値の setDistance を呼ぶたびに少しずつ先に予約する。
    * @param gain 再生ゲイン (0..1)
    * @param nowMs 重複抑止用の現在時刻 [ms]
-   * @returns 実際に発音を開始した場合は true
+   * @returns 再生中の音（重複のため鳴らさない場合は null）
    */
-  playDepartureMelody(gain: number, nowMs = Date.now()): boolean {
-    if (gain <= 0.005 || nowMs - this.lastDepartureAtMs < 4000) return false;
-    this.lastDepartureAtMs = nowMs;
-    const paInput = this.createChimePaBus(gain, {
-      hpfHz: 140,
-      peakHz: 2400,
-      peakGainDb: 4.5,
-      lpfHz: 7800,
-      drive: 1.45,
-      reverbWet: 0.36,
-      rt60Sec: 1.8,
-      irSeed: 20260101,
-    });
+  playDepartureMelody(gain: number, nowMs = Date.now()): TrainChimePlayback | null {
+    if (nowMs - this.lastDepartureAtMs < 4000) return null;
+    if (gain > INAUDIBLE_GAIN) this.lastDepartureAtMs = nowMs;
+    const bus = this.openBus('departure', gain);
     const stepSec = 60 / this.parsedDeparture.bpm / 4;
     const startBase = this.ctx.currentTime + 0.02;
-    for (const ev of this.parsedDeparture.events) {
-      const track = JRE_TRACK_CONFIGS[ev.trackIndex];
-      this.scheduleDepartureNote(ev, track, ev.durationSteps * stepSec, startBase + ev.startStep * stepSec, paInput);
-    }
-    return true;
+    let next = 0;
+    /** 次の 1 フレーム分の音符を予約する */
+    const scheduleMore = (): void => {
+      const batch = this.departureNotes.slice(next, next + NOTES_PER_FRAME);
+      next += batch.length;
+      for (const ev of batch) {
+        const startTime = startBase + ev.startStep * stepSec;
+        // 処理が長く止まって鳴らす時刻を過ぎた音符は飛ばす（遅れてまとめて鳴らさない）
+        if (startTime < this.ctx.currentTime) continue;
+        const track = JRE_TRACK_CONFIGS[ev.trackIndex];
+        this.scheduleDepartureNote(ev, track, ev.durationSteps * stepSec, startTime, bus.input);
+      }
+    };
+    scheduleMore();
+    const endSec = startBase + this.parsedDeparture.totalSteps * stepSec + DEPARTURE_TAIL_SEC;
+    return this.createPlayback('departure', bus, endSec, scheduleMore);
   }
 
   /**

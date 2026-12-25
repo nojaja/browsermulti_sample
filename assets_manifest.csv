@@ -138,7 +138,6 @@ assets/sfx/siren_police_jp.wav,se,Self-made (JP Police Siren Synth),-,Project Te
 assets/sfx/siren_ambulance_jp.wav,se,Self-made (JP Ambulance Siren Synth),-,Project Team,Original,false,true,Japanese ambulance hi-lo siren loop (Normalized -12 LUFS, 22050Hz Mono WAV)
 assets/sfx/horn_car.wav,se,Self-made (Vehicle Horn Synth),-,Project Team,Original,false,true,Standard dual-tone car horn loop (Normalized -12 LUFS, 22050Hz Mono WAV)
 assets/sfx/horn_truck.wav,se,Self-made (Heavy Air Horn Synth),-,Project Team,Original,false,true,Heavy truck/bus dual-tone air horn loop (Normalized -12 LUFS, 22050Hz Mono WAV)
-assets/sfx/train_loop.wav,se,Self-made (Yamanote Train Synth),-,Project Team,Original,false,true,Railway joint clack and motor loop (Normalized -12 LUFS, 22050Hz Mono WAV)
 assets/sfx/city_ambience.wav,se,Self-made (Urban Ambience Synth),-,Project Team,Original,false,true,Tokyo urban traffic ambience loop (Normalized -12 LUFS, 22050Hz Mono WAV)
 assets/sfx/shot_pistol.wav,se,Self-made (Procedural Weapon SFX),-,Project Team,Original,false,true,Pistol shot (Normalized -12 LUFS, 22050Hz Mono WAV)
 assets/sfx/shot_smg.wav,se,Self-made (Procedural Weapon SFX),-,Project Team,Original,false,true,SMG shot (Normalized -12 LUFS, 22050Hz Mono WAV)

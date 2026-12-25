@@ -2,6 +2,7 @@ import { parkingLocalToWorld } from '../../../domain/placement/parkingLots';
 import { getProjectParkingLots } from '../../../domain/placement/streetFront';
 import { type BusStopPlacement, planBusStops } from '../../../domain/road/busStops';
 import type { LaneNetwork } from '../../../domain/road/laneNetwork';
+import type { RoadSurfaceQuery } from '../../../domain/road/walkSurface';
 import {
   CHUNK_METERS,
   type MapProject,
@@ -17,11 +18,16 @@ import { VEHICLES, type VehicleCategory, type VehicleSpec } from '../constants';
 import type { GameRandom } from '../GameRandom';
 import type { VehicleActor } from '../VehicleActor';
 import type { HudNoticeEvent, NpcPedestrian, PlayerEntity, ScorePopupEvent } from '../WorldTypes';
+import {
+  isAtMissionDestination,
+  MISSION_MARKER_SIZE_METERS,
+  type MissionMarkerFrame,
+  missionVehicleLength,
+  resolveMissionMarkerFrame,
+} from './MissionMarkerFrame';
+import { findOffRoadSpot, findSidewalkSpot, type WaitingSpotQuery } from './MissionWaitingSpot';
 import { beginEnter, beginExit, stepBoarding } from './vehicle/VehicleBoarding';
 import { vehicleObbSurfaceDist } from './vehicle/VehicleObbGeometry';
-
-/** 目的地マーカーの正方形サイズ（一辺メートル） */
-export const MISSION_MARKER_SIZE_METERS = 7.0;
 
 /** 通常車両の目的地到達とみなす判定半径（m） */
 export const MISSION_ARRIVAL_RADIUS_METERS = 5.5;
@@ -156,6 +162,8 @@ export interface VehicleMissionState {
   destZ: number;
   destYaw: number;
   destKind: MissionDestinationKind;
+  /** 目的地マーカーの枠（目的地の無い間と、古いリプレイには無い） */
+  marker?: MissionMarkerFrame;
   distanceMeters: number;
   /** 待機NPC / 乗り込み中NPC / 降車中NPC のID */
   npcId: string | null;
@@ -209,6 +217,8 @@ export interface MissionWorldPort {
   readonly map: CityMapData;
   readonly project: MapProject | null;
   readonly laneNetwork: LaneNetwork | null;
+  /** 描画と同じ車道・歩道の範囲（地形の無いマップでは null） */
+  readonly roadSurfaces?: RoadSurfaceQuery | null;
   readonly random: GameRandom;
   readonly players: Map<string, PlayerEntity>;
   readonly vehicles: Map<string, VehicleActor>;
@@ -821,8 +831,7 @@ export class VehicleMissionSystem {
     }
 
     if (mission.mode !== 'delivery' || mission.phase !== 'driving') return;
-    const distToDest = Math.hypot(vehicle.x - mission.destX, vehicle.y - mission.destY);
-    if (distToDest > MISSION_ARRIVAL_RADIUS_METERS) return;
+    if (!isAtMissionDestination(mission, vehicle.x, vehicle.y, MISSION_ARRIVAL_RADIUS_METERS)) return;
 
     mission.phase = 'boarding';
     mission.phaseElapsedSec = 0;
@@ -913,13 +922,7 @@ export class VehicleMissionSystem {
     if (!dest) return;
 
     const destZ = this.port.getGroundElevationAt(dest.x, dest.y);
-    const standPos = resolveSafeSidePosition(
-      this.port,
-      dest.x,
-      dest.y,
-      dest.yaw,
-      MISSION_MARKER_SIZE_METERS * 0.5 + 1.2,
-    );
+    const standPos = this.resolveWaitingPosition(vehicle, dest);
     const standZ = this.port.getGroundElevationAt(standPos.x, standPos.y, destZ);
     const npcId = this.port.nextEntityId('mission_npc');
     const npc = new NpcPedestrianActor({
@@ -1024,6 +1027,7 @@ export class VehicleMissionSystem {
       destZ,
       destYaw: dest.yaw,
       destKind: dest.kind,
+      marker: this.resolveMarkerFrame(vehicle, dest),
       distanceMeters: Math.hypot(dest.x - vehicle.x, dest.y - vehicle.y),
       npcId,
       phase: 'driving',
@@ -1166,8 +1170,8 @@ export class VehicleMissionSystem {
       this.assignTaxiPickup(mission, vehicle);
       return;
     }
-    const dist = Math.hypot(vehicle.x - mission.destX, vehicle.y - mission.destY);
-    if (!mission.activePlayerId || !isStopped || dist > TAXI_ARRIVAL_RADIUS_METERS) return;
+    if (!mission.activePlayerId || !isStopped) return;
+    if (!isAtMissionDestination(mission, vehicle.x, vehicle.y, TAXI_ARRIVAL_RADIUS_METERS)) return;
     mission.phase = 'waiting_passenger';
     mission.phaseElapsedSec = 0;
   }
@@ -1191,8 +1195,8 @@ export class VehicleMissionSystem {
         this.stepTaxiWaitingPassenger(mission, vehicle, dt);
         return;
       case 'driving': {
-        const dist = Math.hypot(vehicle.x - mission.destX, vehicle.y - mission.destY);
-        if (mission.activePlayerId && isStopped && dist <= TAXI_ARRIVAL_RADIUS_METERS) {
+        const arrived = isAtMissionDestination(mission, vehicle.x, vehicle.y, TAXI_ARRIVAL_RADIUS_METERS);
+        if (mission.activePlayerId && isStopped && arrived) {
           this.beginTaxiAlighting(mission, vehicle);
         }
         return;
@@ -1221,13 +1225,7 @@ export class VehicleMissionSystem {
       return;
     }
     const destZ = this.port.getGroundElevationAt(pick.x, pick.y);
-    const standPos = resolveSafeSidePosition(
-      this.port,
-      pick.x,
-      pick.y,
-      pick.yaw,
-      MISSION_MARKER_SIZE_METERS * 0.5 + 1.2,
-    );
+    const standPos = this.resolveWaitingPosition(vehicle, pick);
     const npcId = this.port.nextEntityId('taxi_passenger');
     this.port.pedestrians.push(
       new NpcPedestrianActor({
@@ -1251,6 +1249,69 @@ export class VehicleMissionSystem {
   }
 
   /**
+   * 目的地マーカーの枠を決める。
+   * @param vehicle 対象車両
+   * @param dest 目的地
+   * @returns 枠
+   */
+  private resolveMarkerFrame(vehicle: VehicleActor, dest: MissionDestinationCandidate): MissionMarkerFrame {
+    return resolveMissionMarkerFrame(this.port, dest, missionVehicleLength(vehicle, this.port.vehicles));
+  }
+
+  /**
+   * 待機NPCの立ち位置を決める。車道の目的地では近くの歩道、それ以外は枠のすぐ外にし、車道の上には立たせない。
+   * @param vehicle 対象車両
+   * @param dest 目的地
+   * @returns 立ち位置
+   */
+  private resolveWaitingPosition(vehicle: VehicleActor, dest: MissionDestinationCandidate): { x: number; y: number } {
+    const frame = this.resolveMarkerFrame(vehicle, dest);
+    const query = this.waitingSpotQuery();
+    if (!query) return this.resolveBesideFrame(frame, dest);
+    if (dest.kind !== 'road') {
+      const beside = this.resolveBesideFrame(frame, dest);
+      if (!query.surfaces.isRoad(beside.x, beside.y)) return beside;
+    }
+    return (
+      findSidewalkSpot(query, frame, dest) ?? findOffRoadSpot(query, frame) ?? this.resolveBesideFrame(frame, dest)
+    );
+  }
+
+  /**
+   * NPC の立ち位置を探すための、路面と障害物の情報を返す。
+   * @returns 路面と障害物（路面の情報が無いマップでは null）
+   */
+  private waitingSpotQuery(): WaitingSpotQuery | null {
+    const surfaces = this.port.roadSurfaces;
+    if (!surfaces) return null;
+    const bounds = resolvePlayableBounds(this.port);
+    const margin = bounds?.hasBorder ? 1.5 : 0;
+    return {
+      surfaces,
+      /**
+       * プレイ範囲の中で、障害物に当たらない地点か
+       * @param x X座標
+       * @param y Y座標
+       * @returns 立てるなら true
+       */
+      canStand: (x, y) => isInsidePlayableArea(x, y, bounds, margin) && !this.port.isPointBlocked(x, y, 0.5),
+    };
+  }
+
+  /**
+   * 目的地マーカーの枠のすぐ外（目的地に近い側）の地点を返す。
+   * @param frame 枠
+   * @param dest 目的地
+   * @returns 地点
+   */
+  private resolveBesideFrame(frame: MissionMarkerFrame, dest: MissionDestinationCandidate): { x: number; y: number } {
+    const { x, y, yaw, size } = frame;
+    // 車道いっぱいの枠では、目的地の車線がある側の歩道で待たせる（反対側だと車道を渡り切れない）
+    const across = (dest.y - y) * Math.cos(yaw) - (dest.x - x) * Math.sin(yaw);
+    return resolveSafeSidePosition(this.port, x, y, across < -0.01 ? yaw + Math.PI : yaw, size * 0.5 + 1.2);
+  }
+
+  /**
    * ミッションの目的地（マーカー）を設定する。
    * @param mission ミッション状態
    * @param vehicle 対象車両
@@ -1270,6 +1331,7 @@ export class VehicleMissionSystem {
     mission.destZ = destZ;
     mission.destYaw = dest.yaw;
     mission.destKind = dest.kind;
+    mission.marker = this.resolveMarkerFrame(vehicle, dest);
     mission.distanceMeters = Math.hypot(dest.x - vehicle.x, dest.y - vehicle.y);
     mission.phaseElapsedSec = 0;
     mission.hasDestination = true;
@@ -1391,8 +1453,8 @@ export class VehicleMissionSystem {
         this.stepBusWaitingPassenger(mission, vehicle, dt);
         return;
       case 'driving': {
-        const dist = Math.hypot(vehicle.x - mission.destX, vehicle.y - mission.destY);
-        if (mission.activePlayerId && isStopped && dist <= BUS_STOP_STOP_RADIUS_METERS) {
+        const arrived = isAtMissionDestination(mission, vehicle.x, vehicle.y, BUS_STOP_STOP_RADIUS_METERS);
+        if (mission.activePlayerId && isStopped && arrived) {
           this.beginBusAlighting(mission, vehicle);
         }
         return;
@@ -1495,17 +1557,9 @@ export class VehicleMissionSystem {
    */
   private assignBusDestination(mission: VehicleMissionState, vehicle: VehicleActor, stop: BusStopPlacement): void {
     const destZ = this.port.getGroundElevationAt(stop.bayCenterX, stop.bayCenterY);
-    mission.startX = vehicle.x;
-    mission.startY = vehicle.y;
-    mission.destX = stop.bayCenterX;
-    mission.destY = stop.bayCenterY;
-    mission.destZ = destZ;
-    mission.destYaw = stop.headingRad;
-    mission.destKind = 'road';
-    mission.distanceMeters = Math.hypot(stop.bayCenterX - vehicle.x, stop.bayCenterY - vehicle.y);
+    const dest = { x: stop.bayCenterX, y: stop.bayCenterY, yaw: stop.headingRad, kind: 'road' } as const;
+    this.setMissionDestination(mission, vehicle, dest, destZ);
     mission.phase = 'driving';
-    mission.phaseElapsedSec = 0;
-    mission.hasDestination = true;
     mission.rewardPlayerId = mission.activePlayerId;
   }
 
@@ -1816,8 +1870,7 @@ export class VehicleMissionSystem {
    */
   private stepAdTruckMission(mission: VehicleMissionState, vehicle: VehicleActor): void {
     if (!mission.activePlayerId) return;
-    const dist = Math.hypot(vehicle.x - mission.destX, vehicle.y - mission.destY);
-    if (dist > ADTRUCK_PASS_RADIUS_METERS) return;
+    if (!isAtMissionDestination(mission, vehicle.x, vehicle.y, ADTRUCK_PASS_RADIUS_METERS)) return;
 
     this.grantReward(mission.activePlayerId, mission, vehicle, '宣伝通過！');
     mission.checkpointsCleared += 1;
@@ -1828,14 +1881,7 @@ export class VehicleMissionSystem {
       return;
     }
     mission.id = this.port.nextEntityId('mission');
-    mission.startX = vehicle.x;
-    mission.startY = vehicle.y;
-    mission.destX = next.x;
-    mission.destY = next.y;
-    mission.destZ = this.port.getGroundElevationAt(next.x, next.y);
-    mission.destYaw = next.yaw;
-    mission.destKind = next.kind;
-    mission.distanceMeters = Math.hypot(next.x - vehicle.x, next.y - vehicle.y);
+    this.setMissionDestination(mission, vehicle, next, this.port.getGroundElevationAt(next.x, next.y));
     this.pushEvent('started', mission);
   }
 

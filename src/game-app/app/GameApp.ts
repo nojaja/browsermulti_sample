@@ -34,6 +34,7 @@ import { NotificationStack } from '../ui/NotificationStack';
 import { detectTouchDevice } from '../ui/orientation';
 import { ScoreHudManager } from '../ui/ScoreHudController';
 import { PlayerPointerOverlay } from '../ui/ScreenPointer';
+import { BackgroundFrames } from './BackgroundFrames';
 import { buildSeedReproUrl, resolveMatchSeed } from './DebugSeed';
 import { GameReplayControls } from './GameReplayControls';
 import { QUALITY_MAX_DPR } from './GameSceneRuntime';
@@ -495,7 +496,16 @@ export class GameApp extends GameReplayControls {
     });
     registerListener(window, 'blur', () => {
       this.touchOverlay.reset();
+      // 離したことが届かなくなるので、押したままの操作をやめる
+      this.input.releaseAll();
     });
+    /** 電話・画面の切り替えなどで止められた音を、戻ってきたときに再開する */
+    const resumeAudio = () => {
+      this.audio.resumeIfStopped();
+    };
+    registerListener(window, 'focus', resumeAudio);
+    registerListener(window, 'pageshow', resumeAudio);
+    registerListener(document, 'visibilitychange', resumeAudio);
     /** 画面回転とレンダラー・カメラのサイズを更新する */
     const onViewportResize = () => {
       this.updateViewportRotation();
@@ -885,7 +895,7 @@ export class GameApp extends GameReplayControls {
     await this.waitForSpriteAssetsReady(loadingUi.update);
     if (lp) {
       lp.loading = false;
-      this.cameraCtrl?.snapTo(lp.x, lp.y);
+      this.focusSpawnCamera(lp);
     }
     if (this.guestEventChannel?.readyState === 'open') {
       this.guestEventChannel.send(JSON.stringify({ type: 'player_ready', peerId: this.localPlayerId }));
@@ -1002,10 +1012,20 @@ export class GameApp extends GameReplayControls {
       localPlayer.loading = false;
     }
     if (focusTarget) {
-      this.cameraCtrl?.snapTo(focusTarget.x, focusTarget.y);
+      this.focusSpawnCamera(focusTarget);
     }
     this.mountHud();
     this.startGameLoop();
+  }
+
+  /**
+   * 開始時のカメラを追従対象へ合わせ、自分が参加しているときは広域表示から寄る
+   * @param target 追従対象のプレイヤー
+   */
+  private focusSpawnCamera(target: PlayerEntity): void {
+    this.cameraCtrl?.snapTo(target.x, target.y);
+    if (!this.isSpectator) this.startSpawnZoomFromMapCenter();
+    this.spawnZoomArmed = false;
   }
 
   /**
@@ -1237,13 +1257,13 @@ export class GameApp extends GameReplayControls {
     let lastSampledInput: PlayerInputState | null = null;
 
     /**
-     * 処理名: フレーム更新コールバック
+     * 処理名: フレーム更新
      * 処理概要: 経過時間を蓄積して固定ティックでワールドを更新し、通信同期・描画・HUD更新を実行する。
      * 実装理由: 毎フレームのアニメーションループで入力・物理・ネットワーク・描画を統合処理するため。
-     * @param now requestAnimationFrameから渡される現在時刻（ミリ秒）
+     * @param now 現在時刻（ミリ秒）
+     * @param isBackground 画面が隠れていて、描画を省くか
      */
-    const frame = (now: number) => {
-      this.rafId = requestAnimationFrame(frame);
+    const runFrame = (now: number, isBackground: boolean) => {
       if (!this.world || !this.renderer || !this.scene || !this.cameraCtrl || !this.spriteRenderer) return;
 
       const rawDtMs = Math.max(0.5, now - lastTime);
@@ -1272,16 +1292,34 @@ export class GameApp extends GameReplayControls {
         applyInterpolatedSnapshot(this.world, interpolated);
       }
 
-      const local = this.resolveFocusPlayer();
-      this.updateBotGoalOverlay(local, rawDt);
-      if (local) {
-        this.updateLocalPlayerPresentation(local, rawDt, lastSampledInput);
-      }
-
-      this.updateWorldHudAndRender(local, rawDt);
+      this.presentFrame(rawDt, lastSampledInput, isBackground);
       this.handleMatchEndIfFinished();
     };
+    /**
+     * requestAnimationFrame のコールバック
+     * @param now 現在時刻（ミリ秒）
+     */
+    const frame = (now: number) => {
+      this.rafId = requestAnimationFrame(frame);
+      this.backgroundFrames?.noteFrame();
+      runFrame(now, false);
+    };
+    this.backgroundFrames = new BackgroundFrames((now) => runFrame(now, true));
     this.rafId = requestAnimationFrame(frame);
+  }
+
+  /**
+   * 進めたワールドの状態を、音・カメラ・画面へ反映する
+   * @param rawDt フレーム経過時間（秒）
+   * @param lastSampledInput 直近の入力状態
+   * @param isBackground 画面が隠れていて、描画を省くか
+   */
+  private presentFrame(rawDt: number, lastSampledInput: PlayerInputState | null, isBackground: boolean): void {
+    const local = this.resolveFocusPlayer();
+    this.updateBotGoalOverlay(local, rawDt);
+    if (local) this.updateLocalPlayerPresentation(local, rawDt, lastSampledInput);
+    if (isBackground) this.updateWithoutRendering(local, rawDt);
+    else this.updateWorldHudAndRender(local, rawDt);
   }
 
   /**
@@ -1584,9 +1622,11 @@ export class GameApp extends GameReplayControls {
   }
 
   /**
-   * FPS オーバーレイと F3 キーリスナを解放する
+   * フレームの予約・FPS オーバーレイ・F3 キーリスナを解放する
    */
   private cleanupFpsOverlay(): void {
+    this.backgroundFrames?.dispose();
+    this.backgroundFrames = null;
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;

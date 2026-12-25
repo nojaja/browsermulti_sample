@@ -69,7 +69,7 @@ interface LoopReplayDebugAccess {
   v3SeeThrough: { uOccludedFactor: { value: number } } | null;
   input: {
     sampleState: () => { seq: number; moveX: number; moveY: number; aimAngle: number; actions: number };
-    getTouchAimPreview: () => { active: boolean; angleRad: number | null };
+    getAimPreview: () => { active: boolean; angleRad: number | null };
   };
   audioDirector: {
     processHostAudioEvents: (...args: unknown[]) => void;
@@ -183,10 +183,10 @@ describe('GameApp のゲームループ・リプレイ・デバッグ API', () =
     expect(app.resolveFocusPlayer()?.id).toBe('p1');
 
     // buildAimCrosshair
-    vi.spyOn(app.input, 'getTouchAimPreview').mockReturnValueOnce({ active: false, angleRad: 0 });
+    vi.spyOn(app.input, 'getAimPreview').mockReturnValueOnce({ active: false, angleRad: 0 });
     expect(app.buildAimCrosshair(p1)).toBeNull();
 
-    vi.spyOn(app.input, 'getTouchAimPreview').mockReturnValue({ active: true, angleRad: Math.PI / 2 });
+    vi.spyOn(app.input, 'getAimPreview').mockReturnValue({ active: true, angleRad: Math.PI / 2 });
     p1.alive = false;
     expect(app.buildAimCrosshair(p1)).toBeNull();
     p1.alive = true;

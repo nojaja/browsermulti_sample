@@ -6,7 +6,13 @@
  * - 2 本ずつを上り・下りの組にして、列車が走る線路（RailTrack）を作る
  */
 import { offsetPolyline, type Vec2 } from '../road/centerline';
-import { buildRailArcLengths, type RailTrack, type RailTrackPoint, sampleRailTrackAtDistance } from './trainTracks';
+import {
+  buildRailArcLengths,
+  type RailStructure,
+  type RailTrack,
+  type RailTrackPoint,
+  sampleRailTrackAtDistance,
+} from './trainTracks';
 
 /** 隣り合う線路の中心の間隔 [m] */
 export const RAIL_TRACK_SPACING = 3.2;
@@ -58,6 +64,8 @@ export function pairRailArms(arms: readonly RailArm[]): Array<[string, string]> 
 export interface RailSection {
   points: RailTrackPoint[];
   trackCount: number;
+  /** 線路の構造（省略時は地上） */
+  structure?: RailStructure;
 }
 
 /** 横の位置つきの点 */
@@ -118,6 +126,17 @@ function shiftSideways(points: readonly OffsetPoint[], closed: boolean): RailTra
 }
 
 /**
+ * 線分ごとの構造を、点を逆順にした線路の並びに合わせる
+ * @param structures 線分ごとの構造（環状線は、最後の点から最初の点への線分が末尾）
+ * @param closed 環状線か
+ * @returns 逆向きの線分ごとの構造
+ */
+function reverseStructures(structures: readonly RailStructure[], closed: boolean): RailStructure[] {
+  const last = closed ? structures.length - 1 : structures.length;
+  return [...structures.slice(0, last).reverse(), ...structures.slice(last)];
+}
+
+/**
  * つながった線路の区間から、列車が走る線路を 1 本ずつ作る。
  * 1 本なら往復で使い、2 本以上は左から 2 本ずつを上り（路線の向き）と下り（逆向き。点を逆順にする）の組にする。
  * 本数の違う区間がつながるときは、少ない方の本数を中央寄りの線路に割り当てる。
@@ -129,17 +148,31 @@ function shiftSideways(points: readonly OffsetPoint[], closed: boolean): RailTra
 export function buildRailLineTracks(id: string, sections: readonly RailSection[], closed: boolean): RailTrack[] {
   const count = Math.min(...sections.map((s) => s.trackCount));
   const n = sections.length;
+  const isGround = sections.every((s) => !s.structure?.viaduct && !s.structure?.tunnel);
   return Array.from({ length: count }, (_, k): RailTrack => {
     const offsets = sections.map((s) => railTrackOffsets(s.trackCount)[Math.floor((s.trackCount - count) / 2) + k]);
+    const segmentStructures: RailStructure[] = [];
     const centers = sections.flatMap((s, i) => {
       const before = offsets[closed ? (i + n - 1) % n : i - 1];
       const after = offsets[closed ? (i + 1) % n : i + 1];
-      return offsetSection(s.points, offsets[i], before, after).slice(i === 0 ? 0 : 1);
+      const line = offsetSection(s.points, offsets[i], before, after);
+      const structure = s.structure ?? { viaduct: false, tunnel: false };
+      segmentStructures.push(...line.slice(1).map(() => structure));
+      return line.slice(i === 0 ? 0 : 1);
     });
     if (closed) centers.pop();
     const points = shiftSideways(centers, closed);
-    if (count === 1) return { id, points, closed };
+    if (count === 1) return { id, points, closed, ...(isGround ? {} : { segmentStructures }) };
     const pairedTrackId = `${id}#${k % 2 === 0 ? k + 2 : k}`;
-    return { id: `${id}#${k + 1}`, points: k % 2 === 0 ? points : points.reverse(), closed, pairedTrackId };
+    const isReversed = k % 2 !== 0;
+    return {
+      id: `${id}#${k + 1}`,
+      points: isReversed ? points.reverse() : points,
+      closed,
+      pairedTrackId,
+      ...(isGround
+        ? {}
+        : { segmentStructures: isReversed ? reverseStructures(segmentStructures, closed) : segmentStructures }),
+    };
   });
 }

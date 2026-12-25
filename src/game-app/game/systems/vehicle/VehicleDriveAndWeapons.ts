@@ -413,17 +413,35 @@ export class VehicleDriveController {
       };
     }
 
-    const mag = Math.min(1, Math.hypot(input.moveX, input.moveY));
-    if (mag < 0.05) {
-      return { throttle: 0, rawSteer: 0 };
-    }
-    if (specialHeld && isWaterCannon) {
-      return { throttle: mag, rawSteer: 0 };
-    }
+    return this.resolveDirectSteer(v, input, forwardSpeed, specialHeld && isWaterCannon);
+  }
 
-    const targetAngle = Math.atan2(input.moveY, input.moveX);
+  /**
+   * 進みたい向きを直接指定する操作（スティック・カジュアル）のスロットルとステアリングを求める。
+   * 後進のボタンを押している間は、スティックの倒し具合によらず全開で下がる。
+   * @param v 運転中の車両
+   * @param input プレイヤー入力状態
+   * @param forwardSpeed 車両の前進方向速度成分
+   * @param lockSteer 舵を切らないか（放水砲塔を回している間）
+   * @returns スロットル(-1..1)と生ステアリング(-1..1)
+   */
+  private resolveDirectSteer(
+    v: VehicleActor,
+    input: PlayerInputState,
+    forwardSpeed: number,
+    lockSteer: boolean,
+  ): { throttle: number; rawSteer: number } {
+    const tilt = Math.min(1, Math.hypot(input.moveX, input.moveY));
+    const steering = tilt >= 0.05;
+    const isPedal = (input.actions & InputAction.BACK_PEDAL) !== 0;
+    if (!steering && !isPedal) return { throttle: 0, rawSteer: 0 };
+
+    const mag = isPedal ? 1 : tilt;
     const isReverse = (input.actions & InputAction.TOUCH_REVERSE) !== 0;
     const travelSign = isReverse ? -1 : 1;
+    if (!steering || lockSteer) return { throttle: travelSign * mag, rawSteer: 0 };
+
+    const targetAngle = Math.atan2(input.moveY, input.moveX);
     const refAngle = isReverse ? v.angle + Math.PI : v.angle;
     const diff = Math.atan2(Math.sin(targetAngle - refAngle), Math.cos(targetAngle - refAngle));
     // 停車付近では、これから進む向き（後退指定なら後ろ）に合わせて舵を切る
@@ -646,6 +664,7 @@ export class VehicleDriveController {
       ownerId: p.id,
       x: v.x - Math.cos(v.angle) * 2.6,
       y: v.y - Math.sin(v.angle) * 2.6,
+      z: v.z,
       armTimer: isMine ? 1.0 : 0.3,
       ttl: isMine ? 40 : 20,
     });
@@ -847,6 +866,8 @@ export class VehicleDriveController {
 
     const startX = pivotX + cosT * muzzleFwd - sinT * muzzleRight;
     const startY = pivotY + sinT * muzzleFwd + cosT * muzzleRight;
+    // 弾の高さは地面から測るため、車体の標高から砲口の真下の標高を引く（坂や高架でも砲口に合う）
+    const muzzleHeight = Math.max(0.3, v.z + muzzleUp - this.world.getGroundElevationAt(startX, startY));
     const speed = 38;
     const weaponSpec = WEAPONS.rocket;
 
@@ -857,7 +878,7 @@ export class VehicleDriveController {
       weaponId: 'rocket',
       x: startX,
       y: startY,
-      z: v.z + muzzleUp,
+      z: muzzleHeight,
       vx: cosT * speed,
       vy: sinT * speed,
       vz: 0,
@@ -873,7 +894,9 @@ export class VehicleDriveController {
       weaponId: 'rocket',
       x: startX,
       y: startY,
+      angle: a,
       isSilenced: false,
+      muzzleHeight,
     });
   }
 }

@@ -91,7 +91,9 @@ describe('巨大ビジョンのメッシュ', () => {
     const { position, vision, normal } = mesh.geometry.attributes;
     mesh.geometry.computeBoundingBox();
     const { min, max } = mesh.geometry.boundingBox as THREE.Box3;
-    [min.x, min.y, min.z, max.x, max.y, max.z].forEach((v, i) => expect(v).toBeCloseTo([9.76, 3, 15, 10.22, 9, 25][i], 5));
+    [min.x, min.y, min.z, max.x, max.y, max.z].forEach((v, i) =>
+      expect(v).toBeCloseTo([9.76, 3, 15, 10.22, 9, 25][i], 5),
+    );
     const screen = new THREE.Box3();
     const p = new THREE.Vector3();
     for (let i = 0; i < position.count; i++) {

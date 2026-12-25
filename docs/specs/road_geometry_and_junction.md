@@ -260,4 +260,7 @@ $$\Delta z(d) = 10 \cdot \mathrm{clamp}\left(1 - \frac{d - P}{L},\ 0,\ 1\right)$
 
   * 左から 2 本ずつを組にし、左を上り（路線の向き）、右を下り（逆向き）とする。どちらの列車も進行方向の左側を走る。
 * 本数の違う区間がつながる路線は、少ない方の本数で走る。多い区間では中央寄りの線路を使い、その区間の端の 15m（30m 未満の区間は半分）で横へ寄せる。
-* 受け入れ条件: `tests/rail_lines.test.ts`、`tests/v3/runtime_bridge_topology.test.ts`。
+* 線路は、点と点の間ごとの構造（`segmentStructures`）を持つ。電車の走行音の響きに使う（shadow_sfx_and_casual_controls §2.3）。
+  * 高架: 標高モードが `viaduct` の線。
+  * トンネル: 標高モードが `custom` で、線の中央の地面より 2m 以上低い線。人工地盤の駅（`overtrack`）も、上を覆われているためトンネルとして扱う。
+* 受け入れ条件: `tests/rail_lines.test.ts`、`tests/train_run_audio.test.ts`、`tests/v3/runtime_bridge_topology.test.ts`。

@@ -5,9 +5,9 @@ import type { MapProject } from '../src/domain/schema/mapSchema';
 import { coalesceToFrame } from '../src/editor/frameQueue';
 import { LinterPanel } from '../src/editor/LinterPanel';
 import { tileBlockMaskOf } from '../src/editor/tileBlockMask';
-import { PERF_TEST_MAP, readTestMapProject } from './helpers/testMaps';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 import { createTestMapProject } from './helpers/testMapProject';
+import { PERF_TEST_MAP, readTestMapProject } from './helpers/testMaps';
 
 vi.mock('../src/domain/index', async (importOriginal) => {
   const original = await importOriginal<typeof domain>();

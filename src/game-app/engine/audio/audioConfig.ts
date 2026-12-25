@@ -98,7 +98,6 @@ export const AUDIO_ASSET_PATHS: Record<string, string | string[]> = {
   'sfx/siren_ambulance_jp': 'assets/sfx/siren_ambulance_jp.wav',
   'sfx/horn_car': 'assets/sfx/horn_car.wav',
   'sfx/horn_truck': 'assets/sfx/horn_truck.wav',
-  'sfx/train_loop': 'assets/sfx/train_loop.wav',
   'sfx/city_ambience': 'assets/sfx/city_ambience.wav',
   'sfx/shot_pistol': 'assets/sfx/shot_pistol.wav',
   'sfx/shot_smg': 'assets/sfx/shot_smg.wav',

@@ -402,9 +402,6 @@ describe('AudioEngine の空間音', () => {
     inVehicle: false,
     sirenType: 'none',
     sirenDistance: Infinity,
-    trainActive: false,
-    trainSpeed: 0,
-    trainDistance: Infinity,
   } as const;
 
   /**

@@ -70,6 +70,7 @@
     "skidSize": "huge",
     "engineSound": "truck",
     "hornSound": "truck",
+    "airBrake": true,
     "trafficBucket": "bad_car",
     "syncOrder": 3,
     "trailer": {
@@ -161,6 +162,7 @@
     "skidSize": "huge",
     "engineSound": "emergency",
     "hornSound": "car",
+    "airBrake": true,
     "trafficBucket": "none",
     "syncOrder": 6,
     "doors": [
@@ -247,6 +249,7 @@
     "skidSize": "huge",
     "engineSound": "truck",
     "hornSound": "truck",
+    "airBrake": true,
     "trafficBucket": "none",
     "syncOrder": 9,
     "doors": ["right 4.9 0.9 0.4 2.5 crew", "left 4.5 0.9 0.4 2.5 passenger", "left 0.3 0.9 0.4 2.5 passenger"]
@@ -527,6 +530,7 @@
     "skidSize": "huge",
     "engineSound": "truck",
     "hornSound": "truck",
+    "airBrake": true,
     "trafficBucket": "bad_car",
     "syncOrder": 18,
     "doors": ["right 3.65 1 1.1 2.7 crew", "left 3.65 1 1.1 2.7 crew"]
