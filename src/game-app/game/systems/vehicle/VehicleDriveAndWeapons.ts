@@ -4,6 +4,7 @@ import { InputAction, type PlayerInputState } from '../../../input/InputManager'
 import { VEHICLES, WANTED_LEVELS, WEAPONS } from '../../constants';
 import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
 import { frontWheelAngle, pullVelocityByFrontWheel, turnAroundRearAxle, yawFromFrontWheel } from './FrontWheelSteering';
+import { updateTankTurretAngle } from './TankTurret';
 import { attachTrailerPair, detachTrailerPair, findReattachableTrailer } from './TrailerArticulation';
 import { beginEjected, beginEnter, beginExit, snapToBoardingPose, stepBoarding } from './VehicleBoarding';
 import { getVehicleDamageStage, VEHICLE_WRECK_DURATION_SEC, vehicleObbSurfaceDist } from './VehicleObbGeometry';
@@ -508,9 +509,6 @@ export class VehicleDriveController {
     if (specialHeld && isWaterCannon) {
       v.turretAngle += input.moveX * 2.5 * dt;
     }
-    if (isTankCannon) {
-      this.updateTankTurretAngle(v, input, dt);
-    }
 
     const fwdX = Math.cos(v.angle);
     const fwdY = Math.sin(v.angle);
@@ -545,6 +543,7 @@ export class VehicleDriveController {
 
     if (isTankCannon) {
       this.turnTrackedVehicle(v, steer * turnMult, forwardSpeed, dt);
+      updateTankTurretAngle(v, input, dt);
     } else {
       this.turnByFrontWheel(v, steer, turnMult, isDrifting || handbrake, dt);
     }
@@ -579,7 +578,7 @@ export class VehicleDriveController {
 
   /**
    * 履帯車両（戦車）の旋回。操舵輪が無いため、左右の履帯の速度差で車体中心まわりに回る。
-   * 砲塔も同じだけ回し、車両に対する相対角を維持する。
+   * 砲塔は updateTankTurretAngle が車体の実際の向きに合わせて回す。
    * @param v 運転中の車両
    * @param steer 旋回倍率を掛けたステア入力
    * @param forwardSpeed 加減速前の前進速度
@@ -588,9 +587,7 @@ export class VehicleDriveController {
   private turnTrackedVehicle(v: VehicleActor, steer: number, forwardSpeed: number, dt: number): void {
     const speedFactor = Math.min(1, Math.hypot(v.vx, v.vy) / 6);
     const dirSign = forwardSpeed >= -0.5 ? 1 : -1;
-    const yaw = steer * VEHICLES[v.category].turnRate * speedFactor * dirSign * dt;
-    v.angle += yaw;
-    v.turretAngle += yaw;
+    v.angle += steer * VEHICLES[v.category].turnRate * speedFactor * dirSign * dt;
   }
 
   /**
@@ -815,30 +812,6 @@ export class VehicleDriveController {
     const cand = findReattachableTrailer(v, this.world.vehicles.values());
     if (cand) {
       attachTrailerPair(v, cand);
-    }
-  }
-
-  /**
-   * 戦車の砲塔角度更新。
-   * キーボードの [Z, X]（TURRET_LEFT / TURRET_RIGHT）で旋回し、タッチエイム時は aimAngle に追従する。
-   * @param v 運転中の戦車
-   * @param input プレイヤー入力状態
-   * @param dt 経過時間（秒）
-   */
-  private updateTankTurretAngle(v: VehicleActor, input: PlayerInputState, dt: number): void {
-    const turnSpeed = 2.0;
-    const left = (input.actions & InputAction.TURRET_LEFT) !== 0;
-    const right = (input.actions & InputAction.TURRET_RIGHT) !== 0;
-    if (left && !right) {
-      v.turretAngle -= turnSpeed * dt;
-      return;
-    }
-    if (right && !left) {
-      v.turretAngle += turnSpeed * dt;
-      return;
-    }
-    if ((input.actions & InputAction.MOUSE_AIM) !== 0 && Number.isFinite(input.aimAngle)) {
-      v.turretAngle = input.aimAngle;
     }
   }
 

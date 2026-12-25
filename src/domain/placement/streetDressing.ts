@@ -64,6 +64,14 @@ export interface EntrancePlacement {
   spawnY: number;
 }
 
+/** 入口の横に停めたキックボード 1 台 */
+export interface KickboardPlacement {
+  x: number;
+  y: number;
+  /** 車体の向き（壁の外向き）[rad] */
+  angle: number;
+}
+
 /** スタンド看板（A 型の置き看板。車両で吹き飛ばせる） */
 export interface StandSignPlacement {
   x: number;
@@ -97,6 +105,17 @@ export const STAND_SIGN_CHANCE = 0.8;
 /** スタンド看板の、壁からの距離・扉の端からの距離 [m] */
 export const STAND_SIGN_WALL_OFFSET = 1.0;
 export const STAND_SIGN_DOOR_GAP = 0.7;
+/** 入口の横にキックボードを並べる確率 */
+export const KICKBOARD_CHANCE = 0.35;
+/** 入口 1 か所に並べるキックボードの台数の上限 */
+export const KICKBOARD_MAX_PER_ENTRANCE = 4;
+/** キックボードの中心の壁からの距離・間隔・扉の端からの隙間 [m] */
+export const KICKBOARD_WALL_OFFSET = 1.0;
+export const KICKBOARD_SPACING = 0.85;
+const KICKBOARD_DOOR_GAP = 0.6;
+/** キックボードの全長の半分と、のぼり旗の竿・壁の端から空ける距離 [m] */
+const KICKBOARD_HALF_LENGTH = 0.6;
+const KICKBOARD_CLEARANCE = 0.45;
 /** 日除けを付ける壁の最小の長さ [m] */
 export const AWNING_MIN_WALL = 4;
 /** 日除けの幅の範囲 [m] */
@@ -226,6 +245,8 @@ export interface StreetDressingPlan {
   entrances: EntrancePlacement[];
   /** 日除けの近くのスタンド看板 */
   signs: StandSignPlacement[];
+  /** 入口の横に並べたキックボード */
+  kickboards: KickboardPlacement[];
 }
 
 /**
@@ -270,6 +291,15 @@ function pushAwning(
 }
 
 /**
+ * 入口のどちら側にスタンド看板を置くか（キックボードは反対側に並べる）
+ * @param key 乱数の鍵
+ * @returns 壁に沿った向き（1 か -1）
+ */
+function standSignSide(key: [number, number]): 1 | -1 {
+  return hash01(key[0], key[1], 43) < 0.5 ? -1 : 1;
+}
+
+/**
  * 日除けの下に入口を付け、その横にスタンド看板を置く（車道に出る看板は置かない）
  * @param w 壁
  * @param span 日除けの範囲（0..1）
@@ -292,12 +322,44 @@ function pushEntranceAndSign(
   const [spawnX, spawnY] = wallPoint(w, t, ENTRANCE_SPAWN_OFFSET);
   plan.entrances.push({ x, y, angle, width: ENTRANCE_WIDTH, floorZ, spawnX, spawnY });
   if (hash01(key[0], key[1], 41) >= STAND_SIGN_CHANCE) return;
-  const side = hash01(key[0], key[1], 43) < 0.5 ? -1 : 1;
-  const ts = t + (side * (ENTRANCE_WIDTH / 2 + STAND_SIGN_DOOR_GAP)) / w.length;
+  const ts = t + (standSignSide(key) * (ENTRANCE_WIDTH / 2 + STAND_SIGN_DOOR_GAP)) / w.length;
   if (ts <= 0.02 || ts >= 0.98) return;
   const [sx, sy] = wallPoint(w, ts, STAND_SIGN_WALL_OFFSET);
   if (surfaces.isRoad(sx, sy)) return;
   plan.signs.push({ x: sx, y: sy, angle, color: Math.floor(hash01(key[0], key[1], 47) * STAND_SIGN_COLORS.length) });
+}
+
+/**
+ * 入口の横（スタンド看板の反対側）に、キックボードを壁へ直角に 1〜4 台並べる
+ * 壁の端・車道・のぼり旗に掛かる位置まで来たら、そこで打ち切る。
+ * @param w 壁
+ * @param span 日除けの範囲（0..1。入口はその中央）
+ * @param key 乱数の鍵
+ * @param surfaces 車道・歩道の範囲
+ * @param flags この壁の前ののぼり旗
+ * @param out 出力先
+ */
+function pushKickboards(
+  w: FacadeWall,
+  span: [number, number],
+  key: [number, number],
+  surfaces: StreetDressingSurfaces,
+  flags: readonly FlagPlacement[],
+  out: KickboardPlacement[],
+): void {
+  if (hash01(key[0], key[1], 53) >= KICKBOARD_CHANCE) return;
+  const count = 1 + Math.floor(hash01(key[0], key[1], 59) * KICKBOARD_MAX_PER_ENTRANCE);
+  const door = ((span[0] + span[1]) / 2) * w.length;
+  const angle = Math.atan2(w.ny, w.nx);
+  for (let i = 0; i < count; i++) {
+    const along = door - standSignSide(key) * (ENTRANCE_WIDTH / 2 + KICKBOARD_DOOR_GAP + i * KICKBOARD_SPACING);
+    if (along < KICKBOARD_CLEARANCE || along > w.length - KICKBOARD_CLEARANCE) return;
+    const [x, y] = wallPoint(w, along / w.length, KICKBOARD_WALL_OFFSET);
+    const [frontX, frontY] = wallPoint(w, along / w.length, KICKBOARD_WALL_OFFSET + KICKBOARD_HALF_LENGTH);
+    if (surfaces.isRoad(x, y) || surfaces.isRoad(frontX, frontY)) return;
+    if (flags.some((f) => Math.abs((f.x - x) * w.ny - (f.y - y) * w.nx) < KICKBOARD_CLEARANCE)) return;
+    out.push({ x, y, angle });
+  }
 }
 
 /**
@@ -346,7 +408,7 @@ export function planStreetDressing(
   surfaces: StreetDressingSurfaces,
   groundAt: (x: number, y: number) => number,
 ): StreetDressingPlan {
-  const plan: StreetDressingPlan = { awnings: [], flags: [], entrances: [], signs: [] };
+  const plan: StreetDressingPlan = { awnings: [], flags: [], entrances: [], signs: [], kickboards: [] };
   for (const b of buildings) {
     if (b.kind !== 'commercial_building') continue;
     const floor = b.layers.find((l) => l.role === 'ground');
@@ -356,7 +418,9 @@ export function planStreetDressing(
       const key: [number, number] = [Math.round(b.x * 4) + i * 7919, Math.round(b.y * 4)];
       const span = pushAwning(w, floor.zBottom, key, groundAt, plan.awnings);
       if (span) pushEntranceAndSign(w, span, floor.zBottom, key, surfaces, plan);
+      const flagStart = plan.flags.length;
       pushFlags(w, span, key, surfaces, groundAt, plan.flags);
+      if (span) pushKickboards(w, span, key, surfaces, plan.flags.slice(flagStart), plan.kickboards);
     });
   }
   return plan;

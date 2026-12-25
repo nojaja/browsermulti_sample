@@ -53,6 +53,7 @@ export function makeDriveVehicle(over: Partial<VehicleActor> = {}): VehicleActor
     doorTimer: 0,
     honking: false,
     turretAngle: 0,
+    turretHullAngle: over.angle ?? 0,
     gear: 1,
     throttleActive: false,
     braking: false,

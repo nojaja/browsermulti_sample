@@ -672,6 +672,8 @@ export interface SyncedVehicleMission {
   /** 目的地マーカーの枠（古いリプレイには無い） */
   marker?: VehicleMissionState['marker'];
   phase: VehicleMissionState['phase'];
+  /** バスに乗っている人数（目的地マーカーの色分けに使う。バス以外は無い） */
+  onboardPassengerCount?: number;
 }
 
 export interface WorldSyncPayload {
@@ -784,6 +786,7 @@ function buildSyncedVehicleMissions(world: WorldState): SyncedVehicleMission[] {
       destKind: m.destKind,
       marker: m.marker,
       phase: m.phase,
+      onboardPassengerCount: m.onboardPassengerCount,
     });
   }
   return out;
@@ -818,6 +821,7 @@ function syncVehicleMissions(world: WorldState, missions: SyncedVehicleMission[]
       distanceMeters: 0,
       npcId: null,
       phase: m.phase,
+      onboardPassengerCount: m.onboardPassengerCount,
       phaseElapsedSec: 0,
       lockedHpRatio: null,
       hasDestination: true,

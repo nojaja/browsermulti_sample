@@ -190,7 +190,7 @@ describe('日除け・入口・看板・旗の配置', () => {
   });
 
   it('4m に満たない壁・歩道に面しない壁・商業ビル以外・1 階の無い建物には置かない', () => {
-    const none = { awnings: [], entrances: [], signs: [], flags: [] };
+    const none = { awnings: [], entrances: [], signs: [], flags: [], kickboards: [] };
     const all = street(EVERYWHERE);
     expect(planStreetDressing(ROW, street(NOWHERE), slope)).toEqual(none);
     const small = Array.from({ length: 40 }, (_, i) => building(i * 40, 0, 3.99, 3.99));

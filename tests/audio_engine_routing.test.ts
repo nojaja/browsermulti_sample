@@ -41,6 +41,7 @@ describe('素材の読み込みと再生ノードの管理', () => {
     audio.stopMenuBgm();
     expect(first?.stopped).toBe(true);
     audio.startMenuBgm();
+    await flushPromises();
     expect(fake.sources.at(-1)).not.toBe(first);
   });
 

@@ -360,7 +360,20 @@ function pruneOutOfFilterChunks(
 }
 
 /**
- * チャンクエントリ配下のジオメトリを解放する（再利用可能な道路系オブジェクトは除外可）
+ * オブジェクト配下の頂点データとインスタンスのデータを、GPU から解放する
+ * CPU 側の配列は残るため、もう一度描けば自動で送り直される。
+ * @param root 解放対象
+ */
+export function releaseGpuGeometry(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    const mesh = obj as Partial<THREE.InstancedMesh>;
+    mesh.geometry?.dispose();
+    if (mesh.isInstancedMesh) mesh.dispose?.();
+  });
+}
+
+/**
+ * チャンクエントリ配下のジオメトリを解放する（道路系オブジェクトは、再利用のため CPU 側の配列を残して退避できる）
  * @param entry 解放対象のチャンクエントリ
  * @param standbyRoadObjects 道路メッシュを退避する場合はそのマップ
  */
@@ -368,13 +381,8 @@ export function disposeV3ChunkEntry(
   entry: V3ChunkRenderEntry,
   standbyRoadObjects?: Map<string, THREE.Object3D[]>,
 ): void {
+  releaseGpuGeometry(entry.group);
   stashReusableRoadObjects(entry, standbyRoadObjects);
-  entry.group.traverse((obj) => {
-    const mesh = obj as { geometry?: { dispose?: () => void } };
-    if (mesh.geometry && typeof mesh.geometry.dispose === 'function') {
-      mesh.geometry.dispose();
-    }
-  });
 }
 
 /** 増分チャンクロード用のフレーム予算 (ms) */

@@ -4,6 +4,7 @@ import type { PlayerInputState } from '../../input/InputManager';
 import { ACTOR_COLLISION_RADIUS } from '../config/actorConfig';
 import { type ExplosionClass, VEHICLES } from '../constants';
 import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../WorldTypes';
+import { followHullWithTurret } from './vehicle/TankTurret';
 import { detachTrailerPair, stepAttachedTrailer } from './vehicle/TrailerArticulation';
 import { TrainRailController } from './vehicle/TrainRailController';
 import { VehicleBuildingCollider } from './vehicle/VehicleBuildingCollision';
@@ -467,6 +468,7 @@ export class VehiclePhysicsSystem {
     }
 
     this.updateVehicleMotionAndTireCoat(v, vehGroundZ, dt);
+    followHullWithTurret(v);
     this.updateAttachedTrailer(v, dt);
     this.pairAndExplosionResolver.resolveVehiclePlayerRamming(v);
     this.updateVehicleBurnLifecycle(v, dt);
@@ -520,6 +522,8 @@ export class VehiclePhysicsSystem {
    */
   resolveVehicleCollisions(): void {
     this.pairAndExplosionResolver.resolveVehicleCollisions();
+    // 押し出しの後の壁の補正でも車体の向きが変わるため、砲塔を合わせ直す
+    for (const v of this.world.vehicles.values()) followHullWithTurret(v);
   }
 
   /**

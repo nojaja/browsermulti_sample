@@ -271,12 +271,14 @@ describe('DestinationMarkerVfx の初期構成', () => {
         false,
       ]);
     }
-    expect(l.glowMat.color.getHexString()).toBe(new THREE.Color(DESTINATION_MARKER_COLORS.falloff).getHexString());
-    expect(l.frameMat.color.getHexString()).toBe(new THREE.Color(DESTINATION_MARKER_COLORS.primary).getHexString());
-    expect(l.pointsMat.color.getHexString()).toBe(new THREE.Color(DESTINATION_MARKER_COLORS.core).getHexString());
-    expect(l.chevronMat.color.getHexString()).toBe(new THREE.Color(DESTINATION_MARKER_COLORS.core).getHexString());
+    expect(l.glowMat.color.getHexString()).toBe(new THREE.Color(DESTINATION_MARKER_COLORS.sell.falloff).getHexString());
+    expect(l.frameMat.color.getHexString()).toBe(
+      new THREE.Color(DESTINATION_MARKER_COLORS.sell.primary).getHexString(),
+    );
+    expect(l.pointsMat.color.getHexString()).toBe(new THREE.Color(DESTINATION_MARKER_COLORS.sell.core).getHexString());
+    expect(l.chevronMat.color.getHexString()).toBe(new THREE.Color(DESTINATION_MARKER_COLORS.sell.core).getHexString());
     expect((l.pillarMat.uniforms.uColor.value as THREE.Color).getHexString()).toBe(
-      new THREE.Color(DESTINATION_MARKER_COLORS.primary).getHexString(),
+      new THREE.Color(DESTINATION_MARKER_COLORS.sell.primary).getHexString(),
     );
     expect([l.glowMat.opacity, l.frameMat.opacity, l.pointsMat.opacity, l.chevronMat.opacity]).toEqual([
       0.35, 1, 0.9, 0.95,
@@ -326,16 +328,22 @@ function hex(c: THREE.Color): string {
 }
 
 describe('DestinationMarkerVfx の色替え', () => {
-  it('フレームと光柱はその色、グロウ・シェブロン・粒子はそれぞれアンバー・白へ寄せた色にする', () => {
+  it('目的地の種類ごとに全レイヤーの色を替え、元の種類に戻すと元の色になる', () => {
     const marker = new DestinationMarkerVfx();
     const l = layersOf(marker);
-    marker.setTintColor('#38BDF8');
-    const base = new THREE.Color('#38BDF8');
-    expect(hex(l.frameMat.color)).toBe(hex(base));
-    expect(hex(l.pillarMat.uniforms.uColor.value as THREE.Color)).toBe(hex(base));
-    expect(hex(l.glowMat.color)).toBe(hex(base.clone().lerp(new THREE.Color(DESTINATION_MARKER_COLORS.falloff), 0.35)));
-    expect(hex(l.chevronMat.color)).toBe(hex(base.clone().lerp(new THREE.Color('#FFFFFF'), 0.4)));
-    expect(hex(l.pointsMat.color)).toBe(hex(base.clone().lerp(new THREE.Color('#FFFFFF'), 0.55)));
+    for (const kind of ['pickup', 'dropoff', 'sell'] as const) {
+      marker.setKind(kind);
+      const { core, primary, falloff } = DESTINATION_MARKER_COLORS[kind];
+      expect(hex(l.frameMat.color)).toBe(hex(new THREE.Color(primary)));
+      expect(hex(l.pillarMat.uniforms.uColor.value as THREE.Color)).toBe(hex(new THREE.Color(primary)));
+      expect((l.pillarMat.uniforms.uCore.value as THREE.Color).getHexString(THREE.LinearSRGBColorSpace)).toBe(
+        core.slice(1).toLowerCase(),
+      );
+      expect(hex(l.glowMat.color)).toBe(hex(new THREE.Color(falloff)));
+      expect(hex(l.chevronMat.color)).toBe(hex(new THREE.Color(core)));
+      expect(hex(l.pointsMat.color)).toBe(hex(new THREE.Color(core)));
+    }
+    expect(new Set(Object.values(DESTINATION_MARKER_COLORS).map((p) => p.primary)).size).toBe(3);
   });
 });
 

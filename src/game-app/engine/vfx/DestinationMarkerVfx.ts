@@ -1,15 +1,23 @@
 import * as THREE from 'three';
+import type { MissionMarkerKind } from '../../game/systems/MissionMarkerFrame';
 import { type GroundHeightFn, groundTiltQuaternion, sampleGroundSlope } from './groundSlope';
 
-/** 発光型目的地マーカーのデフォルト色パレット */
-export const DESTINATION_MARKER_COLORS = {
-  /** 発光コア（白飛び寄りの高明度イエロー） */
-  core: '#FFF8D6',
-  /** ベース発光（ゴールデンイエロー） */
-  primary: '#FFD447',
-  /** 減衰ハロー・地面反射（アンバー） */
-  falloff: '#F5A623',
-} as const;
+/** 発光型目的地マーカーの色 */
+interface DestinationMarkerPalette {
+  /** 発光コア（白飛び寄りの高明度色） */
+  readonly core: string;
+  /** ベース発光（画面上の矢印にも使う） */
+  readonly primary: string;
+  /** 減衰ハロー・地面反射 */
+  readonly falloff: string;
+}
+
+/** 目的地の種類ごとの色（車を売る = ゴールデンイエロー、NPC を乗せる = スカイブルー、NPC を降ろす = マゼンタ） */
+export const DESTINATION_MARKER_COLORS: Readonly<Record<MissionMarkerKind, DestinationMarkerPalette>> = {
+  sell: { core: '#FFF8D6', primary: '#FFD447', falloff: '#F5A623' },
+  pickup: { core: '#DDF6FF', primary: '#38BDF8', falloff: '#1D78E0' },
+  dropoff: { core: '#FFE0F4', primary: '#FF5CB8', falloff: '#D12A8C' },
+};
 
 /** マーカーの状態 */
 export type DestinationMarkerState = 'hidden' | 'spawn' | 'idle' | 'despawn_reached' | 'despawn_cancelled';
@@ -231,6 +239,7 @@ export class DestinationMarkerVfx {
   private stateElapsed = 0;
   private idleTime = 0;
   private markerSize = DEFAULT_MARKER_SIZE;
+  private kind: MissionMarkerKind = 'sell';
   private emitting = false;
   private particleSeed = 1337;
   private readonly tilt = new THREE.Quaternion();
@@ -250,7 +259,6 @@ export class DestinationMarkerVfx {
     // 5. 地面反射グロウ（フレーム直下のアンバー照り返し）
     this.glowMat = new THREE.MeshBasicMaterial({
       map: glowTex,
-      color: new THREE.Color(DESTINATION_MARKER_COLORS.falloff),
       transparent: true,
       opacity: 0.35,
       blending: THREE.AdditiveBlending,
@@ -267,7 +275,6 @@ export class DestinationMarkerVfx {
     // 1. 接地面フレーム（正方形枠）
     this.frameMat = new THREE.MeshBasicMaterial({
       map: frameTex,
-      color: new THREE.Color(DESTINATION_MARKER_COLORS.primary),
       transparent: true,
       opacity: 1.0,
       blending: THREE.AdditiveBlending,
@@ -289,7 +296,8 @@ export class DestinationMarkerVfx {
 
     this.pillarMat = new THREE.ShaderMaterial({
       uniforms: {
-        uColor: { value: new THREE.Color(DESTINATION_MARKER_COLORS.primary) },
+        uColor: { value: new THREE.Color() },
+        uCore: { value: new THREE.Color() },
         uTime: { value: 0 },
         uOpacity: { value: 0.42 },
       },
@@ -302,6 +310,7 @@ export class DestinationMarkerVfx {
       `,
       fragmentShader: /* glsl */ `
         uniform vec3 uColor;
+        uniform vec3 uCore;
         uniform float uTime;
         uniform float uOpacity;
         varying vec2 vUv;
@@ -315,7 +324,7 @@ export class DestinationMarkerVfx {
           float streakB = 0.5 + 0.5 * sin((vUv.y * 8.0 - uTime * 2.6) * 3.14159);
           float noise = 0.65 + 0.35 * (streakA * 0.6 + streakB * 0.4);
           // 上空へ向かうにつれホワイトコアからベースカラーへ
-          vec3 coreMix = mix(uColor, vec3(1.0, 0.97, 0.84), pow(1.0 - clamp(vUv.y, 0.0, 1.0), 3.0) * 0.55);
+          vec3 coreMix = mix(uColor, uCore, pow(1.0 - clamp(vUv.y, 0.0, 1.0), 3.0) * 0.55);
           float alpha = verticalFade * bottomSoft * noise * uOpacity;
           gl_FragColor = vec4(coreMix * alpha, alpha);
         }
@@ -338,7 +347,6 @@ export class DestinationMarkerVfx {
     particleGeo.setAttribute('position', new THREE.BufferAttribute(this.particlePositions, 3));
     this.particleMat = new THREE.PointsMaterial({
       map: sparkleTex,
-      color: new THREE.Color(DESTINATION_MARKER_COLORS.core),
       size: 0.65,
       sizeAttenuation: true,
       transparent: true,
@@ -369,7 +377,6 @@ export class DestinationMarkerVfx {
     // 4. 浮遊インジケーター（下向きシェブロン、カメラ正対スプライト）
     this.chevronMat = new THREE.SpriteMaterial({
       map: chevronTex,
-      color: new THREE.Color(DESTINATION_MARKER_COLORS.core),
       transparent: true,
       opacity: 0.95,
       blending: THREE.AdditiveBlending,
@@ -383,6 +390,7 @@ export class DestinationMarkerVfx {
     this.chevronSprite.renderOrder = 14;
     this.group.add(this.chevronSprite);
 
+    this.applyPalette();
     this.applyScale();
   }
 
@@ -396,16 +404,27 @@ export class DestinationMarkerVfx {
   }
 
   /**
-   * ミッション種別等に応じてマーカー全体の色相を切り替える。
-   * @param hex カラーコード（例: '#FFD447', '#38BDF8', '#22C55E', '#EF4444'）
+   * 目的地の種類に応じてマーカー全体の色を切り替える（同じ種類なら何もしない）。
+   * @param kind 目的地の種類
    */
-  setTintColor(hex: string): void {
-    const col = new THREE.Color(hex);
-    this.frameMat.color.copy(col);
-    this.pillarMat.uniforms.uColor.value.copy(col);
-    this.glowMat.color.copy(col).lerp(new THREE.Color(DESTINATION_MARKER_COLORS.falloff), 0.35);
-    this.chevronMat.color.copy(col).lerp(new THREE.Color('#FFFFFF'), 0.4);
-    this.particleMat.color.copy(col).lerp(new THREE.Color('#FFFFFF'), 0.55);
+  setKind(kind: MissionMarkerKind): void {
+    if (kind === this.kind) return;
+    this.kind = kind;
+    this.applyPalette();
+  }
+
+  /**
+   * 現在の種類の色を全レイヤーへ反映する。
+   */
+  private applyPalette(): void {
+    const { core, primary, falloff } = DESTINATION_MARKER_COLORS[this.kind];
+    this.frameMat.color.set(primary);
+    this.pillarMat.uniforms.uColor.value.set(primary);
+    // シェーダの中で混ぜる色は、色空間を変換しない値のまま使う
+    this.pillarMat.uniforms.uCore.value.setStyle(core, THREE.LinearSRGBColorSpace);
+    this.glowMat.color.set(falloff);
+    this.chevronMat.color.set(core);
+    this.particleMat.color.set(core);
   }
 
   /**

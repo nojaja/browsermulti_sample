@@ -1,6 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameApp } from '../src/game-app/app/GameApp';
+import type { MatchHudUpdater } from '../src/game-app/app/MatchHudUpdater';
+import type { AudioEngine } from '../src/game-app/engine/audio/AudioEngine';
+import type { MatchTimerHud } from '../src/game-app/ui/MatchTimerHud';
+import type { NotificationStack } from '../src/game-app/ui/NotificationStack';
+import type { ScoreHudManager } from '../src/game-app/ui/ScoreHudController';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 interface ScreenHudTestAccess {
@@ -31,6 +36,7 @@ interface ScreenHudTestAccess {
   };
   hudUpdater: {
     resetHotbarSignature: () => void;
+    updateHud: MatchHudUpdater['updateHud'];
   };
   audio: {
     unlock: () => void;
@@ -178,6 +184,29 @@ describe('GameApp の画面遷移・HUD・ポーズ・フルスクリーン制�
     await vi.waitFor(() => {
       expect(document.querySelector('#btn-back')).not.toBeNull();
     });
+  });
+
+  it('続けて次の試合を始めても、前の試合と同じ内容の得点一覧・時計・自機の状態を表示する', () => {
+    const app = createApp();
+    app.localPlayerId = 'p1';
+    const shown = [1, 2].map(() => {
+      const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+      const p = world.addPlayer('p1', 'Player1', false);
+      app.world = world;
+      app.mountHud();
+      const hud = app.hudLayer as HTMLDivElement;
+      const { scoreHud, timerHud, noticeStack, audio } = app as unknown as {
+        scoreHud: ScoreHudManager;
+        timerHud: MatchTimerHud;
+        noticeStack: NotificationStack;
+        audio: AudioEngine;
+      };
+      app.hudUpdater.updateHud(hud, world, p, false, 'plan_a', scoreHud, timerHud, noticeStack, audio);
+      return ['#hud-ranks', '#hud-timer', '#hud-self'].map((id) => hud.querySelector(id)?.innerHTML);
+    });
+    expect(shown[0][0]).toContain('Player1');
+    expect(shown[0][2]).not.toBe('');
+    expect(shown[1]).toEqual(shown[0]);
   });
 
   it('mountHud は HUD 要素を構築し、ホットバースロット選択とポーズボタンを処理する', () => {

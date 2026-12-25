@@ -27,6 +27,7 @@ import {
 } from './constants';
 import { DEFAULT_WORLD_SEED, GameRandom } from './GameRandom';
 import { createCivilianDriverAi } from './npc/civilianDriverAi';
+import { KickboardParking } from './npc/KickboardParking';
 import { NpcVehicleManager } from './npc/NpcVehicleManager';
 import { distanceToPopulationAnchor, type WorldObserver } from './PopulationAnchors';
 import { KillCause, type MatchConfig, MatchRulesEngine } from './rules/GameRules';
@@ -229,6 +230,8 @@ export class WorldState implements IWorldState {
   private lastPlayerBiome = new Map<string, BiomeId>();
   private nextEntitySeq = 1;
   private readonly placedVehicleSlots: PlacedVehicleSlot[] = [];
+  /** 商業ビルの入口の横に停めたキックボード */
+  private readonly kickboardParking: KickboardParking;
   private placedVehicleSpawnTimer = PLACED_VEHICLE_SPAWN_INTERVAL_SEC;
   private readonly collidableActorsPool: CollidableActorSlot[] = [];
   private readonly collidableActorsActive: CollidableActorSlot[] = [];
@@ -255,7 +258,9 @@ export class WorldState implements IWorldState {
     this.vehiclePool = new VehiclePool({ biomes: v3Project?.spec.biomes });
     this.laneNetwork = v3Project ? getProjectLaneNetwork(v3Project) : null;
     this.laneClosures = initialLaneClosures(this.laneNetwork, v3Project);
-    this.streetEntrances = v3Project ? getProjectStreetFront(v3Project).entrances : [];
+    const streetFront = v3Project ? getProjectStreetFront(v3Project) : null;
+    this.streetEntrances = streetFront?.entrances ?? [];
+    this.kickboardParking = new KickboardParking(this, streetFront?.kickboards ?? []);
     const terrainProject = v3Project && v3Project.terrainCells.length > 0 ? v3Project : null;
     this.roadSurfaces = terrainProject ? getProjectRoadSurfaces(terrainProject) : null;
     this.mapQuery = new MapCollisionQuery(this.map, () => this.players.values(), {
@@ -766,6 +771,7 @@ export class WorldState implements IWorldState {
     }
 
     this.updatePlacedVehicleRespawns(dt);
+    this.kickboardParking.step(dt);
     this.updatePlayerBiomes();
   }
 

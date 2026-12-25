@@ -148,54 +148,56 @@ describe('光だまりを地面に沿わせる', () => {
     const center = ground(13, 25);
     const quad = { ...TILTED, corners: TILTED.corners.map(([x, y]) => [x, y, center + 0.5]) } as unknown as GlowQuad;
     const pos = buildNightGlowMesh([quad], ground)?.geometry.getAttribute('position');
-    if (pos?.count !== 64 * 6) throw new Error('分割されていない');
+    if (pos?.count !== 81) throw new Error('分割されていない');
     /**
-     * 頂点（x, y, 高さ）
-     * @param i 頂点の番号
-     * @returns 位置
+     * 格子点の高さ
+     * @param ix 横の番号
+     * @param iy 縦の番号
+     * @returns 高さ [m]
      */
-    const at = (i: number): number[] => [pos.getX(i), pos.getZ(i), pos.getY(i)];
-    const raised = [];
-    for (let s = 0; s < 64; s++) {
-      const [a, b, c, d] = [at(s * 6), at(s * 6 + 1), at(s * 6 + 2), at(s * 6 + 5)];
-      const [ix, iy] = [s % 8, Math.floor(s / 8)];
-      expect(a[0]).toBeCloseTo(10 + (ix * 8 - iy * 2) / 8, 4);
-      expect(a[1]).toBeCloseTo(20 + (ix * 2 + iy * 8) / 8, 4);
-      // 辺の中点と、中央（どちらの対角線で割っても埋もれないように低い側）で地面との隙間を測る
-      const gaps = [
-        [a, b],
-        [b, c],
-        [c, d],
-        [d, a],
-        [a, c],
-        [b, d],
-      ].map(([p, q]) => {
-        const [x, y] = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-        return (p[2] + q[2]) / 2 - ground(x, y) - 0.5;
-      });
-      const lift = a[2] - ground(a[0], a[1]) - 0.5;
-      expect(Math.min(...gaps)).toBeGreaterThan(-1e-4);
-      expect(lift).toBeGreaterThan(-1e-4);
-      // 持ち上げた板は、どこか 1 点で地面からの高さちょうどに接する
-      expect(Math.min(lift, ...gaps)).toBeLessThan(1e-4);
-      raised.push(lift);
+    const heightAt = (ix: number, iy: number): number => pos.getY(iy * 9 + ix);
+    const raised: number[] = [];
+    for (let i = 0; i < 81; i++) {
+      const [ix, iy] = [i % 9, Math.floor(i / 9)];
+      const [x, y] = [10 + (ix * 8 - iy * 2) / 8, 20 + (ix * 2 + iy * 8) / 8];
+      expect(pos.getX(i)).toBeCloseTo(x, 4);
+      expect(pos.getZ(i)).toBeCloseTo(y, 4);
+      raised.push(pos.getY(i) - ground(x, y) - 0.5);
     }
+    // 辺の中点と区画の中央（対角線の上）でも、地面からの高さを保つ
+    const gaps: number[] = [];
+    for (let iy = 0; iy < 8; iy++) {
+      for (let ix = 0; ix < 8; ix++) {
+        for (const [dx, dy] of [
+          [1, 0],
+          [0, 1],
+          [1, 1],
+        ]) {
+          const [mx, my] = [ix + dx / 2, iy + dy / 2];
+          const z = (heightAt(ix, iy) + heightAt(ix + dx, iy + dy)) / 2;
+          gaps.push(z - ground(10 + (mx * 8 - my * 2) / 8, 20 + (mx * 2 + my * 8) / 8) - 0.5);
+        }
+      }
+    }
+    expect(Math.min(...gaps, ...raised)).toBeGreaterThan(-1e-4);
+    // 持ち上げるのは、凸の尾根のある所を埋もれさせない分だけ
     expect(Math.max(...raised)).toBeGreaterThan(0.01);
-    expect(Math.min(...raised)).toBeLessThan(0.0001);
+    expect(Math.min(...gaps, ...raised)).toBeLessThan(1e-4);
   });
 
   it('4 隅がねじれた地面（双曲放物面）は、1 枚の平らな板にしない', () => {
     const mesh = buildNightGlowMesh([poolQuad(0, 0, 0, 5, [1, 1, 1])], (x, y) => x * y * 0.05);
-    expect(mesh?.geometry.getAttribute('position').count).toBe(64 * 6);
+    expect(mesh?.geometry.getAttribute('position').count).toBeGreaterThan(4);
   });
 
-  it('平らな所の板は計算し直さず、分割した板は抱え込まずに書くときに作り直す', () => {
+  it('地面の高さは、1 枚につき格子状に 1 回だけ調べる', () => {
     const flat = vi.fn(() => 0);
     const bumpy = vi.fn((x: number, y: number) => Math.sin(x) + Math.cos(y));
     const quad = poolQuad(0, 0, 0, 5, [1, 1, 1]);
     buildNightGlowMesh([quad], flat);
     buildNightGlowMesh([quad], bumpy);
-    expect(bumpy.mock.calls.length).toBe(flat.mock.calls.length * 2);
+    expect(flat).toHaveBeenCalledTimes(17 * 17);
+    expect(bumpy).toHaveBeenCalledTimes(17 * 17);
   });
 
   it('描画の範囲（境界球）を求めておく', () => {

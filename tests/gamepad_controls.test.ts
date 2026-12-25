@@ -26,6 +26,34 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+describe('ゲームパッドで操作中かどうか', () => {
+  it.each([
+    ['左スティック', () => (pad.axes = [0.8, 0, 0, 0])],
+    ['右スティック', () => (pad.axes = [0, 0, 0, 0.8])],
+    ['割り当ての無いボタン', () => (pad.buttons[2].pressed = true)],
+  ])('%s を操作したら、離した後も、画面に触れるまで操作中とみなす', (_label, press) => {
+    const input = inputOf('casual');
+    input.sampleState();
+    expect(input.isGamepadInUse()).toBe(false);
+    press();
+    input.sampleState();
+    pad.axes = [0, 0, 0, 0];
+    pad.buttons[2].pressed = false;
+    input.sampleState();
+    expect(input.isGamepadInUse()).toBe(true);
+    input.noteScreenTouch();
+    input.sampleState();
+    expect(input.isGamepadInUse()).toBe(false);
+  });
+
+  it('スティックのわずかな傾きだけでは操作中にしない', () => {
+    const input = inputOf('casual');
+    pad.axes = [0.03, 0, 0.1, 0.1];
+    input.sampleState();
+    expect(input.isGamepadInUse()).toBe(false);
+  });
+});
+
 describe.each<ControlPreset>(['type1', 'casual'])('コントローラ操作（%s）', (preset) => {
   it('左スティックは画面の方向へ直接動かし、進む方向を向く', () => {
     pad.axes = [0, 0.8, 0, 0];

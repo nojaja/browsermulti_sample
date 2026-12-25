@@ -225,6 +225,9 @@ export class GameApp extends GameReplayControls {
 
   private fpsOverlay: FpsGraphOverlay | null = null;
 
+  /** 試合開始の拍手をまだ鳴らしていないか */
+  private startApplausePending = false;
+
   private fpsKeyHandler: ((e: KeyboardEvent) => void) | null = null;
 
   // WebRTC ホスト/ゲスト状態 (Trystero ルームシグナリング)
@@ -459,6 +462,8 @@ export class GameApp extends GameReplayControls {
       this.tryLockLandscapeOrientation();
     };
     registerListener(window, 'touchstart', unlockAudio, { capture: true, passive: true });
+    // ゲームパッド操作で隠した仮想コントローラは、画面に触れたら戻す
+    registerListener(window, 'touchstart', () => this.input.noteScreenTouch(), { capture: true, passive: true });
     registerListener(window, 'pointerdown', unlockAudio, { capture: true, passive: true });
     registerListener<KeyboardEvent>(window, 'keydown', (e) => {
       this.audio.unlock();
@@ -1092,7 +1097,8 @@ export class GameApp extends GameReplayControls {
     this.pointerOverlay?.dispose();
     this.pointerOverlay = new PlayerPointerOverlay(this.container);
     this.hudLayer = hud;
-    this.hudUpdater.resetHotbarSignature();
+    // 前の試合と同じ内容（全員 $0 など）でも、作り直した空の要素へ必ず書き込む
+    this.hudUpdater.resetAllSignatures();
     this.updateFullscreenButtons();
 
     hud.querySelector('#hud-fullscreen')?.addEventListener('click', () => {
@@ -1233,9 +1239,8 @@ export class GameApp extends GameReplayControls {
    */
   private startGameLoop(): void {
     this.cleanupFpsOverlay();
-    // 試合開始の拍手（shadow_sfx_and_casual_controls_spec §2.2）
     this.audioDirector.reset();
-    this.audio.playMatchStartApplause();
+    this.startApplausePending = true;
     this.fpsOverlay = new FpsGraphOverlay(document.body, { initiallyVisible: false, topPx: 8, rightPx: 8 });
     /**
      * F3 キーで FPS オーバーレイの表示を切り替える
@@ -1320,6 +1325,16 @@ export class GameApp extends GameReplayControls {
     if (local) this.updateLocalPlayerPresentation(local, rawDt, lastSampledInput);
     if (isBackground) this.updateWithoutRendering(local, rawDt);
     else this.updateWorldHudAndRender(local, rawDt);
+    this.playStartApplauseWhenReady();
+  }
+
+  /**
+   * 試合開始の拍手を、開始時の広域表示からの寄りが終わったところで 1 回だけ鳴らす（shadow_sfx_and_casual_controls §2.2）
+   */
+  private playStartApplauseWhenReady(): void {
+    if (!this.startApplausePending || this.cameraCtrl?.isSpawnZooming()) return;
+    this.startApplausePending = false;
+    this.audio.playMatchStartApplause();
   }
 
   /**
@@ -1385,6 +1400,7 @@ export class GameApp extends GameReplayControls {
     this.touchOverlay.setNearEnterableVehicle(
       !veh && local.alive && this.world.vehiclePhysics.hasEnterableVehicleNear(local),
     );
+    this.touchOverlay.setGamepadInUse(this.input.isGamepadInUse());
     this.noticeStack.setWasted(!local.alive);
     this.updateCameraAndSeeThrough(local, veh, rawDt, lastSampledInput);
   }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildLaneNetwork } from '../src/domain/road/laneNetwork';
 import type { RoadProfileId } from '../src/domain/schema/mapSchema';
 import {
+  missionMarkerKindOf,
   isAtMissionDestination,
   missionMarkerFrameOf,
   missionVehicleLength,
@@ -85,5 +86,20 @@ describe('目的地への到着判定', () => {
   it('枠が無ければ半径だけで判定する', () => {
     const { marker: _marker, ...old } = mission;
     expect(isAtMissionDestination(old, 0, 6.4, 5.5)).toBe(false);
+  });
+});
+
+describe('目的地の種類', () => {
+  it.each([
+    ['一般車両は車を売る', { mode: 'delivery', phase: 'driving' }, 'sell'],
+    ['ADトラックは車を売ると同じ', { mode: 'adtruck', phase: 'driving' }, 'sell'],
+    ['タクシーの乗車地点', { mode: 'taxi', phase: 'pickup' }, 'pickup'],
+    ['タクシーの乗り込み中', { mode: 'taxi', phase: 'waiting_passenger' }, 'pickup'],
+    ['タクシーの降車地点', { mode: 'taxi', phase: 'driving' }, 'dropoff'],
+    ['タクシーの降車中', { mode: 'taxi', phase: 'alighting' }, 'dropoff'],
+    ['乗客のいないバス', { mode: 'bus', phase: 'driving' }, 'pickup'],
+    ['乗客のいるバス', { mode: 'bus', phase: 'driving', onboardPassengerCount: 2 }, 'dropoff'],
+  ])('%s', (_label, mission, expected) => {
+    expect(missionMarkerKindOf(mission)).toBe(expected);
   });
 });

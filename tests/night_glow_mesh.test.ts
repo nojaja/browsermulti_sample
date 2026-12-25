@@ -39,8 +39,11 @@ describe('ネオン看板・街灯の光（visual_update_daytime_tokyo_spec §10
     const mesh = buildNightGlowMesh(quads);
     expect(mesh).not.toBeNull();
     if (!mesh) return;
-    expect(mesh.geometry.getAttribute('position').count).toBe(quads.length * 6);
-    expect(mesh.geometry.getAttribute('color')).toBeDefined();
+    expect(mesh.geometry.getAttribute('position').count).toBe(quads.length * 4);
+    expect(mesh.geometry.index?.count).toBe(quads.length * 6);
+    // 1 頂点は 24 バイト以内（スマホのメモリ不足の対策）
+    const attributes = Object.values(mesh.geometry.attributes) as THREE.BufferAttribute[];
+    expect(attributes.reduce((sum, a) => sum + a.array.byteLength, 0)).toBe(quads.length * 4 * 24);
     const mat = mesh.material as THREE.MeshBasicMaterial;
     expect(mat).toBe(getNightGlowMaterial());
     expect(mat.blending).toBe(THREE.AdditiveBlending);
@@ -64,12 +67,12 @@ describe('ネオン看板・街灯の光（visual_update_daytime_tokyo_spec §10
     const uv = mesh?.geometry.getAttribute('uv');
     expect(uv).toBeDefined();
     if (!uv) return;
-    const poolUs = new Set(Array.from({ length: 6 }, (_, i) => uv.getX(i)));
+    const poolUs = new Set(Array.from({ length: 4 }, (_, i) => uv.getX(i)));
     expect(poolUs.has(0)).toBe(true);
     expect(poolUs.has(1)).toBe(true);
-    for (let i = 6; i < 12; i++) {
-      expect(uv.getX(i)).toBeCloseTo(0.5, 9);
-      expect(uv.getY(i)).toBeCloseTo(0.5, 9);
+    for (let i = 4; i < 8; i++) {
+      expect(uv.getX(i)).toBeCloseTo(0.5, 4);
+      expect(uv.getY(i)).toBeCloseTo(0.5, 4);
     }
   });
 
@@ -114,8 +117,8 @@ describe('ネオン看板・街灯の光（visual_update_daytime_tokyo_spec §10
     const mesh = buildNightGlowMesh(quads);
     const g = mesh?.geometry.getAttribute('glowGroup');
     if (!g) throw new Error('glowGroup が無い');
-    expect(g.count).toBe(18);
-    expect([g.getX(0), g.getX(6), g.getX(12)]).toEqual([0, 1, 2]);
+    expect(g.count).toBe(12);
+    expect([g.getX(0), g.getX(4), g.getX(8)]).toEqual([0, 1, 2]);
     setNightGlowGains(0.5, 1.5);
     const u = getNightGlowUniforms();
     expect(u.uGlowGains.value.x).toBeCloseTo(0.5, 9);
@@ -136,11 +139,11 @@ describe('ネオン看板・街灯の光（visual_update_daytime_tokyo_spec §10
     setNightGlowGains(1, 1);
   });
 
-  it('平らな地面と一様な坂の光だまりは分割せず 1 枚（6 頂点）で、地面から持ち上げた高さに置く', () => {
+  it('平らな地面と一様な坂の光だまりは分割せず 1 枚（4 頂点）で、地面から持ち上げた高さに置く', () => {
     const flat = buildNightGlowMesh([poolQuad(10, 10, 1, 5, [1, 1, 1])], () => 1);
     const flatPos = flat?.geometry.getAttribute('position');
-    expect(flatPos?.count).toBe(6);
-    for (let i = 0; i < 6; i++) expect(flatPos?.getY(i)).toBeCloseTo(1.12, 5);
+    expect(flatPos?.count).toBe(4);
+    for (let i = 0; i < 4; i++) expect(flatPos?.getY(i)).toBeCloseTo(1.12, 5);
     /**
      * 一様な坂（x 方向 1/4・y 方向 1/2 の勾配）
      * @param x X 座標
@@ -151,11 +154,12 @@ describe('ネオン看板・街灯の光（visual_update_daytime_tokyo_spec §10
     const sloped = buildNightGlowMesh([poolQuad(10, 10, slope(10, 10), 5, [1, 1, 1])], slope);
     const pos = sloped?.geometry.getAttribute('position');
     const uv = sloped?.geometry.getAttribute('uv');
-    expect(pos?.count).toBe(6);
-    for (let i = 0; i < 6; i++) {
+    expect(pos?.count).toBe(4);
+    for (let i = 0; i < 4; i++) {
       expect(pos?.getY(i)).toBeCloseTo(slope(pos?.getX(i) ?? 0, pos?.getZ(i) ?? 0) + 0.12, 5);
     }
-    expect(Array.from(uv?.array ?? [])).toEqual([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]);
+    expect(Array.from(uv?.array ?? [])).toEqual([0, 0, 1, 0, 0, 1, 1, 1].map((v) => v * 65535));
+    expect(Array.from(sloped?.geometry.index?.array ?? [])).toEqual([0, 1, 3, 0, 3, 2]);
   });
 
   it('起伏のある地面の光だまりは 8×8 に分割して地面に沿わせる', () => {
@@ -165,8 +169,46 @@ describe('ネオン看板・街灯の光（visual_update_daytime_tokyo_spec §10
      * @returns 標高 [m]
      */
     const ridge = (x: number) => Math.max(0, 2 - Math.abs(x - 10));
-    const mesh = buildNightGlowMesh([poolQuad(10, 10, 0, 5, [1, 1, 1])], ridge);
-    expect(mesh?.geometry.getAttribute('position').count).toBe(64 * 6);
+    const mesh = buildNightGlowMesh([poolQuad(10, 10, 0, 5, [1, 1, 1])], (x) => ridge(x - 0.3));
+    expect(mesh?.geometry.getAttribute('position').count).toBe(9 * 9);
+    expect(mesh?.geometry.index?.count).toBe(64 * 6);
+  });
+
+  it('分割は、地面との差が 2cm 以内に収まる最も粗いものにする', () => {
+    /**
+     * 決まった間隔で折れる地面を、光だまり（幅 10m）に沿わせたときの 1 辺の分割数
+     * @param pitch 折れ目の間隔 [m]
+     * @param height 折れ目の高さ [m]
+     * @returns 1 辺の分割数
+     */
+    const divisions = (pitch: number, height: number): number => {
+      /**
+       * 折れ目のある地面
+       * @param x X 座標
+       * @returns 高さ [m]
+       */
+      const zigzag = (x: number) => Math.abs(((x / pitch) % 2) - 1) * height;
+      const mesh = buildNightGlowMesh([poolQuad(5, 5, 0, 5, [1, 1, 1])], zigzag);
+      return Math.sqrt(mesh?.geometry.getAttribute('position').count ?? 0) - 1;
+    };
+    expect(divisions(5, 0.019)).toBe(1);
+    expect(divisions(5, 1)).toBe(2);
+    expect(divisions(2.5, 1)).toBe(4);
+    expect(divisions(1.25, 1)).toBe(8);
+  });
+
+  it('頂点が 65536 を超えるときだけ、添字を 32bit にする', () => {
+    const quad = poolQuad(0, 0, 0, 1, [1, 1, 1]);
+    /**
+     * 板を並べたメッシュの添字
+     * @param count 板の数
+     * @returns 添字
+     */
+    const indexOf = (count: number) => buildNightGlowMesh(Array.from({ length: count }, () => quad))?.geometry.index;
+    expect(indexOf(16384)?.array).toBeInstanceOf(Uint16Array);
+    const large = indexOf(16385);
+    expect(large?.array).toBeInstanceOf(Uint32Array);
+    expect(large?.getX(large.count - 1)).toBe(65538);
   });
 
   it('強さは共有マテリアルの不透明度で、昼（0）は描かない', () => {
