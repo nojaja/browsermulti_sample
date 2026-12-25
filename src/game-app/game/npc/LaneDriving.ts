@@ -10,6 +10,7 @@ import type { TrafficLightZone } from '../../../map/MapData';
 import { VEHICLES } from '../constants';
 import { aimFromRearAxle, REAR_AXLE_RATIO } from '../systems/vehicle/FrontWheelSteering';
 import type { VehicleActor, IWorldState as WorldState } from '../WorldTypes';
+import { rightTurnYieldSpeed } from './RightTurnYield';
 import { findTrafficLightAt, getTrafficLightState } from './RoadNavigation';
 
 /**
@@ -114,6 +115,31 @@ function lowerBoundXInRange(list: readonly { readonly x: number }[], minX: numbe
   if (lo >= hi) return lo;
   const mid = (lo + hi) >>> 1;
   return list[mid].x < minX ? lowerBoundXInRange(list, minX, mid + 1, hi) : lowerBoundXInRange(list, minX, lo, mid);
+}
+
+/**
+ * セミトレーラ等の長尺車両（全長 6m 超）の探索半径加算量 [m]
+ * @param o 対象車両
+ * @returns 加算半径 [m]（通常車は 0）
+ */
+function longVehicleExtraRadius(o: VehicleActor): number {
+  const spec = VEHICLES[o.category];
+  return spec && (spec.isTrailer || spec.lengthMeters > 6) ? spec.lengthMeters / 2 : 0;
+}
+
+/**
+ * 対象車両 o が自車 v から（長尺車両の半長余裕を含めて）maxR 以内にいるか判定する
+ * @param v 自車
+ * @param o 対象車両
+ * @param maxR 基本探索半径 [m]
+ * @returns 範囲内なら true
+ */
+function isWithinVehicleRange(v: VehicleActor, o: VehicleActor, maxR: number): boolean {
+  if (o.id === v.id || o.id === v.attachedTrailerId || o.id === v.towingTractorId) return false;
+  const lim = maxR + longVehicleExtraRadius(o);
+  const dx = o.x - v.x;
+  const dy = o.y - v.y;
+  return Math.abs(dy) <= lim && dx * dx + dy * dy <= lim * lim;
 }
 
 /**
@@ -444,13 +470,13 @@ export class LaneDriver {
       return false;
     }
     const maxR = 25;
-    const maxRSq = maxR * maxR;
     const sorted = this.sortedVehicles;
     if (sorted) {
-      return this.isLaneClearSorted(v, lane, s, maxR, maxRSq, sorted);
+      return this.isLaneClearSorted(v, lane, s, maxR, sorted);
     }
     for (const o of this.world.vehicles.values()) {
-      if (o.id === v.id || Math.hypot(o.x - v.x, o.y - v.y) > maxR) continue;
+      if (o.id === v.id || o.id === v.attachedTrailerId || o.id === v.towingTractorId) continue;
+      if (Math.hypot(o.x - v.x, o.y - v.y) > maxR + longVehicleExtraRadius(o)) continue;
       if (this.isVehicleBlockingLane(lane, s, o)) return false;
     }
     return true;
@@ -462,7 +488,6 @@ export class LaneDriver {
    * @param lane 車線変更先
    * @param s 自車の車線上弧長
    * @param maxR 探索半径
-   * @param maxRSq 探索半径の2乗
    * @param sorted X座標昇順車両リスト
    * @returns 空いていれば true
    */
@@ -471,16 +496,13 @@ export class LaneDriver {
     lane: LanePath,
     s: number,
     maxR: number,
-    maxRSq: number,
     sorted: readonly VehicleActor[],
   ): boolean {
-    const maxX = v.x + maxR;
-    for (let i = findVehicleLowerBoundX(sorted, v.x - maxR); i < sorted.length && sorted[i].x <= maxX; i++) {
+    const scanX = maxR + 7;
+    const maxX = v.x + scanX;
+    for (let i = findVehicleLowerBoundX(sorted, v.x - scanX); i < sorted.length && sorted[i].x <= maxX; i++) {
       const o = sorted[i];
-      if (o.id === v.id) continue;
-      const dx = o.x - v.x;
-      const dy = o.y - v.y;
-      if (Math.abs(dy) > maxR || dx * dx + dy * dy > maxRSq) continue;
+      if (!isWithinVehicleRange(v, o, maxR)) continue;
       if (this.isVehicleBlockingLane(lane, s, o)) return false;
     }
     return true;
@@ -494,15 +516,47 @@ export class LaneDriver {
    * @returns 塞いでいれば true
    */
   private isVehicleBlockingLane(lane: LanePath, s: number, other: VehicleActor): boolean {
-    if (!isNearLaneBounds(lane, other.x, other.y, LANE_BLOCK_HIT_DIST)) return false;
+    const spec = VEHICLES[other.category];
+    const extraHalf = spec && (spec.isTrailer || spec.lengthMeters > 6) ? Math.max(0, spec.lengthMeters / 2 - 2.3) : 0;
+    if (!isNearLaneBounds(lane, other.x, other.y, LANE_BLOCK_HIT_DIST + extraHalf)) return false;
     const hit = projectOnLane(lane, other.x, other.y);
     return (
-      hit.dist < LANE_BLOCK_HIT_DIST && hit.s - s > -LANE_CHANGE_CLEAR_BEHIND && hit.s - s < LANE_CHANGE_CLEAR_AHEAD
+      hit.dist < LANE_BLOCK_HIT_DIST &&
+      hit.s + extraHalf > s - LANE_CHANGE_CLEAR_BEHIND &&
+      hit.s - extraHalf < s + LANE_CHANGE_CLEAR_AHEAD
     );
   }
 
   /**
+   * 指定点が自車の経路または次の経路上にいる場合の車間距離を計測する
+   * @param px 対象点 X
+   * @param py 対象点 Y
+   * @param path 現在の経路
+   * @param next 次の経路
+   * @param s 自車の弧長
+   * @param half 車体半長合計
+   * @returns 車間距離（経路外なら Infinity）
+   */
+  private measurePointAheadGap(
+    px: number,
+    py: number,
+    path: LanePath,
+    next: LanePath | undefined,
+    s: number,
+    half: number,
+  ): number {
+    if (isNearLaneBounds(path, px, py, AHEAD_LANE_HIT_DIST)) {
+      const hit = projectOnLane(path, px, py);
+      if (hit.dist < AHEAD_LANE_HIT_DIST && hit.s > s) return hit.s - s - half;
+    }
+    if (!next || !isNearLaneBounds(next, px, py, AHEAD_LANE_HIT_DIST)) return Infinity;
+    const h2 = projectOnLane(next, px, py);
+    return h2.dist < AHEAD_LANE_HIT_DIST ? path.length - s + h2.s - half : Infinity;
+  }
+
+  /**
    * 対象車両が自車と同じ経路または次の経路上にいる場合の車間距離を計算する
+   * セミトレーラ等の長尺車両はカーブや斜め進入でも後端・前端を捕捉できるよう前後寄りサンプルも評価する。
    * @param o 対象車両
    * @param path 現在の経路
    * @param next 次の経路
@@ -517,19 +571,30 @@ export class LaneDriver {
     s: number,
     myHalf: number,
   ): number {
-    const half = myHalf + VEHICLES[o.category].lengthMeters / 2;
-    // 外接矩形の外（経路から 1.8m 超）なら射影を省く。判定結果は射影した場合と同じ
-    if (isNearLaneBounds(path, o.x, o.y, AHEAD_LANE_HIT_DIST)) {
-      const hit = projectOnLane(path, o.x, o.y);
-      if (hit.dist < AHEAD_LANE_HIT_DIST && hit.s > s) return hit.s - s - half;
+    const otherHalf = VEHICLES[o.category].lengthMeters / 2;
+    let best = this.measurePointAheadGap(o.x, o.y, path, next, s, myHalf + otherHalf);
+    if (otherHalf > 3.5) {
+      const probe = otherHalf - 2.0;
+      const cos = Math.cos(o.angle);
+      const sin = Math.sin(o.angle);
+      for (const sign of [-1, 1] as const) {
+        const g = this.measurePointAheadGap(
+          o.x + cos * probe * sign,
+          o.y + sin * probe * sign,
+          path,
+          next,
+          s,
+          myHalf + 2.0,
+        );
+        if (g < best) best = g;
+      }
     }
-    if (!next || !isNearLaneBounds(next, o.x, o.y, AHEAD_LANE_HIT_DIST)) return Infinity;
-    const h2 = projectOnLane(next, o.x, o.y);
-    return h2.dist < AHEAD_LANE_HIT_DIST ? path.length - s + h2.s - half : Infinity;
+    return best;
   }
 
   /**
    * 候補車両の車間を計測し、現在の最良候補より近ければ更新して返す。
+   * 連結中のセミトレーラは牽引トラクタの運転手有無で乗車判定する。
    * @param best 現在の最良候補
    * @param o 候補車両
    * @param path 現在の経路
@@ -548,7 +613,8 @@ export class LaneDriver {
   ): AheadVehicle | null {
     const gap = this.measureAheadGap(o, path, next, s, myHalf);
     if (gap < (best?.gap ?? Infinity)) {
-      return { gap, speed: Math.hypot(o.vx, o.vy), unmanned: !o.driverId };
+      const towingDriver = o.towingTractorId ? (this.world.vehicles.get(o.towingTractorId)?.driverId ?? null) : null;
+      return { gap, speed: Math.hypot(o.vx, o.vy), unmanned: !o.driverId && !towingDriver };
     }
     return best;
   }
@@ -598,14 +664,14 @@ export class LaneDriver {
     const nextId = v.aiDriver?.laneNextId ?? path.next[0];
     const next = nextId ? net.paths.get(nextId) : undefined;
     const maxR = FOLLOW_SCAN + 12;
-    const maxRSq = maxR * maxR;
     const sorted = this.sortedVehicles;
     if (sorted) {
-      return this.findVehicleAheadSorted(v, path, next, s, myHalf, maxR, maxRSq, sorted);
+      return this.findVehicleAheadSorted(v, path, next, s, myHalf, maxR, sorted);
     }
     let best: AheadVehicle | null = null;
     for (const o of this.world.vehicles.values()) {
-      if (o.id === v.id || o.exploded || Math.hypot(o.x - v.x, o.y - v.y) > maxR) continue;
+      if (o.id === v.id || o.id === v.attachedTrailerId || o.id === v.towingTractorId || o.exploded) continue;
+      if (Math.hypot(o.x - v.x, o.y - v.y) > maxR + longVehicleExtraRadius(o)) continue;
       best = this.pickCloserAhead(best, o, path, next, s, myHalf);
     }
     return best;
@@ -619,7 +685,6 @@ export class LaneDriver {
    * @param s 自車の弧長
    * @param myHalf 自車半長
    * @param maxR 探索半径
-   * @param maxRSq 探索半径の2乗
    * @param sorted X座標昇順車両リスト
    * @returns 車間と前の車の速度（いなければ null）
    */
@@ -630,17 +695,14 @@ export class LaneDriver {
     s: number,
     myHalf: number,
     maxR: number,
-    maxRSq: number,
     sorted: readonly VehicleActor[],
   ): AheadVehicle | null {
     let best: AheadVehicle | null = null;
-    const maxX = v.x + maxR;
-    for (let i = findVehicleLowerBoundX(sorted, v.x - maxR); i < sorted.length && sorted[i].x <= maxX; i++) {
+    const scanX = maxR + 7;
+    const maxX = v.x + scanX;
+    for (let i = findVehicleLowerBoundX(sorted, v.x - scanX); i < sorted.length && sorted[i].x <= maxX; i++) {
       const o = sorted[i];
-      if (o.id === v.id || o.exploded) continue;
-      const dx = o.x - v.x;
-      const dy = o.y - v.y;
-      if (Math.abs(dy) > maxR || dx * dx + dy * dy > maxRSq) continue;
+      if (o.exploded || !isWithinVehicleRange(v, o, maxR)) continue;
       best = this.pickCloserAhead(best, o, path, next, s, myHalf);
     }
     return best;
@@ -673,7 +735,11 @@ export class LaneDriver {
       (path.kind === 'lane' && ai?.laneRouteTurn && ai.laneRouteTurn !== 'straight' && path.length - s < 15);
     if (turning) speed = Math.min(speed, Math.max(MIN_TURN_SPEED, maxSpd * TURN_SPEED_RATIO));
     if (ahead && ahead.gap < FOLLOW_SCAN) speed = Math.min(speed, Math.max(0, ahead.speed + (ahead.gap - FOLLOW_GAP)));
-    return Math.min(speed, this.stopLineSpeed(v, net, path, s, dt));
+    return Math.min(
+      speed,
+      this.stopLineSpeed(v, net, path, s, dt),
+      rightTurnYieldSpeed(v, net, path, s, dt, this.world.vehicles.values(), this.sortedVehicles),
+    );
   }
 
   /**

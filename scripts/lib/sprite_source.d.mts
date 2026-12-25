@@ -1,3 +1,4 @@
+import type { PaletteColors } from './sprite_palette.mjs';
 import type { Canvas } from './sprite_stack_pipeline.mjs';
 import type { SliceSheet } from './sprite_cook_slicer.mjs';
 
@@ -26,6 +27,8 @@ export interface SpriteConfig {
   hasOutline: boolean;
   display: SpriteDisplay | null;
   credit: { author?: string; license?: string; attributionRequired?: boolean; sourceUrl?: string } | null;
+  /** パレットを共用する相手の ID（自分のパレットを使うなら null） */
+  palette: string | null;
 }
 
 /** スプライトソース */
@@ -38,6 +41,8 @@ export interface SpriteSource {
   sheet: Canvas;
   /** 灯火マスク (<id>_lights.png。無ければ null) */
   lightsMask: Canvas | null;
+  /** カラーパレットの列ごとの対応表（先頭は元の色。パレットが無ければ空） */
+  palette: PaletteColors[];
 }
 
 /** 灯火の範囲（中心と大きさ。描画枠に対する割合） */
@@ -89,7 +94,7 @@ export function resolveSpriteConfig(category: string, json: unknown): SpriteConf
 
 export function placeSlicesInFrame(slices: SliceSheet, frame: SpriteFrame): SliceSheet;
 
-export function buildSlicesFromSheet(sheet: Canvas, config: SpriteConfig): SliceSheet;
+export function buildSlicesFromSheet(sheet: Canvas, config: SpriteConfig, colors?: PaletteColors): SliceSheet;
 
 export function readSpriteSources(root: string, categories: string[]): SpriteSource[];
 

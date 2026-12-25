@@ -16,6 +16,7 @@ import {
 import { getProjectStreetFront } from '../../domain/placement/streetFront';
 import { planGuardrails } from '../../domain/placement/streetFurniture';
 import { type StreetLightPlacement, streetLightShadowCasters } from '../../domain/placement/streetLights';
+import type { StreetTreePlacement } from '../../domain/placement/streetTrees';
 import { type TactileTile, planTactilePaving } from '../../domain/placement/tactilePaving';
 import type { StationStructure } from '../../domain/rail/stationStructure';
 import type { BusStopPlacement } from '../../domain/road/busStops';
@@ -95,6 +96,8 @@ interface ChunkEnvBucket {
   streetLights: StreetLightPlacement[];
   /** 4車線道路のバス停標識柱 */
   busStops: BusStopPlacement[];
+  /** 街路樹（visual_update_daytime_tokyo_spec §7.2.1） */
+  streetTrees: StreetTreePlacement[];
   /** 駅のホーム・上屋・駅舎と看板（rail_station §3） */
   station: StationStructure;
 }
@@ -129,6 +132,7 @@ function getOrCreateChunkBucket(buckets: Map<string, ChunkEnvBucket>, cx: number
       tactile: [],
       streetLights: [],
       busStops: [],
+      streetTrees: [],
       station: { solids: [], signs: [] },
     };
     buckets.set(key, b);
@@ -143,6 +147,7 @@ function getOrCreateChunkBucket(buckets: Map<string, ChunkEnvBucket>, cx: number
  * @param tactile 点字ブロック
  * @param streetLights 道路沿いの街灯
  * @param busStops 4車線道路のバス停標識柱
+ * @param streetTrees 街路樹
  * @returns チャンクバケット辞書
  */
 export function splitEnvByChunk(
@@ -151,6 +156,7 @@ export function splitEnvByChunk(
   tactile: readonly TactileTile[] = [],
   streetLights: readonly StreetLightPlacement[] = [],
   busStops: readonly BusStopPlacement[] = [],
+  streetTrees: readonly StreetTreePlacement[] = [],
 ): Map<string, ChunkEnvBucket> {
   const buckets = new Map<string, ChunkEnvBucket>();
   for (const b of env.buildings) getOrCreateChunkBucket(buckets, b.cx, b.cy).buildings.push(b);
@@ -172,7 +178,7 @@ export function splitEnvByChunk(
   for (const rw of env.retainingWalls)
     getOrCreateChunkBucket(buckets, toChunkIdx(rw.x0), toChunkIdx(rw.y0)).retainingWalls.push(rw);
   splitStationsByChunk(buckets, env.stations);
-  splitDressingByChunk(buckets, dressing, tactile, streetLights, busStops);
+  splitDressingByChunk(buckets, dressing, tactile, streetLights, busStops, streetTrees);
   return buckets;
 }
 
@@ -192,12 +198,13 @@ function splitStationsByChunk(buckets: Map<string, ChunkEnvBucket>, stations: St
 }
 
 /**
- * 沿道の飾り（のぼり旗・日除け・点字ブロック・街灯）をチャンクのバケットへ振り分ける
+ * 沿道の飾り（のぼり旗・日除け・点字ブロック・街灯・街路樹）をチャンクのバケットへ振り分ける
  * @param buckets チャンクバケット辞書
  * @param dressing のぼり旗・日除け（描かなければ undefined）
  * @param tactile 点字ブロック
  * @param streetLights 道路沿いの街灯
  * @param busStops 4車線道路のバス停標識柱
+ * @param streetTrees 街路樹
  */
 function splitDressingByChunk(
   buckets: Map<string, ChunkEnvBucket>,
@@ -205,6 +212,7 @@ function splitDressingByChunk(
   tactile: readonly TactileTile[],
   streetLights: readonly StreetLightPlacement[],
   busStops: readonly BusStopPlacement[],
+  streetTrees: readonly StreetTreePlacement[],
 ): void {
   dressing?.awnings.forEach((a, i) => {
     const bucket = getOrCreateChunkBucket(buckets, toChunkIdx(a.x), toChunkIdx(a.y));
@@ -216,6 +224,7 @@ function splitDressingByChunk(
     getOrCreateChunkBucket(buckets, toChunkIdx(f.x), toChunkIdx(f.y)).flags.push(f);
   for (const t of tactile) getOrCreateChunkBucket(buckets, toChunkIdx(t.x), toChunkIdx(t.y)).tactile.push(t);
   for (const l of streetLights) getOrCreateChunkBucket(buckets, toChunkIdx(l.x), toChunkIdx(l.y)).streetLights.push(l);
+  for (const t of streetTrees) getOrCreateChunkBucket(buckets, toChunkIdx(t.x), toChunkIdx(t.y)).streetTrees.push(t);
   for (const bs of busStops)
     getOrCreateChunkBucket(buckets, toChunkIdx(bs.poleX), toChunkIdx(bs.poleY)).busStops.push(bs);
 }
@@ -371,11 +380,15 @@ export function buildChunkEnvGroup(
   candidates.push(...buildChunkShadowMeshes(bucket, assets, roofs));
   // 窓ガラスの照り返し（チャンクごとに 1 メッシュ。visual_update_daytime_tokyo_spec §7.3）
   if (assets.glassGlare) candidates.push(buildGlassGlareMesh(bucket.buildings, groundAt));
-  candidates.push(...buildChunkParkTrees(bucket.parkTrees, assets));
+  // 街路樹は公園の木と同じメッシュにまとめる（ドローコールを増やさない）
+  candidates.push(...buildChunkParkTrees([...bucket.parkTrees, ...bucket.streetTrees], assets));
   // のぼり旗・日除け（チャンクごとに静的メッシュ 1 つと旗の布の InstancedMesh 1 つ。§9.2）
   candidates.push(
     markNoOcclusion(
-      buildAwningAndPoleMesh(bucket.awnings, bucket.flags, bucket.tactile, bucket.entrances, bucket.streetLights),
+      buildAwningAndPoleMesh(bucket.awnings, bucket.flags, bucket.tactile, bucket.entrances, bucket.streetLights, {
+        trees: bucket.streetTrees,
+        groundAt,
+      }),
     ),
   );
   candidates.push(markNoOcclusion(buildFlagClothMesh(bucket.flags, windUniform)));
@@ -498,6 +511,7 @@ export async function maybeYieldToMain(
  * @param extra.tactile 点字ブロック（地形セルの無いマップは undefined）
  * @param extra.streetLights 道路沿いの街灯
  * @param extra.busStops 4車線道路のバス停標識柱
+ * @param extra.streetTrees 街路樹
  * @param extra.roadSurfaces 道路・歩道の範囲判定
  * @param extra.chunkKeysFilter メッシュを生成するチャンクの集合
  * @param extra.signal チャンク構築の中断通知
@@ -521,6 +535,7 @@ export async function addProceduralEnvironment(
     tactile?: TactileTile[];
     streetLights?: StreetLightPlacement[];
     busStops?: BusStopPlacement[];
+    streetTrees?: StreetTreePlacement[];
     roadSurfaces?: StreetDressingSurfaces;
     chunkKeysFilter?: Set<string>;
     signal?: AbortSignal;
@@ -545,7 +560,14 @@ export async function addProceduralEnvironment(
     nightLights: extra.nightLights ?? false,
     roadSurfaces: extra.roadSurfaces,
   };
-  const buckets = splitEnvByChunk(env, extra.streetDressing, extra.tactile, extra.streetLights, extra.busStops);
+  const buckets = splitEnvByChunk(
+    env,
+    extra.streetDressing,
+    extra.tactile,
+    extra.streetLights,
+    extra.busStops,
+    extra.streetTrees,
+  );
   for (const [key, bucket] of buckets) {
     extra.signal?.throwIfAborted();
     if (extra.chunkKeysFilter && !extra.chunkKeysFilter.has(key)) continue;

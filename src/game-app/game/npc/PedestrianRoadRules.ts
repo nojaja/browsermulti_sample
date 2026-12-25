@@ -21,7 +21,7 @@ export const FLEE_RECOVER_DISTANCE = 30;
 export const FLEE_SPEED = 6.5;
 /** 先読み距離 [m]・車道から戻る歩道の探索半径 [m] */
 const LOOK_AHEAD = 1.1;
-const SIDEWALK_SEARCH_RADIUS = 10;
+const SIDEWALK_SEARCH_RADIUS = 22;
 /** 横断歩道の向きとして受け入れる、進行方向との向きの差（cos の下限） */
 const CROSSING_ALIGN_MIN_COS = 0.5;
 
@@ -131,7 +131,7 @@ function searchOffRoadAtRadius(surfaces: RoadSurfaceQuery, x: number, y: number,
  * @param y ワールド Y
  * @returns 向き（見つからなければ null）
  */
-function headingOffRoad(surfaces: RoadSurfaceQuery, x: number, y: number): number | null {
+export function headingOffRoad(surfaces: RoadSurfaceQuery, x: number, y: number): number | null {
   for (let r = 1; r <= SIDEWALK_SEARCH_RADIUS; r++) {
     const dir = searchOffRoadAtRadius(surfaces, x, y, r);
     if (dir !== null) return dir;

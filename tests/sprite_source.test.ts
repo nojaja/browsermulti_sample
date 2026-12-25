@@ -57,6 +57,7 @@ describe('resolveSpriteConfig (<id>.json の既定値と検証)', () => {
       hasOutline: false,
       display: null,
       credit: null,
+      palette: null,
     });
   });
 

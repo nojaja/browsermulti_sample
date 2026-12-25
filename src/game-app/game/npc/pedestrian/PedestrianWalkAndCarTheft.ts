@@ -1,5 +1,4 @@
 import { TileType } from '../../../../map/MapData';
-import { PED_WALK_SPEED } from '../../config/npcConfig';
 import { VEHICLES } from '../../constants';
 import type {
   NpcPedestrian,
@@ -10,6 +9,7 @@ import type {
 import { canStartCrossing, decidePedestrianRoadWalk, turnAlongSidewalk } from '../PedestrianRoadRules';
 import { hasLineOfSightInMap } from '../PoliceDispatchSystem';
 import { angleDiff, findTrafficLightAt, getTrafficLightState } from '../RoadNavigation';
+import { PedestrianRoadEscape } from './PedestrianRoadEscape';
 import type { PedestrianSpatialDodge } from './PedestrianSpatialDodge';
 
 const TURN_CANDIDATES = [Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, Math.PI] as const;
@@ -21,6 +21,7 @@ const WAIT_CROSSWALK_TIMEOUT_SEC = 30.0;
  */
 export class PedestrianWalkAndCarTheft {
   private readonly waitCrosswalkTimers = new WeakMap<NpcPedestrian, number>();
+  private readonly roadEscape: PedestrianRoadEscape;
   /**
    * 歩行・車両盗難AIを初期化する
    * @param world - ワールド状態
@@ -39,7 +40,9 @@ export class PedestrianWalkAndCarTheft {
       thiefId: string,
       retaliateTargetId: string | null,
     ) => NpcPedestrian | null,
-  ) {}
+  ) {
+    this.roadEscape = new PedestrianRoadEscape(world);
+  }
 
   /**
    * 歩行者通行可能タイルの判定
@@ -107,6 +110,7 @@ export class PedestrianWalkAndCarTheft {
     }
     ped.vx = 0;
     ped.vy = 0;
+    this.roadEscape.reset(ped);
     const waited = (this.waitCrosswalkTimers.get(ped) ?? 0) + dt;
     this.waitCrosswalkTimers.set(ped, waited);
     if (waited >= WAIT_CROSSWALK_TIMEOUT_SEC) {
@@ -335,13 +339,13 @@ export class PedestrianWalkAndCarTheft {
 
     // 群衆の横断中は横断歩道・信号の判断を飛ばしてまっすぐ渡る（§9.3）
     const crowdCrossing = this.manager.scrambleCrowd.steerWalker(ped, this.world.roadSurfaces, dt);
-    if (!crowdCrossing && this.resolveWalkingCrosswalkOrTurn(ped)) {
+    if (!crowdCrossing && !this.roadEscape.isEscapeLocked(ped) && this.resolveWalkingCrosswalkOrTurn(ped)) {
       return;
     }
 
     const prevAngle = ped.angle;
     const moveAngle = this.dodge.steerPedAroundObstaclesWithAngle(ped, prevAngle, 3.0, null, null);
-    const step = PED_WALK_SPEED * dt;
+    const step = this.roadEscape.resolveWalkSpeed(ped) * dt;
     const dx = Math.cos(moveAngle) * step;
     const dy = Math.sin(moveAngle) * step;
     const prevX = ped.x;
@@ -355,6 +359,7 @@ export class PedestrianWalkAndCarTheft {
       ped.vy = 0;
       ped.angle += Math.PI / 2;
     }
+    this.roadEscape.updateAfterMove(ped, dt);
   }
 
   /**

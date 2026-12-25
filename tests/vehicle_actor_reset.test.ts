@@ -1,19 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { computeDefaultVariantIndex, createVehicleActor } from '../src/game-app/game/VehicleActor';
+import { createVehicleActor } from '../src/game-app/game/VehicleActor';
 
 /** 生成引数がそのまま入る項目 */
-const IDENTITY = new Set([
-  'id',
-  'numericId',
-  'category',
-  'x',
-  'y',
-  'angle',
-  'turretAngle',
-  'hp',
-  'maxHp',
-  'variantIndex',
-]);
+const IDENTITY = new Set(['id', 'numericId', 'category', 'x', 'y', 'angle', 'turretAngle', 'hp', 'maxHp']);
 /** 初期値が 0 でない数値項目 */
 const NON_ZERO: Record<string, number> = { gear: 1, direction: 1 };
 /** 生成直後は未設定の項目 */
@@ -63,22 +52,5 @@ describe.each(['taxi', 'police', 'tank', 'train', 'truck'] as const)('VehicleAct
     v.reset(category, 'v1', 5, 10, 20, 0.5);
     // honking は未設定と false が同じ意味
     expect(v).toEqual(Object.assign(fresh(), { honking: false }));
-  });
-});
-
-describe('computeDefaultVariantIndex: タクシーの見た目の種類', () => {
-  it('数値 ID があれば絶対値の整数部を 3 で割った余りにする', () => {
-    expect([0, 1, 2, 3, -4, 5.9].map((n) => computeDefaultVariantIndex('taxi', 'a', n))).toEqual([0, 1, 2, 0, 1, 2]);
-  });
-
-  it('数値 ID がなければ文字列 ID の FNV-1a ハッシュで決める', () => {
-    // FNV-1a (32bit) の公開テストベクトル: "" 811c9dc5 / "a" e40c292c / "foobar" bf9cf968
-    const expected = [0x811c9dc5 % 3, 0xe40c292c % 3, 0xbf9cf968 % 3];
-    expect(['', 'a', 'foobar'].map((id) => computeDefaultVariantIndex('taxi', id))).toEqual(expected);
-    expect(computeDefaultVariantIndex('taxi', 'foobar', Number.NaN)).toBe(expected[2]);
-  });
-
-  it('タクシー以外は常に 0', () => {
-    expect(computeDefaultVariantIndex('bus', 'foobar', 5)).toBe(0);
   });
 });

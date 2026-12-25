@@ -23,6 +23,7 @@ import {
   createSinks,
 } from './network/NetworkTypes';
 import { emitRailNodeJoint, railBranchDecks } from './network/RailRibbons';
+import { emitRightTurnMarkings } from './network/RightTurnMarkings';
 import { emitRiverBridgesAndBanks } from './network/RiverBridges';
 import { buildEdgeRibbons, pushEdgeWarnings } from './network/RoadRibbons';
 import { emitStationSupports } from './network/StationSupports';
@@ -93,6 +94,7 @@ function buildNodeOutputs(
     isViaductJunc,
     sinks.decals.data,
   );
+  if (!isElevated) emitRightTurnMarkings(ln, node, edgeMap, jz, sinks.markings.white);
   return { core, decals };
 }
 

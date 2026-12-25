@@ -548,44 +548,44 @@
     },
     {
       "id": "n65",
-      "x": 677,
-      "y": 155,
+      "x": 690,
+      "y": -1,
       "z": 4.22
     },
     {
       "id": "n66",
-      "x": 765,
-      "y": 155,
+      "x": 783,
+      "y": 1,
       "z": 3.02
     },
     {
       "id": "n67",
-      "x": 898,
-      "y": 152,
+      "x": 913,
+      "y": 11,
       "z": 2.67
     },
     {
       "id": "n68",
-      "x": 971,
-      "y": 161,
+      "x": 986,
+      "y": 11,
       "z": 2.59
     },
     {
       "id": "n69",
-      "x": 165,
-      "y": 163,
+      "x": 79,
+      "y": 8,
       "z": 13.73
     },
     {
       "id": "n70",
-      "x": 1060,
-      "y": 170,
+      "x": 1033,
+      "y": 62,
       "z": 2.58
     },
     {
       "id": "n71",
-      "x": 1150,
-      "y": 175,
+      "x": 1166,
+      "y": 11,
       "z": 2.09
     },
     {
@@ -602,20 +602,20 @@
     },
     {
       "id": "n74",
-      "x": 1245,
-      "y": 277,
+      "x": 1390,
+      "y": 273,
       "z": 1.78
     },
     {
       "id": "n75",
-      "x": 155,
-      "y": 311,
+      "x": 0,
+      "y": 251,
       "z": 15.4
     },
     {
       "id": "n76",
-      "x": 1245,
-      "y": 325,
+      "x": 1384,
+      "y": 328,
       "z": 2.18
     },
     {
@@ -626,14 +626,14 @@
     },
     {
       "id": "n78",
-      "x": 1245,
-      "y": 367,
+      "x": 1384,
+      "y": 369,
       "z": 2.36
     },
     {
       "id": "n79",
-      "x": 1245,
-      "y": 433,
+      "x": 1388,
+      "y": 437,
       "z": 2.14
     },
     {
@@ -644,32 +644,32 @@
     },
     {
       "id": "n81",
-      "x": 1245,
-      "y": 507,
+      "x": 1379,
+      "y": 522,
       "z": 2.43
     },
     {
       "id": "n82",
-      "x": 152.11,
-      "y": 529.44,
+      "x": 8,
+      "y": 476,
       "z": 11.2
     },
     {
       "id": "n83",
-      "x": 1245,
-      "y": 575,
+      "x": 1392,
+      "y": 578,
       "z": 2.35
     },
     {
       "id": "n84",
-      "x": 1245,
-      "y": 645,
+      "x": 1393,
+      "y": 648,
       "z": 3.62
     },
     {
       "id": "n85",
-      "x": 1245,
-      "y": 735,
+      "x": 1388,
+      "y": 722,
       "z": 2.74
     },
     {
@@ -680,8 +680,8 @@
     },
     {
       "id": "n87",
-      "x": 155,
-      "y": 811,
+      "x": 5,
+      "y": 707,
       "z": 4.81
     },
     {
@@ -692,62 +692,62 @@
     },
     {
       "id": "n89",
-      "x": 155,
-      "y": 891,
+      "x": 5,
+      "y": 876,
       "z": 4.4
     },
     {
       "id": "n90",
-      "x": 1235,
-      "y": 921,
+      "x": 1395,
+      "y": 871,
       "z": 2.8
     },
     {
       "id": "n91",
-      "x": 155,
-      "y": 991,
+      "x": 8,
+      "y": 968,
       "z": 4.22
     },
     {
       "id": "n92",
-      "x": 1245,
-      "y": 1013,
+      "x": 1385,
+      "y": 956,
       "z": 3.28
     },
     {
       "id": "n93",
-      "x": 155,
-      "y": 1039,
+      "x": 10,
+      "y": 1024,
       "z": 4.23
     },
     {
       "id": "n94",
-      "x": 1245,
-      "y": 1133,
+      "x": 1388,
+      "y": 1063,
       "z": 3.45
     },
     {
       "id": "n95",
-      "x": 1029,
-      "y": 1245,
+      "x": 1083,
+      "y": 1393,
       "z": 3.73
     },
     {
       "id": "n96",
-      "x": 907,
-      "y": 1245,
+      "x": 955,
+      "y": 1396,
       "z": 4.1
     },
     {
       "id": "n97",
-      "x": 307,
-      "y": 1237,
+      "x": 274,
+      "y": 1399,
       "z": 3.98
     },
     {
       "id": "n98",
-      "x": 155,
-      "y": 1137,
+      "x": 0,
+      "y": 1114,
       "z": 4.08
     },
     {
@@ -758,20 +758,20 @@
     },
     {
       "id": "n100",
-      "x": 1137,
-      "y": 1245,
+      "x": 1165,
+      "y": 1393,
       "z": 2.43
     },
     {
       "id": "n101",
-      "x": 499,
-      "y": 1245,
+      "x": 458,
+      "y": 1406,
       "z": 4.05
     },
     {
       "id": "n102",
-      "x": 793,
-      "y": 1245,
+      "x": 858,
+      "y": 1401,
       "z": 3.88
     },
     {
@@ -782,38 +782,38 @@
     },
     {
       "id": "n104",
-      "x": 848.56,
-      "y": 154.87,
+      "x": 864,
+      "y": -5,
       "z": 2.88
     },
     {
       "id": "n105",
-      "x": 1245,
-      "y": 1079,
+      "x": 1390,
+      "y": 1011,
       "z": 3.12
     },
     {
       "id": "jr_yamanote_p0",
-      "x": 999,
-      "y": 139,
+      "x": 1013,
+      "y": 1,
       "z": 2.76
     },
     {
       "id": "jr_yamanote_p3",
-      "x": 743,
-      "y": 1261,
+      "x": 699,
+      "y": 1399,
       "z": 3.96
     },
     {
       "id": "jr_sobu_p0",
-      "x": 1261,
-      "y": 503,
+      "x": 1388,
+      "y": 514,
       "z": 2.36
     },
     {
       "id": "jr_sobu_p5",
-      "x": 139,
-      "y": 243,
+      "x": -5,
+      "y": 120,
       "z": 9.57
     },
     {
@@ -955,6 +955,30 @@
       "y": 520.3463208159666,
       "z": 3.427133427805941,
       "override": "none"
+    },
+    {
+      "id": "n_my2mkupx_b",
+      "x": 518,
+      "y": 1309,
+      "z": 0
+    },
+    {
+      "id": "n_my2mkzws_b",
+      "x": 78,
+      "y": 669,
+      "z": 0
+    },
+    {
+      "id": "road_48_0_x_e_my2mkzws",
+      "x": 142.9105808273995,
+      "y": 530.8416995233331,
+      "z": 10.04284014005767
+    },
+    {
+      "id": "n_my2ml3fw_b",
+      "x": 506,
+      "y": -7,
+      "z": 0
     }
   ],
   "edges": [
@@ -968,8 +992,8 @@
       "elevationMode": "ground",
       "roadProfile": "R3_4L_MED",
       "medianStyle": "planted_trees",
-      "sidewalkLeft": "S1_STANDARD",
-      "sidewalkRight": "S1_STANDARD"
+      "sidewalkLeft": "S2_BOULEVARD",
+      "sidewalkRight": "S2_BOULEVARD"
     },
     {
       "id": "road_1_0",
@@ -1082,8 +1106,8 @@
       "elevationMode": "ground",
       "roadProfile": "R3_4L_MED",
       "medianStyle": "planted_trees",
-      "sidewalkLeft": "S1_STANDARD",
-      "sidewalkRight": "S1_STANDARD"
+      "sidewalkLeft": "S3_COMMERCIAL",
+      "sidewalkRight": "S3_COMMERCIAL"
     },
     {
       "id": "road_8_0",
@@ -1091,12 +1115,17 @@
       "from": "n2",
       "to": "n73",
       "geometryType": "line",
-      "controlPoints": [],
+      "controlPoints": [
+        [
+          419,
+          246
+        ]
+      ],
       "elevationMode": "ground",
       "roadProfile": "R3_4L_MED",
       "medianStyle": "planted_trees",
-      "sidewalkLeft": "S1_STANDARD",
-      "sidewalkRight": "S1_STANDARD"
+      "sidewalkLeft": "S2_BOULEVARD",
+      "sidewalkRight": "S2_BOULEVARD"
     },
     {
       "id": "road_9_0",
@@ -1256,8 +1285,8 @@
       "elevationMode": "ground",
       "roadProfile": "R3_4L_MED",
       "medianStyle": "planted_trees",
-      "sidewalkLeft": "S1_STANDARD",
-      "sidewalkRight": "S1_STANDARD"
+      "sidewalkLeft": "S2_BOULEVARD",
+      "sidewalkRight": "S2_BOULEVARD"
     },
     {
       "id": "road_20_0",
@@ -1308,8 +1337,8 @@
       "elevationMode": "ground",
       "roadProfile": "R4_6L_MED",
       "medianStyle": "planted_trees",
-      "sidewalkLeft": "S1_STANDARD",
-      "sidewalkRight": "S1_STANDARD"
+      "sidewalkLeft": "S2_BOULEVARD",
+      "sidewalkRight": "S2_BOULEVARD"
     },
     {
       "id": "road_24_0",
@@ -1448,8 +1477,8 @@
       "elevationMode": "ground",
       "roadProfile": "R3_4L_MED",
       "medianStyle": "planted_trees",
-      "sidewalkLeft": "S1_STANDARD",
-      "sidewalkRight": "S1_STANDARD"
+      "sidewalkLeft": "S2_BOULEVARD",
+      "sidewalkRight": "S2_BOULEVARD"
     },
     {
       "id": "road_34_0",
@@ -1687,6 +1716,19 @@
       "id": "road_48_0",
       "kind": "road",
       "from": "n25",
+      "to": "road_48_0_x_e_my2mkzws",
+      "geometryType": "line",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "road_48_0_p1",
+      "kind": "road",
+      "from": "road_48_0_x_e_my2mkzws",
       "to": "n82",
       "geometryType": "line",
       "controlPoints": [],
@@ -1839,8 +1881,8 @@
       "elevationMode": "ground",
       "roadProfile": "R4_6L_MED",
       "medianStyle": "planted_trees",
-      "sidewalkLeft": "S1_STANDARD",
-      "sidewalkRight": "S1_STANDARD"
+      "sidewalkLeft": "S2_BOULEVARD",
+      "sidewalkRight": "S2_BOULEVARD"
     },
     {
       "id": "road_58_0",
@@ -2016,8 +2058,8 @@
       "elevationMode": "ground",
       "roadProfile": "R4_6L_MED",
       "medianStyle": "planted_trees",
-      "sidewalkLeft": "S1_STANDARD",
-      "sidewalkRight": "S1_STANDARD"
+      "sidewalkLeft": "S2_BOULEVARD",
+      "sidewalkRight": "S2_BOULEVARD"
     },
     {
       "id": "road_69_0",
@@ -2153,8 +2195,8 @@
       "elevationMode": "ground",
       "roadProfile": "R3_4L_MED",
       "medianStyle": "planted_trees",
-      "sidewalkLeft": "S1_STANDARD",
-      "sidewalkRight": "S1_STANDARD"
+      "sidewalkLeft": "S2_BOULEVARD",
+      "sidewalkRight": "S2_BOULEVARD"
     },
     {
       "id": "road_78_0",
@@ -2329,8 +2371,8 @@
       "elevationMode": "ground",
       "roadProfile": "R3_4L_MED",
       "medianStyle": "planted_trees",
-      "sidewalkLeft": "S1_STANDARD",
-      "sidewalkRight": "S1_STANDARD"
+      "sidewalkLeft": "S2_BOULEVARD",
+      "sidewalkRight": "S2_BOULEVARD"
     },
     {
       "id": "road_89_0",
@@ -2500,8 +2542,8 @@
       "elevationMode": "ground",
       "roadProfile": "R3_4L_MED",
       "medianStyle": "planted_trees",
-      "sidewalkLeft": "S1_STANDARD",
-      "sidewalkRight": "S1_STANDARD"
+      "sidewalkLeft": "S2_BOULEVARD",
+      "sidewalkRight": "S2_BOULEVARD"
     },
     {
       "id": "road_101_0",
@@ -2544,8 +2586,8 @@
       "elevationMode": "ground",
       "roadProfile": "R3_4L_MED",
       "medianStyle": "planted_trees",
-      "sidewalkLeft": "S1_STANDARD",
-      "sidewalkRight": "S1_STANDARD"
+      "sidewalkLeft": "S2_BOULEVARD",
+      "sidewalkRight": "S2_BOULEVARD"
     },
     {
       "id": "road_104_0",
@@ -2663,8 +2705,8 @@
       "elevationMode": "ground",
       "roadProfile": "R3_4L_MED",
       "medianStyle": "planted_trees",
-      "sidewalkLeft": "S1_STANDARD",
-      "sidewalkRight": "S1_STANDARD"
+      "sidewalkLeft": "S2_BOULEVARD",
+      "sidewalkRight": "S2_BOULEVARD"
     },
     {
       "id": "road_112_0",
@@ -2857,8 +2899,8 @@
       "elevationMode": "ground",
       "roadProfile": "R3_4L_MED",
       "medianStyle": "planted_trees",
-      "sidewalkLeft": "S1_STANDARD",
-      "sidewalkRight": "S1_STANDARD"
+      "sidewalkLeft": "S2_BOULEVARD",
+      "sidewalkRight": "S2_BOULEVARD"
     },
     {
       "id": "road_125_0",
@@ -2927,8 +2969,8 @@
       "elevationMode": "ground",
       "roadProfile": "R3_4L_MED",
       "medianStyle": "planted_trees",
-      "sidewalkLeft": "S1_STANDARD",
-      "sidewalkRight": "S1_STANDARD"
+      "sidewalkLeft": "S2_BOULEVARD",
+      "sidewalkRight": "S2_BOULEVARD"
     },
     {
       "id": "road_130_0",
@@ -2975,8 +3017,8 @@
       "elevationMode": "ground",
       "roadProfile": "R3_4L_MED",
       "medianStyle": "planted_trees",
-      "sidewalkLeft": "S1_STANDARD",
-      "sidewalkRight": "S1_STANDARD"
+      "sidewalkLeft": "S2_BOULEVARD",
+      "sidewalkRight": "S2_BOULEVARD"
     },
     {
       "id": "road_133_0",
@@ -3001,8 +3043,8 @@
       "elevationMode": "ground",
       "roadProfile": "R4_6L_MED",
       "medianStyle": "planted_trees",
-      "sidewalkLeft": "S1_STANDARD",
-      "sidewalkRight": "S1_STANDARD"
+      "sidewalkLeft": "S2_BOULEVARD",
+      "sidewalkRight": "S2_BOULEVARD"
     },
     {
       "id": "road_135_0",
@@ -3054,7 +3096,7 @@
       "sidewalkLeft": "S1_STANDARD",
       "sidewalkRight": "S1_STANDARD",
       "viaductHeightMeters": 10,
-      "stationName": "新駅",
+      "stationName": "アキハバラ",
       "stationForm": "elevated"
     },
     {
@@ -3103,7 +3145,7 @@
       "sidewalkLeft": "S1_STANDARD",
       "sidewalkRight": "S1_STANDARD",
       "viaductHeightMeters": 20,
-      "stationName": "新駅",
+      "stationName": "アキハバラ",
       "stationForm": "elevated"
     },
     {
@@ -3138,7 +3180,7 @@
       "sidewalkLeft": "S1_STANDARD",
       "sidewalkRight": "S1_STANDARD",
       "viaductHeightMeters": 20,
-      "stationName": "御茶ノ水",
+      "stationName": "オチャノミズ",
       "stationForm": "overtrack"
     },
     {
@@ -3456,6 +3498,71 @@
       "medianStyle": "none",
       "sidewalkLeft": "S1_STANDARD",
       "sidewalkRight": "S1_STANDARD"
+    },
+    {
+      "id": "e_my2mko2y",
+      "from": "n88",
+      "to": "n85",
+      "geometryType": "line",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R3_4L_MED",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD",
+      "kind": "road"
+    },
+    {
+      "id": "e_my2mkupx",
+      "from": "n103",
+      "to": "n_my2mkupx_b",
+      "geometryType": "line",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD",
+      "kind": "road"
+    },
+    {
+      "id": "e_my2mkzws",
+      "from": "n80",
+      "to": "road_48_0_x_e_my2mkzws",
+      "geometryType": "line",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R3_4L_MED",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD",
+      "kind": "road"
+    },
+    {
+      "id": "e_my2mkzws_p1",
+      "from": "road_48_0_x_e_my2mkzws",
+      "to": "n_my2mkzws_b",
+      "geometryType": "line",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R1_2L",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD",
+      "kind": "road"
+    },
+    {
+      "id": "e_my2ml3fw",
+      "from": "n73",
+      "to": "n_my2ml3fw_b",
+      "geometryType": "line",
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "roadProfile": "R3_4L_MED",
+      "medianStyle": "none",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD",
+      "kind": "road"
     }
   ],
   "zoningAreas": [
@@ -28662,12 +28769,12 @@
     "29,36": "office",
     "30,36": "commercial",
     "31,36": "commercial",
-    "32,36": "station",
-    "33,36": "station",
+    "32,36": "commercial",
+    "33,36": "commercial",
     "34,36": "station",
     "35,36": "station",
-    "36,36": "station",
-    "37,36": "station",
+    "36,36": "commercial",
+    "37,36": "commercial",
     "38,36": "plaza",
     "39,36": "plaza",
     "40,36": "commercial",
@@ -28806,8 +28913,8 @@
     "33,37": "commercial",
     "34,37": "commercial",
     "35,37": "commercial",
-    "36,37": "station",
-    "37,37": "station",
+    "36,37": "commercial",
+    "37,37": "commercial",
     "38,37": "plaza",
     "39,37": "commercial",
     "40,37": "commercial",
@@ -29844,7 +29951,7 @@
     "91,44": "commercial",
     "92,44": "commercial",
     "93,44": "commercial",
-    "94,44": "station",
+    "94,44": "commercial",
     "95,44": "station",
     "96,44": "station",
     "97,44": "commercial",
@@ -30546,7 +30653,7 @@
     "93,49": "commercial",
     "94,49": "station",
     "95,49": "station",
-    "96,49": "station",
+    "96,49": "commercial",
     "97,49": "commercial",
     "98,49": "commercial",
     "99,49": "commercial",

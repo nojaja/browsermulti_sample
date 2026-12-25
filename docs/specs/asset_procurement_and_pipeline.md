@@ -67,6 +67,7 @@
 | :--- | :--- |
 | `assets_src/<category>/<id>/<id>_4view.png` | 2×2 正投影 4 面図（`category` は `vehicles` / `characters` / `props` / `items`）。 |
 | `assets_src/<category>/<id>/<id>.json` | 任意。`sprite`（スライサー・描画枠・差分生成）・`display`（表示サイズの上書き）・`credit`（クレジット）・`spec`（車両のゲームパラメータ）。 |
+| `assets_src/<category>/<id>/<id>_palette.png` | 任意。色違いを定義するカラーパレット（下記）。 |
 | `assets_src/vehicles/<id>/<id>_lights.png` | 任意。車両の灯火と扉の位置のマスク（下記）。 |
 | `assets_src/weapons/<id>.json` | 武器の `spec`。 |
 | `assets_src/config/game.json` / `npc.json` | 爆発・プレイヤー・手配度・NPC などの全体設定（定数名をキーにした JSON）。 |
@@ -78,10 +79,23 @@
 | `sprite.slicer` | `cook` | `cook`：SpriteCook 準拠（背景除去 → `TOP` 基準の寸法合わせ → 外周 1px 暗色輪郭を内側の色へ置換 → `TOP ∧ SIDE ∧ (FRONT ∨ 左右反転した BACK)` の Visual-Hull と面別着色・高さ陰影 `shade`）。`legacy`：blueprint から書き出したソース用（従来の `viewsToSlices` ＋ 基準パレット量子化。現行スライスとバイト一致）。 |
 | `sprite.frame` | なし（立体の外接範囲） | 描画枠 `{ sliceW, sliceH, sliceCount, zOffset }`。立体を XY 中央・Z の `zOffset` 層目から配置する。 |
 | `sprite.bakeUiIcon` / `hasOutline` | `false` | UI アイコンの事前ベイク・外周輪郭の除去（車両の黒焦げ差分は全車両で生成。破損差分は廃止）。 |
+| `sprite.palette` | なし（自分の `<id>_palette.png`） | 同じカテゴリの別の ID のパレットを共用する（倒れ姿 `ped_casual_downed` が立ち姿 `ped_casual` のパレットを使うなど）。 |
 | `display` | なし（絵のピクセル数） | 表示サイズの上書き `{ widthMeters?, lengthMeters?, heightMeters? }`。省略時は `1px = 0.1m`・1 スライス = 高さ 1px（人物・プロップ・アイテムはカテゴリ固有の表示幅）。 |
 | `credit` | Project Team / Original | 台帳 `assets_manifest.csv` と `credits.json` へ出力する作者・ライセンス・帰属表示要否・出典 URL。 |
 | `spec` | — | 車両のゲームパラメータ（`VehicleSpec`。色は `"#rrggbb"`、無限大は `null`）。物理判定の寸法はここの `widthMeters` 等を使う。 |
 | `spec.music` | なし（流さない） | 車両の周囲に流す BGM（宣伝トラックの宣伝曲など。下記）。 |
+
+カラーパレット `<id>_palette.png`（色違い）:
+
+* 1 画素 = 1 色。**縦方向に色（行）を並べ、左端の列に 4 面図で使っている元の色**、2 列目以降に色違いの色を置く。
+* **列を足すと、その分だけ色違いが増える**。コード・JSON の変更は要らない（`npm run assets:generate` で反映する）。
+* 色違いの列の透明画素は「元の色のまま」。パレットの行に無い色も元の色のまま。左端の列に透明・同じ色があるとエラーにする。
+* 塗り替えは `legacy` では減色の後（基準パレットに無い色も使える）、`cook` では輪郭の除去の後・陰影の前に行う。立体の形・灯火・扉の位置は変わらない。
+* 列 n（左端が 0）を `<id>_c<n>` として出力し（車両は黒焦げ差分も）、元のスプライトの atlas メタに列数 `paletteColumns` を書く。
+* 人物の歩行の脚は全員共通の絵のため、atlas メタの `partColors` に従って合成時に塗り替える。脚の色 `#1e293b`（明）・`#0f172a`（暗）もパレットの行に入れる。手・武器は共通の絵のまま塗り替えないため、肌の色はパレットに入れない。
+* 色は同期される数値 ID から決定論的に選び、全端末で同じ色にする（`src/game-app/game/ActorLook.ts`）。どの列も同じ割合で出る。
+* 現在の色数: 一般市民は `ped_casual`・`ped_suit` とも 10 色（救急隊員・消防士・反社勢などは左端の列だけを使う）、軽トラ `kei_truck` は黒・白の 2 色、タクシー `taxi` は橙・黄・緑の 3 色。
+* タクシーの 4 面図は、使う色がいちばん多い橙（市松模様の帯）を元にする。側面の小さな点（4 画素）は、緑の車体だけ帯と違う色になるため、帯の白 `#f2f2ee` とは 1 段階違う `#f2f2ef` で描く。描き直すときも同じ色にまとめない。
 
 車両の周囲 BGM `spec.music`:
 

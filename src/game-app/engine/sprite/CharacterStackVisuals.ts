@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getLiveSun } from '../../../map/SunShadow';
 import { computeDropShadowOffset, RENDER_LAYERS } from '../../../shared/LightingShadowSystem';
+import { computePaletteUnit } from '../../game/ActorLook';
 import { type BoardingState, isBeingDraggedOut } from '../../game/BoardingState';
 import { type CharacterActor, PlayerActor } from '../../game/CharacterActor';
 import type { ActorRole } from '../../game/config/actorConfig';
@@ -30,6 +31,14 @@ const PLAYER_ASSET_IDS = [
   'characters/player_purple',
   'characters/player_orange',
 ] as const;
+
+/** 人物の外見（素体のアセットキー・読み込み前の胴体色・色違いを選ぶ値） */
+interface CharacterAppearance {
+  baseKey: string;
+  fallbackColor: string | number;
+  /** 色違いを選ぶ値（0 以上 1 未満。省略時は元の色） */
+  paletteUnit?: number;
+}
 
 const WEAPON_PART_FALLBACK: Record<string, string> = {
   fist: 'fist',
@@ -107,15 +116,18 @@ export class CharacterStackVisuals {
   private upgradeCharacterToSpriteStack(g: THREE.Group): void {
     if (g.userData.usingSpriteStack || !this.assets.ready) return;
     const baseKey = g.userData.baseKey as string;
-    const tex = this.assets.getTexture(baseKey);
+    const paletteUnit = (g.userData.paletteUnit as number | undefined) ?? 0;
+    const spriteKey = this.assets.resolvePaletteKey(baseKey, paletteUnit);
+    const tex = this.assets.getTexture(spriteKey);
     if (!tex) return;
 
     const geo = this.geoCache.getOrCreate(baseKey, this.characterDisplaySize(baseKey, 1.35), 0);
     if (!geo) return;
     this.geoCache.attachStackMesh(g, geo, tex, RENDER_LAYERS.PED.renderOrder);
+    g.userData.spriteKey = spriteKey;
 
     const downedKey = `${baseKey}_downed`;
-    const downedTex = this.assets.getTexture(downedKey);
+    const downedTex = this.assets.getTexture(this.assets.resolvePaletteKey(downedKey, paletteUnit));
     const downedGeo = downedTex
       ? this.geoCache.getOrCreate(downedKey, this.characterDisplaySize(downedKey, 1.68), 0)
       : null;
@@ -180,7 +192,7 @@ export class CharacterStackVisuals {
   private updateCharacterTexture(mesh: THREE.Group, speed: number, weaponId: string, elapsedSec: number): void {
     if (mesh.userData.isDowned) return;
     const stackMesh = mesh.userData.stackMesh as THREE.Mesh | undefined;
-    const baseKey = mesh.userData.baseKey as string;
+    const spriteKey = mesh.userData.spriteKey as string;
     if (!stackMesh || !this.assets.ready) return;
 
     const walkRate = computeWalkCycleRate(speed);
@@ -188,7 +200,7 @@ export class CharacterStackVisuals {
     const weaponKey = WEAPON_PART_FALLBACK[weaponId] ?? 'fist';
     const partKey = `${walkIdx}|${weaponKey}`;
     if (mesh.userData.partKey !== partKey) {
-      const composed = this.assets.getComposedCharacterTexture(baseKey, walkIdx, weaponKey);
+      const composed = this.assets.getComposedCharacterTexture(spriteKey, walkIdx, weaponKey);
       if (composed) {
         const mat = stackMesh.material as THREE.MeshLambertMaterial;
         mat.map = composed;
@@ -204,16 +216,16 @@ export class CharacterStackVisuals {
    * プレイヤーまたは NPC アクターの種別・ロールに応じたベースアセットキーとフォールバック色を返す。
    * プレイヤーと歩行者の描画初期化で外見解決ロジックを一元化するため。
    * @param actor キャラクターアクター
-   * @returns ベースアセットキーとフォールバック色
+   * @returns 人物の外見
    */
-  private getActorAppearance(actor: CharacterActor): { baseKey: string; fallbackColor: string | number } {
+  private getActorAppearance(actor: CharacterActor): CharacterAppearance {
     if (actor instanceof PlayerActor) {
       return {
         baseKey: PLAYER_ASSET_IDS[actor.colorIndex % PLAYER_ASSET_IDS.length],
         fallbackColor: PLAYER_COLORS[actor.colorIndex % PLAYER_COLORS.length],
       };
     }
-    return this.getRoleAppearance(actor.role, actor.id);
+    return this.getRoleAppearance(actor.role, actor.id, actor.numericId);
   }
 
   /**
@@ -223,9 +235,10 @@ export class CharacterStackVisuals {
    * 役職ごとの識別性と一般市民のバリエーションを確保するため。
    * @param role アクターロール
    * @param id アクター識別子
-   * @returns ベースアセットキーとフォールバック色
+   * @param numericId ネットワーク同期用数値ID
+   * @returns 人物の外見（色違いは一般市民だけ）
    */
-  private getRoleAppearance(role: ActorRole, id: string): { baseKey: string; fallbackColor: string | number } {
+  private getRoleAppearance(role: ActorRole, id: string, numericId?: number): CharacterAppearance {
     if (role === 'cop' || role === 'swat_trooper' || role === 'soldier') {
       return { baseKey: 'characters/police_officer', fallbackColor: 0x1e3a8a };
     }
@@ -239,9 +252,10 @@ export class CharacterStackVisuals {
       return { baseKey: PED_SUIT_ASSET_KEY, fallbackColor: 0x475569 };
     }
     const useSuit = id.charCodeAt(id.length - 1) % 2 === 0;
+    const paletteUnit = computePaletteUnit(id, numericId);
     return useSuit
-      ? { baseKey: PED_SUIT_ASSET_KEY, fallbackColor: 0x475569 }
-      : { baseKey: 'characters/ped_casual', fallbackColor: 0xf4f4f5 };
+      ? { baseKey: PED_SUIT_ASSET_KEY, fallbackColor: 0x475569, paletteUnit }
+      : { baseKey: 'characters/ped_casual', fallbackColor: 0xf4f4f5, paletteUnit };
   }
 
   /**
@@ -750,8 +764,9 @@ export class CharacterStackVisuals {
       let mesh = this.pedestrianMeshes.get(ped.id);
       let shadow = this.pedestrianShadows.get(ped.id);
       if (!mesh) {
-        const { baseKey, fallbackColor } = this.getActorAppearance(ped);
+        const { baseKey, fallbackColor, paletteUnit } = this.getActorAppearance(ped);
         mesh = this.createCharacterMesh(fallbackColor, baseKey, false);
+        mesh.userData.paletteUnit = paletteUnit;
         mesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
         this.pedestrianMeshes.set(ped.id, mesh);
         this.group.add(mesh);

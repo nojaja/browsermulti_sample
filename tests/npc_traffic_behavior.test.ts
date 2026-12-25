@@ -308,10 +308,10 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     p1.y = 245;
     const startX = 200;
     const startY = 200;
-    // 前方・左斜め前・右斜め前を塞ぎ、後方だけを開ける
-    world.spawnVehicle('truck', startX + 4.2, startY, 0);
-    world.spawnVehicle('truck', startX + 2.0, startY - 3.0, 0);
-    world.spawnVehicle('truck', startX + 2.0, startY + 3.0, 0);
+    // 前方・左斜め前・右斜め前を塞ぎ、後方だけを開ける（後方へトレーラが伸びないよう単体トラクタで配置）
+    world.spawnVehicle('truck', startX + 4.2, startY, 0, false, false);
+    world.spawnVehicle('truck', startX + 2.0, startY - 3.0, 0, false, false);
+    world.spawnVehicle('truck', startX + 2.0, startY + 3.0, 0, false, false);
     const npc = world.npcManager.spawnNpcVehicle('compact', startX, startY, 0);
     npc.aiDriver!.aggression = true; // 即座に回避行動へ入る
 

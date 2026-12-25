@@ -641,9 +641,9 @@ describe('emitEdgeMarkings（ワールドの三角形へ展開）', () => {
 
   it('色付き層は頂点数と色数が一致し、車道の色付き層（黒ずみ・バス専用レーン）は路面 +0.10m に密着する', () => {
     const plan = planEdgeMarkings(edge({ profile: 'R4_6L_MED', length: 400 }));
-    // マンホールは歩道の面に出す（別の項目で確認）
+    // マンホールは歩道の面、黄色線は区画線の上に出す（それぞれ別の項目で確認）
     const out = emitEdgeMarkings(
-      { ...plan, manholes: [] },
+      { ...plan, strips: plan.strips.filter((s) => s.kind !== 'yellow_lane_line'), manholes: [] },
       straight.map(([x, y]): Vec2 => [x * 2, y]),
       flat,
     );

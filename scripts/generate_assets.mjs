@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildWalkLegLayers, buildWeaponArmLayers } from './blueprints/characters.mjs';
 import { buildSlicesFromSheet, buildVehicleLights, readSpriteSources, resolveSpriteConfig } from './lib/sprite_source.mjs';
+import { paletteToHexMap } from './lib/sprite_palette.mjs';
 import { bakeUiIconFromSlices, createDamagedVariant, readPng, writePng } from './lib/sprite_stack_pipeline.mjs';
 import { generateAllAudioAssets } from './generate_audio_assets.mjs';
 import {
@@ -62,12 +63,13 @@ function addManifest(assetPath, category, sourceName, notes, credit = null) {
  * スプライトソース 1 件の処理
  * assets_src/<cat>/<id>/ の 4面図と <id>.json から、スライスシート・UI アイコン・atlas メタ・台帳行を出力する。
  * @param {ReturnType<typeof readSpriteSources>[number]} source スプライトソース
+ * @param {Map<string, number[]>} [colors] 色違いの対応表（パレットの 1 列。省略時は 4面図の色のまま）
  * @returns {{ sheet: object, sliceW: number, sliceH: number, sliceCount: number }} 出力したスライス
  */
-function processSource(source) {
+function processSource(source, colors = new Map()) {
   const { category: dir, id, config } = source;
   const category = SPRITE_CATEGORIES[dir];
-  const res = buildSlicesFromSheet(source.sheet, config);
+  const res = buildSlicesFromSheet(source.sheet, config, colors);
   const { sheet, sliceW, sliceH, sliceCount } = res;
 
   const relPath = `assets/${dir}/${id}_slices.png`;
@@ -95,6 +97,30 @@ function processSource(source) {
 }
 
 /**
+ * カラーパレットの 2 列目以降の色違いの出力
+ * 列 n の色違いを <id>_c<n> として出力し、元のスプライトの atlas メタに列数 paletteColumns を書く。
+ * @param {ReturnType<typeof readSpriteSources>[number]} source 元のスプライトのソース
+ */
+function processPaletteColumns(source) {
+  if (source.palette.length < 2) return;
+  const base = atlasMeta.assets[`${source.category}/${source.id}`];
+  base.paletteColumns = source.palette.length;
+  source.palette.forEach((colors, column) => {
+    if (column === 0) return;
+    const id = `${source.id}_c${column}`;
+    const res = processSource({ ...source, id, config: { ...source.config, bakeUiIcon: false } }, colors);
+    const entry = atlasMeta.assets[`${source.category}/${id}`];
+    if (source.category === 'vehicles') {
+      processVehicleVariants(id, res);
+      entry.category = 'vehicle_variant';
+      entry.lights = base.lights;
+    }
+    // 歩行の脚は全員共通の絵なので、実行時に同じ色へ塗り替える
+    if (source.category === 'characters') entry.partColors = paletteToHexMap(colors);
+  });
+}
+
+/**
  * 車両の黒焦げ差分の出力
  * 破損差分 (<id>_damaged_slices.png) は廃止した。走行中の損傷は凹みシェーダで表す
  * (visual_update_daytime_tokyo_spec §8.4)。
@@ -108,35 +134,10 @@ function processVehicleVariants(id, res) {
 }
 
 /**
- * 車両のサブアセット（色バリアント・分離砲塔）のスプライト生成
+ * 車両のサブアセット（分離砲塔）のスプライト生成
  * @param {ReturnType<typeof readSpriteSources>[number]} source 親車両のソース
  */
 function processVehicleSubAssets(source) {
-  const variants = Array.isArray(source.json?.sprite?.variants) ? source.json.sprite.variants : [];
-  for (const variant of variants) {
-    const subId = `${source.id}_${variant}`;
-    const sheetPath = path.join(source.dir, `${subId}_4view.png`);
-    if (!fs.existsSync(sheetPath)) continue;
-    const lightsPath = path.join(source.dir, `${subId}_lights.png`);
-    const subConfig = { ...source.config, bakeUiIcon: false };
-    const subSource = {
-      category: source.category,
-      id: subId,
-      dir: source.dir,
-      json: source.json,
-      config: subConfig,
-      sheet: readPng(sheetPath),
-      lightsMask: fs.existsSync(lightsPath) ? readPng(lightsPath) : null,
-    };
-    const subRes = processSource(subSource);
-    processVehicleVariants(subId, subRes);
-    const entry = atlasMeta.assets[`vehicles/${subId}`];
-    if (entry) {
-      entry.category = 'vehicle_variant';
-      entry.lights = buildVehicleLights(subSource.sheet, subConfig, subSource.lightsMask);
-    }
-  }
-
   const turretId = typeof source.json?.sprite?.turret === 'string' ? source.json.sprite.turret : null;
   if (!turretId) return;
   const turretSheetPath = path.join(source.dir, `${turretId}_4view.png`);
@@ -186,6 +187,7 @@ async function main() {
       entry.lights = buildVehicleLights(source.sheet, source.config, source.lightsMask);
       processVehicleSubAssets(source);
     }
+    processPaletteColumns(source);
   }
 
   // 2. 人物のパーツ差分 (歩行脚部・武器腕部は手続き生成)

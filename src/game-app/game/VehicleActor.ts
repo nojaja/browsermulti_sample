@@ -14,29 +14,6 @@ const DOOR_SLAM_SWAY = 0.05;
 /** 横揺れが 1/60 秒ごとに残る割合 */
 const SWAY_KEEP_PER_TICK = 0.82;
 
-/** タクシーの見た目バリアント数（黄・緑・橙） */
-export const TAXI_VARIANT_COUNT = 3;
-
-/**
- * 車両IDから決定論的な見た目バリアント番号を算出する。
- * @param category 車両カテゴリ
- * @param id エンティティID
- * @param numericId ネットワーク同期用数値ID
- * @returns バリアント番号（taxi は 0〜2、それ以外は 0）
- */
-export function computeDefaultVariantIndex(category: VehicleCategory, id: string, numericId?: number): number {
-  if (category !== 'taxi') return 0;
-  if (typeof numericId === 'number' && Number.isFinite(numericId)) {
-    return Math.abs(Math.trunc(numericId)) % TAXI_VARIANT_COUNT;
-  }
-  let hash = 2166136261;
-  for (const unit of id.split('')) {
-    hash ^= unit.charCodeAt(0);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0) % TAXI_VARIANT_COUNT;
-}
-
 /**
  * 車両カテゴリに対応するサブクラス種別キーを返す。
  * @param category 車両カテゴリ
@@ -97,8 +74,6 @@ export abstract class VehicleActor extends WorldActor {
   hansyaId?: string;
   isRoadblock?: boolean;
   collisionRecoilTimer?: number;
-  /** 車両の見た目バリアント番号（taxi の 3 色など。0 始まり） */
-  variantIndex = 0;
   /** 牽引中のセミトレーラ車両ID（トラクタヘッド側のみ使用） */
   attachedTrailerId: string | null = null;
   /** 自身を牽引しているトラクタヘッド車両ID（セミトレーラ側のみ使用） */
@@ -138,7 +113,6 @@ export abstract class VehicleActor extends WorldActor {
     });
     this.category = category;
     this.turretAngle = angle;
-    this.variantIndex = computeDefaultVariantIndex(category, id, numericId);
   }
 
   /**
@@ -191,7 +165,6 @@ export abstract class VehicleActor extends WorldActor {
     this.angle = angle;
     this.omega = 0;
     this.turretAngle = angle;
-    this.variantIndex = computeDefaultVariantIndex(category, id, numericId);
     this.gear = 1;
     this.hp = maxHp;
     this.maxHp = maxHp;

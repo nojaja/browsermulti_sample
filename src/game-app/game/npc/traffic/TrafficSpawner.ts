@@ -25,6 +25,7 @@ import { snapToLane } from '../LaneDriving';
 import type { NpcDriverRole, NpcPedRole } from '../NpcTypes';
 import { chooseNextDirectionAngle, isOutsidePlayableAndInvisible } from '../RoadNavigation';
 import { POLICE_DRIVER_ROLES, pickRandomTileAroundAnchor } from './TrafficSteering';
+import { hasClearVehicleSpawnSpace } from './VehicleSpawnClearance';
 
 /** マップ全体での宣伝トラック最大同時存在数 */
 const MAX_ADTRUCK_COUNT = 2;
@@ -490,6 +491,7 @@ export class TrafficSpawner {
       const point = this.findRoadVehicleSpawnPoint(anchor, seed, attempt);
       if (!point) continue;
       const cat = this.resolveCategoryForBucket(bucket, ((seed + 1) * 0.37) % 1, point.sx, point.sy);
+      if (!hasClearVehicleSpawnSpace(this.world, cat, point.sx, point.sy, point.spawnAngle)) continue;
       this.spawnNpcVehicle(cat, point.sx, point.sy, point.spawnAngle, undefined, true);
       return true;
     }
@@ -565,6 +567,7 @@ export class TrafficSpawner {
     if (cat === 'adtruck' && !this.canSpawnAdtruckAt(point.sx, point.sy)) {
       cat = 'taxi';
     }
+    if (!hasClearVehicleSpawnSpace(this.world, cat, point.sx, point.sy, point.spawnAngle)) return null;
     this.spawnNpcVehicle(cat, point.sx, point.sy, point.spawnAngle, undefined, true);
     return cat;
   }
@@ -867,7 +870,9 @@ export class TrafficSpawner {
     const sx = (rx + 0.5) * map.tileSize;
     const sy = (ry + 0.5) * map.tileSize;
     if (!this.world.isOutsideAllPlayersVisibility(sx, sy)) return null;
-    return { x: sx, y: sy, angle: chooseNextDirectionAngle(map.roadArrows[i], 0, false, 0.2) };
+    const angle = chooseNextDirectionAngle(map.roadArrows[i], 0, false, 0.2);
+    if (!hasClearVehicleSpawnSpace(this.world, 'bus', sx, sy, angle)) return null;
+    return { x: sx, y: sy, angle };
   }
 
   /**
