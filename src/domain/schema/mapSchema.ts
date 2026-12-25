@@ -104,9 +104,13 @@ export interface MapNode {
   override?: 'scramble' | 'roundabout' | 'no_crosswalk' | 'none';
 }
 
+/** 駅の形（rail_station §2）: `elevated` = 高架駅、`overtrack` = 線路の上に人工地盤と駅舎を載せる駅 */
+export type RailStationForm = 'elevated' | 'overtrack';
+
 export interface MapEdge {
   id: string;
-  kind: 'road' | 'rail' | 'sidewalk' | 'river';
+  /** `station` は線路の一種で、線の全長が駅になる（rail_station §2） */
+  kind: 'road' | 'rail' | 'station' | 'sidewalk' | 'river';
   from: string;
   to: string;
   geometryType: EdgeGeometryKind;
@@ -115,6 +119,12 @@ export interface MapEdge {
   /** 高架橋 (viaduct) の地形からのオフセット高さ (m)。最小 10m・10m 区切り（省略時は 10m） */
   viaductHeightMeters?: number;
   customHeightMeters?: number;
+  /** 川幅 (m)。kind が 'river' のときだけ使う（省略時は 20m。river_and_bridge §2） */
+  riverWidthMeters?: number;
+  /** 駅名（「駅」は付けない）。kind が 'station' のときだけ使う */
+  stationName?: string;
+  /** 駅の形。kind が 'station' のときだけ使う（省略時は高架駅） */
+  stationForm?: RailStationForm;
   roadProfile: RoadProfileId;
   /** 1車線一方通行 (R1_1L) 時の進行方向（省略時は 'forward' = from -> to） */
   onewayDirection?: 'forward' | 'backward';
@@ -122,6 +132,9 @@ export interface MapEdge {
   sidewalkLeft: SidewalkPatternId;
   sidewalkRight: SidewalkPatternId;
 }
+
+/** 街並み（事務所・商業ビルの型の選び方。building_variety §1） */
+export type Streetscape = 'electric_town' | 'hillside';
 
 export interface ZoningArea {
   id: string;
@@ -133,6 +146,8 @@ export interface ZoningArea {
   seed: number;
   polygon: Array<[number, number]>;
   fixedBlueprintId?: string;
+  /** 街並み（省略時は標準の建物だけを使う） */
+  streetscape?: Streetscape;
 }
 
 export interface TerrainCell {

@@ -20,6 +20,7 @@
     "build:assets": "npm run assets:models",
     "convert:v2": "node scripts/cli_runner.mjs convert:v2",
     "import:map": "node scripts/cli_runner.mjs import:map",
+    "import:area": "node scripts/cli_runner.mjs import:area",
     "lint:map": "node scripts/cli_runner.mjs lint:map",
     "build:map": "node scripts/cli_runner.mjs build:map",
     "preview": "node scripts/run_bin.mjs vite preview",

@@ -31,7 +31,8 @@ function roofRoost(b: ProceduralBuildingDescriptor): CrowRoost | null {
   if (!hasFlatRoof(b)) return null;
   const part = b.collisionParts[0] ?? { x: b.x, y: b.y, w: b.w, d: b.d };
   if (Math.min(part.w, part.d) < CROW_ROOF_MIN_SIZE) return null;
-  return { x: part.x + part.w / 2 - CROW_ROOF_EDGE_INSET, y: part.y, z: roofTopZ(b), groundZ: b.baseZ };
+  const setback = b.layers.at(-1)?.setbackMeters ?? 0;
+  return { x: part.x + part.w / 2 - setback - CROW_ROOF_EDGE_INSET, y: part.y, z: roofTopZ(b), groundZ: b.baseZ };
 }
 
 /** 止まり場を置ける範囲（プレイ可能範囲。境界チャンクには人も車も来ない） */

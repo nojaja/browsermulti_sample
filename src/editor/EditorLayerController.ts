@@ -7,6 +7,10 @@ import {
   splitEdgesAtCrossings,
   uniqueId,
 } from '../domain/index';
+import { isRailEdge } from '../domain/rail/railEdge';
+import { DEFAULT_STATION_NAME } from '../domain/rail/railStations';
+import { mergeEdgesAtNode } from '../domain/road/edgeMerge';
+import { splitEdgeAtPoint } from '../domain/road/graphNormalize';
 import {
   CHUNK_METERS,
   type EdgeElevationMode,
@@ -18,10 +22,12 @@ import {
   type MapSpecMeta,
   PLACEMENT_BLOCKS_PER_CHUNK,
   PLACEMENT_BLOCK_METERS,
+  type RailStationForm,
   type RoadProfileId,
   TERRAIN_CELLS_PER_CHUNK,
   TERRAIN_CELL_METERS,
 } from '../domain/schema/mapSchema';
+import { riverWidthOf } from '../domain/water/riverNetwork';
 import {
   type ConnectorType,
   type GraphHoverTarget,
@@ -32,7 +38,7 @@ import {
   edgeHandles,
 } from './GraphEditOps';
 import { replaceFieldsCommand, replaceGraphCommand, updateByIdCommand } from './layers/EditCommands';
-import { acceptingNodeIds, edgeDetail, hitGraph, resolveEndpoint } from './layers/GraphPicking';
+import { acceptingNodeIds, edgeDetail, hitEdge, hitGraph, nodeDetail, resolveEndpoint } from './layers/GraphPicking';
 import {
   type ElevationPatch,
   clampGridRange,
@@ -85,6 +91,46 @@ type SelectDragTarget =
 
 /** beginSelectDrag の結果（handle: 操作点 / node: 接続点 / edge: 線全体 / item: その他の要素） */
 export type SelectDragKind = SelectDragTarget['type'];
+
+/** 線路と駅を切り替える項目 */
+type StationFields = Pick<MapEdge, 'kind' | 'stationName' | 'stationForm'>;
+
+/**
+ * 指定のある項目だけを取り出す
+ * @param patch 変更する属性
+ * @returns 線路と駅を切り替える項目
+ */
+function definedStationFields(patch: Partial<StationFields>): Partial<StationFields> {
+  const { kind, stationName, stationForm } = patch;
+  return {
+    ...(kind && { kind }),
+    ...(stationName !== undefined && { stationName }),
+    ...(stationForm && { stationForm }),
+  };
+}
+
+/**
+ * 線の種別に合わせて駅の項目をそろえる（駅なら既定値を補い、駅でなければ消す）
+ * @param fields 線の種別と駅の項目
+ * @returns そろえた項目
+ */
+function railKindFields(fields: StationFields): StationFields {
+  const { kind, stationName = DEFAULT_STATION_NAME, stationForm = 'elevated' } = fields;
+  return kind === 'station'
+    ? { kind, stationName, stationForm }
+    : { kind, stationName: undefined, stationForm: undefined };
+}
+
+/**
+ * 線が 2 つのノードを結ぶか
+ * @param edge 線
+ * @param a ノード ID
+ * @param b ノード ID
+ * @returns 向きに関係なく結ぶなら true
+ */
+function isJoining(edge: MapEdge, a: string, b: string): boolean {
+  return (edge.from === a && edge.to === b) || (edge.from === b && edge.to === a);
+}
 
 /**
  * 2D 編集モードの 3 レイヤー分離 (graph / tile / elevation) と各種ブラシ・選択移動操作を制御する
@@ -261,6 +307,10 @@ export class EditorLayerController {
    * @param patch.elevationMode 高さモード
    * @param patch.viaductHeightMeters 高架高さ (m)
    * @param patch.customHeightMeters カスタム高さ (m)
+   * @param patch.riverWidthMeters 川幅 (m)
+   * @param patch.kind 線路と駅の切り替え（線路・駅のときだけ使う）
+   * @param patch.stationName 駅名
+   * @param patch.stationForm 駅の形
    * @returns 変更した場合は true
    */
   updateSelectedEdge(patch: {
@@ -270,6 +320,10 @@ export class EditorLayerController {
     elevationMode?: EdgeElevationMode;
     viaductHeightMeters?: number;
     customHeightMeters?: number;
+    riverWidthMeters?: number;
+    kind?: MapEdge['kind'];
+    stationName?: string;
+    stationForm?: RailStationForm;
   }): boolean {
     if (this.activeLayer !== 'graph' || this.selectedItem?.kind !== 'edge') return false;
     const edgeId = this.selectedItem.id;
@@ -291,6 +345,8 @@ export class EditorLayerController {
       elevationMode: nextElevationMode,
       viaductHeightMeters: nextViaductHeight,
       customHeightMeters: patch.customHeightMeters ?? prevEdge.customHeightMeters,
+      ...(patch.riverWidthMeters === undefined ? {} : { riverWidthMeters: riverWidthOf(patch) }),
+      ...(isRailEdge(prevEdge) ? railKindFields({ ...prevEdge, ...definedStationFields(patch) }) : {}),
     };
     const a = proj.nodes.find((n) => n.id === prevEdge.from);
     const b = proj.nodes.find((n) => n.id === prevEdge.to);
@@ -341,7 +397,7 @@ export class EditorLayerController {
     const prevNode = proj.nodes.find((n) => n.id === nodeId);
     if (!prevNode) return false;
     const snapshot = structuredClone(prevNode);
-    const hasRailEdge = proj.edges.some((e) => e.kind === 'rail' && (e.from === nodeId || e.to === nodeId));
+    const hasRailEdge = proj.edges.some((e) => isRailEdge(e) && (e.from === nodeId || e.to === nodeId));
     const effectiveOverride = hasRailEdge ? 'none' : patch.override;
     const nextNode: MapNode = { ...prevNode };
     if (effectiveOverride) {
@@ -357,14 +413,7 @@ export class EditorLayerController {
         () => snapshot,
       ),
     );
-    this.selectedItem = {
-      kind: 'node',
-      id: nextNode.id,
-      x: nextNode.x,
-      y: nextNode.y,
-      z: nextNode.z,
-      override: nextNode.override,
-    };
+    this.selectedItem = nodeDetail(proj.edges, nextNode);
     return true;
   }
 
@@ -378,6 +427,55 @@ export class EditorLayerController {
   findGraphHoverTarget(wx: number, wy: number, hitRadius = 16): GraphHoverTarget | null {
     if (this.activeLayer !== 'graph') return null;
     return hitGraph(this.store.getProject(), wx, wy, hitRadius, toSchemaEdgeKind(this.graphEdgeKind));
+  }
+
+  /**
+   * ハサミ: カーソルの下にある線と、切る位置を調べる（線の種類は問わない）
+   * @param wx カーソル X
+   * @param wy カーソル Y
+   * @param hitRadius 判定半径
+   * @returns 線と切る位置（線が無い場合・端のすぐ近く・グラフ層以外は null）
+   */
+  findCutTarget(wx: number, wy: number, hitRadius = 16): GraphHoverTarget | null {
+    if (this.activeLayer !== 'graph') return null;
+    const p = this.store.getProject();
+    const hit = hitEdge(p, wx, wy, hitRadius);
+    return hit && splitEdgeAtPoint(p, hit.id, [hit.x, hit.y], 'cut') ? hit : null;
+  }
+
+  /**
+   * ハサミ: カーソルの下にある線を 2 本に分け、できた接続点を選択する
+   * @param wx カーソル X
+   * @param wy カーソル Y
+   * @param hitRadius 判定半径
+   * @returns 分けた場合は true
+   */
+  cutEdgeAt(wx: number, wy: number, hitRadius = 16): boolean {
+    const target = this.findCutTarget(wx, wy, hitRadius);
+    if (!target) return false;
+    const proj = this.store.getProject();
+    const id = `n_${Date.now().toString(36)}_cut`;
+    const split = splitEdgeAtPoint(proj, target.id, [target.x, target.y], id);
+    if (!split) return false;
+    // 分けただけで横断歩道などが増えないよう、交差点にはしない
+    const nodes = split.nodes.map((n): MapNode => (n.id === split.nodeId ? { ...n, override: 'none' } : n));
+    this.store.applyCommand(replaceGraphCommand(proj, { nodes, edges: split.edges }));
+    this.selectGraphItemById({ kind: 'node', id: split.nodeId });
+    return true;
+  }
+
+  /**
+   * 選択中の接続点でつながる 2 本の線を 1 本に結合し、結合した線を選択する
+   * @returns 結合した場合は true（つながる線が 2 本でない・種類が違う・輪になる場合は false）
+   */
+  mergeAtSelectedNode(): boolean {
+    if (this.activeLayer !== 'graph' || this.selectedItem?.kind !== 'node') return false;
+    const proj = this.store.getProject();
+    const merged = mergeEdgesAtNode(proj, this.selectedItem.id);
+    if (!merged) return false;
+    this.store.applyCommand(replaceGraphCommand(proj, { nodes: merged.nodes, edges: merged.edges }));
+    this.selectGraphItemById({ kind: 'edge', id: merged.edgeId });
+    return true;
   }
 
   /**
@@ -402,7 +500,7 @@ export class EditorLayerController {
     const stamp = Date.now().toString(36);
     const proj = this.store.getProject();
     const kind = toSchemaEdgeKind(this.graphEdgeKind);
-    const nodeOverride = kind === 'rail' ? 'none' : this.defaultNodeOverride;
+    const nodeOverride = isRailEdge({ kind }) ? 'none' : this.defaultNodeOverride;
     const start = resolveEndpoint(proj, startX, startY, hitRadius, `n_${stamp}_a`, kind, nodeOverride);
     const end = resolveEndpoint(start, endX, endY, hitRadius, `n_${stamp}_b`, kind, nodeOverride);
     if (start.nodeId === end.nodeId) return null;
@@ -410,17 +508,25 @@ export class EditorLayerController {
     const b = end.nodes.find((n) => n.id === end.nodeId)!;
     const newEdge: MapEdge = {
       id: `e_${stamp}`,
-      kind,
       from: a.id,
       to: b.id,
       geometryType: this.graphConnectorType,
       controlPoints: defaultConnectorControlPoints(this.graphConnectorType, a, b),
-      elevationMode: kind === 'rail' ? 'viaduct' : NEW_EDGE_ELEVATION_MODE,
+      elevationMode: isRailEdge({ kind }) ? 'viaduct' : NEW_EDGE_ELEVATION_MODE,
       roadProfile: NEW_EDGE_ROAD_PROFILE,
       medianStyle: 'none',
       sidewalkLeft: 'S1_STANDARD',
       sidewalkRight: 'S1_STANDARD',
+      ...railKindFields({ kind }),
     };
+    const section = kind === 'station' && end.edges.find((e) => isRailEdge(e) && isJoining(e, a.id, b.id));
+    if (section) {
+      // 既存の線路の上に駅を描いたら、線を重ねずにその区間を駅にする（rail_station §6）
+      const station: MapEdge = { ...section, ...railKindFields({ kind }) };
+      const edges = end.edges.map((e) => (e === section ? station : e));
+      this.store.applyCommand(replaceGraphCommand(proj, { nodes: end.nodes, edges }));
+      return station;
+    }
     // 既存エッジとノード無しで同一平面交差する箇所には交点ノードを挿入して分割する
     // (road_geometry_and_junction_spec §7)。端点の接続分割も含めて 1 回の Undo で追加前へ戻す
     const normalized = splitEdgesAtCrossings(
@@ -676,9 +782,7 @@ export class EditorLayerController {
     const p = this.store.getProject();
     if (ref.kind === 'node') {
       const node = p.nodes.find((n) => n.id === ref.id);
-      this.selectedItem = node
-        ? { kind: 'node', id: node.id, x: node.x, y: node.y, z: node.z, override: node.override }
-        : null;
+      this.selectedItem = node ? nodeDetail(p.edges, node) : null;
     } else {
       const edge = p.edges.find((e) => e.id === ref.id);
       this.selectedItem = edge ? edgeDetail(edge) : null;
@@ -989,13 +1093,17 @@ export class EditorLayerController {
    * @returns 常に true
    */
   private paintGridRange(field: 'tileRoles' | 'chunkBiomes', range: GridRange, value: string): boolean {
-    const prev = { ...(this.store.getProject()[field] ?? {}) };
-    const next = { ...prev };
+    const prev: Record<string, string> = this.store.getProject()[field] ?? {};
+    const painted: Record<string, string> = {};
     for (let y = range.minY; y <= range.maxY; y++) {
       for (let x = range.minX; x <= range.maxX; x++) {
-        next[`${x},${y}`] = value;
+        painted[`${x},${y}`] = value;
       }
     }
+    // 塗りのドラッグでは同じマスの上を何度も通るので、変わらないときは全マスの表を作り直さない
+    const isUnchanged = Object.keys(painted).every((key) => prev[key] === value);
+    if (isUnchanged && this.store.isInDragTransaction()) return true;
+    const next = { ...prev, ...painted };
     this.applyOrTransient(replaceFieldsCommand({ [field]: prev }, { [field]: next }));
     return true;
   }
@@ -1637,7 +1745,7 @@ export class EditorLayerController {
     const hit = hitGraph(p, wx, wy, hitRadius);
     if (hit?.kind === 'node') {
       const node = p.nodes.find((n) => n.id === hit.id)!;
-      return { kind: 'node', id: node.id, x: node.x, y: node.y, z: node.z, override: node.override };
+      return nodeDetail(p.edges, node);
     }
     const edge = hit && p.edges.find((e) => e.id === hit.id);
     return edge ? edgeDetail(edge) : null;

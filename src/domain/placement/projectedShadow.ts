@@ -1,7 +1,8 @@
 import { type Bounds, pointsBounds } from '../math/bounds';
 import { insertIntoCells, packCellKey } from '../math/cellGrid';
 import { centeredRectPolygon } from '../math/scalar';
-import { buildRoundedBarrelPolygon, type ProceduralBuildingDescriptor } from './proceduralStructures';
+import type { ProceduralBuildingDescriptor } from './proceduralStructures';
+import { buildingSteps, stepOutline } from './structures/buildingSteps';
 
 /**
  * ワールドの投影シャドウ（collision_dent_shadow_and_vehicle_tuning_spec §3）
@@ -101,24 +102,20 @@ export function computeProjectedShadowPolygon(
 }
 
 /**
- * 建物の影を落とす物体（当たり矩形ごと。台形等は footprintPolygon、角を斜めに切った rounded_barrel は描画・当たり判定と同じ 8 角形）と高さ
- * 高さ = 各層の上端の最大値 + 屋根の高さ。
+ * 建物の影を落とす物体（段と当たり矩形ごと。台形等は footprintPolygon、角を斜めに切った rounded_barrel は描画・当たり判定と同じ 8 角形）と高さ
+ * 高さ = 段の上端（最上段は屋根の高さを足す）。後退した段は baseHeight から上だけが影を落とす（building_variety §4）。
  * @param b 建物記述子
  * @returns 影を落とす物体
  */
 export function buildingShadowCasters(b: ProceduralBuildingDescriptor): ShadowCaster[] {
-  const top = b.layers.reduce((m, l) => Math.max(m, l.zBottom + l.height), 0);
-  const height = top + (b.roofHeight ?? 0);
-  if (b.footprintPolygon && b.footprintPolygon.length >= 3) {
-    return [{ polygon: convexHull2D(b.footprintPolygon), height }];
-  }
-  if (b.footprintShape === 'rounded_barrel') {
-    return [{ polygon: buildRoundedBarrelPolygon(b.x, b.y, b.w, b.d), height }];
-  }
-  return b.collisionParts.map((p) => ({
-    polygon: centeredRectPolygon(p.x, p.y, p.w, p.d),
-    height,
-  }));
+  const steps = buildingSteps(b.layers);
+  return steps.flatMap(({ setback, zBottom, zTop }, i): ShadowCaster[] => {
+    const roof = i === steps.length - 1 ? (b.roofHeight ?? 0) : 0;
+    const range = { height: Math.max(0, zTop) + roof, ...(i > 0 ? { baseHeight: zBottom } : {}) };
+    const { polygon, parts } = stepOutline(b, setback);
+    if (parts) return parts.map((p) => ({ polygon: centeredRectPolygon(p.x, p.y, p.w, p.d), ...range }));
+    return [{ polygon: b.footprintPolygon ? convexHull2D(polygon) : polygon, ...range }];
+  });
 }
 
 /**

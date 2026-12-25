@@ -30,6 +30,8 @@ export interface ViaductBarrierSegment {
 export interface ViaductDeckOutline {
   /** 鉄道の外側に鋼製の桁を描く床版。物理判定には使用しない。 */
   rail?: boolean;
+  /** 門型架線柱を立てない範囲（駅のホームの区間。上屋の梁で架線を支える。rail_station §3） */
+  portalGaps?: readonly DeckArea[];
   /** 左の縁 [x, y, 路面の標高] */
   left: Array<[number, number, number]>;
   /** 右の縁 [x, y, 路面の標高] */
@@ -117,9 +119,18 @@ export function pushAxisBox(out: number[], cx: number, cy: number, w: number, d:
  * @param p1 終点 [x, y]
  * @param halfThick 半幅 [m]
  * @param z0 底面 Z
- * @param z1 上面 Z
+ * @param z1 上面 Z（始点側）
+ * @param z1End 上面 Z（終点側。省略時は始点側と同じ）
  */
-function pushOrientedWall(out: number[], p0: Vec2, p1: Vec2, halfThick: number, z0: number, z1: number): void {
+export function pushOrientedWall(
+  out: number[],
+  p0: Vec2,
+  p1: Vec2,
+  halfThick: number,
+  z0: number,
+  z1: number,
+  z1End = z1,
+): void {
   const dx = p1[0] - p0[0];
   const dy = p1[1] - p0[1];
   const len = Math.hypot(dx, dy);
@@ -130,9 +141,9 @@ function pushOrientedWall(out: number[], p0: Vec2, p1: Vec2, halfThick: number, 
   const a1: Vec2 = [p1[0] + nx, p1[1] + ny];
   const b0: Vec2 = [p0[0] - nx, p0[1] - ny];
   const b1: Vec2 = [p1[0] - nx, p1[1] - ny];
-  pushQuad(out, [a0[0], z0, a0[1]], [a1[0], z0, a1[1]], [a1[0], z1, a1[1]], [a0[0], z1, a0[1]]);
-  pushQuad(out, [b1[0], z0, b1[1]], [b0[0], z0, b0[1]], [b0[0], z1, b0[1]], [b1[0], z1, b1[1]]);
-  pushQuad(out, [a0[0], z1, a0[1]], [a1[0], z1, a1[1]], [b1[0], z1, b1[1]], [b0[0], z1, b0[1]]);
+  pushQuad(out, [a0[0], z0, a0[1]], [a1[0], z0, a1[1]], [a1[0], z1End, a1[1]], [a0[0], z1, a0[1]]);
+  pushQuad(out, [b1[0], z0, b1[1]], [b0[0], z0, b0[1]], [b0[0], z1, b0[1]], [b1[0], z1End, b1[1]]);
+  pushQuad(out, [a0[0], z1, a0[1]], [a1[0], z1End, a1[1]], [b1[0], z1End, b1[1]], [b0[0], z1, b0[1]]);
   pushQuad(out, [b0[0], z0, b0[1]], [b1[0], z0, b1[1]], [a1[0], z0, a1[1]], [a0[0], z0, a0[1]]);
 }
 
@@ -178,17 +189,7 @@ export function emitViaductDeckAndBarriers(
 
   for (let i = 0; i < pts.length - 1; i++) {
     const [z0, z1] = segmentRoadZ(pts, zAt, i);
-    const b0 = z0 - VIADUCT_DECK_THICKNESS;
-    const b1 = z1 - VIADUCT_DECK_THICKNESS;
-
-    // 床版底面
-    pushQuad(
-      outVerts,
-      [leftOuter[i][0], b0, leftOuter[i][1]],
-      [rightOuter[i][0], b0, rightOuter[i][1]],
-      [rightOuter[i + 1][0], b1, rightOuter[i + 1][1]],
-      [leftOuter[i + 1][0], b1, leftOuter[i + 1][1]],
-    );
+    emitDeckUnderside(leftOuter.slice(i, i + 2), rightOuter.slice(i, i + 2), [z0, z1], outVerts);
     const edgeZ: [number, number] = [z0, z1];
     emitBarrierSide(
       [leftInner[i], leftInner[i + 1]],
@@ -212,6 +213,26 @@ export function emitViaductDeckAndBarriers(
 }
 
 /**
+ * 床版の底面を出力する
+ * @param left 左の縁
+ * @param right 右の縁
+ * @param zs 各点の路面標高
+ * @param outVerts 構造物メッシュ頂点出力先
+ */
+export function emitDeckUnderside(left: Vec2[], right: Vec2[], zs: readonly number[], outVerts: number[]): void {
+  for (let i = 0; i < left.length - 1; i++) {
+    const [b0, b1] = [zs[i] - VIADUCT_DECK_THICKNESS, zs[i + 1] - VIADUCT_DECK_THICKNESS];
+    pushQuad(
+      outVerts,
+      [left[i][0], b0, left[i][1]],
+      [right[i][0], b0, right[i][1]],
+      [right[i + 1][0], b1, right[i + 1][1]],
+      [left[i + 1][0], b1, left[i + 1][1]],
+    );
+  }
+}
+
+/**
  * 床版の 1 区間の片側に、壁高欄のメッシュ（外側・内側・天端）と物理セグメントを出力する
  * @param inner 内側の縁の始点・終点
  * @param outer 外側の縁の始点・終点
@@ -221,7 +242,7 @@ export function emitViaductDeckAndBarriers(
  * @param outVerts 構造物メッシュ頂点出力先
  * @param outBarriers 壁高欄物理セグメント出力先
  */
-function emitBarrierSide(
+export function emitBarrierSide(
   inner: [Vec2, Vec2],
   outer: [Vec2, Vec2],
   z: [number, number],

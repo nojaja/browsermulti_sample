@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  buildBuildingLayers,
-  hashInt,
-  pickWeighted,
-  resolveZoneRole,
-} from '../src/domain/placement/structures/StructureCatalog';
+import { standardDesign } from '../src/domain/placement/structures/buildings/standardDesigns';
+import { hashInt, pickWeighted, resolveZoneRole } from '../src/domain/placement/structures/StructureCatalog';
 import type {
   BuildingKind,
   ProceduralBuildingLayer,
@@ -125,7 +121,7 @@ describe('建物の層', () => {
    * @returns 層
    */
   function layersOf(kind: BuildingKind, hash = 1, mult = 1, roof: RoofShape = 'gable', minZ = 10) {
-    return buildBuildingLayers(kind, roof, minZ, 10, mult, hash);
+    return standardDesign(kind).buildLayers(roof, { minZ, baseZ: 10, heightMultiplier: mult, hash, shortSide: 8 });
   }
 
   /**

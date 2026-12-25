@@ -8,6 +8,8 @@
 import { hash2i } from '../math/scalar';
 import type { ProceduralBuildingDescriptor } from './proceduralStructures';
 import { buildingGroundWalls, type FacadeWall, wallFacesSidewalk, type StreetDressingSurfaces } from './streetDressing';
+import { buildingSteps } from './structures/buildingSteps';
+import { isSignWall } from './structures/coveredWalls';
 
 /** 壁面サイネージの種別 */
 export type BuildingSignageKind = 'led_vision' | 'vertical_sign' | 'facade_banner';
@@ -78,20 +80,17 @@ function hash01(a: number, b: number, salt: number): number {
  * @returns 対象なら true
  */
 function isSignageTargetBuilding(b: ProceduralBuildingDescriptor): boolean {
+  if (b.underDeck) return false;
   return b.kind === 'commercial_building' || b.kind === 'office_building' || b.kind === 'station_complex';
 }
 
 /**
- * 建物の最上層天端の標高を返す
+ * 看板を付けられる壁の上端（後退していない段の天端）の標高を返す
  * @param b 建物記述子
- * @returns 最上層天端の標高 [m]
+ * @returns 壁の上端の標高 [m]
  */
-function buildingTopZ(b: ProceduralBuildingDescriptor): number {
-  let top = b.baseZ;
-  for (const l of b.layers) {
-    top = Math.max(top, l.zBottom + l.height);
-  }
-  return top;
+function signWallTopZ(b: ProceduralBuildingDescriptor): number {
+  return Math.max(b.baseZ, buildingSteps(b.layers)[0]?.zTop ?? b.baseZ);
 }
 
 /**
@@ -344,6 +343,28 @@ function overlapsVision(s: BuildingSignagePlacement, vision: BuildingSignagePlac
 }
 
 /**
+ * 中層を看板で覆った壁の看板。突き出し看板と、覆う看板より下の帯看板だけを付ける（building_variety §5.3）
+ * @param b 建物記述子
+ * @param wall 壁
+ * @param topZ 建物の天端標高 [m]
+ * @param seedKey 壁固有ハッシュ種
+ * @param out 出力配列
+ */
+function placeSignsBesideCover(
+  b: ProceduralBuildingDescriptor,
+  wall: FacadeWall,
+  topZ: number,
+  seedKey: number,
+  out: BuildingSignagePlacement[],
+): void {
+  const coverBottom = b.layers.find((l) => l.wallPattern === 'signs')?.zBottom ?? topZ;
+  const banners: BuildingSignagePlacement[] = [];
+  placeFacadeBanners(b, wall, topZ, seedKey, banners);
+  out.push(...banners.filter((s) => s.zTop <= coverBottom));
+  placeVerticalSigns(b, wall, topZ, seedKey, out);
+}
+
+/**
  * 建物 1 棟の壁面サイネージを計画して出力配列へ追加する
  * @param b 建物記述子
  * @param surfaces 車道・歩道の範囲判定
@@ -355,7 +376,7 @@ function planBuildingSignageForOne(
   out: BuildingSignagePlacement[],
 ): void {
   if (!isSignageTargetBuilding(b)) return;
-  const topZ = buildingTopZ(b);
+  const topZ = signWallTopZ(b);
   if (topZ - b.baseZ < MIN_BUILDING_HEIGHT_FOR_SIGN) return;
   const walls = buildingGroundWalls(b);
   const bSeed = Math.round(b.x * 10) * 31 + Math.round(b.y * 10) * 17;
@@ -363,6 +384,10 @@ function planBuildingSignageForOne(
   for (const [wi, wall] of walls.entries()) {
     if (!wallFacesSidewalk(wall, surfaces)) continue;
     const wallSeed = bSeed + wi * 97;
+    if (isSignWall(b, wall.nx, wall.ny)) {
+      placeSignsBesideCover(b, wall, topZ, wallSeed, out);
+      continue;
+    }
     const led = tryPlaceLedVision(b, wall, topZ, wallSeed);
     const signs: BuildingSignagePlacement[] = [];
     placeFacadeBanners(b, wall, topZ, wallSeed, signs);

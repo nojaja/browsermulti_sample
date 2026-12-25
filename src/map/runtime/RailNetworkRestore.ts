@@ -1,6 +1,3 @@
-/**
- * 高架・鉄道の路線をマップのノードとエッジから復元する
- */
 import {
   type RailTrack,
   type RailTrackPoint,
@@ -9,6 +6,10 @@ import {
   getProjectTerrainSurface,
   normalizeViaductHeight,
 } from '../../domain/index';
+/**
+ * 高架・鉄道の路線をマップのノードとエッジから復元する
+ */
+import { isRailEdge } from '../../domain/rail/railEdge';
 import { buildRailLineTracks, pairRailArms, type RailArm, type RailSection } from '../../domain/rail/railLines';
 import type { RailPath } from '../../domain/rail/trainStations';
 import { ROAD_LANE_COUNT } from '../../domain/road/profiles';
@@ -64,7 +65,7 @@ function groupWaypointNodesByLine(nodes: MapProject['nodes']): Map<string, MapPr
  * @internal
  */
 export function buildElevatedNetworks(project: MapProject, ts: number): ElevatedNetwork[] {
-  const railNodeIds = new Set(project.edges.filter((e) => e.kind === 'rail').flatMap((e) => [e.from, e.to]));
+  const railNodeIds = new Set(project.edges.filter((e) => isRailEdge(e)).flatMap((e) => [e.from, e.to]));
   const networks: ElevatedNetwork[] = [];
   for (const [lineId, points] of groupWaypointNodesByLine(project.nodes)) {
     if (points.length < 2) continue;
@@ -92,11 +93,12 @@ export function buildRailEdgePaths(project: MapProject): RailPath[] {
   const nodeById = new Map(project.nodes.map((n) => [n.id, n]));
   const paths: RailPath[] = [];
   for (const e of project.edges) {
-    if (e.kind !== 'rail' || (e.from.includes(WAYPOINT_MARKER) && e.to.includes(WAYPOINT_MARKER))) continue;
+    if (!isRailEdge(e) || (e.from.includes(WAYPOINT_MARKER) && e.to.includes(WAYPOINT_MARKER))) continue;
     const a = nodeById.get(e.from);
     const b = nodeById.get(e.to);
     if (!a || !b) continue;
     paths.push({
+      edgeId: e.id,
       points: [{ x: a.x, y: a.y }, ...(e.controlPoints ?? []).map(([x, y]) => ({ x, y })), { x: b.x, y: b.y }],
       closed: false,
       trackCount: ROAD_LANE_COUNT[e.roadProfile],
@@ -265,7 +267,7 @@ function traceRailLine(start: MapEdge, links: Map<string, MapEdge>): { path: Dir
  */
 export function buildRailEdgeTracks(project: MapProject): RailTrack[] {
   const nodeById = new Map(project.nodes.map((n) => [n.id, n]));
-  const railEdges = project.edges.filter((e) => e.kind === 'rail' && nodeById.has(e.from) && nodeById.has(e.to));
+  const railEdges = project.edges.filter((e) => isRailEdge(e) && nodeById.has(e.from) && nodeById.has(e.to));
   if (railEdges.length === 0) return [];
   const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : null;
   const adj = buildRailAdjacency(railEdges);

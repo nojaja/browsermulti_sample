@@ -41,6 +41,7 @@ docs/
 | [0003-procedural-buildings-and-visual-unification.md](./adr/0003-procedural-buildings-and-visual-unification.md) | 外部 GLB 建物の廃止と 4面図構造物への統一 | `v3_glb` 廃止、4面図 PNG アトラス＋プロシージャル箱ビル/戸建て、共通 `NEAREST` シェーダ |
 | [0004-actor-vehicle-pool-and-dependency-boundaries.md](./adr/0004-actor-vehicle-pool-and-dependency-boundaries.md) | アクター階層整理・VehiclePool・依存境界・品質ゲート | `WorldActor` / `VehicleActor` 5分類 / `VehiclePool`、`depcruise` 境界、mutator 設定 |
 | [0005-road-geometry-and-terrain-draping.md](./adr/0005-road-geometry-and-terrain-draping.md) | 道路ジオメトリ・交差点・地形密着の確定仕様 | 中心線単一ソース、縁石段差維持、度数2小交差点(`_wp_`除外)、浅角度L字曲げ、坂道交差点の地形密着 |
+| [0006-rail-station-on-edge.md](./adr/0006-rail-station-on-edge.md) | 駅をグラフの線の種別 `station` で表す | 駅の正は線（全長が駅）、`station` 区画は駅ビルを広げる範囲、駅区分の一覧・島式ホームは却下 |
 
 ---
 
@@ -64,6 +65,10 @@ docs/
 | [road_geometry_and_junction.md](./specs/road_geometry_and_junction.md) | 道路中心線・連続リボン・交差点トリム・縁石曲線・横断歩道/停止線・浅角度枝・高架交差詳細・取付道路の口元と横断歩道・鉄道高架の架線 |
 | [terrain_elevation_and_road_draping.md](./specs/terrain_elevation_and_road_draping.md) | `TerrainSurface` 双線形補間、サブ格子メッシュ、擁壁・崖スロープ化、道路/交差点の地形密着 |
 | [tokyo_yamanote_map_generation.md](./specs/tokyo_yamanote_map_generation.md) | 東京・環七エリア固有パラメータ、OSM/PLATEAU/DEM 適用、東京8バイオーム・街区定義 |
+| [akihabara_plateau_map.md](./specs/akihabara_plateau_map.md) | 秋葉原・神田マップ（`akihabara`）と、OSM・PLATEAU からの取り込み（`import:area`） |
+| [river_and_bridge.md](./specs/river_and_bridge.md) | グラフに配置する川（水面・護岸・当たり判定）と、川を渡る道路の橋 |
+| [rail_station.md](./specs/rail_station.md) | 駅の線（`station`）と、ホーム・上屋・人工地盤・駅舎・駅ビルの生成、列車の停車位置、エディタでの編集 |
+| [building_variety.md](./specs/building_variety.md) | 建物の型のクラス構成と、区域ごとの街並み（ペンシルビル・低層店舗・セットバック・低層部＋塔） |
 | [map_e2e_and_edge_cases.md](./specs/map_e2e_and_edge_cases.md) | マップ E2E テストおよびエッジケース仕様 |
 
 ### ゲームプレイ・物理・AI・戦闘

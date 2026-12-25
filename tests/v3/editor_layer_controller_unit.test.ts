@@ -1082,3 +1082,21 @@ describe('グラフ層', () => {
     expect(again.ctrl.beginSelectDrag(215, 100)).toBe('edge');
   });
 });
+
+describe('塗りのドラッグ', () => {
+  it('塗り済みのマスを通る間は区画の表を作り直さず、全体を 1 回で取り消せる', () => {
+    const { store, ctrl } = open('tile');
+    ctrl.setTileRole('water');
+    ctrl.beginDrag();
+    ctrl.paintTileCell(3, 4);
+    const painted = store.getProject().tileRoles;
+    expect(ctrl.paintTileCell(3, 4)).toBe(true);
+    expect(store.getProject().tileRoles).toBe(painted);
+    ctrl.paintTileCell(4, 4);
+    expect(store.getProject().tileRoles).toEqual({ '3,4': 'water', '4,4': 'water' });
+    expect(ctrl.commitDrag()).toBe(true);
+    expect(store.undo()).toBe(true);
+    expect(store.getProject().tileRoles).toEqual({});
+    expect(store.undo()).toBe(false);
+  });
+});

@@ -45,6 +45,18 @@ export function groundZ(terrain: TerrainRef, x: number, y: number, fallbackZ: nu
 }
 
 /**
+ * 橋脚やスカートの足元の標高（川の中は川底、ほかは地面）
+ * @param terrain 地形
+ * @param x ワールド X
+ * @param y ワールド Y
+ * @param fallbackZ 地形が無い場合の標高
+ * @returns 標高
+ */
+export function footingZ(terrain: TerrainRef, x: number, y: number, fallbackZ: number): number {
+  return terrain.riverBedAt?.(x, y) ?? groundZ(terrain, x, y, fallbackZ);
+}
+
+/**
  * 指定ノードに接続する高架エッジの最大オフセット高さを求める
  * @param edges ノードに接続するエッジ配列
  * @param excludeId 除外するエッジ ID（省略時は全エッジを見る）

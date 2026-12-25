@@ -1,3 +1,4 @@
+import type { MergeBlock } from '../../domain/road/edgeMerge';
 /**
  * 編集レイヤーの種類・表示名・色と、選択中の項目の内容
  */
@@ -7,6 +8,7 @@ import type {
   MapNode,
   MapObjectHeightMode,
   MapObjectKind,
+  RailStationForm,
   RoadProfileId,
   SidewalkPatternId,
 } from '../../domain/schema/mapSchema';
@@ -14,7 +16,7 @@ import type { ConnectorType } from '../GraphEditOps';
 
 export type EditorLayer = 'graph' | 'chunk' | 'tile' | 'elevation' | 'object';
 
-export type EdgeKind = 'road' | 'sidewalk' | 'railway' | 'river';
+export type EdgeKind = 'road' | 'sidewalk' | 'railway' | 'station' | 'river';
 
 export type TileRole = 'residential' | 'commercial' | 'office' | 'park' | 'plaza' | 'water' | 'industrial' | 'station';
 
@@ -41,6 +43,7 @@ export const EDGE_KIND_COLORS: Record<EdgeKind, string> = {
   road: '#06b6d4',
   sidewalk: '#10b981',
   railway: '#f59e0b',
+  station: '#f97316',
   river: '#3b82f6',
 };
 
@@ -87,7 +90,16 @@ export function fromSchemaEdgeKind(kind: MapEdge['kind']): EdgeKind {
 }
 
 export type SelectedItemDetail =
-  | { kind: 'node'; id: string; x: number; y: number; z: number; override?: MapNode['override'] }
+  | {
+      kind: 'node';
+      id: string;
+      x: number;
+      y: number;
+      z: number;
+      override?: MapNode['override'];
+      /** つながる線がちょうど 2 本のときの、結合できない理由と設定の違い */
+      merge?: { block?: MergeBlock; differs: boolean };
+    }
   | {
       kind: 'object';
       id: string;
@@ -138,6 +150,11 @@ export type SelectedItemDetail =
       elevationMode: EdgeElevationMode;
       viaductHeightMeters?: number;
       customHeightMeters?: number;
+      /** 川幅 (m)。川のときだけ値を持つ */
+      riverWidthMeters?: number;
+      /** 駅名と駅の形。駅のときだけ値を持つ（rail_station §6） */
+      stationName?: string;
+      stationForm?: RailStationForm;
       sidewalkLeft: SidewalkPatternId;
       sidewalkRight: SidewalkPatternId;
     };

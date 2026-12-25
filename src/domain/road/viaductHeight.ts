@@ -1,3 +1,4 @@
+import { networkKind } from '../rail/railEdge';
 import type { MapEdge, MapNode } from '../schema/mapSchema';
 import type { Vec2 } from './centerline';
 import { findEdgeCrossings } from './graphNormalize';
@@ -13,7 +14,7 @@ const CROSSING_RAISE_METERS = 10;
 const CROSSING_FLAT_RADIUS_METERS = 20;
 const CROSSING_RAMP_LENGTH_METERS = 80;
 
-const KIND_PRIORITY: Record<MapEdge['kind'], number> = {
+const KIND_PRIORITY: Record<ReturnType<typeof networkKind>, number> = {
   rail: 0,
   river: 1,
   road: 2,
@@ -52,7 +53,7 @@ function isDifferentKindSameLevelViaduct(a: MapEdge, b: MapEdge): boolean {
   return (
     a.elevationMode === 'viaduct' &&
     b.elevationMode === 'viaduct' &&
-    a.kind !== b.kind &&
+    networkKind(a.kind) !== networkKind(b.kind) &&
     Math.abs(normalizeViaductHeight(a.viaductHeightMeters) - normalizeViaductHeight(b.viaductHeightMeters)) <
       VIADUCT_HEIGHT_STEP_METERS
   );
@@ -78,7 +79,7 @@ export function computeViaductCrossingRaises(nodes: MapNode[], edges: MapEdge[])
     const a = edgeMap.get(c.edgeA);
     const b = edgeMap.get(c.edgeB);
     if (!a || !b) continue;
-    const raiseEdgeId = KIND_PRIORITY[a.kind] > KIND_PRIORITY[b.kind] ? a.id : b.id;
+    const raiseEdgeId = KIND_PRIORITY[networkKind(a.kind)] > KIND_PRIORITY[networkKind(b.kind)] ? a.id : b.id;
     const list = raises.get(raiseEdgeId);
     if (list) list.push({ point: c.point });
     else raises.set(raiseEdgeId, [{ point: c.point }]);

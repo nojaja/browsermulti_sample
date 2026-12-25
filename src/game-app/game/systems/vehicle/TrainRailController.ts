@@ -44,6 +44,20 @@ function gatesForTrain(train: RailVehicle, station: StationGates): StationGates 
   return along < 0 ? { entry: exit, exit: entry } : { entry, exit };
 }
 
+/** 駅に停まる列車とみなす、線路との向きのずれの余弦の下限（約 45 度） */
+const STATION_HEADING_MIN_COS = 0.7;
+
+/**
+ * 列車が駅のある線路を走っているか（交差する別の路線の列車を停めない。rail_station §5）
+ * @param train 列車エンティティ
+ * @param station 駅の区画
+ * @returns 駅に停まる列車なら true
+ */
+function runsAlongStation(train: RailVehicle, station: Pick<StationZones, 'heading'>): boolean {
+  if (station.heading === undefined) return true;
+  return Math.abs(Math.cos(train.angle - station.heading)) >= STATION_HEADING_MIN_COS;
+}
+
 /**
  * 巡回列車および開放線列車の運行・駅進入・終点停車・折り返し・チャイム発火を制御するコントローラ。
  */
@@ -170,6 +184,7 @@ export class TrainRailController {
    */
   private updateTrainStationPhase(train: RailVehicle): void {
     for (const st of this.world.map.trainStations) {
+      if (!runsAlongStation(train, st)) continue;
       const { entry, exit } = gatesForTrain(train, st);
       if (isTrainInRect(train, st.stop) && train.stationPhase === 'entry') {
         train.stationPhase = 'platform';

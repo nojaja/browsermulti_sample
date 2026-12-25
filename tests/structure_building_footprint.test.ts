@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createBuildingForSpan, tryMergeSpan } from '../src/domain/placement/structures/BuildingFootprint';
+import { createBuildingsForSpan, tryMergeSpan } from '../src/domain/placement/structures/BuildingFootprint';
+import { standardDesign } from '../src/domain/placement/structures/buildings/standardDesigns';
 import { hashInt } from '../src/domain/placement/structures/StructureCatalog';
 import type {
   BuildingKind,
@@ -112,7 +113,9 @@ interface BuildCase {
 function build(c: BuildCase): ProceduralBuildingDescriptor | null {
   const { span = [1, 1], kind = 'office_building', hash = 0, roads = [], facing = 0, surface, grass } = c;
   const project = { ...createTestMapProject({ chunksX: 1, chunksY: 1 }), nodes: [], edges: [] };
-  return createBuildingForSpan(project, new Map(), surface, 1, 2, 3, 4, span, kind, 1, facing, hash, roads, grass);
+  const at = { cx: 1, cy: 2, bx: 3, by: 4, span, heightMultiplier: 1, facingRad: facing };
+  const site = { project, nodeMap: new Map(), surface, ...at, hash, roadSegments: roads, grassOut: grass };
+  return createBuildingsForSpan(site, standardDesign(kind))[0] ?? null;
 }
 
 /**

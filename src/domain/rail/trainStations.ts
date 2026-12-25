@@ -17,8 +17,19 @@ export interface RailPoint {
   y: number;
 }
 
+/** 駅の場所 */
+export interface StationSite extends RailPoint {
+  /** 駅の線の ID（指定すると、この線の上に必ず置く。rail_station §5） */
+  edgeId?: string;
+  name?: string;
+  /** 線路の向き [rad]（駅の線がある駅だけ） */
+  heading?: number;
+}
+
 /** 線路（列車は points の順に進む） */
 export interface RailPath {
+  /** 線路のエッジ ID（1 本のエッジから作った線路だけ） */
+  edgeId?: string;
   points: RailPoint[];
   /** 環状線（最後の点から最初の点へつながる） */
   closed: boolean;
@@ -42,6 +53,8 @@ export interface StationZones {
   stop: StationRect;
   platform: StationRect;
   exit: StationRect;
+  /** 停まる列車が走る向き [rad]（省略時は、区画を通るすべての列車が停まる） */
+  heading?: number;
 }
 
 /** 駅の場所から線路までの最大距離 [m]（これより遠い駅ビルには駅を作らない） */
@@ -150,19 +163,21 @@ function orientedRect(cx: number, cy: number, dx: number, dy: number, along: num
  * 線路上の点に駅の区画を作る（線路が何本でも、すべての列車が通る横幅にする）
  * @param hit 線路上の点と進行方向
  * @param index 駅の番号（0 から）
+ * @param site 駅の場所
  * @returns 駅
  */
-function buildStation(hit: RailHit, index: number): StationZones {
+function buildStation(hit: RailHit, index: number, site: StationSite): StationZones {
   const { x, y, dx, dy } = hit;
   const o = STATION_GATE_OFFSET;
   const width = Math.max(MIN_ZONE_WIDTH, hit.trackCount * RAIL_TRACK_SPACING);
   return {
     id: `station_${index + 1}`,
-    name: `駅${index + 1}`,
+    name: site.name ?? `駅${index + 1}`,
     entry: orientedRect(x - dx * o, y - dy * o, dx, dy, GATE_LENGTH, width),
     stop: orientedRect(x, y, dx, dy, STOP_LENGTH, width),
     platform: orientedRect(x, y, dx, dy, PLATFORM_LENGTH, width + PLATFORM_EXTRA_WIDTH),
     exit: orientedRect(x + dx * o, y + dy * o, dx, dy, GATE_LENGTH, width),
+    ...(site.heading === undefined ? {} : { heading: site.heading }),
   };
 }
 
@@ -192,13 +207,17 @@ function loopEndSites(path: RailPath): RailPoint[] {
 /**
  * 駅を配置する
  * @param paths 線路（環状線・直線）
- * @param sites 駅の場所（station の区画の中心）
+ * @param sites 駅の場所（駅の線の中央と、station の区画の中心）
  * @returns 駅
  */
-export function placeTrainStations(paths: readonly RailPath[], sites: readonly RailPoint[]): StationZones[] {
-  const targets: { site: RailPoint; paths: readonly RailPath[]; maxDist: number }[] =
+export function placeTrainStations(paths: readonly RailPath[], sites: readonly StationSite[]): StationZones[] {
+  const targets: { site: StationSite; paths: readonly RailPath[]; maxDist: number }[] =
     sites.length > 0
-      ? sites.map((site) => ({ site, paths, maxDist: STATION_MAX_RAIL_DISTANCE }))
+      ? sites.map((site) => ({
+          site,
+          paths: site.edgeId === undefined ? paths : paths.filter((p) => p.edgeId === site.edgeId),
+          maxDist: STATION_MAX_RAIL_DISTANCE,
+        }))
       : paths
           .filter((p) => p.closed && p.points.length >= 3)
           .flatMap((p) => loopEndSites(p).map((site) => ({ site, paths: [p], maxDist: Infinity })));
@@ -208,9 +227,11 @@ export function placeTrainStations(paths: readonly RailPath[], sites: readonly R
   for (const { site, paths: candidates, maxDist } of targets) {
     const hit = nearestOnRails(candidates, site);
     if (!hit || hit.dist > maxDist) continue;
-    if (stops.some((s) => Math.hypot(s.x - hit.x, s.y - hit.y) < STATION_MIN_SPACING)) continue;
+    // 駅の線がある駅は、交差する別の路線の駅と近くても 1 つにまとめない
+    const isNearOther = stops.some((s) => Math.hypot(s.x - hit.x, s.y - hit.y) < STATION_MIN_SPACING);
+    if (site.edgeId === undefined && isNearOther) continue;
     stops.push({ x: hit.x, y: hit.y });
-    stations.push(buildStation(hit, stations.length));
+    stations.push(buildStation(hit, stations.length, site));
   }
   return stations;
 }

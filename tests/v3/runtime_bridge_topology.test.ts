@@ -158,6 +158,7 @@ describe('buildRailEdgePaths: 単独の線路エッジ', () => {
     const project = tinyProject({ nodes, edges: [roadEdge('road', 'u', 'v'), bareRail as unknown as MapEdge] });
     expect(buildRailEdgePaths(project)).toEqual([
       {
+        edgeId: 'rail',
         points: [
           { x: 1, y: 2 },
           { x: 30, y: 40 },

@@ -8,6 +8,7 @@ import { resolveRoadLayout } from '../../road/roadLayout';
 import { resolveEdgeEffectiveMode } from '../../road/roadNetwork';
 import type { MapProject } from '../../schema/mapSchema';
 import type { TerrainSurface } from '../../terrain/terrainSurface';
+import { getRiverNetwork } from '../../water/riverNetwork';
 import type { CarriagewayEdgeRef, CarriagewayPolyRef, GroundCarriagewayMask, Vec2 } from './StructureTypes';
 
 /**
@@ -148,7 +149,7 @@ function collectGroundJunctionPolys(
 }
 
 /**
- * 地上道路の車道領域マスクを構築する
+ * 地上道路の車道領域と川の帯のマスクを構築する
  * @param project マッププロジェクト
  * @param surface 地形表面
  * @returns 車道領域マスク
@@ -159,8 +160,12 @@ export function buildGroundCarriagewayMask(
 ): GroundCarriagewayMask {
   const layout = resolveRoadLayout(project.nodes, project.edges);
   const edgeMap = new Map(project.edges.map((e) => [e.id, e]));
+  // 川にも地面のパッドと駐車場を重ねない（river_and_bridge §3）
+  const rivers = (getRiverNetwork(project.nodes, project.edges)?.reaches ?? []).map(
+    ({ line, halfWidth }): CarriagewayEdgeRef => ({ points: line, halfWidth, ...computePointsBounds(line, halfWidth) }),
+  );
   return {
-    edges: collectGroundCarriagewayEdges(layout, edgeMap, surface),
+    edges: [...collectGroundCarriagewayEdges(layout, edgeMap, surface), ...rivers],
     junctions: collectGroundJunctionPolys(layout, edgeMap),
   };
 }

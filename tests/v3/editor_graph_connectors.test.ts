@@ -335,6 +335,10 @@ describe('グラフ層: 〇〇配置モード', () => {
       elevationMode: 'ground',
     });
     expect(edgeOf(store, created?.id ?? '')?.kind).toBe('river');
+    ctrl.selectGraphItemById({ kind: 'edge', id: created?.id ?? '' });
+    expect(ctrl.getSelectedItem()).toMatchObject({ riverWidthMeters: 20 });
+    ctrl.updateSelectedEdge({ riverWidthMeters: 200 });
+    expect(edgeOf(store, created?.id ?? '')?.riverWidthMeters).toBe(80);
   });
 
   it('既存の線へのホバー判定: ノード優先、線の途中は射影点、外れは null', () => {

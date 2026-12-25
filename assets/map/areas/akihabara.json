@@ -1,0 +1,51 @@
+{
+  "id": "akihabara",
+  "name": "秋葉原・神田エリア",
+  "description": "電気街の大通りとガード下、神田川の橋、駿河台の坂を駆ける（2〜6人）",
+  "seed": 505,
+  "bounds": { "minLat": 35.6905, "minLon": 139.763, "maxLat": 35.7013, "maxLon": 139.7763 },
+  "playable": [5, 5],
+  "biomesFrom": "shinjuku",
+  "elevationScale": 0.83,
+  "hillElevation": 10,
+  "hillBiome": "bunkyo_hill",
+  "lowlandBiome": "akiba_rail",
+  "streetscapes": { "akiba_rail": "electric_town", "bunkyo_hill": "hillside" },
+  "rails": [
+    { "id": "jr_yamanote", "names": ["山手線", "京浜東北線", "東北本線"], "roadProfile": "R2_4L", "viaductHeightMeters": 10 },
+    { "id": "jr_sobu", "names": ["総武緩行線", "中央緩行線"], "roadProfile": "R1_2L", "viaductHeightMeters": 20 }
+  ],
+  "stations": [
+    {
+      "name": "秋葉原",
+      "operator": "東日本旅客鉄道",
+      "platforms": [
+        { "rail": "jr_yamanote", "lengthMeters": 160, "form": "elevated" },
+        { "rail": "jr_sobu", "lengthMeters": 150, "form": "elevated" }
+      ]
+    },
+    {
+      "name": "神田",
+      "operator": "東日本旅客鉄道",
+      "platforms": [{ "rail": "jr_yamanote", "lengthMeters": 140, "form": "elevated" }]
+    },
+    {
+      "name": "御茶ノ水",
+      "operator": "東日本旅客鉄道",
+      "platforms": [{ "rail": "jr_sobu", "lengthMeters": 170, "form": "overtrack" }]
+    }
+  ],
+  "riverHalfWidth": 11,
+  "inputs": {
+    "osm": ".cache/osm/akihabara_osm.json",
+    "buildings": [
+      ".cache/plateau/akihabara/bldg/53394621_bldg_6697_op.gml",
+      ".cache/plateau/akihabara/bldg/53394622_bldg_6697_op.gml",
+      ".cache/plateau/akihabara/bldg/53394631_bldg_6697_op.gml",
+      ".cache/plateau/akihabara/bldg/53394632_bldg_6697_op.gml",
+      ".cache/plateau/akihabara/bldg/53394641_bldg_6697_op.gml",
+      ".cache/plateau/akihabara/bldg/53394642_bldg_6697_op.gml"
+    ],
+    "terrain": ".cache/plateau/akihabara/13101_chiyoda-ku_pref_2025_citygml_1_op/dem/533946_dem_6697_op.gml"
+  }
+}

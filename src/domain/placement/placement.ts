@@ -1,5 +1,6 @@
 import { selectBlueprintRendezvous } from '../math/prng';
 import { pointInPolygon, segmentProjectionT } from '../math/scalar';
+import { isRailEdge } from '../rail/railEdge';
 import { evaluateEdgeCenterline } from '../road/centerline';
 import { getProjectTerrainSurface } from '../road/roadCorridor';
 import { getCachedRoadLayout, type RoadLayout } from '../road/roadLayout';
@@ -14,6 +15,7 @@ import {
   type RoadProfileId,
   type ZoningArea,
 } from '../schema/mapSchema';
+import { getRiverNetwork, isRiverEdge } from '../water/riverNetwork';
 
 export interface BlockPlacementResult {
   bx: number;
@@ -250,8 +252,39 @@ function seedNearestLimit(
   return hit ? hit.dist + SEED_LIMIT_SLACK : Infinity;
 }
 
+/** 川の帯から、建物などを置かない距離 [m]（10m ブロックの中心から角まで＋余裕。river_and_bridge §3） */
+const RIVER_CLEARANCE = 8;
+
+const roadEdges = new WeakMap<MapEdge[], MapEdge[]>();
+
 /**
- * 指定ワールド座標 (wx, wy) が道路グラフ占有領域と衝突するか判定する（スプライン曲線対応）
+ * 川を除いたエッジ（川が無ければ元の配列。同じ配列には同じ結果を返す）
+ * @param project 対象マップ
+ * @returns 道路・線路のエッジ
+ */
+function roadEdgesOf(project: MapProject): MapEdge[] {
+  if (!getRiverNetwork(project.nodes, project.edges)) return project.edges;
+  const hit = roadEdges.get(project.edges);
+  if (hit) return hit;
+  const edges = project.edges.filter((e) => !isRiverEdge(e));
+  roadEdges.set(project.edges, edges);
+  return edges;
+}
+
+/**
+ * 川の帯と、その近くか
+ * @param project 対象マップ
+ * @param wx ワールド X (m)
+ * @param wy ワールド Y (m)
+ * @returns 建物などを置かない範囲なら true
+ */
+function isNearRiver(project: MapProject, wx: number, wy: number): boolean {
+  const reaches = getRiverNetwork(project.nodes, project.edges)?.reaches ?? [];
+  return reaches.some((r) => closestPointOnPolyline(r.line, wx, wy, r.halfWidth + RIVER_CLEARANCE) !== null);
+}
+
+/**
+ * 指定ワールド座標 (wx, wy) が道路グラフ占有領域・川と衝突するか判定する（スプライン曲線対応）
  * @param project 対象マップ
  * @param nodeMap ノード ID からノードへの対応
  * @param wx ワールド X (m)
@@ -264,13 +297,13 @@ export function isWorldPointBlockedByGraph(
   wx: number,
   wy: number,
 ): { blocked: boolean; minRoadDist: number; minClearance: number; bestNormal: RoadNormal } {
-  let blocked = false;
+  let blocked = isNearRiver(project, wx, wy);
   let minRoadDist = Infinity;
   let minClearance = 0;
   let bestNormal: RoadNormal = { nx: 0, ny: 1 };
-  const { edges } = project;
+  const edges = roadEdgesOf(project);
   // 見た目の道路と同じ中心線（角丸め・浅角度の L 字曲げ適用後）で占有を判定する
-  const layout = getCachedRoadLayout(project.nodes, edges);
+  const layout = getCachedRoadLayout(project.nodes, project.edges);
   const scan = getEdgeScan(edges, layout);
   let nearestLimit = seedNearestLimit(project, nodeMap, layout, scan, wx, wy);
 
@@ -290,6 +323,29 @@ export function isWorldPointBlockedByGraph(
     }
   }
   return { blocked, minRoadDist, minClearance, bestNormal };
+}
+
+/**
+ * 指定ワールド座標が道路（線路を除く）の占有領域か川と重なるか
+ * @param project 対象マップ
+ * @param nodeMap ノード ID からノードへの対応
+ * @param wx ワールド X (m)
+ * @param wy ワールド Y (m)
+ * @returns 重なるなら true
+ */
+export function isWorldPointBlockedByRoad(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  wx: number,
+  wy: number,
+): boolean {
+  if (isNearRiver(project, wx, wy)) return true;
+  const layout = getCachedRoadLayout(project.nodes, project.edges);
+  return roadEdgesOf(project).some(
+    (e) =>
+      !isRailEdge(e) &&
+      closestPointOnEdge(project, nodeMap, layout, e, wx, wy, ROAD_CLEARANCE_HALF_METERS[e.roadProfile]) !== null,
+  );
 }
 
 /**

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { DualWaterCellDescriptor, RetainingWallDescriptor } from '../domain/index';
 import { resolveDualGridShoreSegments } from '../domain/placement/dualGridWater';
+import type { RiverStrip } from '../domain/water/riverSurface';
 import { type BuildingAtlasMeta, buildRetainingWallsMesh, type WindUniform } from './ProceduralMeshBuilder';
 
 /**
@@ -191,6 +192,26 @@ function attachDualGridShader(
   mat.customProgramCacheKey = () => cacheKey;
 }
 
+/** 水域シェーダで描く四角形 1 枚（隅は NW・NE・SW・SE の順） */
+interface WaterQuad {
+  /** 各隅の [x, 高さ, y] */
+  corners: Array<[number, number, number]>;
+  /** 各隅のセル内座標 */
+  cells: ReadonlyArray<readonly [number, number]>;
+  mask: number;
+  landColorHex: number;
+  /** 岸の種別（1 = 縁石、0 = 湿った土） */
+  shore: number;
+}
+
+/** 表示格子セルの隅のセル内座標 */
+const CELL_CORNERS: ReadonlyArray<readonly [number, number]> = [
+  [-1, -1],
+  [1, -1],
+  [-1, 1],
+  [1, 1],
+];
+
 /**
  * 表示格子セルを四角形 1 枚ずつ並べたジオメトリ
  * @param cells セル記述子
@@ -198,7 +219,62 @@ function attachDualGridShader(
  * @returns ジオメトリ
  */
 function buildCellQuadGeometry(cells: DualWaterCellDescriptor[], offset: number): THREE.BufferGeometry {
-  const n = cells.length;
+  return buildWaterQuadGeometry(
+    cells.map((c): WaterQuad => {
+      const h = c.size * 0.5;
+      return {
+        corners: CELL_CORNERS.map(([u, v], k) => [c.cx + u * h, c.zCorners[k] + offset, c.cy + v * h]),
+        cells: CELL_CORNERS,
+        mask: c.mask,
+        landColorHex: c.landColorHex,
+        shore: c.mode === 'plaza_wall' ? 1 : 0,
+      };
+    }),
+  );
+}
+
+/** 川の半幅 1 枚分のセル内座標（岸 = 水際、中心 = 最も深い所。マスク 3 の水際は v = 0） */
+const RIVER_CORNERS: ReadonlyArray<readonly [number, number]> = [
+  [-1, -1],
+  [1, -1],
+  [-1, 0],
+  [1, 0],
+];
+const RIVER_MASK = 3;
+/** 川の水底の色を塗る面の、水面からの深さ [m] */
+const RIVER_BED_DROP = 0.3;
+
+/**
+ * 河川エッジの水面の帯を、左右の半幅ずつの四角形にしたジオメトリ
+ * @param strips 水面の帯
+ * @param offset 水面からの高さ [m]
+ * @returns ジオメトリ
+ */
+function buildRiverGeometry(strips: readonly RiverStrip[], offset: number): THREE.BufferGeometry {
+  return buildWaterQuadGeometry(
+    strips.flatMap(({ left, center, right, waterZ }) =>
+      // 右岸側は進行方向を逆にして、どちらの半幅も上向きの面にする
+      [
+        [...center, ...left],
+        [center[1], center[0], right[1], right[0]],
+      ].map((half): WaterQuad => ({
+        corners: half.map(([x, y]) => [x, waterZ + offset, y]),
+        cells: RIVER_CORNERS,
+        mask: RIVER_MASK,
+        landColorHex: 0,
+        shore: 1,
+      })),
+    ),
+  );
+}
+
+/**
+ * 水域シェーダの頂点属性を持つ四角形を並べたジオメトリ
+ * @param quads 四角形
+ * @returns ジオメトリ
+ */
+function buildWaterQuadGeometry(quads: readonly WaterQuad[]): THREE.BufferGeometry {
+  const n = quads.length;
   const pos = new Float32Array(n * 12);
   const normal = new Float32Array(n * 12);
   const cell = new Float32Array(n * 8);
@@ -206,24 +282,17 @@ function buildCellQuadGeometry(cells: DualWaterCellDescriptor[], offset: number)
   const land = new Float32Array(n * 12);
   const shore = new Float32Array(n * 4);
   const index: number[] = [];
-  const corners: Array<[number, number]> = [
-    [-1, -1],
-    [1, -1],
-    [-1, 1],
-    [1, 1],
-  ];
   const c3 = new THREE.Color();
-  cells.forEach((c, i) => {
-    const h = c.size * 0.5;
-    c3.setHex(c.landColorHex);
-    corners.forEach(([u, v], k) => {
+  quads.forEach((q, i) => {
+    c3.setHex(q.landColorHex);
+    q.corners.forEach((corner, k) => {
       const vi = i * 4 + k;
-      pos.set([c.cx + u * h, c.zCorners[k] + offset, c.cy + v * h], vi * 3);
+      pos.set(corner, vi * 3);
       normal.set([0, 1, 0], vi * 3);
-      cell.set([u, v], vi * 2);
-      mask[vi] = c.mask;
+      cell.set(q.cells[k], vi * 2);
+      mask[vi] = q.mask;
       land.set([c3.r, c3.g, c3.b], vi * 3);
-      shore[vi] = c.mode === 'plaza_wall' ? 1 : 0;
+      shore[vi] = q.shore;
     });
     const b = i * 4;
     // NW → SW → SE、NW → SE → NE（上向き法線）
@@ -283,6 +352,42 @@ export function buildDualGridWaterMeshes(
   timeUniform: WindUniform | null,
 ): { bedMesh: THREE.Mesh | null; waterMesh: THREE.Mesh | null; wallMesh: THREE.Mesh | null } {
   if (cells.length === 0) return { bedMesh: null, waterMesh: null, wallMesh: null };
+  const layers = createWaterLayers(
+    buildCellQuadGeometry(cells, BED_OFFSET_METERS),
+    buildCellQuadGeometry(cells, WATER_OFFSET_METERS),
+    timeUniform,
+  );
+  const walls = collectShoreWalls(cells);
+  const wallMesh = walls.length > 0 ? buildRetainingWallsMesh(walls, meta, atlasTex) : null;
+  return { ...layers, wallMesh };
+}
+
+/**
+ * 河川エッジの水底メッシュと水面メッシュを生成する（river_and_bridge §4）
+ * @param strips 水面の帯
+ * @param timeUniform 水面アニメーション用の共有時間 uniform
+ * @returns 各メッシュ（帯が無ければ null）
+ */
+export function buildRiverWaterMeshes(
+  strips: readonly RiverStrip[],
+  timeUniform: WindUniform | null,
+): { bedMesh: THREE.Mesh | null; waterMesh: THREE.Mesh | null } {
+  if (strips.length === 0) return { bedMesh: null, waterMesh: null };
+  return createWaterLayers(buildRiverGeometry(strips, -RIVER_BED_DROP), buildRiverGeometry(strips, 0), timeUniform);
+}
+
+/**
+ * 岸・水底レイヤーと水面レイヤーのメッシュを作る
+ * @param bedGeometry 岸・水底のジオメトリ
+ * @param waterGeometry 水面のジオメトリ
+ * @param timeUniform 水面アニメーション用の共有時間 uniform
+ * @returns メッシュ
+ */
+function createWaterLayers(
+  bedGeometry: THREE.BufferGeometry,
+  waterGeometry: THREE.BufferGeometry,
+  timeUniform: WindUniform | null,
+): { bedMesh: THREE.Mesh; waterMesh: THREE.Mesh } {
   const bedMat = new THREE.MeshLambertMaterial({
     side: THREE.DoubleSide,
     polygonOffset: true,
@@ -299,10 +404,8 @@ export function buildDualGridWaterMeshes(
     polygonOffsetUnits: -2,
   });
   attachDualGridShader(waterMat, WATER_COLOR_FRAGMENT, timeUniform, 'dual-grid-water');
-  const bedMesh = new THREE.Mesh(buildCellQuadGeometry(cells, BED_OFFSET_METERS), bedMat);
-  const waterMesh = new THREE.Mesh(buildCellQuadGeometry(cells, WATER_OFFSET_METERS), waterMat);
+  const bedMesh = new THREE.Mesh(bedGeometry, bedMat);
+  const waterMesh = new THREE.Mesh(waterGeometry, waterMat);
   waterMesh.renderOrder = 1;
-  const walls = collectShoreWalls(cells);
-  const wallMesh = walls.length > 0 ? buildRetainingWallsMesh(walls, meta, atlasTex) : null;
-  return { bedMesh, waterMesh, wallMesh };
+  return { bedMesh, waterMesh };
 }

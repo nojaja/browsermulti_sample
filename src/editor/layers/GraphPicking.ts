@@ -2,7 +2,11 @@
  * 道路グラフのノードとエッジの当たり判定・接続先・選択内容
  */
 import { nearestPointOnEdge, splitEdgeAtPoint } from '../../domain/index';
+import { networkKind } from '../../domain/rail/railEdge';
+import { edgeStationSpans } from '../../domain/rail/railStations';
+import { findMergePair } from '../../domain/road/edgeMerge';
 import type { MapEdge, MapNode, MapProject } from '../../domain/schema/mapSchema';
+import { isRiverEdge, riverWidthOf } from '../../domain/water/riverNetwork';
 import type { GraphHoverTarget } from '../GraphEditOps';
 import { type SelectedItemDetail, fromSchemaEdgeKind } from './LayerTypes';
 
@@ -14,7 +18,7 @@ import { type SelectedItemDetail, fromSchemaEdgeKind } from './LayerTypes';
  * 種別を指定した場合は、同じ種別の線と、その種別の線が接続している（または何も接続していない）ノードだけを対象にする
  *
  * 実装理由:
- * 選択・配置時の接続先判定・ホバー表示で同じ判定を使い、見た目と結果を一致させるため。線は同じ種類同士でのみ接続する
+ * 選択・配置時の接続先判定・ホバー表示で同じ判定を使い、見た目と結果を一致させるため。線は同じ種類同士でのみ接続する（駅は線路とつながる）
  * @param p ノードとエッジ
  * @param wx 対象 X
  * @param wy 対象 Y
@@ -64,7 +68,7 @@ function hitNode(nodes: MapNode[], wx: number, wy: number, hitRadius: number): G
  * @param kind 対象を絞り込むエッジ種別（省略時はすべて）
  * @returns 最も近いエッジ上の最近点（無い場合は null）
  */
-function hitEdge(
+export function hitEdge(
   p: Pick<MapProject, 'nodes' | 'edges'>,
   wx: number,
   wy: number,
@@ -77,7 +81,7 @@ function hitEdge(
   for (const e of p.edges) {
     const a = nodeMap.get(e.from);
     const b = nodeMap.get(e.to);
-    if (!a || !b || (kind && e.kind !== kind)) continue;
+    if (!a || !b || (kind && networkKind(e.kind) !== networkKind(kind))) continue;
     const hit = nearestPointOnEdge(e, a, b, [wx, wy]);
     if (hit.distance <= bestDist) {
       bestDist = hit.distance;
@@ -99,7 +103,7 @@ export function acceptingNodeIds(p: Pick<MapProject, 'nodes' | 'edges'>, kind: M
   for (const e of p.edges) {
     for (const id of [e.from, e.to]) {
       used.add(id);
-      if (e.kind === kind) same.add(id);
+      if (networkKind(e.kind) === networkKind(kind)) same.add(id);
     }
   }
   return p.nodes.filter((n) => same.has(n.id) || !used.has(n.id)).map((n) => n.id);
@@ -150,11 +154,25 @@ export function resolveEndpoint(
 }
 
 /**
+ * 処理名: ノード選択詳細
+ * @param edges エッジ（つながる線の数を調べる）
+ * @param node ノード
+ * @returns 右パネル表示用の選択アイテム
+ */
+export function nodeDetail(edges: readonly MapEdge[], node: MapNode): SelectedItemDetail {
+  const { id, x, y, z, override } = node;
+  const pair = findMergePair(edges, id);
+  const merge = pair && { ...(pair.block && { block: pair.block }), differs: pair.differs };
+  return { kind: 'node', id, x, y, z, override, ...(merge && { merge }) };
+}
+
+/**
  * 処理名: エッジ選択詳細
  * @param edge エッジ
  * @returns 右パネル表示用の選択アイテム
  */
 export function edgeDetail(edge: MapEdge): SelectedItemDetail {
+  const [station] = edgeStationSpans(edge, []);
   return {
     kind: 'edge',
     id: edge.id,
@@ -167,6 +185,8 @@ export function edgeDetail(edge: MapEdge): SelectedItemDetail {
     elevationMode: edge.elevationMode,
     viaductHeightMeters: edge.viaductHeightMeters,
     customHeightMeters: edge.customHeightMeters,
+    ...(isRiverEdge(edge) ? { riverWidthMeters: riverWidthOf(edge) } : {}),
+    ...(station ? { stationName: station.name, stationForm: station.form } : {}),
     sidewalkLeft: edge.sidewalkLeft,
     sidewalkRight: edge.sidewalkRight,
   };

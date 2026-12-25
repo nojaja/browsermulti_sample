@@ -1,11 +1,11 @@
 /**
- * 用途ごとの建物の種類・屋根・色・階の構成の決め方
+ * 用途ごとの建物の種類・屋根・色の決め方（形と階の構成は buildings/ の型クラス）
  */
-import { type MapProject, PLACEMENT_BLOCKS_PER_CHUNK } from '../../schema/mapSchema';
+import { type MapProject, PLACEMENT_BLOCKS_PER_CHUNK, type Streetscape } from '../../schema/mapSchema';
 import { findTopPriorityArea } from '../placement';
-import type { BuildingKind, ProceduralBuildingLayer, RoofShape, StructureKind, ZoneRole } from './StructureTypes';
+import type { BuildingKind, RoofShape, StructureKind, ZoneRole } from './StructureTypes';
 
-interface WeightedOption<T> {
+export interface WeightedOption<T> {
   value: T;
   weight: number;
 }
@@ -157,7 +157,7 @@ function normalizeArchetype(raw: string): ZoneRole {
  * @param by ブロック Y
  * @param wx ワールド X
  * @param wy ワールド Y
- * @returns ロール、ゾーニングID、高さ倍率
+ * @returns ロール、ゾーニングID、高さ倍率、街並み
  */
 export function resolveZoneRole(
   project: MapProject,
@@ -167,171 +167,28 @@ export function resolveZoneRole(
   by: number,
   wx: number,
   wy: number,
-): { role: ZoneRole; zoneId: string; heightMultiplier: number } {
+): { role: ZoneRole; zoneId: string; heightMultiplier: number; streetscape?: Streetscape } {
   const N = PLACEMENT_BLOCKS_PER_CHUNK;
   const gx = cx * N + bx;
   const gy = cy * N + by;
   const area = findTopPriorityArea(project.zoningAreas, wx, wy);
   const heightMultiplier = Math.max(0.4, area?.heightMultiplier ?? 1.0);
   const zoneId = area?.id ?? '';
+  const zone = { zoneId, heightMultiplier, streetscape: area?.streetscape };
 
   const explicitTile = project.tileRoles?.[`${gx},${gy}`];
   if (explicitTile !== undefined) {
-    return { role: normalizeArchetype(explicitTile), zoneId, heightMultiplier };
+    return { role: normalizeArchetype(explicitTile), ...zone };
   }
   if (area) {
-    return { role: normalizeArchetype(area.archetype), zoneId, heightMultiplier };
+    return { role: normalizeArchetype(area.archetype), ...zone };
   }
-  return { role: project.tileRoles === undefined ? 'commercial' : 'plaza', zoneId, heightMultiplier };
-}
-
-/**
- * 1階部分のモジュールIDを解決する
- * @param kind 建物種別
- * @returns モジュール ID
- */
-function resolveGroundModuleId(kind: BuildingKind): string {
-  if (kind === 'detached_house' || kind === 'apartment_building') return 'ground_house';
-  if (kind === 'office_building') return 'ground_lobby';
-  return 'ground_shop';
+  return { role: project.tileRoles === undefined ? 'commercial' : 'plaza', ...zone };
 }
 
 /** 建物の最高高さ（地面から屋上面まで）[m]（visual_update_daytime_tokyo_spec §5.3） */
 export const MAX_BUILDING_HEIGHT = 60;
 
 /** 中層階 1 階の高さ・最上層（パラペット）の高さ [m] */
-const MID_FLOOR_HEIGHT = 3.2;
-
-const CROWN_HEIGHT = 1.2;
-
-/** 事務所ビルのうち高層棟にする割合（ハッシュの剰余）と、足す中層階の階数 */
-const OFFICE_TOWER_MOD = 5;
-
-const OFFICE_TOWER_EXTRA_FLOORS = 4;
-
-/**
- * 建物の種別とハッシュから中層階のモジュールIDを決める
- * @param kind 建物種別
- * @param hash ハッシュ値
- * @returns モジュール ID
- */
-function resolveMidModuleId(kind: BuildingKind, hash: number): string {
-  if (kind === 'office_building') return (hash >> 3) % 3 === 0 ? 'mid_office_ribbon' : 'mid_office';
-  if (kind === 'commercial_building') return (hash >> 3) % 2 === 0 ? 'mid_commercial_glass' : 'mid_office';
-  if (kind === 'station_complex') return 'mid_office';
-  if (kind === 'mansion_building' || kind === 'apartment_building') return 'mid_apartment';
-  if (kind === 'warehouse') return 'mid_warehouse';
-  return 'mid_house';
-}
-
-/**
- * 建物の種別と高さ倍率から中層階の階数・モジュールIDを決める
- * @param kind 建物種別
- * @param heightMultiplier 高さ倍率
- * @param hash ハッシュ値
- * @returns 階数とモジュール ID
- */
-function resolveMidSpec(
-  kind: BuildingKind,
-  heightMultiplier: number,
-  hash: number,
-): { floors: number; moduleId: string } {
-  const mult = Math.max(0.5, Math.min(2.5, heightMultiplier));
-  const moduleId = resolveMidModuleId(kind, hash);
-  if (kind === 'office_building') {
-    const tower = Math.floor(hash / 7) % OFFICE_TOWER_MOD === 0 ? OFFICE_TOWER_EXTRA_FLOORS : 0;
-    return { floors: Math.max(2, Math.round((3 + (hash % 7)) * mult)) + tower, moduleId };
-  }
-  if (kind === 'commercial_building' || kind === 'station_complex' || kind === 'mansion_building') {
-    return { floors: Math.max(2, Math.round((2 + (hash % 4)) * mult)), moduleId };
-  }
-  if (kind === 'apartment_building' || kind === 'warehouse') {
-    return { floors: 1, moduleId };
-  }
-  return { floors: hash % 2 === 0 ? 1 : 0, moduleId };
-}
-
-/**
- * 建物の 5 層（基礎・1F・低層・中層・屋上）を構築する
- * @param kind 建物種別
- * @param roofShape 屋根形状
- * @param minZ 敷地最低標高
- * @param baseZ 接地標高
- * @param heightMultiplier 高さ倍率
- * @param hash ハッシュ値
- * @returns 層記述子配列
- */
-export function buildBuildingLayers(
-  kind: BuildingKind,
-  roofShape: RoofShape,
-  minZ: number,
-  baseZ: number,
-  heightMultiplier: number,
-  hash: number,
-): ProceduralBuildingLayer[] {
-  const layers: ProceduralBuildingLayer[] = [];
-  const isRes = kind === 'detached_house' || kind === 'apartment_building' || kind === 'mansion_building';
-  const baseModule = isRes ? 'base_stone' : 'base_concrete';
-  const zSkirtBottom = Math.min(minZ - 2.0, baseZ - 1.2);
-  layers.push({
-    role: 'base',
-    moduleId: baseModule,
-    zBottom: zSkirtBottom,
-    height: baseZ - zSkirtBottom,
-    repeatY: 1,
-    insetMeters: 0,
-  });
-
-  const groundH = kind === 'detached_house' || kind === 'apartment_building' ? 3.2 : 4.0;
-  let cursorZ = baseZ;
-  layers.push({
-    role: 'ground',
-    moduleId: resolveGroundModuleId(kind),
-    zBottom: cursorZ,
-    height: groundH,
-    repeatY: 1,
-    insetMeters: 0,
-  });
-  cursorZ += groundH;
-
-  if (kind === 'office_building' || kind === 'commercial_building' || kind === 'station_complex') {
-    const lowerFloors = hash % 3 === 0 ? 2 : 1;
-    const lowerH = lowerFloors * 3.4;
-    layers.push({
-      role: 'lower',
-      moduleId: 'lower_sign',
-      zBottom: cursorZ,
-      height: lowerH,
-      repeatY: lowerFloors,
-      insetMeters: 0.12,
-    });
-    cursorZ += lowerH;
-  }
-
-  const midSpec = resolveMidSpec(kind, heightMultiplier, hash);
-  const crownH = roofShape === 'flat_parapet' || roofShape === 'stepped_crown' ? CROWN_HEIGHT : 0;
-  const maxMidFloors = Math.floor((MAX_BUILDING_HEIGHT - (cursorZ - baseZ) - crownH + 1e-6) / MID_FLOOR_HEIGHT);
-  const midFloors = Math.min(midSpec.floors, maxMidFloors);
-  const midH = midFloors * MID_FLOOR_HEIGHT;
-  layers.push({
-    role: 'mid',
-    moduleId: midSpec.moduleId,
-    zBottom: cursorZ,
-    height: midH,
-    repeatY: midFloors,
-    insetMeters: kind === 'office_building' ? 0.2 : 0.1,
-  });
-  cursorZ += midH;
-
-  if (crownH > 0) {
-    layers.push({
-      role: 'crown',
-      moduleId: 'crown_parapet',
-      zBottom: cursorZ,
-      height: crownH,
-      repeatY: 1,
-      insetMeters: roofShape === 'stepped_crown' ? 0.65 : 0.15,
-    });
-  }
-  return layers;
-}
+export const MID_FLOOR_HEIGHT = 3.2;
+export const CROWN_HEIGHT = 1.2;

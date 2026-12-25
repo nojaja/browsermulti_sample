@@ -47,6 +47,8 @@ export interface ProceduralRoadMeshData {
   }>;
   /** 道路横断面水平化により外縁と地形の間に生じたギャップを埋める擁壁 */
   retainingWalls: RetainingWallDescriptor[];
+  /** 川の護岸の当たり判定（描画は viaductStructureVertices に含む。river_and_bridge §5） */
+  riverBankWalls?: RetainingWallDescriptor[];
   warnings: Array<{ code: string; nodeId?: string; edgeId?: string; x: number; y: number }>;
 }
 
@@ -65,6 +67,8 @@ export { MEDIAN_PROFILES } from '../roadLanes';
 export interface TerrainRef {
   /** 地形表面（地上の層はこれに密着させる。terrain_elevation_and_road_draping_spec §6） */
   surface?: TerrainSurface;
+  /** 川底の標高（川の外は null。川が無ければ省略。river_and_bridge §4） */
+  riverBedAt?: (x: number, y: number) => number | null;
 }
 
 /**

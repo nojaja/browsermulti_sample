@@ -1,8 +1,9 @@
+import { type GridCell, groupAdjacentCells } from '../../math/gridClusters';
+import { closestPointOnSegment } from '../../math/scalar';
 /**
  * 線路をまたぐ駅ビル
  */
-import { type GridCell, groupAdjacentCells } from '../../math/gridClusters';
-import { closestPointOnSegment } from '../../math/scalar';
+import { isRailEdge } from '../../rail/railEdge';
 import { computeRailBallastHalfWidth } from '../../road/roadNetwork';
 import { normalizeViaductHeight } from '../../road/viaductHeight';
 import {
@@ -15,9 +16,10 @@ import {
 } from '../../schema/mapSchema';
 import type { TerrainSurface } from '../../terrain/terrainSurface';
 import { blockCenter } from '../placement';
+import { standardDesign } from './buildings/standardDesigns';
 import { markSpanOccupied, placePlazaSpan } from './OpenBlocks';
 import { setbackBuildingFromSidewalk } from './RoadClearance';
-import { buildBuildingLayers, hashInt } from './StructureCatalog';
+import { hashInt } from './StructureCatalog';
 import type {
   BuildingCollisionPart,
   ChunkGridContext,
@@ -83,7 +85,7 @@ function findRailOnStationBlock(
   wy: number,
 ): StationRail | null {
   for (const edge of project.edges) {
-    if (edge.kind !== 'rail') continue;
+    if (!isRailEdge(edge)) continue;
     const a = nodeMap.get(edge.from);
     const b = nodeMap.get(edge.to);
     if (!a || !b) continue;
@@ -220,7 +222,13 @@ function createMergedStationBuilding(
   );
   const baseZ = surface ? surface.meshHeightAt(site.x, site.y) : 0;
   const hash = hashInt(cx * 31 + bx, cy * 31 + by, comp.length, seed);
-  const layers = buildBuildingLayers('station_complex', 'flat_parapet', baseZ, baseZ, 1.0, hash);
+  const layers = standardDesign('station_complex').buildLayers('flat_parapet', {
+    minZ: baseZ,
+    baseZ,
+    heightMultiplier: 1.0,
+    hash,
+    shortSide: Math.min(site.w, site.d),
+  });
   const box = rail ? coverRail(site, rail, roadSegments) : site;
   const station: ProceduralBuildingDescriptor = {
     kind: 'station_complex',

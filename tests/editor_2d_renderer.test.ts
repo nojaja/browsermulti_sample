@@ -177,7 +177,8 @@ describe('標高のレイヤー', () => {
       configureCell: vi.fn((gx: number, gy: number) => ({ z: gx + gy * 3, slopeEast: true, slopeSouth: true })),
     });
     p.terrainCells.pop();
-    expect(draw(p, { layer: 'elevation' })).toMatchSnapshot();
+    // マップ全体が画面に入る倍率
+    expect(draw(p, { layer: 'elevation' }, { zoom: 1 })).toMatchSnapshot();
   });
 
   it.each([
@@ -207,6 +208,48 @@ describe('区画のレイヤー', () => {
     expect(yellowRects(draw(small(), { layer: 'tile', sel }))).toEqual(
       at.map(([bx, by]) => `strokeRect(${(bx * 10 - 90) * 2 + 320},${(by * 10 - 70) * 2 + 240},20,20)`),
     );
+  });
+});
+
+describe('画面に入るマスだけを描く', () => {
+  it.each([
+    ['tile', 10],
+    ['elevation', 25],
+  ])('%s のレイヤーは、画面の外のマスを省き、画面に入るマスは残さず描く', (layer, size) => {
+    const p = createTestMapProject({ chunksX: 5, chunksY: 5 });
+    const cells = 1000 / size;
+    // 画面は 640 x 480、中央のワールド座標は (camX, camY)
+    for (const [camX, camY] of [
+      [500, 500],
+      [0, 0],
+      [1000, 1000],
+    ]) {
+      const s = layers({ layer });
+      vi.mocked(s.getTileCols).mockReturnValue(cells);
+      vi.mocked(s.getTileRows).mockReturnValue(cells);
+      const lines = draw(p, {}, { layerCtrl: s, camX, camY, zoom: 4 });
+      const px = size * 4;
+      const found = lines
+        .map((l) => /fillRect\((-?[\d.]+),(-?[\d.]+),([\d.]+),/.exec(l)?.slice(1).map(Number) ?? [])
+        .filter(([, , w]) => w >= px && w < px + 1)
+        .map(([x, y]) => `${x},${y}`);
+      const all = Array.from({ length: cells * cells }, (_, i) => [
+        ((i % cells) * size - camX) * 4 + 320,
+        (Math.floor(i / cells) * size - camY) * 4 + 240,
+      ]);
+      const onScreen = all.filter(([x, y]) => x + px >= 0 && x <= 640 && y + px >= 0 && y <= 480);
+      const near = all.filter(([x, y]) => x >= -3 * px && x <= 640 + 2 * px && y >= -3 * px && y <= 480 + 2 * px);
+      expect(found).toEqual(expect.arrayContaining(onScreen.map((c) => c.join(','))));
+      expect(found.length).toBeLessThanOrEqual(near.length);
+    }
+  });
+
+  it('マップがすべて画面の外にあれば、マスを描かない', () => {
+    const p = createTestMapProject({ chunksX: 1, chunksY: 1 });
+    for (const layer of ['tile', 'elevation']) {
+      expect(draw(p, { layer }, { camX: 9000 })).toHaveLength(EMPTY_LINES + 1);
+      expect(draw(p, { layer }, { camY: -9000 })).toHaveLength(EMPTY_LINES + 1);
+    }
   });
 });
 
@@ -338,5 +381,33 @@ describe('ブラシの範囲の表示', () => {
     const base = draw(small(), { layer, ...state }, { ...extra, subTool: 'select' });
     expect(lines.slice(0, base.length - 1)).toEqual(base.slice(0, -1));
     expect(lines.slice(base.length - 1)).toMatchSnapshot();
+  });
+});
+
+describe('駅の線の表示', () => {
+  const nodes = [gnode('A', 0, 100), gnode('B', 200, 100)];
+
+  it('駅の色で線の全長をホームの幅まで塗り、中央に駅名を書く', () => {
+    const edge = gedge('AB', 'A', 'B', { kind: 'station', stationName: '東', roadProfile: 'R1_2L' });
+    const lines = drawn(small(nodes, [edge]));
+    const [band] = lines.filter((l) => l.includes('strokeStyle=#f97316'));
+    const width = Number(/lineWidth=([\d.]+)/.exec(band)?.[1]);
+    const rail = drawn(small(nodes, [{ ...edge, kind: 'rail' }]));
+    const [track] = rail.filter((l) => l.includes('strokeStyle=#f59e0b'));
+    expect(width).toBeGreaterThan(Number(/lineWidth=([\d.]+)/.exec(track)?.[1]));
+    // 画面の座標 = (ワールド − カメラ) × 2 + 画面の中心
+    expect(lines.filter((l) => /fillText\(東駅, ?348, ?292\)/.test(l))).toHaveLength(1);
+    expect(rail.filter((l) => l.includes('東駅'))).toEqual([]);
+  });
+});
+
+describe('ハサミの印', () => {
+  it('ハサミを選んで線に合わせているときだけ、切る位置に × を描く', () => {
+    const hoverTarget = { kind: 'edge' as const, id: 'e', x: 90, y: 70 };
+    const plain = draw(small(), {}, { hoverTarget });
+    const marked = draw(small(), {}, { hoverTarget, subTool: 'cut' });
+    expect(marked.length).toBe(plain.length + 1);
+    expect(marked.some((l) => /moveTo\(312, ?232\).*lineTo\(328, ?248\)/.test(l))).toBe(true);
+    expect(draw(small(), {}, { subTool: 'cut' })).toEqual(draw(small()));
   });
 });

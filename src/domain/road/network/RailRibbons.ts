@@ -1,10 +1,11 @@
 /**
  * 線路の道床・枕木・レールと、接続点の継ぎ目・分岐
  */
+import { isRailEdge } from '../../rail/railEdge';
 import { railTrackOffsets } from '../../rail/railLines';
 import type { MapEdge, MapNode } from '../../schema/mapSchema';
 import type { DeckArea } from '../barrierOpenings';
-import { type Vec2, pointAtDistance } from '../centerline';
+import { type Vec2, pointAtDistance, shiftAlongTangent } from '../centerline';
 import { ROAD_LANE_COUNT } from '../profiles';
 import type { LayoutEdge, LayoutNode } from '../roadLayout';
 import {
@@ -16,7 +17,7 @@ import {
   emitViaductPillars,
 } from '../viaductStructure';
 import { projectCenterlineZ } from './CenterlineProfile';
-import { groundZ, isElevatedJunction, junctionSurfaceZ } from './EdgeElevation';
+import { footingZ, isElevatedJunction, junctionSurfaceZ } from './EdgeElevation';
 import { emitEdgeOuterGapWalls } from './GapWalls';
 import {
   LINE_SURFACE_OFFSET,
@@ -59,18 +60,15 @@ function emitSleepers(
   const count = Math.ceil(total / RAIL_SLEEPER_STEP - 0.5);
   const starts = Array.from({ length: count }, (_, i) => (i + 0.5) * RAIL_SLEEPER_STEP);
   for (const s of starts) {
-    const { point, tangent } = pointAtDistance(pts, s);
-    const z = projectCenterlineZ(pts, centerZs, point) + SIDEWALK_SURFACE_OFFSET * 0.85;
+    const at = pointAtDistance(pts, s);
+    const z = projectCenterlineZ(pts, centerZs, at.point) + SIDEWALK_SURFACE_OFFSET * 0.85;
     /**
      * 枕木の角
      * @param along 中心線に沿う向きの位置
      * @param side 横の位置
      * @returns XY 座標
      */
-    const corner = (along: number, side: number): Vec2 => [
-      point[0] + tangent[0] * along - tangent[1] * side,
-      point[1] + tangent[1] * along + tangent[0] * side,
-    ];
+    const corner = (along: number, side: number): Vec2 => shiftAlongTangent(at, along, side);
     for (const off of trackOffsets) {
       const [plus, minus] = [off + RAIL_SLEEPER_HALF, off - RAIL_SLEEPER_HALF];
       const nearMinus = corner(-RAIL_SLEEPER_THICK_HALF, minus);
@@ -94,9 +92,7 @@ export function railBranchDecks(
   layoutEdges: ReadonlyMap<string, LayoutEdge>,
   selfId?: string,
 ): DeckArea[] {
-  const rails = connected.filter(
-    (e) => e.kind === 'rail' && (e.elevationMode === 'viaduct' || e.elevationMode === 'ramp'),
-  );
+  const rails = connected.filter((e) => isRailEdge(e) && (e.elevationMode === 'viaduct' || e.elevationMode === 'ramp'));
   if (rails.length < 3) return [];
   return rails.flatMap((e) => {
     const layoutEdge = layoutEdges.get(e.id);
@@ -115,6 +111,7 @@ export function railBranchDecks(
  * @param groundRoads 地上道路参照一覧
  * @param sinks 出力先シンク
  * @param openings 壁高欄を置かない床版（線路の分岐でつながる相手）
+ * @param stations 駅のホームの範囲（壁高欄も門型架線柱も置かない）
  */
 export function emitElevatedOrRampStructures(
   edge: MapEdge,
@@ -125,12 +122,19 @@ export function emitElevatedOrRampStructures(
   groundRoads: GroundRoadRef[],
   sinks: Sinks,
   openings: readonly DeckArea[] = [],
+  stations: readonly DeckArea[] = [],
 ): void {
   const { viaductVerts, viaductBarriers, viaductDecks, viaductPillars } = sinks;
   const deckCount = viaductDecks.length;
-  emitViaductDeckAndBarriers(pts, halfWidth, zAt, viaductVerts, viaductBarriers, viaductDecks, openings);
-  if (edge.kind === 'rail') {
-    for (const deck of viaductDecks.slice(deckCount)) deck.rail = true;
+  emitViaductDeckAndBarriers(pts, halfWidth, zAt, viaductVerts, viaductBarriers, viaductDecks, [
+    ...openings,
+    ...stations,
+  ]);
+  if (isRailEdge(edge)) {
+    for (const deck of viaductDecks.slice(deckCount)) {
+      deck.rail = true;
+      if (stations.length > 0) deck.portalGaps = stations;
+    }
   }
   const isRamp = edge.elevationMode === 'ramp';
   if (isRamp) emitRampSkirts(pts, halfWidth, zAt, groundAt, viaductVerts, viaductBarriers);
@@ -139,7 +143,7 @@ export function emitElevatedOrRampStructures(
 }
 
 /**
- * 鉄道エッジ（kind === 'rail'）の道床・高架床版・枕木・車線数に応じたレール群を生成する
+ * 鉄道エッジ（線路と駅）の道床・高架床版・枕木・車線数に応じたレール群を生成する
  * @param edge 鉄道エッジ
  * @param fallbackZ 地形が無い場合の地面の標高
  * @param pts 細分化済み中心線
@@ -150,6 +154,7 @@ export function emitElevatedOrRampStructures(
  * @param groundRoads 地上道路参照一覧
  * @param sinks 出力先シンク
  * @param openings 壁高欄を置かない床版（分岐でつながる線路）
+ * @param stations 駅のホームの範囲
  */
 export function buildRailEdgeRibbons(
   edge: MapEdge,
@@ -162,6 +167,7 @@ export function buildRailEdgeRibbons(
   groundRoads: GroundRoadRef[],
   sinks: Sinks,
   openings: readonly DeckArea[],
+  stations: readonly DeckArea[] = [],
 ): void {
   const zAt = edge.elevationMode === 'ground' ? (_p: Vec2, i: number): number => centerZs[i] : zAtSurface;
   const railBallastHalf = computeRailBallastHalfWidth(edge.roadProfile);
@@ -177,10 +183,11 @@ export function buildRailEdgeRibbons(
       railBallastHalf,
       pts,
       zAt,
-      (p) => groundZ(terrain, p[0], p[1], fallbackZ),
+      (p) => footingZ(terrain, p[0], p[1], fallbackZ),
       groundRoads,
       sinks,
       openings,
+      stations,
     );
   }
   const trackOffsets = railTrackOffsets(ROAD_LANE_COUNT[edge.roadProfile]);

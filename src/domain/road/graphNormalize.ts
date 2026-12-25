@@ -1,5 +1,6 @@
 import { type Bounds, boundsOverlap, pointsBounds } from '../math/bounds';
 import { segmentProjectionT } from '../math/scalar';
+import { networkKind } from '../rail/railEdge';
 import type { MapEdge, MapNode } from '../schema/mapSchema';
 import { lerp, type ParamPoint, sampleSpline, type Vec2 } from './centerline';
 
@@ -65,7 +66,7 @@ function rawSamples(edge: MapEdge, a: MapNode, b: MapNode): ParamPoint[] {
  * @returns 同一平面なら true
  */
 function samePlane(a: MapEdge, b: MapEdge): boolean {
-  if (a.kind !== b.kind || a.elevationMode !== b.elevationMode) return false;
+  if (networkKind(a.kind) !== networkKind(b.kind) || a.elevationMode !== b.elevationMode) return false;
   if (a.elevationMode === 'custom') return Math.abs((a.customHeightMeters ?? 0) - (b.customHeightMeters ?? 0)) < 0.5;
   return true;
 }

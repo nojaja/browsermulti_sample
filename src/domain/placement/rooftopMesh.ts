@@ -22,6 +22,7 @@ import {
   SOLAR_TILT_RAD,
   WATER_TANK_STAND,
 } from './rooftopPlan';
+import type { ExposedWall } from './structures/StationPieces';
 
 /**
  * 屋上設備・パラペット・設備の影の三角形（visual_update_daytime_tokyo_spec §5.1〜§5.3）。防水面は建物メッシュの上面の色で描く（§5.0）
@@ -812,6 +813,13 @@ function offsetInward(ring: ReadonlyArray<Vec2>, w: number): Vec2[] {
 export function emitParapets(plan: RooftopPlan, out: RoofTriangles): void {
   const cap = lin(PARAPET_CAP_HEX);
   const z1 = plan.z + PARAPET_HEIGHT;
+  if (plan.edges) {
+    for (const strip of plan.edges.map(parapetStrip)) {
+      flat(out, strip, z1, cap);
+      markDetail(out, 2, 12);
+    }
+    return;
+  }
   for (const ring of plan.rings) {
     const outer = ccw(ring);
     const inner = offsetInward(outer, PARAPET_THICKNESS);
@@ -824,12 +832,30 @@ export function emitParapets(plan: RooftopPlan, out: RoofTriangles): void {
 }
 
 /**
+ * 壁 1 枚の上の、パラペットの天端の帯
+ * @param wall 外に面した壁
+ * @returns 帯の四隅（反時計回り）
+ */
+function parapetStrip(wall: ExposedWall): Vec2[] {
+  const { from, to, normal } = wall;
+  /**
+   * 壁の点を屋上の内側へずらす
+   * @param p 点
+   * @returns ずらした点
+   */
+  const inner = (p: Vec2): Vec2 => [p[0] - normal[0] * PARAPET_THICKNESS, p[1] - normal[1] * PARAPET_THICKNESS];
+  return ccw([from, to, inner(to), inner(from)]);
+}
+
+/**
  * パラペットが屋上の内側へ落とす影（全辺の天端の帯を高さ 0〜0.6m で掃引した柱。太陽の向きで落ちる辺が変わる。
  * 外へ向かう辺の影は屋上の矩形の縁に潰れて見えない。§10.6）
  * @param plan 配置
  * @param out 出力先
  */
 export function emitParapetShadows(plan: RooftopPlan, out: RooftopShadow[]): void {
+  // 棟の一部だけを囲む縁は、影を留める屋上の範囲が 1 つの矩形にならないため、影を描かない
+  if (plan.edges) return;
   for (const ring of plan.rings) {
     const outer = ccw(ring);
     const inner = offsetInward(outer, PARAPET_THICKNESS);

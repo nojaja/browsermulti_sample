@@ -292,6 +292,14 @@ describe('ボタンの部品', () => {
     railway.click();
     q('[data-connector=spline]').click();
     expect([isOpen(), chosen]).toEqual([false, ['railway spline']]);
+    // 駅は鉄道配置のときだけ選べる
+    const station = q('[data-place-as=station][data-connector=line]');
+    road.click();
+    expect(station.style.display).toBe('none');
+    railway.click();
+    expect(station.style.display).toBe('');
+    station.click();
+    expect(chosen).toEqual(['railway spline', 'station line']);
     road.click();
     document.body.click();
     expect(isOpen()).toBe(false);

@@ -1,6 +1,7 @@
 /**
  * 車線・中央線・停止線の手前の実線
  */
+import { isRailEdge } from '../../rail/railEdge';
 import type { MapEdge, MapNode } from '../../schema/mapSchema';
 import { busStopCurbStrips, busStopMarkingShape, overlapsBusStopDiamond, planEdgeBusStopSlots } from '../busStops';
 import { type Vec2, offsetPolyline, polylineLength, trimPolyline } from '../centerline';
@@ -175,7 +176,7 @@ export function buildEdgeMarkings(
   ends: [EdgeEndContext, EdgeEndContext],
   out: EdgeMarkingMeshes,
 ): void {
-  if (edge.kind === 'rail' || edge.elevationMode !== 'ground') return;
+  if (isRailEdge(edge) || edge.elevationMode !== 'ground') return;
   const length = Math.min(MARKED_LENGTH_MAX, polylineLength(pts));
   if (length < 1) return;
   const sidewalkWidths: [number, number] = [

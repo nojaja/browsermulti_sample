@@ -23,6 +23,7 @@ export interface CreditSection {
 const CREDIT_SECTIONS: ReadonlyArray<{ title: string; category: string }> = [
   { title: '🎵 BGM', category: 'bgm' },
   { title: '🔊 効果音（SE）', category: 'se' },
+  { title: '🗺️ マップデータ', category: 'map' },
   { title: '📦 ライブラリ', category: 'library' },
 ];
 const OTHER_SECTION_TITLE = '🎨 グラフィックほか';
