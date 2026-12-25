@@ -136,9 +136,19 @@ export class VvvfPwmCore {
    */
   private sampleMotor(): number {
     let sum = 0;
+    // 位相の進みはごく小さいので、三角関数は 1 サンプルに 1 回だけ計算し、残りは回転で求める
+    const step = TWO_PI * this.fe * this.dt;
+    const stepSin = step * (1 - (step * step) / 6);
+    const stepCos = 1 - (step * step) / 2;
+    let sin = Math.sin(this.theta);
+    let cos = Math.cos(this.theta);
     for (let s = 0; s < OVERSAMPLE; s++) {
-      this.theta = (this.theta + TWO_PI * this.fe * this.dt) % TWO_PI;
-      const voltage = this.lineVoltage();
+      this.theta += step;
+      if (this.theta >= TWO_PI) this.theta -= TWO_PI;
+      const nextSin = sin * stepCos + cos * stepSin;
+      cos = cos * stepCos - sin * stepSin;
+      sin = nextSin;
+      const voltage = this.lineVoltage(sin, cos);
       // モーターの巻線（電流の遅れ）を通した成分と、スイッチングの角の成分を混ぜる
       this.coil += (voltage - this.coil) * 0.16;
       sum += this.coil * 0.72 + (voltage - this.coil) * 0.34;
@@ -148,11 +158,11 @@ export class VvvfPwmCore {
 
   /**
    * 三相の線間電圧を混ぜた値
+   * @param sin 交流の位相の正弦
+   * @param cos 交流の位相の余弦
    * @returns 電圧（-1..1）
    */
-  private lineVoltage(): number {
-    const sin = Math.sin(this.theta);
-    const cos = Math.cos(this.theta);
+  private lineVoltage(sin: number, cos: number): number {
     const sinV = -0.5 * sin - SIN_120 * cos;
     const sinW = -0.5 * sin + SIN_120 * cos;
     const isSinglePulse = this.params.syncPulse === 1;

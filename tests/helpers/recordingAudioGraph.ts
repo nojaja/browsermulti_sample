@@ -156,9 +156,13 @@ function recordedNode(kind: RecordedNodeKind, nodes: RecordedNode[]): RecordedNo
       node.targets.push(target);
       return target;
     },
-    /** 切断を記録する */
-    disconnect: () => {
-      node.disconnected = true;
+    /**
+     * 切断を記録する（接続先を指定したときは、その接続だけを外す）
+     * @param target 接続先
+     */
+    disconnect: (target?: unknown) => {
+      if (target === undefined) node.disconnected = true;
+      else node.targets = node.targets.filter((t) => t !== target);
     },
     /** @param t 開始時刻 */
     start: (t: number) => {

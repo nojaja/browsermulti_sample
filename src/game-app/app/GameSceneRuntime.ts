@@ -1053,6 +1053,38 @@ export abstract class GameSceneRuntime extends GameViewport {
   }
 
   /**
+   * ゲスト側で、ホストから届いた戦闘の効果音を鳴らす（ホスト側はティックごとに鳴らしている）
+   * @param world ワールド状態
+   * @param local フォーカス対象プレイヤー
+   */
+  private playGuestCombatAudio(world: WorldState, local: PlayerEntity | undefined): void {
+    if (!this.isGuest || !local) return;
+    this.audioDirector.processHostCombatAudio(
+      world,
+      this.localPlayerId,
+      local.x,
+      local.y,
+      this.cameraCtrl,
+      (x, y, z, cls, lx, ly) => this.triggerPostFxShock(x, y, z, cls, lx, ly),
+    );
+  }
+
+  /**
+   * 画面が隠れている間の更新（描画を省き、音・通知の期限・時間帯だけを進める）
+   * @param local フォーカス対象プレイヤー
+   * @param rawDt フレーム経過時間（秒）
+   */
+  protected updateWithoutRendering(local: PlayerEntity | undefined, rawDt: number): void {
+    if (!this.world) return;
+    this.noticeStack.update(rawDt);
+    this.floatingPool.update(rawDt);
+    this.playGuestCombatAudio(this.world, local);
+    if (this.isGuest) this.world.clearTickEvents();
+    this.worldLightTime += rawDt;
+    this.updateDayCycle(rawDt);
+  }
+
+  /**
    * ワールドUI・スプライト・3Dシーン描画の更新
    * スコア・タイマー・レーダー矢印・ネームタグ・スプライトを同期し画面を描画する。
    * frame関数の認知的複雑度を10以下に抑えるために実装。
@@ -1073,16 +1105,7 @@ export abstract class GameSceneRuntime extends GameViewport {
       this.syncLocalWorldHud(local, rawDt);
     }
 
-    if (this.isGuest && local) {
-      this.audioDirector.processHostCombatAudio(
-        this.world,
-        this.localPlayerId,
-        local.x,
-        local.y,
-        this.cameraCtrl,
-        (x, y, z, cls, lx, ly) => this.triggerPostFxShock(x, y, z, cls, lx, ly),
-      );
-    }
+    this.playGuestCombatAudio(this.world, local);
     this.spriteRenderer.sync(
       this.world,
       rawDt,

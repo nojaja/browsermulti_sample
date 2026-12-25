@@ -11,6 +11,7 @@ import { buildReplayFileName, encodeReplayFile } from '../net/ReplayFile';
 import { REPLAY_SEEK_STEP_MS, ReplayPlayer, type ReplaySeekState } from '../net/ReplayPlayer';
 import { ReplayRecorder, buildReplayHeaderEvents } from '../net/ReplayRecorder';
 import { BotGoalDebugOverlay, formatBotGoalDebugLines } from '../ui/BotGoalDebugOverlay';
+import type { BackgroundFrames } from './BackgroundFrames';
 import { buildSeedReproUrl, formatSeedNotice } from './DebugSeed';
 import { GameSceneRuntime } from './GameSceneRuntime';
 import { canShowBotGoalDebug, canUseFreeCamera } from './HiddenMode';
@@ -23,6 +24,8 @@ const BOT_GOAL_OVERLAY_INTERVAL_SEC = 0.2;
  */
 export abstract class GameReplayControls extends GameSceneRuntime {
   protected rafId: number | null = null;
+  /** 画面が隠れている間も進行と音を進める仕組み（試合中だけ） */
+  protected backgroundFrames: BackgroundFrames | null = null;
 
   /** 参照モードの Bot 目標表示（隠しモード F4。replay_and_free_camera_spec §5） */
   protected botGoalOverlay: BotGoalDebugOverlay | null = null;

@@ -4,8 +4,14 @@
  * 転動音・歯車・ブレーキは Web Audio のノードで、インバーター音は AudioWorklet で合成する。
  */
 import { playAirExhaust } from './AirBrakeAudio';
+import { GatedLink } from './GatedLink';
 import { createSeamlessRadioStaticBuffer } from './ProceduralBuffers';
-import { type EnvironmentImpulses, TrainEnvironmentBus } from './TrainEnvironmentBus';
+import {
+  createTunnelImpulse,
+  createViaductImpulse,
+  type EnvironmentImpulses,
+  TrainEnvironmentBus,
+} from './TrainEnvironmentBus';
 import {
   type AxleClack,
   computeAxleClacks,
@@ -22,6 +28,7 @@ import {
   type TrainRunPlayback,
 } from './TrainRunModel';
 import vvvfWorkletUrl from './trainVvvf.worklet.ts?worker&url';
+import type { VvvfPwmParams } from './VvvfPwmCore';
 
 /** 値を滑らかに変える時定数 [s] */
 const GLIDE_SEC = 0.05;
@@ -49,6 +56,8 @@ const AIR_VOLUME = 0.8;
 interface NoiseBand {
   filter: BiquadFilterNode;
   gain: GainNode;
+  /** 出力への接続（音量が 0 の間は切り離す） */
+  link: GatedLink;
 }
 
 /** 走行音の音声グラフ */
@@ -66,6 +75,7 @@ interface TrainRunGraph {
   brakeNoise: NoiseBand;
   viaduct: {
     gain: GainNode;
+    link: GatedLink;
     /** 継ぎ目の音に合わせた強弱 */
     swell: GainNode;
     low: BiquadFilterNode;
@@ -77,6 +87,28 @@ interface TrainRunGraph {
   /** モーターの音の入り口（車体の響きを付ける） */
   motorInput: BiquadFilterNode;
   motorCutoff: BiquadFilterNode;
+  motorLink: GatedLink;
+}
+
+/**
+ * パラメータの計算を、サンプルごとから 128 サンプルごとに減らす（値は 50ms かけて変わるので、違いは聞こえない）
+ * @param param 対象
+ */
+function useBlockRate(param: AudioParam): void {
+  param.automationRate = 'k-rate';
+}
+
+/**
+ * 音量を滑らかに変え、0 の間は切り離す
+ * @param band 音量と接続
+ * @param band.gain 音量のノード
+ * @param band.link 出力への接続
+ * @param value 目標の音量
+ * @param now 現在時刻 [s]
+ */
+function glideLevel(band: { gain: GainNode; link: GatedLink }, value: number, now: number): void {
+  band.link.update(value > 0, now);
+  glide(band.gain.gain, value, now);
 }
 
 /**
@@ -115,6 +147,8 @@ export class TrainRunSynth {
   private graph: TrainRunGraph | null = null;
   private motor: AudioWorkletNode | null = null;
   private isWorkletReady = false;
+  /** 最後にインバーターへ伝えた動作状態 */
+  private lastMotorParams: VvvfPwmParams | null = null;
   private pinkNoise: AudioBuffer | null = null;
   private readonly impulses: EnvironmentImpulses = {};
   private readonly joints = new RailJointCounter();
@@ -157,6 +191,18 @@ export class TrainRunSynth {
     this.playEvents(graph, train, kmh);
   }
 
+  /**
+   * 電車が近づいた瞬間にまとめて計算しないよう、先に作っておく波形
+   * @returns 1 つずつ呼び出す処理
+   */
+  prepareSteps(): Array<() => void> {
+    return [
+      () => (this.pinkNoise ??= createRollingNoise(this.ctx)),
+      () => (this.impulses.viaduct ??= createViaductImpulse(this.ctx)),
+      () => (this.impulses.tunnel ??= createTunnelImpulse(this.ctx)),
+    ];
+  }
+
   /** 鳴っている音をすべて止め、ノードを解放する */
   stop(): void {
     this.trainId = null;
@@ -172,6 +218,7 @@ export class TrainRunSynth {
     this.motor?.port.postMessage(null);
     this.motor?.disconnect();
     this.motor = null;
+    this.lastMotorParams = null;
   }
 
   /**
@@ -197,7 +244,11 @@ export class TrainRunSynth {
       this.motor = new AudioWorkletNode(this.ctx, 'train-vvvf', { numberOfInputs: 0, outputChannelCount: [1] });
       this.motor.connect(graph.motorInput);
     }
-    this.motor.port.postMessage(computeE231Vvvf(traction.kmh, traction.drive));
+    const params = computeE231Vvvf(traction.kmh, traction.drive);
+    // 止まっている間は毎フレーム伝えない
+    if (params === this.lastMotorParams) return;
+    this.lastMotorParams = params;
+    this.motor.port.postMessage(params);
   }
 
   /**
@@ -315,13 +366,13 @@ export class TrainRunSynth {
     const levels = computeTrainRunLevels(kmh, train.drive, train.structure.viaduct, now);
     for (const key of ['rumble', 'roar', 'wind', 'brakeNoise', 'squeal'] as const) {
       glide(graph[key].filter.frequency, levels[key].hz, now);
-      glide(graph[key].gain.gain, levels[key].gain, now);
+      glideLevel(graph[key], levels[key].gain, now);
     }
     glide(graph.roar.filter.Q, levels.roar.q, now);
     for (const [i, osc] of graph.squeal.oscillators.entries()) glide(osc.frequency, levels.squeal.hz + i * 13.5, now);
 
     const { viaduct } = levels;
-    glide(graph.viaduct.gain.gain, viaduct.gain, now);
+    glideLevel(graph.viaduct, viaduct.gain, now);
     glide(graph.viaduct.low.frequency, viaduct.lowHz, now);
     glide(graph.viaduct.mid.frequency, viaduct.midHz, now);
     glide(graph.viaduct.deck.frequency, viaduct.deckHz, now);
@@ -338,8 +389,9 @@ export class TrainRunSynth {
     const rollingGain = traction.drive === 'coast' ? 1 : ROLLING_DUCK_GAIN;
     graph.rolling.gain.setTargetAtTime(rollingGain, now, ROLLING_DUCK_SEC);
     glide(graph.motorCutoff.frequency, motorCutoffHz, now);
+    graph.motorLink.update(traction.drive === 'power' || traction.drive === 'brake', now);
     glide(graph.gear.filter.frequency, gear.filterHz, now);
-    glide(graph.gear.gain.gain, gear.gain, now);
+    glideLevel(graph.gear, gear.gain, now);
     for (const [i, osc] of graph.gear.oscillators.entries()) glide(osc.frequency, gear.hz * (i + 1), now);
   }
 
@@ -407,6 +459,8 @@ export class TrainRunSynth {
     filter.type = type;
     filter.frequency.value = hz;
     filter.Q.value = q;
+    useBlockRate(filter.frequency);
+    useBlockRate(filter.Q);
     return filter;
   }
 
@@ -440,8 +494,8 @@ export class TrainRunSynth {
     filter: BiquadFilterNode,
   ): NoiseBand {
     const gain = this.createGain(0);
-    this.startNoise(sources, buffer).connect(filter).connect(gain).connect(dest);
-    return { filter, gain };
+    this.startNoise(sources, buffer).connect(filter).connect(gain);
+    return { filter, gain, link: new GatedLink(gain, dest) };
   }
 
   /**
@@ -459,16 +513,17 @@ export class TrainRunSynth {
     filter: BiquadFilterNode,
   ): NoiseBand & { oscillators: OscillatorNode[] } {
     const gain = this.createGain(0);
-    filter.connect(gain).connect(dest);
+    filter.connect(gain);
     const oscillators = types.map((type) => {
       const osc = this.ctx.createOscillator();
       osc.type = type;
+      useBlockRate(osc.frequency);
       osc.connect(filter);
       osc.start();
       sources.push(osc);
       return osc;
     });
-    return { filter, gain, oscillators };
+    return { filter, gain, oscillators, link: new GatedLink(gain, dest) };
   }
 
   /**
@@ -497,28 +552,24 @@ export class TrainRunSynth {
       return filter;
     });
     const gain = this.createGain(0);
-    swell.connect(gain).connect(dest);
-    return { gain, swell, low, mid, deck };
+    swell.connect(gain);
+    return { gain, link: new GatedLink(gain, dest), swell, low, mid, deck };
   }
 
   /**
    * モーターと車体の響きを作る
    * @param dest 出力先
-   * @returns モーターの音の入り口と、上限の周波数を決めるフィルタ
+   * @returns モーターの音の入り口・上限の周波数を決めるフィルタ・出力への接続
    */
-  private createMotorBody(dest: AudioNode): Pick<TrainRunGraph, 'motorInput' | 'motorCutoff'> {
+  private createMotorBody(dest: AudioNode): Pick<TrainRunGraph, 'motorInput' | 'motorCutoff' | 'motorLink'> {
     const motorInput = this.createFilter('highpass', 55, 1);
     const motorCutoff = this.createFilter('lowpass', 2600, 0.7);
     const lowBody = this.createFilter('peaking', 620, 2.2);
     lowBody.gain.value = 5.5;
     const highBody = this.createFilter('peaking', 1580, 2.6);
     highBody.gain.value = 4.2;
-    motorInput
-      .connect(motorCutoff)
-      .connect(lowBody)
-      .connect(highBody)
-      .connect(this.createGain(MOTOR_LEVEL))
-      .connect(dest);
-    return { motorInput, motorCutoff };
+    const level = this.createGain(MOTOR_LEVEL);
+    motorInput.connect(motorCutoff).connect(lowBody).connect(highBody).connect(level);
+    return { motorInput, motorCutoff, motorLink: new GatedLink(level, dest) };
   }
 }

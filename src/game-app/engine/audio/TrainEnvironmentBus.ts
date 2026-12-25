@@ -3,6 +3,7 @@
  */
 import { mulberry32 } from '../../../domain/math/prng';
 import type { RailStructure } from '../../../domain/rail/trainTracks';
+import { GatedLink } from './GatedLink';
 
 const TUNNEL_SEND_GAIN = 0.52;
 const VIADUCT_SEND_GAIN = 0.82;
@@ -78,6 +79,12 @@ export function createViaductImpulse(ctx: BaseAudioContext): AudioBuffer {
   });
 }
 
+/** 響きへ送る音量と、入力からの接続（区間の外では切り離す） */
+interface ReverbSend {
+  gain: GainNode;
+  link: GatedLink;
+}
+
 /** 作り直さずに使い回すインパルス応答 */
 export interface EnvironmentImpulses {
   tunnel?: AudioBuffer;
@@ -90,8 +97,8 @@ export interface EnvironmentImpulses {
 export class TrainEnvironmentBus {
   /** 音を入れるノード */
   readonly input: GainNode;
-  private tunnelSend: GainNode | null = null;
-  private viaductSend: GainNode | null = null;
+  private tunnelSend: ReverbSend | null = null;
+  private viaductSend: ReverbSend | null = null;
 
   /**
    * @param ctx AudioContext
@@ -115,32 +122,34 @@ export class TrainEnvironmentBus {
     if (structure.tunnel) this.tunnelSend ??= this.createTunnel();
     if (structure.viaduct) this.viaductSend ??= this.createViaduct();
     const now = this.ctx.currentTime;
-    this.tunnelSend?.gain.setTargetAtTime(structure.tunnel ? TUNNEL_SEND_GAIN : 0, now, SWITCH_SEC);
-    this.viaductSend?.gain.setTargetAtTime(structure.viaduct ? VIADUCT_SEND_GAIN : 0, now, SWITCH_SEC);
+    this.tunnelSend?.gain.gain.setTargetAtTime(structure.tunnel ? TUNNEL_SEND_GAIN : 0, now, SWITCH_SEC);
+    this.tunnelSend?.link.update(structure.tunnel, now);
+    this.viaductSend?.gain.gain.setTargetAtTime(structure.viaduct ? VIADUCT_SEND_GAIN : 0, now, SWITCH_SEC);
+    this.viaductSend?.link.update(structure.viaduct, now);
   }
 
   /**
-   * 入力から分岐し、残響を通して出力へ戻す
+   * 入力から分岐し、残響を通して出力へ戻す（入力とは、その区間を走る間だけつなぐ）
    * @param impulse インパルス応答
    * @param wetGain 残響の音量
    * @returns 残響へ送る音量
    */
-  private createReverb(impulse: AudioBuffer, wetGain: number): GainNode {
+  private createReverb(impulse: AudioBuffer, wetGain: number): ReverbSend {
     const send = this.ctx.createGain();
     send.gain.value = 0;
     const convolver = this.ctx.createConvolver();
     convolver.buffer = impulse;
     const wet = this.ctx.createGain();
     wet.gain.value = wetGain;
-    this.input.connect(send).connect(convolver).connect(wet).connect(this.output);
-    return send;
+    send.connect(convolver).connect(wet).connect(this.output);
+    return { gain: send, link: new GatedLink(this.input, send) };
   }
 
   /**
    * トンネルの残響を作る
    * @returns 残響へ送る音量
    */
-  private createTunnel(): GainNode {
+  private createTunnel(): ReverbSend {
     this.impulses.tunnel ??= createTunnelImpulse(this.ctx);
     return this.createReverb(this.impulses.tunnel, 1);
   }
@@ -149,7 +158,7 @@ export class TrainEnvironmentBus {
    * 高架橋の残響と、左右の防音壁の間を往復する反射を作る
    * @returns 響きへ送る音量
    */
-  private createViaduct(): GainNode {
+  private createViaduct(): ReverbSend {
     const { ctx } = this;
     this.impulses.viaduct ??= createViaductImpulse(ctx);
     const send = this.createReverb(this.impulses.viaduct, 0.75);
@@ -177,7 +186,7 @@ export class TrainEnvironmentBus {
     right.delay.connect(merger, 0, 1);
     const slap = ctx.createGain();
     slap.gain.value = 0.58;
-    send.connect(wall);
+    send.gain.connect(wall);
     merger.connect(slap).connect(this.output);
     return send;
   }

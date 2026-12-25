@@ -509,6 +509,34 @@ describe('電車の走行音の再生', () => {
     expect(audio.ofKind('panner')).toHaveLength(2);
   });
 
+  it('音量が 0 の音は、しばらくして切り離し、鳴るときにつなぎ直す', () => {
+    const { audio, synth } = createSynth();
+    /**
+     * 指定の状態で 1 秒進め、出力側へつながっているループ音源の数を返す
+     * @param patch 状態の上書き
+     * @returns 音源の数
+     */
+    const liveAfter = (patch: Partial<TrainRunPlayback>) => {
+      for (let i = 0; i < 20; i++) {
+        Object.assign(audio.ctx, { currentTime: audio.ctx.currentTime + 0.05 });
+        synth.update({ ...RUNNING, dtSec: 1, ...patch });
+      }
+      /**
+       * @param n ノード
+       * @returns 出力へ届くか
+       */
+      const reaches = (n: unknown): boolean =>
+        n === audio.destination || ((n as { targets?: unknown[] }).targets ?? []).some(reaches);
+      return audio.nodes.filter((n) => n.startTime !== null && n.stopTime === null && reaches(n)).length;
+    };
+    const coasting = liveAfter({});
+    expect(coasting).toBeGreaterThan(3);
+    expect(liveAfter({ structure: VIADUCT })).toBe(coasting + 1);
+    expect(liveAfter({ drive: 'brake', speed: 4, dtSec: 0 })).toBeGreaterThan(coasting);
+    expect(liveAfter({ drive: 'stopped', speed: 0 })).toBe(0);
+    expect(liveAfter({})).toBe(coasting);
+  });
+
   it('AudioWorklet が読めたらインバーターの状態を伝え、止めるときに終了を伝える', async () => {
     const postMessage = vi.fn();
     const connect = vi.fn();
@@ -529,6 +557,10 @@ describe('電車の走行音の再生', () => {
       expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ active: true, syncPulse: 0 }));
     });
     expect(connect).toHaveBeenCalledTimes(1);
+    // 止まっている間は、同じ状態を毎フレーム伝えない
+    postMessage.mockClear();
+    for (let i = 0; i < 3; i++) synth.update({ ...RUNNING, drive: 'stopped', speed: 0 });
+    expect(postMessage.mock.calls).toEqual([[VVVF_GATE_OFF]]);
     synth.stop();
     expect(postMessage).toHaveBeenLastCalledWith(null);
   });

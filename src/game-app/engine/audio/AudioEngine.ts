@@ -146,6 +146,8 @@ export class AudioEngine {
   private pedSignalSynth: Koito1015SynthEngine | null = null;
   private pedSignalScheduler: PedestrianSignalScheduler | null = null;
   private trainChimeSynth: TrainChimeSynth | null = null;
+  /** 電車の音のうち、先に作っておく処理の残り（電車のいるマップで始める） */
+  private trainPrepareSteps: Array<() => void> | null = null;
   private rocketLoop: LoopHandle | null = null;
 
   private volume = 0.6;
@@ -177,6 +179,16 @@ export class AudioEngine {
       this.preloadStarted = true;
       void this.preloadAssets();
     }
+  }
+
+  /**
+   * 止められた音の再開
+   * @remarks 電話・画面の切り替えなどでブラウザや OS が止めた AudioContext を再開する。まだ一度も鳴らしていなければ何もしない。
+   */
+  resumeIfStopped(): void {
+    if (!this.ctx || this.ctx.state === 'running' || document.hidden) return;
+    // 操作が必要な環境では失敗するが、次の操作の unlock で再開する
+    this.ctx.resume().catch(() => undefined);
   }
 
   /**
@@ -1165,9 +1177,7 @@ export class AudioEngine {
   private playTrainChime(kind: 'approach' | 'departure', distance: number): TrainChimePlayback | null {
     if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return null;
     if (distance > TRAIN_CHIME_START_DISTANCE) return null;
-    if (!this.trainChimeSynth) {
-      this.trainChimeSynth = new TrainChimeSynth(this.ctx, this.seGain ?? this.masterGain);
-    }
+    this.trainChimeSynth ??= new TrainChimeSynth(this.ctx, this.seGain ?? this.masterGain);
     const gain = computeTrainChimeGain(distance);
     return kind === 'approach'
       ? this.trainChimeSynth.playApproachChime(gain)
@@ -1351,7 +1361,20 @@ export class AudioEngine {
     if (train && !this.trainRunSynth && this.ctx && this.masterGain && this.noiseBuffer) {
       this.trainRunSynth = new TrainRunSynth(this.ctx, this.seGain ?? this.masterGain, this.noiseBuffer);
     }
+    if (train) this.prepareTrainSounds();
     this.trainRunSynth?.update(train);
+  }
+
+  /**
+   * 電車が近づいた瞬間・駅の音が鳴る瞬間に画面が止まらないよう、重い波形を 1 フレームに 1 つずつ先に作る
+   */
+  private prepareTrainSounds(): void {
+    if (!this.trainRunSynth || !this.ctx || !this.masterGain) return;
+    if (!this.trainPrepareSteps) {
+      this.trainChimeSynth ??= new TrainChimeSynth(this.ctx, this.seGain ?? this.masterGain);
+      this.trainPrepareSteps = [...this.trainRunSynth.prepareSteps(), ...this.trainChimeSynth.prepareSteps()];
+    }
+    this.trainPrepareSteps.shift()?.();
   }
 
   /**

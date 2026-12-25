@@ -275,6 +275,30 @@ describe('GameApp.startGameLoop', () => {
     expect(loop.step).not.toHaveBeenCalled();
   });
 
+  it('画面が隠れて更新が止まると、描画を省いて進行と音を進め、ループを止めるとやめる', () => {
+    const app = createApp();
+    app.world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    app.world.addPlayer(app.localPlayerId, 'P', false);
+    installRenderStubs(app);
+    const loop = manualRaf(app);
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    vi.stubGlobal('Worker', undefined);
+    app.startGameLoop();
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    vi.spyOn(performance, 'now').mockReturnValue(500);
+    vi.advanceTimersByTime(20);
+    expect(loop.step).toHaveBeenCalled();
+    expect(app.updateLocalPlayerPresentation).toHaveBeenCalledTimes(1);
+    expect(app.updateWorldHudAndRender).not.toHaveBeenCalled();
+    loop.step.mockClear();
+    app.cleanupFpsOverlay();
+    vi.advanceTimersByTime(200);
+    expect(loop.step).not.toHaveBeenCalled();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
   it('ゲストは止めていなければワールド時刻を進め、リプレイのポーズ中は進めない', () => {
     const app = createApp();
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });

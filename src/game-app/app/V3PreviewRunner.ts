@@ -13,6 +13,7 @@ import {
   updateWorldLightUniforms,
   type WorldLightOptions,
 } from '../../map/WorldLightShader';
+import { BackgroundFrames } from './BackgroundFrames';
 
 /**
  * 実ゲームプレビューが利用するカメラリグの契約
@@ -243,12 +244,27 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
 
   let lastTime = performance.now();
   let worldLightTime = 0;
-  /** フレーム更新（入力反映・カメラ更新・HUD 更新・描画） */
-  const animate = () => {
+  /**
+   * 前のフレームからの経過時間を求め、時刻を進める
+   * @returns 経過時間 [ms]
+   */
+  const advanceClock = (): number => {
     const now = performance.now();
     const dtMs = Math.max(0.5, now - lastTime);
-    const dt = Math.min(0.1, Math.max(0, dtMs / 1000));
     lastTime = now;
+    return dtMs;
+  };
+  // 画面が隠れている間は、描画を省いて Mob と音だけを進める
+  const backgroundFrames = new BackgroundFrames(() => {
+    const dt = Math.min(0.1, advanceClock() / 1000);
+    worldLightTime += dt;
+    mobs?.update(dt, rig.getCenter(), worldLightTime);
+  });
+  /** フレーム更新（入力反映・カメラ更新・HUD 更新・描画） */
+  const animate = () => {
+    backgroundFrames.noteFrame();
+    const dtMs = advanceClock();
+    const dt = Math.min(0.1, dtMs / 1000);
     fpsOverlay?.update(dtMs);
     const moveX = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
     const moveY = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0);
