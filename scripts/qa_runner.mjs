@@ -12,6 +12,8 @@ const LOG_FILE = path.join(LOG_DIR, 'qa-last.log');
  */
 function buildSteps(isCi) {
   const steps = [
+    { name: 'assets:check', command: 'npm run assets:check' },
+    { name: 'maps:v4', command: 'node scripts/build_v4_maps.mjs' },
     { name: 'type-check', command: 'npm run type-check' },
     { name: 'format:check', command: 'npm run format:check' },
     { name: 'lint', command: 'npm run lint' },
