@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   BUILDING_MODULE_IDS,
   ensureDefaultBuildingSources,
-  ensureGrassClumpSource,
   generateAllBuildingAtlas,
   generateGrassShellTexture,
   isWindowPixel,
@@ -36,13 +35,11 @@ afterEach(() => {
 });
 
 describe('建物モジュール 4面図 → テクスチャアトラスパイプライン', () => {
-  it('デフォルトの建物モジュール4面図 PNG 群と草パッチ4面図を生成できる', () => {
+  it('デフォルトの建物モジュール4面図 PNG 群を生成できる', () => {
     const tmp = createTempDir();
     const bldgSrc = path.join(tmp, 'buildings');
-    const propSrc = path.join(tmp, 'props');
 
     ensureDefaultBuildingSources(bldgSrc);
-    ensureGrassClumpSource(propSrc);
 
     for (const id of BUILDING_MODULE_IDS) {
       const pngPath = path.join(bldgSrc, id, `${id}_4view.png`);
@@ -51,9 +48,6 @@ describe('建物モジュール 4面図 → テクスチャアトラスパイプ
       expect(png.width).toBe(128);
       expect(png.height).toBe(32);
     }
-
-    expect(fs.existsSync(path.join(propSrc, 'grass_clump', 'grass_clump_4view.png'))).toBe(true);
-    expect(fs.existsSync(path.join(propSrc, 'grass_clump', 'grass_clump.json'))).toBe(true);
   });
 
   it('4面図 PNG を読み込み、1枚の building_atlas.png と UV メタデータ JSON を出力する', () => {

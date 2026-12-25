@@ -16,12 +16,20 @@ import {
   setPixel,
   writePng,
 } from '../scripts/lib/sprite_stack_pipeline.mjs';
+import { DynamicLightPool } from '../src/game-app/engine/lighting/DynamicLightPool';
+import { ActorShadeTracker } from '../src/game-app/engine/sprite/ActorShadeTracker';
+import { CharacterStackVisuals } from '../src/game-app/engine/sprite/CharacterStackVisuals';
+import { StackGeometryCache } from '../src/game-app/engine/sprite/RendererTypes';
 import {
   recolorPixels,
   SpriteStackAssets,
   type SpriteStackMetaEntry,
 } from '../src/game-app/engine/sprite/SpriteStackAssets';
+import { CombatVfxPool } from '../src/game-app/engine/vfx/CombatVfxPool';
 import { computePaletteUnit } from '../src/game-app/game/ActorLook';
+import { PlayerActor } from '../src/game-app/game/CharacterActor';
+import { PLAYER_COLORS } from '../src/game-app/game/constants';
+import type { WorldState } from '../src/game-app/game/WorldState';
 
 const GRAY = '#475569';
 const MINT = '#12f3a7';
@@ -152,6 +160,8 @@ describe('同梱アセットの色違い', () => {
     ['ped_casual_downed', 10],
     ['ped_suit', 10],
     ['ped_suit_downed', 10],
+    ['player', 6],
+    ['player_downed', 6],
     ['kei_truck', 2],
     ['taxi', 3],
   ])('%s は %i 色あり、すべて別の色で、atlas メタに出力されている', (id, count) => {
@@ -165,16 +175,60 @@ describe('同梱アセットの色違い', () => {
     for (let c = 1; c < count; c++) expect(fs.existsSync(`public/${meta.assets[`${key}_c${c}`].path}`)).toBe(true);
   });
 
-  it.each(['kei_truck', 'taxi'])(
-    '%s のパレットの元の色はすべて 4面図で使われている（色をまとめると検出する）',
-    (id) => {
-      const source = sources.find((s) => s.id === id)!;
-      const image = readPng(`assets_src/vehicles/${id}/${id}_palette.png`);
-      const used = new Set<string>();
-      for (let i = 0; i < source.sheet.data.length; i += 4) used.add(source.sheet.data.slice(i, i + 4).join());
-      for (let y = 0; y < image.height; y++) expect(used).toContain(getPixel(image, 0, y).join());
-    },
-  );
+  it.each([
+    ['vehicles', 'kei_truck'],
+    ['vehicles', 'taxi'],
+    ['characters', 'player'],
+  ])('%s/%s のパレットの元の色はすべて 4面図で使われている（色をまとめると検出する）', (category, id) => {
+    const source = sources.find((s) => s.id === id)!;
+    const image = readPng(`assets_src/${category}/${id}/${id}_palette.png`);
+    const used = new Set<string>();
+    for (let i = 0; i < source.sheet.data.length; i += 4) used.add(source.sheet.data.slice(i, i + 4).join());
+    for (let y = 0; y < image.height; y++) expect(used).toContain(getPixel(image, 0, y).join());
+  });
+
+  it('プレイヤーの色番号ごとに、立ち姿・倒れ姿・死体の服が PLAYER_COLORS と同じ色の列になる', () => {
+    const { palette: columns } = sources.find((s) => s.id === 'player')!;
+    const shirt = '#22c55e';
+    const assets = new SpriteStackAssets();
+    assets.ready = true;
+    const textures = new Map<string, THREE.Texture>();
+    vi.spyOn(assets, 'getMeta').mockImplementation((key) => meta.assets[key]);
+    vi.spyOn(assets, 'getTexture').mockImplementation((key) => {
+      if (!textures.has(key)) textures.set(key, Object.assign(new THREE.Texture(), { name: key }));
+      return textures.get(key);
+    });
+    const characters = new CharacterStackVisuals(
+      new THREE.Group(),
+      assets,
+      new StackGeometryCache(assets),
+      new ActorShadeTracker(),
+      new CombatVfxPool(4),
+      new DynamicLightPool(4),
+    );
+    const players = PLAYER_COLORS.map(
+      (_, i) => new PlayerActor({ id: `p${i}`, name: '', isBot: false, colorIndex: i, x: 0, y: 0, z: 0 }),
+    );
+    const world = {
+      players: new Map(players.map((p) => [p.id, p])),
+      playerCorpses: players.map((p) => ({ id: p.id, playerId: '', colorIndex: p.colorIndex, x: 0, y: 0, angle: 0 })),
+      elapsedSec: 0,
+      getGroundElevationAt: vi.fn().mockReturnValue(0),
+    } as unknown as WorldState;
+    characters.syncPlayers(world, 'p0');
+    const standing = [...characters.playerMeshes.values()];
+    characters.syncPlayerCorpses(world, 0, 0, false);
+    const corpses = characters.collectOwnedGroups().filter((g) => g.userData.baseKey && !standing.includes(g));
+    expect([standing.length, corpses.length]).toEqual([PLAYER_COLORS.length, PLAYER_COLORS.length]);
+    for (const group of [standing, corpses]) {
+      const suffixes = group.map((g) => (g.userData.spriteKey as string).replace('characters/player', ''));
+      const shirts = suffixes.map((s) => (s ? paletteToHexMap(columns[Number(s.slice(2))])[shirt] : shirt));
+      expect(shirts).toEqual(PLAYER_COLORS);
+      expect(group.map((g) => g.userData.downedStackMesh.material.map.name)).toEqual(
+        suffixes.map((s) => `characters/player_downed${s}`),
+      );
+    }
+  });
 
   it('タクシーは橙が元の色で、市松の帯は黄・緑では単色になり、緑の側面の点だけ白を保つ', () => {
     const { palette: columns } = sources.find((s) => s.id === 'taxi')!;

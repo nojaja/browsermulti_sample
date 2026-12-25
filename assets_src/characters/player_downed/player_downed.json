@@ -1,6 +1,7 @@
 {
   "sprite": {
     "slicer": "legacy",
+    "palette": "player",
     "frame": {
       "sliceW": 16,
       "sliceH": 20,

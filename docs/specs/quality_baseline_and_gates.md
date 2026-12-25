@@ -72,7 +72,7 @@
    - 段差・坂のテストは、v3 の判定源である 25m 地形セルを造成する [v3Terrain.ts](../../tests/helpers/v3Terrain.ts) で組み立てる。タイル単位の `baseElevations` / `slopeTiles` は v3 ランタイムでは使われないため。
 2. **高架網の復元（実装修正）**: [V3RuntimeBridge.ts](../../src/map/V3RuntimeBridge.ts) は全 `_wp_` 経由点を 1 本の外周環状鉄道に連結しており、中央線・首都高が地上の線路として道路を分断していた（山手線全域で道路の 73% が孤立）。経由点を路線ごとに復元し、rail は鉄道、road は首都高（elevatedType 1）、`*_loop` の鉄道は外周環状線として扱うよう修正した。
 3. **シンセラジオ wav の廃止**: v3 テストの仕様（ラジオ BGM から wav を廃止）に合わせ、[generate_audio_assets.mjs](../../scripts/generate_audio_assets.mjs) から旧シンセラジオ 4 曲の生成を削除した。
-4. **マップデータ**: c7de85d で v3 形式に上書きされていた `assets/map/shibuya.json` は v2 版へ戻した（上書き分は破棄）。v3 shibuya の未接続エッジ `e_mx3m5od6` はデータを維持し、連結性テストでは shibuya の孤立道路を許容する。
+4. **マップデータ**: c7de85d で v3 形式に上書きされていた `assets/map/shibuya.json` は v2 版へ戻した（上書き分は破棄。v2 マップ `assets/map/*.json` と変換コマンドは、使われていないため後に廃止した）。v3 shibuya の未接続エッジ `e_mx3m5od6` はデータを維持し、連結性テストでは shibuya の孤立道路を許容する。
 5. **エディタの分割**: `src/editor/main.ts` の描画を [Editor2DRenderer.ts](../../src/editor/Editor2DRenderer.ts)、選択詳細パネルを [SelectionDetailPanel.ts](../../src/editor/SelectionDetailPanel.ts) へ分離した。分割前（HEAD）と分割後で同じ操作列（22 画面）を撮影し、キャンバス領域がピクセル一致することを確認した。
 6. **小物 GLB の読み込み失敗**: [ChunkRenderer.ts](../../src/game-app/engine/world/ChunkRenderer.ts) の街灯・自販機 GLB 読み込みに失敗時の処理を追加し、テスト環境での未処理 Promise 拒否（8 件）を解消した。
 

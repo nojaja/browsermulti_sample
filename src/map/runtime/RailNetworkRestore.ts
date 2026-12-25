@@ -28,7 +28,7 @@ const WAYPOINT_MARKER = '_wp_';
  * `<路線ID>_wp_<連番>` ノードを路線 ID ごとにまとめ、連番順に並べる（路線 ID が空のノードは対象外）
  *
  * 実装理由:
- * convert:v2 が高架ネットワークを経由点ノードへ展開しているため、路線単位の順序付き経由点列へ戻す必要がある
+ * 旧 v2 形式から変換したマップ（現行の v3 原本）は高架ネットワークを経由点ノードへ展開しているため、路線単位の順序付き経由点列へ戻す必要がある
  * @param nodes v3 マップの全ノード
  * @returns 路線 ID から連番順ノード配列への対応
  */
@@ -60,7 +60,7 @@ function groupWaypointNodesByLine(nodes: MapProject['nodes']): Map<string, MapPr
  * 経由エッジが rail なら鉄道、road なら首都高とし、路線 ID が `_loop` で終わる鉄道は外周環状線として扱う。
  *
  * 実装理由:
- * convert:v2 は v2 の elevatedNetworks を路線単位の経由点ノードと viaduct エッジへ展開して保存する。
+ * 旧 v2 形式から変換したマップは、elevatedNetworks を路線単位の経由点ノードと viaduct エッジへ展開して保存している。
  * 全経由点を 1 本の環状鉄道へ連結すると、中央線や首都高が地上の線路として道路を分断するため、路線単位で復元する
  * @param project v3 マップ
  * @param ts 1 タイルのメートル数

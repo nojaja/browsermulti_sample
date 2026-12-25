@@ -24,14 +24,9 @@ const PED_SUIT_ASSET_KEY = 'characters/ped_suit';
 /** 人物のドロップシャドウの不透明度（昼。濃さ 0 の夜は半分。visual_update_daytime_tokyo_spec §10.6） */
 const PLAYER_SHADOW_OPACITY = 0.6;
 
-const PLAYER_ASSET_IDS = [
-  'characters/player_sky',
-  'characters/player_rose',
-  'characters/player_green',
-  'characters/player_yellow',
-  'characters/player_purple',
-  'characters/player_orange',
-] as const;
+const PLAYER_ASSET_KEY = 'characters/player';
+/** 色番号（PLAYER_COLORS の順）ごとの player_palette.png の列。左端の列（元の色）は緑 */
+const PLAYER_PALETTE_COLUMNS = [1, 2, 0, 3, 4, 5] as const;
 
 /** 人物の外見（素体のアセットキー・読み込み前の胴体色・色違いを選ぶ値） */
 interface CharacterAppearance {
@@ -52,6 +47,21 @@ const WEAPON_PART_FALLBACK: Record<string, string> = {
   grenade: 'fist',
   molotov: 'fist',
 };
+
+/**
+ * プレイヤーの色番号から外見を決める（本人と、リスポーン後に残る死体で共通）
+ * @param colorIndex 色番号
+ * @returns 人物の外見
+ */
+function getPlayerAppearance(colorIndex: number): CharacterAppearance {
+  const column = PLAYER_PALETTE_COLUMNS[colorIndex % PLAYER_PALETTE_COLUMNS.length];
+  return {
+    baseKey: PLAYER_ASSET_KEY,
+    fallbackColor: PLAYER_COLORS[colorIndex % PLAYER_COLORS.length],
+    // 列の範囲の中央を指す（端では丸め誤差で隣の列になりうるため）
+    paletteUnit: (column + 0.5) / PLAYER_PALETTE_COLUMNS.length,
+  };
+}
 
 /**
  * プレイヤー・死体・歩行者メッシュおよびキャラクター接地影の生成・アニメーション同期を担当する。
@@ -221,12 +231,7 @@ export class CharacterStackVisuals {
    * @returns 人物の外見
    */
   private getActorAppearance(actor: CharacterActor): CharacterAppearance {
-    if (actor instanceof PlayerActor) {
-      return {
-        baseKey: PLAYER_ASSET_IDS[actor.colorIndex % PLAYER_ASSET_IDS.length],
-        fallbackColor: PLAYER_COLORS[actor.colorIndex % PLAYER_COLORS.length],
-      };
-    }
+    if (actor instanceof PlayerActor) return getPlayerAppearance(actor.colorIndex);
     return this.getRoleAppearance(actor.role, actor.id, actor.numericId);
   }
 
@@ -656,8 +661,9 @@ export class CharacterStackVisuals {
     let activeMesh = mesh;
     let activeShadow = shadow;
     if (!activeMesh) {
-      const { baseKey, fallbackColor } = this.getActorAppearance(p);
+      const { baseKey, fallbackColor, paletteUnit } = this.getActorAppearance(p);
       activeMesh = this.createCharacterMesh(fallbackColor, baseKey, p.isTagTarget);
+      activeMesh.userData.paletteUnit = paletteUnit;
       activeMesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
       this.playerMeshes.set(p.id, activeMesh);
       this.group.add(activeMesh);
@@ -723,9 +729,9 @@ export class CharacterStackVisuals {
       }
       let cMesh = this.playerCorpseMeshes.get(corpse.id);
       if (!cMesh) {
-        const col = PLAYER_COLORS[corpse.colorIndex % PLAYER_COLORS.length];
-        const baseKey = PLAYER_ASSET_IDS[corpse.colorIndex % PLAYER_ASSET_IDS.length];
-        cMesh = this.createCharacterMesh(col, baseKey, false);
+        const { baseKey, fallbackColor, paletteUnit } = getPlayerAppearance(corpse.colorIndex);
+        cMesh = this.createCharacterMesh(fallbackColor, baseKey, false);
+        cMesh.userData.paletteUnit = paletteUnit;
         cMesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
         this.playerCorpseMeshes.set(corpse.id, cMesh);
         this.group.add(cMesh);

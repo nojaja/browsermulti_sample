@@ -19,7 +19,7 @@ export const CI_CORE_TESTS: readonly string[] = [
   'tests/map_compiler_output.test.ts',
   'tests/map_linter.test.ts',
   'tests/v3/runtime_bridge_contract.test.ts',
-  'tests/v3/v2_migration_and_external_assets.test.ts',
+  'tests/v3/external_assets_and_v3_runtime.test.ts',
   'tests/v4/tar_format.test.ts',
   'tests/v4/v4_archive_and_tar.test.ts',
   'tests/v4/v4_map_loader_flow.test.ts',

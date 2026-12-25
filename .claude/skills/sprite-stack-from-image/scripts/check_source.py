@@ -15,7 +15,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sprite_core as core  # noqa: E402
 
-CATEGORIES = ['vehicles', 'characters', 'props', 'items']
+CATEGORIES = ['vehicles', 'characters', 'items']
 VEHICLE_SPEC_KEYS = [
     'name', 'maxSpeed', 'accel', 'turnRate', 'maxHp', 'massRatio', 'rearEndStability', 'brakeFriction',
     'handbrakeSlide', 'skidThreshold', 'antiStrength', 'colorHex', 'widthMeters', 'lengthMeters', 'heightMeters', 'specialAction',
@@ -38,7 +38,7 @@ def main() -> int:
         category_arg = args[i + 1]
         del args[i:i + 2]
     if not args:
-        print('使い方: check_source.py <ソースディレクトリ> [出力ディレクトリ] [--category vehicles|characters|props|items]', file=sys.stderr)
+        print('使い方: check_source.py <ソースディレクトリ> [出力ディレクトリ] [--category vehicles|characters|items]', file=sys.stderr)
         return 2
     src_dir = os.path.abspath(args[0])
     id_ = os.path.basename(src_dir)
@@ -211,7 +211,7 @@ def main() -> int:
         (f"  表示サイズ: 幅 {display['widthMeters']:.2f}m × 全長 {display['lengthMeters']:.2f}m × 高さ {display['heightMeters']:.2f}m"
          f"{'（display 上書きあり）' if config['display'] else '（1px = 0.1m）'}")
         if category == 'vehicles'
-        else '  表示サイズ: カテゴリ固有の縮尺（人物は幅 1.35m・アイテムは最大辺 1.05m・プロップは配置側の最大辺）、display で上書き可',
+        else '  表示サイズ: カテゴリ固有の縮尺（人物は幅 1.35m・アイテムは最大辺 1.05m）、display で上書き可',
     ]
     if lights:
         lines.append(f"  灯火: head {len(lights['head'])} / tail {len(lights['tail'])} / siren {len(lights['siren'])}（{id_}_lights.json）")

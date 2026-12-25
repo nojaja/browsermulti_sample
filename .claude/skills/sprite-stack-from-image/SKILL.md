@@ -1,6 +1,6 @@
 ---
 name: sprite-stack-from-image
-description: "添付画像（写真・イラスト・4面図・完成品スライス画像）から、このゲーム（Tokyo Car Thief）の sprite-stacking 用ソース一式（assets_src/カテゴリ/ID/ に置く ID_4view.png = 2×2 正投影 4面図、ID_lights.png = 車両の灯火マスク、ID.json = sprite 設定・credit・車両 spec）をまとめて作るときに使う。車両に限らず人物・プロップ・アイテムにも使う。大きさは車両なら実寸 ×10px（1px = 0.1m）。付属スクリプト（Python 版・Node 版）はゲームの取り込み処理の移植で、リポジトリなしで単独動作する（Claude.ai でも可）。"
+description: "添付画像（写真・イラスト・4面図・完成品スライス画像）から、このゲーム（Tokyo Car Thief）の sprite-stacking 用ソース一式（assets_src/カテゴリ/ID/ に置く ID_4view.png = 2×2 正投影 4面図、ID_lights.png = 車両の灯火マスク、ID.json = sprite 設定・credit・車両 spec）をまとめて作るときに使う。車両に限らず人物・アイテムにも使う。大きさは車両なら実寸 ×10px（1px = 0.1m）。付属スクリプト（Python 版・Node 版）はゲームの取り込み処理の移植で、リポジトリなしで単独動作する（Claude.ai でも可）。"
 ---
 
 # 画像 → sprite-stacking ソース一式（4面図・灯火マスク・JSON）
@@ -26,7 +26,7 @@ description: "添付画像（写真・イラスト・4面図・完成品スラ�
 | モデルスクリプト `<id>_model.py` / `.mjs` | ボクセルから作った場合 | 再生成用。assets_src には置かず、作業ディレクトリに残す（納品時は添えて渡す） |
 | 確認用画像 | 納品時に提示 | `check_source` の出力（スライス・8 方向描画・灯火の重ね表示など） |
 
-置き場所は `assets_src/<category>/<id>/`（`category` = `vehicles` / `characters` / `props` / `items`、`id` は英小文字とアンダースコア）。
+置き場所は `assets_src/<category>/<id>/`（`category` = `vehicles` / `characters` / `items`、`id` は英小文字とアンダースコア）。
 建物（`assets_src/buildings`）は別の仕組み（建物モジュールのアトラス）なので対象外。
 
 ## 座標と向きの規約（全カテゴリ共通）
@@ -57,7 +57,6 @@ description: "添付画像（写真・イラスト・4面図・完成品スラ�
 | vehicles | **1px = 0.1m**（`display` で上書き可） | 実寸 ×10。軽・小型 26×44×17、ワゴン/パトカー 26×43×17、4t 級トラック 30×79×35 | `{"slicer":"cook","bakeUiIcon":true}` |
 | characters | 幅 1.35m の枠に引き伸ばし、高さも同じ縮尺 | TOP 10×6・高さ 8 程度 | `frame: {sliceW:16, sliceH:16, sliceCount:8, zOffset:0}`（歩行脚・武器腕のパーツと重ねるため既存と同じ枠）。倒れ姿 `<id>_downed` は `frame 16×20×4` で対に作る |
 | items | 最大辺が 1.05m になる縮尺 | 6〜10px 四方・高さ 6〜8 | `frame` は既存（12×10×7 等）に合わせる、`bakeUiIcon: true` |
-| props | 配置側が指定する最大辺（既定 1.8m） | 8〜16px 四方・高さ 8〜16 | 必要に応じ `frame`。草など見た目の大きさを固定したいときは `display` |
 
 - 車両の外形と spec の関係: **`spec.widthMeters / lengthMeters / heightMeters` = スライス外形 px ÷ 10** に揃える
   （描画は外形 px × 0.1m、当たり判定・影・凹みは spec の値を使うため、ずれると見た目と判定が食い違う。幅はミラー込みの外形）
@@ -222,7 +221,8 @@ python3 $S/check_source.py <作業>/<id> <作業>/<id>_check --category <categor
    - vehicles: `src/game/GameTypes.ts` の `VehicleCategory`、`src/net/PeerSync.ts` の車種リスト（**末尾に追加**。既存の種別コードを変えない）、
      `src/engine/SpriteStackRenderer.ts` のタイヤ痕サイズ表 `VEHICLE_SKID_SIZE`（回転灯を光らせるなら `SIREN_CATEGORIES` も）、
      出現させるなら `src/game/npc/NpcTrafficManager.ts` 等の出現プール
-   - characters / items / props: `SpriteStackRenderer.ts` の ID 表（`PLAYER_ASSET_IDS`・`PICKUP_ITEM_IDS` 等）や配置側の呼び出し
+   - characters / items: `CharacterStackVisuals.ts` の `getRoleAppearance` や `SpriteStackRenderer.ts` の `PICKUP_ITEM_IDS`
+   - 色違いだけなら新しい ID は作らず、`<id>_palette.png` に列を足す（docs/specs/asset_procurement_and_pipeline.md §2.4）
 4. `npm run type-check` と関連テストで確認する
 
 ### 納品

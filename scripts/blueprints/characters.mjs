@@ -211,12 +211,8 @@ function buildDownedCharacterViews({ id, shirtHex, pantsHex, hairHex, hatHex = n
 }
 
 const CHARACTER_SPECS = [
-  { id: 'player_sky', shirtHex: '#38bdf8', pantsHex: '#1e293b', hairHex: '#451a03' },
-  { id: 'player_rose', shirtHex: '#f43f5e', pantsHex: '#1e293b', hairHex: '#18181b' },
-  { id: 'player_green', shirtHex: '#22c55e', pantsHex: '#3f3f46', hairHex: '#713f12' },
-  { id: 'player_yellow', shirtHex: '#facc15', pantsHex: '#27272a', hairHex: '#451a03' },
-  { id: 'player_purple', shirtHex: '#c084fc', pantsHex: '#1e293b', hairHex: '#18181b' },
-  { id: 'player_orange', shirtHex: '#fb923c', pantsHex: '#334155', hairHex: '#451a03' },
+  // 他の色は assets_src/characters/player/player_palette.png で定義する（部位ごとの色がすべて異なる緑を元にする）
+  { id: 'player', shirtHex: '#22c55e', pantsHex: '#3f3f46', hairHex: '#713f12' },
   { id: 'ped_suit', shirtHex: '#475569', pantsHex: '#18181b', hairHex: '#18181b' },
   { id: 'ped_casual', shirtHex: '#f4f4f5', pantsHex: '#0284c7', hairHex: '#92400e' },
   { id: 'police_officer', shirtHex: '#0f172a', pantsHex: '#0f172a', hairHex: '#18181b', hatHex: '#1e293b' },

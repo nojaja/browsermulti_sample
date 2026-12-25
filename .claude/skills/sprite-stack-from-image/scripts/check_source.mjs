@@ -13,7 +13,7 @@ import process from 'node:process';
 import * as core from './sprite_core.mjs';
 import { hstack, upscale } from './util.mjs';
 
-const CATEGORIES = ['vehicles', 'characters', 'props', 'items'];
+const CATEGORIES = ['vehicles', 'characters', 'items'];
 const VEHICLE_SPEC_KEYS = [
   'name', 'maxSpeed', 'accel', 'turnRate', 'maxHp', 'massRatio', 'rearEndStability', 'brakeFriction',
   'handbrakeSlide', 'skidThreshold', 'antiStrength', 'colorHex', 'widthMeters', 'lengthMeters', 'heightMeters', 'specialAction',
@@ -27,7 +27,7 @@ const catIdx = args.indexOf('--category');
 const categoryArg = catIdx >= 0 ? args.splice(catIdx, 2)[1] : null;
 const [srcArg, outArg] = args;
 if (!srcArg) {
-  console.error('使い方: check_source.mjs <ソースディレクトリ> [出力ディレクトリ] [--category vehicles|characters|props|items]');
+  console.error('使い方: check_source.mjs <ソースディレクトリ> [出力ディレクトリ] [--category vehicles|characters|items]');
   process.exit(2);
 }
 
@@ -211,7 +211,7 @@ const overrideSuffix = config.display ? '（display 上書きあり）' : '（1p
 const sizeLine =
   category === 'vehicles'
     ? `  表示サイズ: 幅 ${display.widthMeters.toFixed(2)}m × 全長 ${display.lengthMeters.toFixed(2)}m × 高さ ${display.heightMeters.toFixed(2)}m${overrideSuffix}`
-    : '  表示サイズ: カテゴリ固有の縮尺（人物は幅 1.35m・アイテムは最大辺 1.05m・プロップは配置側の最大辺）、display で上書き可';
+    : '  表示サイズ: カテゴリ固有の縮尺（人物は幅 1.35m・アイテムは最大辺 1.05m）、display で上書き可';
 const lines = [
   `${category}/${id}  slicer=${config.slicer}  4view ${sheet.width}x${sheet.height}  色数 ${colors.size}`,
   `  ビュー: TOP ${r.top.width}x${r.top.height} / SIDE ${r.side.width}x${r.side.height} / FRONT ${r.front.width}x${r.front.height} / BACK ${r.back.width}x${r.back.height}`,

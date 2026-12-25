@@ -107,7 +107,7 @@ describe('placeSlicesInFrame (描画枠への配置)', () => {
 
 describe('buildSlicesFromSheet', () => {
   it('cook: 背景除去 → 分割 → 上部基準 fit → 輪郭置換 → carveSlices（描画枠省略時は外接範囲）', () => {
-    const result = buildSlicesFromSheet(BOX_SHEET, resolveSpriteConfig('props', undefined));
+    const result = buildSlicesFromSheet(BOX_SHEET, resolveSpriteConfig('items', undefined));
     const expected = carveSlices(
       { top: solid(6, 10), side: solid(10, 4), front: solid(6, 4), back: solid(6, 4) },
       { shade: 0.2 },
@@ -117,7 +117,7 @@ describe('buildSlicesFromSheet', () => {
   });
 
   it('legacy: 既存 blueprint と同じ viewsToSlices + 減色で、描画枠へ配置する', () => {
-    const cfg = resolveSpriteConfig('props', {
+    const cfg = resolveSpriteConfig('items', {
       sprite: { slicer: 'legacy', frame: { sliceW: 8, sliceH: 12, sliceCount: 5 } },
     });
     const result = buildSlicesFromSheet(BOX_SHEET, cfg);
@@ -134,12 +134,12 @@ describe('readSpriteSources (assets_src/<cat>/<id>/ の走査)', () => {
       path.join(root, 'vehicles', 'taxi', 'taxi.json'),
       JSON.stringify({ sprite: { bakeUiIcon: true } }),
     );
-    fs.mkdirSync(path.join(root, 'props', 'bench'), { recursive: true });
-    writePng(path.join(root, 'props', 'bench', 'bench_4view.png'), BOX_SHEET);
-    fs.mkdirSync(path.join(root, 'props', 'no_sheet'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'items', 'bench'), { recursive: true });
+    writePng(path.join(root, 'items', 'bench', 'bench_4view.png'), BOX_SHEET);
+    fs.mkdirSync(path.join(root, 'items', 'no_sheet'), { recursive: true });
 
-    const sources = readSpriteSources(root, ['vehicles', 'props']);
-    expect(sources.map((s) => `${s.category}/${s.id}`)).toEqual(['vehicles/taxi', 'props/bench']);
+    const sources = readSpriteSources(root, ['vehicles', 'items']);
+    expect(sources.map((s) => `${s.category}/${s.id}`)).toEqual(['vehicles/taxi', 'items/bench']);
     expect(sources[0].config.bakeUiIcon).toBe(true);
     expect(sources[1].config.slicer).toBe('cook');
     expect(sources[0].sheet.width).toBe(BOX_SHEET.width);
@@ -173,7 +173,7 @@ describe('buildBlueprintSource (blueprint → assets_src 書き出し)', () => {
   it('書き出した 4面図と設定から再生成したスライスは、blueprint から直接生成した現行スライスとバイト一致する', () => {
     const bp = paddedBlueprint();
     const src = buildBlueprintSource(bp, {});
-    const rebuilt = buildSlicesFromSheet(src.sheet, resolveSpriteConfig('props', { sprite: src.sprite }));
+    const rebuilt = buildSlicesFromSheet(src.sheet, resolveSpriteConfig('items', { sprite: src.sprite }));
     const direct = quantizeCanvas(viewsToSlices(bp.views, bp.dims).sheet);
     expect(Array.from(rebuilt.sheet.data)).toEqual(Array.from(direct.data));
   });
@@ -181,15 +181,15 @@ describe('buildBlueprintSource (blueprint → assets_src 書き出し)', () => {
 
 describe('assets_src/<cat>/<id>/ から生成したスライスは public/assets の現行スライスとバイト一致する', () => {
   const ROOT = process.cwd();
-  const sources = readSpriteSources(path.join(ROOT, 'assets_src'), ['vehicles', 'characters', 'props', 'items']).filter(
+  const sources = readSpriteSources(path.join(ROOT, 'assets_src'), ['vehicles', 'characters', 'items']).filter(
     (s) => s.config.slicer === 'legacy',
   );
   const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets', 'assets_atlas_meta.json'), 'utf8')) as {
     assets: Record<string, { path: string; sliceW: number; sliceH: number; sliceCount: number }>;
   };
 
-  it('blueprint 由来のスプライト (提供 4面図で置き換えた車両・sedan 統合分を除く 30 体) がソース化されている', () => {
-    expect(sources).toHaveLength(30);
+  it('blueprint 由来のスプライト (提供 4面図で置き換えた車両・sedan 統合分を除く 15 体) がソース化されている', () => {
+    expect(sources).toHaveLength(15);
   });
 
   it.each(sources.map((s) => [`${s.category}/${s.id}`, s] as const))('%s', (key, source) => {

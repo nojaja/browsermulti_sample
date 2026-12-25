@@ -189,17 +189,7 @@ describe('Sprite Stacking Asset Pipeline', () => {
 
   it('全キャラクターの通常状態と倒れ状態 (_downed) のスライスシート・4面図が揃っていること', () => {
     const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets', ATLAS_META_FILENAME), 'utf-8'));
-    const charIds = [
-      'player_sky',
-      'player_rose',
-      'player_green',
-      'player_yellow',
-      'player_purple',
-      'player_orange',
-      'ped_suit',
-      'ped_casual',
-      'police_officer',
-    ];
+    const charIds = ['player', 'ped_suit', 'ped_casual', 'police_officer'];
     for (const id of charIds) {
       expect(fs.existsSync(path.join(ROOT, 'assets_src', 'characters', id, `${id}_4view.png`))).toBe(true);
       expect(fs.existsSync(path.join(ROOT, 'public', 'assets', 'characters', `${id}_slices.png`))).toBe(true);
@@ -337,9 +327,9 @@ describe('Sprite Stacking Asset Pipeline', () => {
     }
     expect(rocketColors.size).toBeGreaterThanOrEqual(3);
 
-    // player_green は陰影・肩・顔等のディテールで 4色以上・自然な身長(20層)を持つこと
+    // player は陰影・肩・顔等のディテールで 4色以上・自然な身長(20層)を持つこと
     const playerPng = PNG.sync.read(
-      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'characters', 'player_green_slices.png')),
+      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'characters', 'player_slices.png')),
     );
     expect(playerPng.width / playerPng.height).toBe(20);
     const playerColors = new Set<string>();

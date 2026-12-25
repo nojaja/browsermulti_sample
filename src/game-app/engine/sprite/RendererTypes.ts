@@ -46,7 +46,7 @@ export function computeWalkCycleRate(speed: number): number {
 }
 
 /**
- * 表示幅から決めた縮尺でのスタック表示サイズ（静的プロップ・アイテム用）
+ * 表示幅から決めた縮尺でのスタック表示サイズ（アイテム用）
  * @param meta スライスシートのメタ情報
  * @param pxToMeters 1px あたりの長さ [m]
  * @returns 表示サイズ（<id>.json の display で上書き可能）
