@@ -16,6 +16,8 @@ description: 作業完了時に品質ゲート(npm run qa)を設定変更・除�
 個別のツールのみを実行して完了とみなさず、原則としてローカルでは **`npm run qa`**（`node scripts/qa_runner.mjs`）、CI では **`npm run qa:ci`**（`node scripts/qa_runner.mjs --ci`）を実行する。
 他スキルに一部コマンド（例: `type-check` / `lint` / `test` のみ）しか記載されていない場合も、最終完了ゲートとして必ず `npm run qa` を実行する。
 
+`qa:ci` は重要箇所の抜粋版で、`test:dedup` / `audit:deps` / `docs` を省き、`test:ci` の代わりに重要テスト `test:ci:core`（`tests/setup/ciCoreTests.ts` の一覧）を実行する。完了判定には使わず、必ず `npm run qa` を通す。
+
 `qa_runner.mjs` は成功時に1行サマリー＋テスト/カバレッジ要点のみ出力し、失敗時のみ詳細ログを標準エラー出力する（完全ログ: `.cache/qa-last.log`、全出力確認: `npm run qa -- --verbose`）。
 
 | コマンド | 検証内容 |
@@ -27,7 +29,7 @@ description: 作業完了時に品質ゲート(npm run qa)を設定変更・除�
 | `npm run cpd` | `jscpd` コード重複検出（`--min-lines 5 --min-tokens 50 --threshold 0`） |
 | `npm run test:dedup` | `vitest-dedup` 重複テスト・パラメータ化候補検出 |
 | `npm run test:ci` | 単体テスト + カバレッジ（50%未満で失敗） |
-| `npm run audit:deps` | 脆弱性チェック（`npm audit --audit-level=moderate` ※ローカルのみ、`qa:ci` 除外） |
+| `npm run audit:deps` | 脆弱性チェック（`npm audit --audit-level=moderate`） |
 | `npm run build` | 本番ビルド・バンドル生成 |
 | `npm run docs` | tsdoc-markdown API ドキュメント生成（`docs/tsdoc-md/`） |
 

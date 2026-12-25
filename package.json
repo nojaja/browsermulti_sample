@@ -29,6 +29,7 @@
     "test:fast": "node scripts/run_bin.mjs vitest run --changed",
     "test:watch": "node scripts/run_bin.mjs vitest",
     "test:ci": "node scripts/run_bin.mjs vitest run --coverage",
+    "test:ci:core": "node scripts/run_bin.mjs vitest run --config vitest.ci.config.ts",
     "test:stretch": "node scripts/run_bin.mjs vitest run --config vitest.stretch.config.ts tests/stretch",
     "pretype-check": "npm run assets:data",
     "type-check": "tsc --noEmit",

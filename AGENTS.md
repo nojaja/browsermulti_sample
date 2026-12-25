@@ -79,6 +79,7 @@
 | `npm run depcruise` / `npm run cpd` / `npm run test:dedup` | 依存関係境界 / コード重複 / 重複テスト検査 |
 | `npm run docs` | tsdoc-markdown API リファレンス生成（`docs/tsdoc-md/`） |
 | **`npm run qa`** | **作業完了時の必須一括品質ゲート**（上記＋`test:ci`・`audit:deps`・`build`・`docs` を一括実行） |
+| `npm run qa:ci` | GitHub Actions 用の抜粋版（静的検査＋重要テスト `test:ci:core`＋`build`）。全テストは実行しないため、完了判定には `npm run qa` を使う |
 
 > [!NOTE]
 > ミューテーションテスト（`npm run test:mutation` ほか分割コマンド）の詳細は [README.md](./README.md) を参照してください。
