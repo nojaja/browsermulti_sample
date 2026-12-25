@@ -8,11 +8,7 @@ import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld, runWorld } from './h
 describe('歩行者NPCの埋没スポーン防止と停滞脱出', () => {
   it('findWalkableSpawnPoint は isPointBlocked が true の地点および歩道外をスポーン候補から除外する', () => {
     const { world } = makeRoadGraphWorld(crossRoads(true));
-    const spawner = new TrafficSpawner(
-      world,
-      world.npcManager,
-      vi.fn(),
-    ) as unknown as {
+    const spawner = new TrafficSpawner(world, world.npcManager, vi.fn()) as unknown as {
       findWalkableSpawnPoint: (
         anchor: { x: number; y: number },
         seed: number,
@@ -160,7 +156,10 @@ describe('歩行者NPCの埋没スポーン防止と停滞脱出', () => {
     const blockedLeft = { x: truck.x, y: truck.y + 2.0 };
     const blockedRight = { x: truck.x, y: truck.y - 2.0 };
     vi.spyOn(world, 'isPointBlocked').mockImplementation((x, y) => {
-      return Math.hypot(x - blockedLeft.x, y - blockedLeft.y) < 0.8 || Math.hypot(x - blockedRight.x, y - blockedRight.y) < 0.8;
+      return (
+        Math.hypot(x - blockedLeft.x, y - blockedLeft.y) < 0.8 ||
+        Math.hypot(x - blockedRight.x, y - blockedRight.y) < 0.8
+      );
     });
 
     world.npcManager.step(0.1);

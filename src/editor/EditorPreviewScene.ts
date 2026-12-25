@@ -40,6 +40,18 @@ export interface EditorPreviewSceneOptions {
 }
 
 /**
+ * 中心が半径以内にあるチャンクの番号（1 軸分、小さい順）
+ * @param count チャンクの数
+ * @param at 注視点の座標 (m)
+ * @param radiusMeters 対象半径 (m)
+ * @returns チャンクの番号
+ */
+function nearbyChunkIndices(count: number, at: number, radiusMeters: number): number[] {
+  const all = Array.from({ length: count }, (_, i) => i);
+  return all.filter((i) => Math.abs((i + 0.5) * CHUNK_METERS - at) <= radiusMeters);
+}
+
+/**
  * 指定半径（チェビシェフ距離）以内のチャンクだけを列挙する
  * @param project 対象プロジェクト
  * @param x 注視点の X 座標 (m)
@@ -47,44 +59,35 @@ export interface EditorPreviewSceneOptions {
  * @param radiusMeters 対象半径 (m)
  * @returns 描画用メッシュの構築対象キー集合
  */
-function nearbyChunkKeys(
-  project: MapProject,
-  x: number,
-  y: number,
-  radiusMeters = CHUNK_CULL_RADIUS_METERS,
-): Set<string> {
-  const keys = new Set<string>();
-  const { chunksX, chunksY } = project.spec;
-  const minCx = Math.max(0, Math.floor((x - radiusMeters) / CHUNK_METERS));
-  const maxCx = Math.min(chunksX - 1, Math.floor((x + radiusMeters) / CHUNK_METERS));
-  const minCy = Math.max(0, Math.floor((y - radiusMeters) / CHUNK_METERS));
-  const maxCy = Math.min(chunksY - 1, Math.floor((y + radiusMeters) / CHUNK_METERS));
-  for (let cy = minCy; cy <= maxCy; cy++) {
-    const centerY = (cy + 0.5) * CHUNK_METERS;
-    if (Math.abs(centerY - y) > radiusMeters) continue;
-    for (let cx = minCx; cx <= maxCx; cx++) {
-      const centerX = (cx + 0.5) * CHUNK_METERS;
-      if (Math.abs(centerX - x) <= radiusMeters) keys.add(`${cx},${cy}`);
-    }
-  }
-  return keys;
+function nearbyChunkKeys(project: MapProject, x: number, y: number, radiusMeters: number): Set<string> {
+  const columns = nearbyChunkIndices(project.spec.chunksX, x, radiusMeters);
+  const rows = nearbyChunkIndices(project.spec.chunksY, y, radiusMeters);
+  return new Set(rows.flatMap((cy) => columns.map((cx) => `${cx},${cy}`)));
+}
+
+/**
+ * チャンク同士のチェビシェフ距離
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param focus 注視点のチャンク
+ * @returns 距離 [チャンク]
+ */
+function chunkDistance(cx: number, cy: number, focus: PreviewRequest): number {
+  return Math.max(Math.abs(cx - focus.cx), Math.abs(cy - focus.cy));
 }
 
 /**
  * チャンクキー配列を注視点チャンクからのチェビシェフ距離が近い順に並べる
  * @param keys チャンクキー集合
- * @param focusCx 注視チャンク X
- * @param focusCy 注視チャンク Y
+ * @param focus 注視点のチャンク
  * @returns 距離順のキー配列
  */
-function sortKeysByDistance(keys: Iterable<string>, focusCx: number, focusCy: number): string[] {
-  return [...keys].sort((a, b) => {
-    const [ax, ay] = a.split(',').map(Number);
-    const [bx, by] = b.split(',').map(Number);
-    const da = Math.max(Math.abs(ax - focusCx), Math.abs(ay - focusCy));
-    const db = Math.max(Math.abs(bx - focusCx), Math.abs(by - focusCy));
-    return da - db;
+function sortKeysByDistance(keys: Iterable<string>, focus: PreviewRequest): string[] {
+  const items = [...keys].map((key) => {
+    const [cx, cy] = key.split(',').map(Number);
+    return { key, distance: chunkDistance(cx, cy, focus) };
   });
+  return items.sort((a, b) => a.distance - b.distance).map(({ key }) => key);
 }
 
 /**
@@ -282,22 +285,7 @@ export class EditorPreviewScene {
       await this.updateRangeProgressive(request, missing, retained, signal);
       return;
     }
-    const append = this.displayed !== null;
-    const next = new THREE.Group();
-    try {
-      if (missing.size > 0) {
-        await populateV3SceneGroup(next, request.project, {
-          ...this.options,
-          chunkKeysFilter: missing,
-          skipWorldBorder: append,
-          preview: { cache: this.cache, append, signal },
-        });
-      }
-      signal.throwIfAborted();
-      this.commitRange(next, retained, append);
-    } finally {
-      releasePreviewGroup(next, this.group);
-    }
+    await this.appendChunks(request, missing, retained, signal);
     this.displayed = request;
     this.onReady(this.group);
   }
@@ -315,37 +303,44 @@ export class EditorPreviewScene {
     retained: Set<string>,
     signal: AbortSignal,
   ): Promise<void> {
-    const ordered = sortKeysByDistance(missing, request.cx, request.cy);
-    for (const key of ordered) {
+    for (const key of sortKeysByDistance(missing, request)) {
       signal.throwIfAborted();
-      const append = this.displayed !== null || this.loadedKeys.size > 0;
-      const next = new THREE.Group();
-      try {
+      await this.appendChunks(request, new Set([key]), new Set([...this.loadedKeys, key]), signal);
+      this.onReady(this.group);
+    }
+    this.commitRange(new THREE.Group(), retained, true);
+    this.displayed = request;
+  }
+
+  /**
+   * チャンクを構築して現在のシーンへ取り付け、保持しないチャンクを外す
+   * @param request 最新の描画対象
+   * @param keys 構築するチャンク（空なら外すだけ）
+   * @param keep 取り付け後に保持するキー
+   * @param signal 中断通知
+   */
+  private async appendChunks(
+    request: PreviewRequest,
+    keys: Set<string>,
+    keep: Set<string>,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const append = this.displayed !== null || this.loadedKeys.size > 0;
+    const next = new THREE.Group();
+    try {
+      if (keys.size > 0) {
         await populateV3SceneGroup(next, request.project, {
           ...this.options,
-          chunkKeysFilter: new Set([key]),
+          chunkKeysFilter: keys,
           skipWorldBorder: append,
           preview: { cache: this.cache, append, signal },
         });
-        signal.throwIfAborted();
-        const keep = new Set(this.loadedKeys);
-        keep.add(key);
-        this.commitRange(next, keep, append);
-      } finally {
-        releasePreviewGroup(next, this.group);
       }
-      this.onReady(this.group);
+      signal.throwIfAborted();
+      this.commitRange(next, keep, append);
+    } finally {
+      releasePreviewGroup(next, this.group);
     }
-    const retired = new THREE.Group();
-    const entries = this.chunkEntries().filter(({ cx, cy, group }) => {
-      if (retained.has(`${cx},${cy}`)) return true;
-      retired.add(group);
-      return false;
-    });
-    this.group.userData.v3ChunkEntries = entries;
-    this.loadedKeys = new Set([...this.loadedKeys].filter((k) => retained.has(k)));
-    this.displayed = request;
-    releasePreviewGroup(retired, this.group);
   }
 
   /**
@@ -379,16 +374,9 @@ export class EditorPreviewScene {
    * @returns 照明の構築完了
    */
   private async addNightLighting(request: PreviewRequest, signal: AbortSignal): Promise<void> {
-    /**
-     * 注視チャンクに近い光から構築するための距離
-     * @param entry 対象チャンク
-     * @returns 注視チャンクとのチェビシェフ距離
-     */
-    const distance = (entry: V3ChunkRenderEntry) =>
-      Math.max(Math.abs(entry.cx - request.cx), Math.abs(entry.cy - request.cy));
-    const entries = this.chunkEntries()
-      .slice()
-      .sort((a, b) => distance(a) - distance(b));
+    const entries = [...this.chunkEntries()].sort(
+      (a, b) => chunkDistance(a.cx, a.cy, request) - chunkDistance(b.cx, b.cy, request),
+    );
     for (const entry of entries) {
       if (signal.aborted) return;
       const glow = entry.nightGlow;

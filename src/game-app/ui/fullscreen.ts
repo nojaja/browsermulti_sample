@@ -17,9 +17,7 @@ interface WebkitFullscreenElement {
  * @param doc 対象 Document（既定はグローバル document）
  * @returns フルスクリーン要求が可能なら true
  */
-export function isFullscreenSupported(
-  doc: Document | undefined = typeof document !== 'undefined' ? document : undefined,
-): boolean {
+export function isFullscreenSupported(doc: Document | undefined = globalThis.document): boolean {
   if (!doc) return false;
   const wkDoc = doc as Document & WebkitFullscreenDocument;
   const enabled = Boolean(doc.fullscreenEnabled || wkDoc.webkitFullscreenEnabled);
@@ -37,12 +35,9 @@ export function isFullscreenSupported(
  * @param doc 対象 Document（既定はグローバル document）
  * @returns フルスクリーン中なら true
  */
-export function isFullscreenActive(
-  doc: Document | undefined = typeof document !== 'undefined' ? document : undefined,
-): boolean {
-  if (!doc) return false;
-  const wkDoc = doc as Document & WebkitFullscreenDocument;
-  return Boolean(doc.fullscreenElement ?? wkDoc.webkitFullscreenElement);
+export function isFullscreenActive(doc: Document | undefined = globalThis.document): boolean {
+  const wkDoc = doc as (Document & WebkitFullscreenDocument) | undefined;
+  return Boolean(wkDoc?.fullscreenElement ?? wkDoc?.webkitFullscreenElement);
 }
 
 /**
@@ -55,7 +50,7 @@ export function isFullscreenActive(
  */
 export function shouldShowFullscreenControl(
   _isTouchDevice: boolean,
-  doc: Document | undefined = typeof document !== 'undefined' ? document : undefined,
+  doc: Document | undefined = globalThis.document,
 ): boolean {
   return isFullscreenSupported(doc);
 }
@@ -98,30 +93,22 @@ async function exitNativeFullscreen(doc: Document): Promise<void> {
     await doc.exitFullscreen();
     return;
   }
-  if (typeof wkDoc.webkitExitFullscreen === 'function') {
-    await wkDoc.webkitExitFullscreen();
-  }
+  await wkDoc.webkitExitFullscreen?.();
 }
 
 /**
  * 処理名: ネイティブフルスクリーン要求
  * 処理概要: 標準または WebKit プレフィックス付きのフルスクリーン開始 API を呼び出す。
  * 実装理由: トグル処理の分岐を浅く保ち、各ブラウザ API 差異を吸収するため。
- * @param doc 対象 Document
- * @returns 要求が成功すれば true
+ * @param doc 対象 Document（isFullscreenSupported を満たすもの）
  */
-async function requestNativeFullscreen(doc: Document): Promise<boolean> {
-  const root = doc.documentElement as (HTMLElement & WebkitFullscreenElement) | null;
-  if (!root) return false;
+async function requestNativeFullscreen(doc: Document): Promise<void> {
+  const root = doc.documentElement as HTMLElement & WebkitFullscreenElement;
   if (typeof root.requestFullscreen === 'function') {
-    await root.requestFullscreen({ navigationUI: 'hide' } as FullscreenOptions);
-    return true;
+    await root.requestFullscreen({ navigationUI: 'hide' });
+    return;
   }
-  if (typeof root.webkitRequestFullscreen === 'function') {
-    await root.webkitRequestFullscreen();
-    return true;
-  }
-  return false;
+  await root.webkitRequestFullscreen?.();
 }
 
 /**
@@ -131,16 +118,15 @@ async function requestNativeFullscreen(doc: Document): Promise<boolean> {
  * @param doc 対象 Document（既定はグローバル document）
  * @returns 操作後にフルスクリーン状態になっていれば true、解除・失敗時は false
  */
-export async function toggleDocumentFullscreen(
-  doc: Document | undefined = typeof document !== 'undefined' ? document : undefined,
-): Promise<boolean> {
+export async function toggleDocumentFullscreen(doc: Document | undefined = globalThis.document): Promise<boolean> {
   if (!doc || !isFullscreenSupported(doc)) return false;
   try {
     if (isFullscreenActive(doc)) {
       await exitNativeFullscreen(doc);
       return false;
     }
-    return await requestNativeFullscreen(doc);
+    await requestNativeFullscreen(doc);
+    return true;
   } catch {
     return false;
   }

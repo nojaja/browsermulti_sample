@@ -2,7 +2,7 @@
  * カラスを驚かせる車両・人物の位置（visual_update_daytime_tokyo_spec §9.1）
  *
  * ワールドの車両（爆発したものを除く）・徒歩のプレイヤー・生きている歩行者から、半径内の最寄りを探す。
- * 毎フレーム呼ばれるので割り当てを行わない。
+ * 1 フレームに鳥の数だけ探すので、refresh で位置を連続した配列へ写しておき、探索はその配列だけを調べる。
  */
 
 import type { CrowThreat } from '../../domain/vfx/crows';
@@ -33,43 +33,67 @@ export interface CrowActorWorld {
   npcManager: { pedestrians: Iterable<Positioned & { alive: boolean }> };
 }
 
-/** 探索の途中結果 */
-interface NearestState {
-  bestSq: number;
-  found: boolean;
-}
+/** 鳥が驚く相手の位置の写し（x, y の順に詰める） */
+class ThreatSnapshot {
+  private xy = new Float64Array(512);
+  private count = 0;
 
-/**
- * 1 つの候補を調べ、より近ければ書き込む
- * @param p 候補
- * @param x 中心 X
- * @param y 中心 Y
- * @param st 途中結果
- * @param out 出力先
- */
-function consider(p: Positioned, x: number, y: number, st: NearestState, out: CrowThreat): void {
-  const dx = p.x - x;
-  const dy = p.y - y;
-  const d = dx * dx + dy * dy;
-  if (d > st.bestSq) return;
-  st.bestSq = d;
-  st.found = true;
-  out.x = p.x;
-  out.y = p.y;
-}
+  /**
+   * 驚く相手なら位置を足す
+   * @param p 位置
+   * @param isThreat 驚く相手か
+   */
+  private add(p: Positioned, isThreat: boolean): void {
+    if (!isThreat) return;
+    const at = this.count * 2;
+    if (at === this.xy.length) {
+      const grown = new Float64Array(at * 2);
+      grown.set(this.xy);
+      this.xy = grown;
+    }
+    this.xy[at] = p.x;
+    this.xy[at + 1] = p.y;
+    this.count++;
+  }
 
-/**
- * 爆発していない車両・徒歩のプレイヤー・生きている歩行者を調べる
- * @param world ワールド
- * @param x 中心 X
- * @param y 中心 Y
- * @param st 途中結果
- * @param out 出力先
- */
-function scanActors(world: CrowActorWorld, x: number, y: number, st: NearestState, out: CrowThreat): void {
-  for (const v of world.vehicles.values()) if (!v.exploded) consider(v, x, y, st, out);
-  for (const p of world.players.values()) if (p.alive && !p.vehicleId) consider(p, x, y, st, out);
-  for (const ped of world.npcManager.pedestrians) if (ped.alive) consider(ped, x, y, st, out);
+  /**
+   * 爆発していない車両・徒歩のプレイヤー・生きている歩行者を写し直す
+   * @param world ワールド（無ければ空にする）
+   */
+  collect(world: CrowActorWorld | null): void {
+    this.count = 0;
+    if (!world) return;
+    for (const v of world.vehicles.values()) this.add(v, !v.exploded);
+    for (const p of world.players.values()) this.add(p, p.alive && !p.vehicleId);
+    for (const ped of world.npcManager.pedestrians) this.add(ped, ped.alive);
+  }
+
+  /**
+   * 半径内（ちょうどを含む）の最寄りを探す。同じ距離なら後から足した方
+   * @param x 中心 X
+   * @param y 中心 Y
+   * @param radius 半径
+   * @param out 出力先
+   * @returns 見つかれば true
+   */
+  findNearest(x: number, y: number, radius: number, out: CrowThreat): boolean {
+    const { xy } = this;
+    const end = this.count * 2;
+    let bestSq = radius * radius;
+    let best = -1;
+    for (let i = 0; i < end; i += 2) {
+      const dx = xy[i] - x;
+      const dy = xy[i + 1] - y;
+      const d = dx * dx + dy * dy;
+      if (d > bestSq) continue;
+      bestSq = d;
+      best = i;
+    }
+    if (best < 0) return false;
+    out.x = xy[best];
+    out.y = xy[best + 1];
+    return true;
+  }
 }
 
 /** 集める走っている車両の上限 */
@@ -106,7 +130,8 @@ function collectMovers(world: CrowActorWorld | null, movers: VehicleFootprint[])
  * @returns 探索元
  */
 export function createCrowActorSource(getWorld: () => CrowActorWorld | null): BirdActorSource {
-  const st: NearestState = { bestSq: 0, found: false };
+  const threats = new ThreatSnapshot();
+  let ready = false;
   const movers: VehicleFootprint[] = Array.from({ length: MAX_MOVERS }, () => ({
     x: 0,
     y: 0,
@@ -116,11 +141,15 @@ export function createCrowActorSource(getWorld: () => CrowActorWorld | null): Bi
     speed: 0,
   }));
   let moverCount = 0;
+  /** 今のフレームの車両・人物の位置と、走っている車両を集め直す */
+  const refresh = (): void => {
+    const world = getWorld();
+    moverCount = collectMovers(world, movers);
+    threats.collect(world);
+    ready = true;
+  };
   return {
-    /** 今のフレームの走っている車両を集め直す */
-    refresh() {
-      moverCount = collectMovers(getWorld(), movers);
-    },
+    refresh,
     /**
      * その点が走っている車両の下か
      * @param x 点 X
@@ -137,7 +166,7 @@ export function createCrowActorSource(getWorld: () => CrowActorWorld | null): Bi
       return false;
     },
     /**
-     * 半径内で最寄りの車両・人物を探す
+     * 半径内で最寄りの車両・人物を探す（位置は最後の refresh の時点。まだ一度も集めていなければ集める）
      * @param x 中心 X
      * @param y 中心 Y
      * @param radius 半径
@@ -145,12 +174,8 @@ export function createCrowActorSource(getWorld: () => CrowActorWorld | null): Bi
      * @returns 見つかれば true
      */
     findNearest(x, y, radius, out) {
-      const world = getWorld();
-      if (!world) return false;
-      st.bestSq = radius * radius;
-      st.found = false;
-      scanActors(world, x, y, st, out);
-      return st.found;
+      if (!ready) refresh();
+      return threats.findNearest(x, y, radius, out);
     },
   };
 }

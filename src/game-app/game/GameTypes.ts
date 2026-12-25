@@ -1,3 +1,4 @@
+import type { VehicleDoor } from '../../domain/vfx/vehicleDoors';
 import type { MapId } from '../../map/MapSpecs';
 import type { WeaponId } from '../../map/MapTypes';
 import type vehiclesData from './data/vehicles.json';
@@ -117,6 +118,8 @@ export interface VehicleSpec {
   music?: VehicleMusicSpec;
   /** 分離砲塔のアタッチ設定（戦車など） */
   turret?: VehicleTurretSpec;
+  /** 扉の配置（灯火マスク <id>_lights.png の塗りから生成。先頭が運転席の扉。省略時は寸法から決める左右 1 枚ずつ） */
+  doors?: readonly VehicleDoor[];
   /** 牽引車のトレーラ連結設定（トラクタヘッドなど） */
   trailer?: VehicleTrailerSpec;
   /** セミトレーラ（単体走行・乗車不可）かどうか */

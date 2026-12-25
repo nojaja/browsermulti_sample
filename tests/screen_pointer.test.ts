@@ -62,7 +62,10 @@ describe('他プレイヤーの位置を指す矢印（Phase 7 フィードバ�
     expect(computeScreenPointer(0, 0, true, W, H, fresh()).mode).toBe('far');
   });
 
-  it.each([[0, 1], [5, 2]])('タッチ点数 %i の端末では頭上と画面端の矢印を %i 倍で表示する', (touchPoints, scale) => {
+  it.each([
+    [0, 1],
+    [5, 2],
+  ])('タッチ点数 %i の端末では頭上と画面端の矢印を %i 倍で表示する', (touchPoints, scale) => {
     vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: touchPoints });
     const root = document.createElement('div');
     const overlay = new PlayerPointerOverlay(root, 4);

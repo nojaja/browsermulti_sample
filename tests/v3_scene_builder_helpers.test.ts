@@ -4,6 +4,9 @@ import { projectElevatedTrianglesToGround } from '../src/domain/placement/projec
 import type { StreetDressingPlan } from '../src/domain/placement/streetDressing';
 import type { StreetLightPlacement } from '../src/domain/placement/streetLights';
 import type { TactileTile } from '../src/domain/placement/tactilePaving';
+import { sleeperColors } from '../src/map/RailFinish';
+import { createRoadLayerMaterials } from '../src/map/RoadSurfaceLayers';
+import { addSingleChunkMesh } from '../src/map/scene/ChunkMeshes';
 import type { buildPreviewSceneDescriptor } from '../src/map/V3RuntimeBridge';
 import {
   addChunkedTintMesh,
@@ -275,6 +278,10 @@ describe('buildSceneShadowField', () => {
 });
 
 describe('splitEnvByChunk（沿道の飾り）', () => {
+  it('何も置くものが無ければチャンクを作らない', () => {
+    expect(splitEnvByChunk(emptyEnv()).size).toBe(0);
+  });
+
   it('日除けと同じ番号の入口だけを同じチャンクに入れ、公園の木が無い環境も扱える', () => {
     const dressing = {
       awnings: [
@@ -413,6 +420,62 @@ describe('updateV3SceneCulling', () => {
     updateV3SceneCulling(world, 1000, 1000, 0);
     expect(beyond.entry.grassGroup?.visible).toBe(false);
     expect(beyond.grass.visible).toBe(true);
+  });
+});
+
+describe('近景ディテールの距離カリング', () => {
+  it('チャンク中心から 360m までは細部を表示し、それより遠ければ隠す', () => {
+    const details = [0, 1].map(() => new THREE.Object3D());
+    const world = new THREE.Group();
+    world.userData.v3ChunkEntries = [
+      { cx: 5, cy: 5, centerX: 1100, centerY: 1100, group: new THREE.Group(), detailObjects: details },
+    ];
+    updateV3SceneCulling(world, 1100 - 360, 1100, 0);
+    expect(details.map((d) => d.visible)).toEqual([true, true]);
+    updateV3SceneCulling(world, 1100, 1100 + 361, 0);
+    expect(details.map((d) => d.visible)).toEqual([false, false]);
+  });
+
+  it('描画範囲外のチャンクは丸ごと隠すだけで、中身の表示は書き換えない', () => {
+    const detail = new THREE.Object3D();
+    const group = new THREE.Group();
+    const world = new THREE.Group();
+    world.userData.v3ChunkEntries = [{ cx: 5, cy: 5, centerX: 1100, centerY: 1100, group, detailObjects: [detail] }];
+    updateV3SceneCulling(world, 1100 + 381, 1100, 0);
+    expect([group.visible, detail.visible]).toEqual([false, true]);
+  });
+});
+
+describe('addSingleChunkMesh', () => {
+  const verts = new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]);
+
+  it('頂点が無ければ何も足さない', () => {
+    const group = new THREE.Group();
+    addSingleChunkMesh(group, new Float32Array(0), new THREE.MeshBasicMaterial());
+    addSingleChunkMesh(group, undefined, new THREE.MeshBasicMaterial());
+    expect(group.children).toHaveLength(0);
+  });
+
+  it('枕木には木目の頂点色を、歩道には縁石の補間値を付け、ほかの路面には付けない', () => {
+    const group = new THREE.Group();
+    const sleeper = new THREE.MeshBasicMaterial({ name: 'railSleepers' });
+    addSingleChunkMesh(group, verts, sleeper);
+    addSingleChunkMesh(
+      group,
+      verts,
+      new THREE.MeshBasicMaterial({ name: 'road' }),
+      undefined,
+      undefined,
+      'roadSurface',
+    );
+    const { sidewalk } = createRoadLayerMaterials({ grain: true, mottle: false, sparkle: false }, verts);
+    addSingleChunkMesh(group, verts, sidewalk, undefined, undefined, 'sidewalkSurface');
+    const attributes = group.children.map((c) => Object.keys((c as THREE.Mesh).geometry.attributes));
+    expect(attributes[0]).toContain('color');
+    expect(attributes[1].sort()).toEqual(['normal', 'position']);
+    expect(attributes[2]).toContain('curbEdge');
+    const colors = (group.children[0] as THREE.Mesh).geometry.getAttribute('color').array;
+    expect(Array.from(colors)).toEqual(Array.from(sleeperColors(verts)));
   });
 });
 

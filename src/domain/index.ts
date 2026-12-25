@@ -53,11 +53,11 @@ export {
   type ProceduralBuildingLayer,
   type ProceduralEnvironmentResult,
   precomputeMapProject,
-  type RetainingWallDescriptor,
   type RoofShape,
   type StructureKind,
   type WaterShoreCurveDescriptor,
 } from './placement/proceduralStructures';
+export type { RetainingWallDescriptor } from './schema/mapSchema';
 export { evaluateEdgeCenterline, quadraticBezierPoint, type Vec2 } from './road/centerline';
 export {
   type EdgeCrossing,
@@ -66,6 +66,7 @@ export {
   nearestPointOnEdge,
   splitEdgeAtPoint,
   splitEdgesAtCrossings,
+  uniqueId,
 } from './road/graphNormalize';
 export { buildProjectTerrainSurface, collectGroundCorridors, getProjectTerrainSurface } from './road/roadCorridor';
 export { type JunctionKind, type RoadLayout, resolveRoadLayout } from './road/roadLayout';

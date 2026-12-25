@@ -33,7 +33,7 @@ let poolTexture: THREE.DataTexture | null = null;
  * 光だまりのテクスチャ（中心 1 から縁 0 へ滑らかに消える）
  * @returns テクスチャ
  */
-function getPoolTexture(): THREE.DataTexture {
+export function getPoolTexture(): THREE.DataTexture {
   poolTexture ??= createFalloffTexture((u, v) => {
     const f = Math.max(0, 1 - Math.hypot(u * 2 - 1, v * 2 - 1));
     const s = f * f * (3 - 2 * f);
@@ -295,12 +295,7 @@ function drapePoolQuad(q: GlowQuad, groundAt: (x: number, y: number) => number):
       const q11 = pt(u1, v1);
       const q01 = pt(u0, v1);
       const subLift = computeSubQuadCrestLift(q00, q10, q11, q01, pt, u0, u1, v0, v1);
-      if (subLift > 0) {
-        q00[2] += subLift;
-        q10[2] += subLift;
-        q11[2] += subLift;
-        q01[2] += subLift;
-      }
+      for (const corner of [q00, q10, q11, q01]) corner[2] += subLift;
       out.push({
         ...q,
         corners: [q00, q10, q11, q01],
@@ -352,8 +347,7 @@ function computeSubQuadCrestLift(
     [u0, vm, (q00[2] + q01[2]) * 0.5],
   ];
   for (const [eu, ev, eLineZ] of edgeSamples) {
-    const diff = pt(eu, ev)[2] - eLineZ;
-    if (diff > subLift) subLift = diff;
+    subLift = Math.max(subLift, pt(eu, ev)[2] - eLineZ);
   }
   return subLift;
 }

@@ -6,7 +6,8 @@
  * CPU 側の標本化は WebGL の LINEAR・REPEAT と同じ双線形補間（テクセル中心 = (i + 0.5) / N）で行う。
  */
 
-import { smooth01, tiledValueNoise } from '../math/valueNoise';
+import { smoothstep } from '../math/scalar';
+import { tiledValueNoise } from '../math/valueNoise';
 
 /** ノイズテクスチャの一辺のテクセル数 */
 export const CLOUD_NOISE_SIZE = 256;
@@ -97,17 +98,6 @@ export function sampleCloudNoise(u: number, v: number): number {
   const c = texelMix(data, i0, j0 + 1);
   const d = texelMix(data, i0 + 1, j0 + 1);
   return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
-}
-
-/**
- * GLSL の smoothstep と同じ式
- * @param e0 下端
- * @param e1 上端
- * @param x 値
- * @returns 0〜1
- */
-function smoothstep(e0: number, e1: number, x: number): number {
-  return smooth01(Math.min(1, Math.max(0, (x - e0) / (e1 - e0))));
 }
 
 /**

@@ -23,10 +23,8 @@ export interface MapLintReport {
  */
 function isDrivableTile(map: CityMapData, idx: number): boolean {
   const t = map.tiles[idx];
-  if (t === TileType.ROAD) {
-    return !map.medianTiles || map.medianTiles[idx] === 0;
-  }
-  return t === TileType.SIDEWALK && (!map.sidewalkStyles || map.sidewalkStyles[idx] === 0);
+  if (t === TileType.ROAD) return map.medianTiles[idx] === 0;
+  return t === TileType.SIDEWALK && map.sidewalkStyles[idx] === 0;
 }
 
 /**
@@ -39,9 +37,7 @@ function isDrivableTile(map: CityMapData, idx: number): boolean {
  * @returns 高度遷移タイルの場合は true
  */
 function isTransitionTile(map: CityMapData, idx: number): boolean {
-  const isSlope = Boolean(map.slopeTiles && map.slopeTiles[idx] > 0);
-  const isElevated = Boolean(map.elevatedTiles && map.elevatedTiles[idx] > 0);
-  return isSlope || isElevated;
+  return map.slopeTiles[idx] > 0 || map.elevatedTiles[idx] > 0;
 }
 
 /**
@@ -58,20 +54,16 @@ function collectTileMetrics(map: CityMapData): {
 } {
   const { tiles } = map;
   let totalRoadTiles = 0;
-  let firstRoadIdx = -1;
   let drivableTiles = 0;
   let transitionTiles = 0;
 
-  for (let i = 0; i < tiles.length; i++) {
-    if (tiles[i] === TileType.ROAD) {
-      totalRoadTiles++;
-      if (firstRoadIdx === -1) firstRoadIdx = i;
-    }
+  for (const [i, tile] of tiles.entries()) {
+    if (tile === TileType.ROAD) totalRoadTiles++;
     if (isDrivableTile(map, i)) drivableTiles++;
     if (isTransitionTile(map, i)) transitionTiles++;
   }
 
-  return { totalRoadTiles, firstRoadIdx, drivableTiles, transitionTiles };
+  return { totalRoadTiles, firstRoadIdx: tiles.indexOf(TileType.ROAD), drivableTiles, transitionTiles };
 }
 
 /**
@@ -93,18 +85,14 @@ function enqueueRoadNeighbors(
   queue: Int32Array,
   tail: number,
 ): number {
-  const { width, height, tiles } = map;
+  const { width, tiles } = map;
   const tx = cur % width;
   const ty = Math.floor(cur / width);
-  const candidates = [
-    tx > 0 ? cur - 1 : -1,
-    tx < width - 1 ? cur + 1 : -1,
-    ty > 0 ? cur - width : -1,
-    ty < height - 1 ? cur + width : -1,
-  ];
   let next = tail;
-  for (const n of candidates) {
-    if (n !== -1 && !visited[n] && tiles[n] === TileType.ROAD) {
+  for (const n of [cur - 1, cur + 1, cur - width, cur + width]) {
+    // 行の端では左右の番号が前後の行へまたがるので、同じ行か同じ列のものだけを隣とみなす（地図の外は道路にならない）
+    const isAdjacent = Math.floor(n / width) === ty || n % width === tx;
+    if (isAdjacent && !visited[n] && tiles[n] === TileType.ROAD) {
       visited[n] = 1;
       queue[next++] = n;
     }
@@ -182,7 +170,7 @@ function hasShortMedianOnRoad(
 
   const mx = Math.floor((a.gridPos.x + b.gridPos.x) / 2);
   const my = Math.floor((a.gridPos.y + b.gridPos.y) / 2);
-  return Boolean(map.medianTiles && map.medianTiles[my * map.width + mx] > 0);
+  return map.medianTiles[my * map.width + mx] > 0;
 }
 
 /**
@@ -192,7 +180,6 @@ function hasShortMedianOnRoad(
  * @remarks R3/R4 の短区間エッジに不適切な中央分離帯が残っていないかを検査する。
  */
 function countShortMedianSegments(map: CityMapData): number {
-  if (!map.topology || !map.medianTiles) return 0;
   const anchorMap = new Map(map.topology.anchors.map((a) => [a.id, a]));
   let count = 0;
 
@@ -211,13 +198,13 @@ function countShortMedianSegments(map: CityMapData): number {
  * @remarks 街区配列内で同じアーキタイプが連続する最大回数を算出する。
  */
 function computeMaxConsecutiveArchetype(map: CityMapData): number {
-  if (!map.blocks || map.blocks.length === 0) return 0;
+  if (map.blocks.length === 0) return 0;
   let curRun = 1;
   let maxRun = 1;
   for (let i = 1; i < map.blocks.length; i++) {
     if (map.blocks[i].archetype === map.blocks[i - 1].archetype) {
       curRun++;
-      if (curRun > maxRun) maxRun = curRun;
+      maxRun = Math.max(maxRun, curRun);
     } else {
       curRun = 1;
     }

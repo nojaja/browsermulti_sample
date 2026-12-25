@@ -478,8 +478,8 @@ function pairTrims(ai: LayoutArm, aj: LayoutArm): [number, number] {
  * @returns 鉄道エッジのみ接続していれば true
  */
 function isRailOnlyNode(ctx: LayoutContext, nodeId: string): boolean {
-  const list = ctx.incident.get(nodeId);
-  return !!list && list.length > 0 && list.every((inc) => inc.edge.kind === 'rail');
+  // 接続の一覧は、接続するエッジがあるノードにだけある
+  return ctx.incident.get(nodeId)?.every((inc) => inc.edge.kind === 'rail') ?? false;
 }
 
 /**
@@ -489,10 +489,9 @@ function isRailOnlyNode(ctx: LayoutContext, nodeId: string): boolean {
  * @param isNoneNode 交差点なしノードか否か
  * @param isRailOnly 鉄道のみの接続・分岐点か否か
  */
-function assignTrims(arms: LayoutArm[], isNoneNode = false, isRailOnly = false): void {
+function assignTrims(arms: LayoutArm[], isNoneNode: boolean, isRailOnly: boolean): void {
   if (isRailOnly) {
     for (const arm of arms) {
-      arm.trim = 0;
       const at = pointAtDistance(arm.outward, 0);
       arm.mouth = at.point;
       arm.dir = at.tangent;
@@ -534,12 +533,10 @@ function mouthOffset(arm: LayoutArm, off: number): Vec2 {
  * @returns 曲線上の点列
  */
 function cornerCurve(p0: Vec2, c: Vec2 | null, p1: Vec2): Vec2[] {
-  const out: Vec2[] = [];
-  for (let k = 0; k <= CORNER_SEGMENTS; k++) {
+  return Array.from({ length: CORNER_SEGMENTS + 1 }, (_, k): Vec2 => {
     const t = k / CORNER_SEGMENTS;
-    out.push(c ? quadraticBezierPoint(p0, c, p1, t) : [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t]);
-  }
-  return out;
+    return c ? quadraticBezierPoint(p0, c, p1, t) : [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t];
+  });
 }
 
 interface CornerSpec {

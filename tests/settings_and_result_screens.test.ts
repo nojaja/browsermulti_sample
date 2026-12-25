@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_NIGHT_TUNING, type NightTuning } from '../src/domain/vfx/nightTuning';
-import type { GameSettings } from '../src/game-app/app/StorageService';
 import {
   buildKeyControlsHelpHtml,
   buildMaxGuestOptionsHtml,
@@ -15,6 +14,7 @@ import {
   type SettingsScreenContext,
   selectedAttr,
 } from '../src/game-app/app/screens/SettingsAndResultScreens';
+import type { GameSettings } from '../src/game-app/app/StorageService';
 import { START_TIME_LABELS, START_TIME_OPTIONS } from '../src/game-app/net/LobbyState';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 

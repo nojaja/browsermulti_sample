@@ -10,7 +10,6 @@ import {
 import { planRooftop, type RooftopPlan, roofFinishOf } from '../src/domain/placement/rooftopPlan';
 import { srgbHexToLinear } from '../src/domain/road/roadMarkings';
 import { FIXED_SUN } from '../src/domain/vfx/sunPath';
-import { getTimeOfDayPalette } from '../src/shared/LightingShadowSystem';
 import {
   AVIATION_BLINK_ON_SEC,
   AVIATION_BLINK_PERIOD_SEC,
@@ -32,6 +31,7 @@ import {
   buildRooftopShadowMesh,
   getRooftopShadowMaterial,
 } from '../src/map/WorldShadowBuilder';
+import { getTimeOfDayPalette } from '../src/shared/LightingShadowSystem';
 import { sliceProjectToChunks } from './helpers/testMapProject';
 import { readTestMapProject } from './helpers/testMaps';
 

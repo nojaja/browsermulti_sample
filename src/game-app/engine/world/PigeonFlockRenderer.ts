@@ -31,7 +31,7 @@ import { type CrowActorSource, disposeBirdMeshes, inEllipse } from './CrowFlockR
 
 /** ハトを轢く車両の探索も持つ探索元（visual_update_daytime_tokyo_spec §9.5） */
 export interface BirdActorSource extends CrowActorSource {
-  /** 今のフレームの走っている車両を集め直す（1 フレームに 1 回） */
+  /** 今のフレームの車両・人物の位置と走っている車両を集め直す（1 フレームに 1 回） */
   refresh(): void;
   /**
    * その点が走っている車両の下か（refresh で集めた車両）

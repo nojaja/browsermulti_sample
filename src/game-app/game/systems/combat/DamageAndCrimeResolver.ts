@@ -2,6 +2,7 @@ import { PLAYER_CONFIG, VEHICLES, WANTED_LEVELS, type WeaponId } from '../../con
 import { KillCause } from '../../rules/GameRules';
 import { formatKillMessage } from '../../rules/KillMessageFormatter';
 import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import { beginEjected } from '../vehicle/VehicleBoarding';
 
 export const PLAYER_CORPSE_DURATION_SEC = 20.0;
 
@@ -100,40 +101,26 @@ export class DamageAndCrimeResolver {
 
   /**
    * キルログ用攻撃者名解決。
-   * 攻撃者IDからプレイヤー名またはNPCロール名を解決し、警察キルの場合は '警察' を返す。
+   * 攻撃者IDからプレイヤー名またはNPCロール名を解決する（名前が無い撃破は、文面の側で警察によるものとして扱う）。
    * killPlayer の分岐と認知的複雑度を削減するため切り出している。
    * @param attackerId 攻撃者ID
-   * @param victimId 被害者ID
-   * @param cause キル要因
-   * @param detail キル詳細キー
    * @returns 表示用の攻撃者名（不明・環境死の場合は null）
    */
-  private resolveAttackerName(
-    attackerId: string | null,
-    victimId: string,
-    cause: KillCause,
-    detail?: string,
-  ): string | null {
-    const attacker = attackerId ? this.world.players.get(attackerId) : undefined;
+  private resolveAttackerName(attackerId: string | null): string | null {
+    if (!attackerId) return null;
+    const attacker = this.world.players.get(attackerId);
     if (attacker) return attacker.name;
 
-    if (attackerId) {
-      const npcPed = this.world.npcManager.pedestrians.find((ped) => ped.id === attackerId);
-      if (npcPed) {
-        const roleNames: Record<string, string> = {
-          cop: '警察',
-          swat_trooper: 'SWAT',
-          agent: '特殊エージェント',
-          soldier: '軍隊',
-          hansya_member: '反社勢',
-        };
-        return roleNames[npcPed.role] ?? '市民';
-      }
-    }
-
-    const isCopKill =
-      cause === KillCause.SUICIDE_OR_COP && attackerId !== victimId && detail !== 'water' && detail !== 'suicide';
-    return isCopKill ? '警察' : null;
+    const npcPed = this.world.npcManager.pedestrians.find((ped) => ped.id === attackerId);
+    if (!npcPed) return null;
+    const roleNames: Record<string, string> = {
+      cop: '警察',
+      swat_trooper: 'SWAT',
+      agent: '特殊エージェント',
+      soldier: '軍隊',
+      hansya_member: '反社勢',
+    };
+    return roleNames[npcPed.role] ?? '市民';
   }
 
   /**
@@ -166,9 +153,7 @@ export class DamageAndCrimeResolver {
         category: categoryByCause[cause] ?? 'kill_weapon',
       });
     }
-    if (this.world.rules.config.copsEnabled) {
-      this.addCrimeScore(attackerId, 50);
-    }
+    this.addCrimeScore(attackerId, 50);
   }
 
   /**
@@ -184,6 +169,7 @@ export class DamageAndCrimeResolver {
     victim.alive = false;
     victim.respawnTimer = PLAYER_CONFIG.respawnWaitSec;
     victim.pendingExit = false;
+    victim.boarding = null;
     victim.throwChargeSec = 0;
     this.world.playerCorpses.push({
       id: this.world.allocateEntityId('pcorpse'),
@@ -208,7 +194,7 @@ export class DamageAndCrimeResolver {
     const rewardPoints = this.world.rules.recordKill(attackerId, victim.id, cause, detail, victimWantedLevel);
     this.world.recentKills.push({ attackerId, victimId: victim.id, x: victim.x, y: victim.y });
 
-    const attackerName = this.resolveAttackerName(attackerId, victim.id, cause, detail);
+    const attackerName = this.resolveAttackerName(attackerId);
     const message = formatKillMessage({
       attackerName,
       victimName: victim.name,
@@ -254,6 +240,7 @@ export class DamageAndCrimeResolver {
     p.vx = 0;
     p.vy = 0;
     p.downed = false;
+    p.boarding = null;
     p.pendingExplosionKill = null;
     p.stunTimer = 0;
     p.stunCooldown = 0;
@@ -293,8 +280,7 @@ export class DamageAndCrimeResolver {
     if (!isPoliceOnBoard) return;
     const attacker = this.world.players.get(attackerId);
     if (!attacker || attacker.wantedLevel > 0) return;
-    const threshold = WANTED_LEVELS[0]?.crimeScoreThreshold ?? 100;
-    this.addCrimeScore(attackerId, threshold, v.x, v.y);
+    this.addCrimeScore(attackerId, WANTED_LEVELS[0].crimeScoreThreshold, v.x, v.y);
   }
 
   /**
@@ -435,6 +421,8 @@ export class DamageAndCrimeResolver {
   bustPlayer(playerId: string): void {
     const p = this.world.players.get(playerId);
     if (!p?.alive) return;
+    p.boarding = null;
+    const v = p.vehicleId ? this.world.vehicles.get(p.vehicleId) : undefined;
     if (p.vehicleId) {
       this.world.vehiclePhysics.exitVehicle(p);
     }
@@ -444,6 +432,7 @@ export class DamageAndCrimeResolver {
     p.throwChargeSec = 0;
     p.vx = 0;
     p.vy = 0;
+    if (v && !v.exploded) beginEjected(this.world, p, v);
     this.clearWantedLevel(playerId);
     this.world.recentHudNotices.push({
       playerId: p.id,

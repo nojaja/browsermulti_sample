@@ -1,3 +1,5 @@
+import { pointsBounds, signedArea } from '../math/bounds';
+import { cellRangeOf } from '../math/denseCellIndex';
 import { SUB_CELL_METERS, type TerrainSurface } from './terrainSurface';
 
 /**
@@ -11,21 +13,6 @@ import { SUB_CELL_METERS, type TerrainSurface } from './terrainSurface';
 export type Vec2 = [number, number];
 /** これより小さい面積（m²）の破片は捨てる */
 const MIN_AREA = 1e-8;
-
-/**
- * 多角形の符号付き面積の 2 倍
- * @param poly 多角形
- * @returns 反時計回り（y 下向き座標では時計回り）で正
- */
-function signedArea2(poly: Vec2[]): number {
-  let a = 0;
-  for (let i = 0; i < poly.length; i++) {
-    const p = poly[i];
-    const q = poly[(i + 1) % poly.length];
-    a += p[0] * q[1] - q[0] * p[1];
-  }
-  return a;
-}
 
 /**
  * 点 p が有向辺 a→b のどちら側か（sign で凸多角形の内側を正にそろえる）
@@ -70,10 +57,11 @@ export function clipHalfPlane(input: Vec2[], a: Vec2, b: Vec2, sign = 1): Vec2[]
  * @returns 切り取った多角形（空なら 3 点未満）
  */
 function clipConvex(subject: Vec2[], clip: Vec2[]): Vec2[] {
-  const sign = Math.sign(signedArea2(clip));
+  const sign = Math.sign(signedArea(clip));
   let out = subject;
-  for (let e = 0; e < clip.length && out.length > 0; e++)
-    out = clipHalfPlane(out, clip[e], clip[(e + 1) % clip.length], sign);
+  clip.forEach((a, e) => {
+    out = clipHalfPlane(out, a, clip[(e + 1) % clip.length], sign);
+  });
   return out;
 }
 
@@ -148,10 +136,9 @@ function planeZ(t: TerrainTriangle, p: Vec2): number {
  */
 function emitClipped(tri: Vec2[], t: TerrainTriangle, offset: number, out: number[]): void {
   const piece = clipConvex(tri, t.poly);
-  if (piece.length < 3 || Math.abs(signedArea2(piece)) < MIN_AREA * 2) return;
   for (let i = 1; i + 1 < piece.length; i++) {
     const [p, q, r] = [piece[0], piece[i], piece[i + 1]];
-    if (Math.abs(signedArea2([p, q, r])) < MIN_AREA * 2) continue;
+    if (Math.abs(signedArea([p, q, r])) < MIN_AREA) continue;
     out.push(p[0], planeZ(t, p) + offset, p[1], q[0], planeZ(t, q) + offset, q[1], r[0], planeZ(t, r) + offset, r[1]);
   }
 }
@@ -167,20 +154,16 @@ function emitClipped(tri: Vec2[], t: TerrainTriangle, offset: number, out: numbe
  */
 export function drapeTriangle(surface: TerrainSurface, a: Vec2, b: Vec2, c: Vec2, offset: number, out: number[]): void {
   const tri: Vec2[] = [a, b, c];
-  if (Math.abs(signedArea2(tri)) < MIN_AREA * 2) return;
-  const s = SUB_CELL_METERS;
-  const sx0 = Math.floor(Math.min(a[0], b[0], c[0]) / s);
-  const sx1 = Math.floor(Math.max(a[0], b[0], c[0]) / s);
-  const sy0 = Math.floor(Math.min(a[1], b[1], c[1]) / s);
-  const sy1 = Math.floor(Math.max(a[1], b[1], c[1]) / s);
+  if (Math.abs(signedArea(tri)) < MIN_AREA) return;
+  const { gx0, gx1, gy0, gy1 } = cellRangeOf(pointsBounds(tri), SUB_CELL_METERS);
   // 覆う範囲の地形が 1 枚の平面なら切り分けずにそのまま載せる（三角形数を増やさない）
-  const plane = surface.planeOver(sx0, sy0, sx1, sy1);
+  const plane = surface.planeOver(gx0, gy0, gx1, gy1);
   if (plane) {
     for (const p of tri) out.push(p[0], plane.c + plane.gx * p[0] + plane.gy * p[1] + offset, p[1]);
     return;
   }
-  for (let sy = sy0; sy <= sy1; sy++) {
-    for (let sx = sx0; sx <= sx1; sx++) {
+  for (let sy = gy0; sy <= gy1; sy++) {
+    for (let sx = gx0; sx <= gx1; sx++) {
       for (const t of subQuadTriangles(surface, sx, sy)) emitClipped(tri, t, offset, out);
     }
   }

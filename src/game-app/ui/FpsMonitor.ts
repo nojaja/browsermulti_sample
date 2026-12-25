@@ -67,12 +67,12 @@ export class FpsTracker {
     let maxFps = -Infinity;
     for (const s of this.samples) {
       sum += s;
-      if (s < minFps) minFps = s;
-      if (s > maxFps) maxFps = s;
+      minFps = Math.min(minFps, s);
+      maxFps = Math.max(maxFps, s);
     }
 
     const sorted = [...this.samples].sort((a, b) => a - b);
-    const lowCount = Math.max(1, Math.ceil(sorted.length * 0.01));
+    const lowCount = Math.ceil(sorted.length * 0.01);
     let lowSum = 0;
     for (let i = 0; i < lowCount; i++) {
       lowSum += sorted[i];
@@ -213,13 +213,13 @@ export class FpsGraphOverlay {
     this.drawReferenceLine(ctx, 30, 'rgba(250, 204, 21, 0.35)');
 
     if (samples.length < 2) return;
-    const stepX = GRAPH_WIDTH / Math.max(1, samples.length - 1);
+    const stepX = GRAPH_WIDTH / (samples.length - 1);
     ctx.beginPath();
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 1.5;
     for (let i = 0; i < samples.length; i++) {
       const x = i * stepX;
-      const clamped = Math.max(0, Math.min(GRAPH_MAX_FPS, samples[i]));
+      const clamped = Math.min(GRAPH_MAX_FPS, samples[i]);
       const y = GRAPH_HEIGHT - (clamped / GRAPH_MAX_FPS) * GRAPH_HEIGHT;
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);

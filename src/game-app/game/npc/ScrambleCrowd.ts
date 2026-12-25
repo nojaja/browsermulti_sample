@@ -25,6 +25,7 @@ import { pedestrianLampAt } from '../../../domain/road/signalTiming';
 import type { RoadSurfaceQuery } from '../../../domain/road/walkSurface';
 import type { TrafficLightZone } from '../../../map/MapData';
 import { MAX_AMBIENT_PEDS, PED_DESPAWN_DISTANCE } from '../config/npcConfig';
+import { distanceToPopulationAnchor } from '../PopulationAnchors';
 import type { NpcPedestrian, IWorldState as WorldState } from '../WorldTypes';
 
 /** 人だまりを補充する間隔 [s] */
@@ -118,7 +119,6 @@ export class ScrambleCrowdSystem {
     if (!this.world.crowdWaveEnabled) return 0;
     let active = 0;
     for (const j of this.getJunctions()) if (this.isNearPlayer(j.tl.x, j.tl.y)) active++;
-    if (active === 0) return 0;
     let members = 0;
     for (const p of this.spawner.pedestrians) if (p.alive && p.crowdSignalId) members++;
     return Math.max(0, active * CROWD_RESERVE_PER_JUNCTION - members);
@@ -259,10 +259,7 @@ export class ScrambleCrowdSystem {
    * @returns 出してよければ true
    */
   private isWithinKeepRange(x: number, y: number): boolean {
-    for (const p of this.world.players.values()) {
-      if (p.alive && Math.hypot(p.x - x, p.y - y) < CROWD_KEEP_RADIUS) return true;
-    }
-    return false;
+    return distanceToPopulationAnchor(this.world, x, y) < CROWD_KEEP_RADIUS;
   }
 
   /**
@@ -272,10 +269,7 @@ export class ScrambleCrowdSystem {
    * @returns いれば true
    */
   private isNearPlayer(x: number, y: number): boolean {
-    for (const p of this.world.players.values()) {
-      if (p.alive && Math.hypot(p.x - x, p.y - y) <= CROWD_ACTIVE_RADIUS) return true;
-    }
-    return false;
+    return distanceToPopulationAnchor(this.world, x, y) <= CROWD_ACTIVE_RADIUS;
   }
 
   /**

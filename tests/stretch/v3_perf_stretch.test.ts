@@ -7,10 +7,10 @@ import {
   getProjectTerrainSurface,
   precomputeMapProject,
 } from '../../src/domain/index';
+import { SpriteStackRenderer } from '../../src/game-app/engine/sprite/SpriteStackRenderer';
 import { FlamethrowerVfx } from '../../src/game-app/engine/vfx/FlamethrowerVfx';
 import { LightningRenderer } from '../../src/game-app/engine/vfx/LightningBolt';
 import { RocketTrailVfx } from '../../src/game-app/engine/vfx/RocketTrailVfx';
-import { SpriteStackRenderer } from '../../src/game-app/engine/sprite/SpriteStackRenderer';
 import { WorldState } from '../../src/game-app/game/WorldState';
 import { buildPreviewSceneDescriptor } from '../../src/map/V3RuntimeBridge';
 import { populateV3SceneGroup, updateV3SceneCulling } from '../../src/map/V3SceneBuilder';

@@ -10,21 +10,21 @@ import {
   SMOKE_NOISE_UV_SCALE,
 } from '../src/domain/vfx/smokeShading';
 import { SOOT_BY_STAGE, SOOT_DARKEN, SOOT_ON_FIRE_MIN } from '../src/domain/vfx/vehicleSoot';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
 import { CombatVfxPool } from '../src/game-app/engine/vfx/CombatVfxPool';
+import {
+  getSmokeNoiseTexture,
+  getSmokeShadingUniforms,
+  SMOKE_SHADING_FRAGMENT_FUNCS,
+} from '../src/game-app/engine/vfx/SmokeShading';
+import { attachVehicleDentShader, type VehicleDentUniforms } from '../src/game-app/engine/vfx/VehicleDentVfx';
+import { WorldState } from '../src/game-app/game/WorldState';
 import {
   GRAPHICS_FEATURE_DEFAULTS,
   parseGfxOverrides,
   resolveGraphicsFeatures,
   toSpriteRendererOptions,
 } from '../src/shared/GraphicsFeatures';
-import {
-  getSmokeNoiseTexture,
-  getSmokeShadingUniforms,
-  SMOKE_SHADING_FRAGMENT_FUNCS,
-} from '../src/game-app/engine/vfx/SmokeShading';
-import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
-import { attachVehicleDentShader, type VehicleDentUniforms } from '../src/game-app/engine/vfx/VehicleDentVfx';
-import { WorldState } from '../src/game-app/game/WorldState';
 import { findOpenFlatArea } from './helpers/openArea';
 
 const NOOP_RENDERER = {} as THREE.WebGLRenderer;

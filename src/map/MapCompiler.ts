@@ -53,13 +53,13 @@ export function compileCityMap(
   specOverride?: Pick<MapSpec, 'seed'>,
 ): CityMapData {
   const builtin = MAPS.find((m) => m.id === mapId) ?? MAPS[0];
-  const spec = specOverride ? { ...builtin, ...specOverride } : builtin;
-  const resolvedMapId = mapId ?? spec.id;
+  const seed = specOverride?.seed ?? builtin.seed;
+  const resolvedMapId = mapId ?? builtin.id;
   const width = topology.gridSize.width;
   const height = topology.gridSize.height;
   const chunkSize = topology.chunkSize || 16;
   const tileSize = topology.tileMeters || 4;
-  const rng = createRng(spec.seed);
+  const rng = createRng(seed);
 
   const totalTiles = width * height;
   const ctx: CompileContext = {
@@ -93,7 +93,7 @@ export function compileCityMap(
   const trafficLightZones = buildIntersectionsAndTrafficLights(ctx, topology.anchors, nodeBox);
   computeRoadMasksAndSlopes(ctx);
 
-  const blocks = compileCityBlocks(ctx, topology.anchors, blockOverrides, spec.seed, resolvedMapId);
+  const blocks = compileCityBlocks(ctx, topology.anchors, blockOverrides, seed, resolvedMapId);
   const trainLoopWaypoints = applyElevatedNetworks(ctx, topology.elevatedNetworks);
   applyManualPatches(ctx, manualPatches);
 

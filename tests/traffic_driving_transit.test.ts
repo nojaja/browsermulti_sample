@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TransitVehicle, VehicleActor } from '../src/game-app/game/VehicleActor';
+import type { NpcPedestrian } from '../src/game-app/game/WorldTypes';
 import {
   addNpcVehicle,
   addPed,
@@ -36,6 +37,15 @@ function harnessWithStop(): DrivingHarness {
  */
 function transit(v: VehicleActor): TransitVehicle {
   return v as TransitVehicle;
+}
+
+/**
+ * 乗客として車両へ乗り込んでいる最中か
+ * @param p 歩行者
+ * @returns 乗り込み中なら true
+ */
+function isBoarding(p: NpcPedestrian): boolean {
+  return p.boarding?.kind === 'enter' && p.boarding.asPassenger;
 }
 
 describe('TrafficDriving: NPC バス・タクシーの乗降停車', () => {
@@ -106,7 +116,16 @@ describe('TrafficDriving: NPC バス・タクシーの乗降停車', () => {
     stop.updateNpcTransitServiceStop(bus, 2);
     // 5 → 降車 3 → 2、乗車 3 → 5
     expect(bus.passengersCount).toBe(5);
-    expect(near.map((p) => p.alive)).toEqual([false, false, false, true]);
+    expect(near.map(isBoarding)).toEqual([true, true, true, false]);
+  });
+
+  it('扉の前に立てない場所では、動作を付けずにその場で乗せる', () => {
+    const bus = transit(addNpcVehicle(h.world, 'b1', 'bus', STOP.x, STOP.y));
+    const ped = addPed(h.manager, 'p', STOP.x + 1, STOP.y);
+    h.world.blockedAt = vi.fn(() => true);
+    h.driving.updateSpecialVehicleFeatures(0.1);
+    expect(bus.passengersCount).toBe(1);
+    expect(ped.alive).toBe(false);
   });
 
   it('乗る市民がいなければ乗客を 2 人補充する（定員 12 まで）', () => {
@@ -140,8 +159,8 @@ describe('TrafficDriving: NPC バス・タクシーの乗降停車', () => {
     stop.updateNpcTransitServiceStop(bus, 0);
     stop.updateNpcTransitServiceStop(bus, 2);
     expect(bus.passengersCount).toBe(1);
-    expect(ok.alive).toBe(false);
-    expect([edge.alive, cop.alive, downed.alive]).toEqual([true, true, true]);
+    expect(isBoarding(ok)).toBe(true);
+    expect([edge, cop, downed, dead].map(isBoarding)).toEqual([false, false, false, false]);
   });
 
   it('空車のタクシーは近くの市民を 1 人乗せ、乗車中なら降ろす', () => {
@@ -151,10 +170,10 @@ describe('TrafficDriving: NPC バス・タクシーの乗降停車', () => {
     stop.updateNpcTransitServiceStop(taxi, 0);
     stop.updateNpcTransitServiceStop(taxi, 16);
     expect(taxi.passengersCount).toBe(1);
-    expect([a.alive, b.alive]).toEqual([false, true]);
+    expect([a, b].map(isBoarding)).toEqual([true, false]);
     stop.updateNpcTransitServiceStop(taxi, 16);
     expect(taxi.passengersCount).toBe(0);
-    expect(b.alive).toBe(true);
+    expect(isBoarding(b)).toBe(false);
   });
 
   it('近くに市民がいなくても空車タクシーは乗客 1 人で走り出す', () => {
@@ -204,7 +223,7 @@ describe('TrafficDriving: 特殊車両ギミック (updateSpecialVehicleFeatures
     const ped = addPed(h.manager, 'p', STOP.x + STOP_R + 5.9, STOP.y);
     h.driving.updateSpecialVehicleFeatures(0.1);
     expect(bus.passengersCount).toBe(1);
-    expect(ped.alive).toBe(false);
+    expect(isBoarding(ped)).toBe(true);
   });
 
   it('速度 2.5m/s ちょうど・バス停の外・爆発済みのバスは乗せない', () => {
@@ -256,7 +275,7 @@ describe('TrafficDriving: 特殊車両ギミック (updateSpecialVehicleFeatures
     h.driving.updateSpecialVehicleFeatures(0.1);
     expect(taxi.passengersCount).toBe(1);
     expect(taxi.taxiFareTimer).toBe(5);
-    expect(ped.alive).toBe(false);
+    expect(isBoarding(ped)).toBe(true);
     h.driving.updateSpecialVehicleFeatures(2.5);
     expect(taxi.passengersCount).toBe(1);
     expect(h.world.rules.addActionPoints).not.toHaveBeenCalled();

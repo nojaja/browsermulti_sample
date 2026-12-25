@@ -28,6 +28,21 @@ describe('カラスを驚かせる車両・人物（§9.1）', () => {
   });
 });
 
+describe('驚く相手の位置の集め直し', () => {
+  it('人数が多くても全員を調べ、同じ距離なら後の人を選ぶ。位置は refresh した時点のもの', () => {
+    const pedestrians = Array.from({ length: 600 }, (_, i) => ({ x: i * 10, y: 0, alive: true }));
+    const src = createCrowActorSource(() => ({ vehicles: new Map(), players: new Map(), npcManager: { pedestrians } }));
+    const out = { x: 0, y: 0 };
+    src.refresh();
+    expect(src.findNearest(5985, 0, 5, out)).toBe(true);
+    expect(out).toEqual({ x: 5990, y: 0 });
+    pedestrians[599].x = -100;
+    expect(src.findNearest(5990, 0, 5, out)).toBe(true);
+    src.refresh();
+    expect(src.findNearest(5990, 0, 5, out)).toBe(false);
+  });
+});
+
 describe('ハトを轢く車両の探索（§9.5）', () => {
   it('爆発していない、2m/秒以上で走る車両の車体の矩形の中だけ。refresh で今のフレームの車両を集め直す', () => {
     const moving = { x: 0, y: 0, angle: 0, vx: 8, vy: 0, exploded: false, spec: { lengthMeters: 4, widthMeters: 2 } };

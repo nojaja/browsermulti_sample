@@ -4,6 +4,7 @@ import { POLICE_DESPAWN_DISTANCE } from '../config/npcConfig';
 import { PLAYER_VISIBILITY_RADIUS, type VehicleCategory, WANTED_LEVELS, type WeaponId } from '../constants';
 import { KillCause } from '../rules/GameRules';
 import { steerNpcByFrontWheel } from '../systems/vehicle/FrontWheelSteering';
+import { beginExit } from '../systems/vehicle/VehicleBoarding';
 import type {
   INpcVehicleManager as NpcVehicleManager,
   PlayerEntity,
@@ -20,6 +21,9 @@ import {
 } from './PolicePursuitTactics';
 import { getPoliceWantedProfile } from './PoliceWantedProfile';
 import { angleDiff, isDrivableRoadTile } from './RoadNavigation';
+
+/** 同じ扉から隊員が順に降りる間隔 [s] */
+const CREW_EXIT_INTERVAL_SEC = 0.2;
 
 /**
  * 2点間の視線通り判定
@@ -550,6 +554,25 @@ export class PoliceDispatchSystem {
   }
 
   /**
+   * 追跡対象ごとに車両の役割を割り当て、車両別の相対指標を集める
+   * @param pursuersByTarget - ターゲット別追跡車両マップ
+   * @returns 車両 ID ごとの相対指標
+   */
+  private collectPursuitMetrics(pursuersByTarget: Map<string, VehicleActor[]>): Map<string, PoliceRelativeMetrics> {
+    const metricsByVehicle = new Map<string, PoliceRelativeMetrics>();
+    for (const [targetId, squad] of pursuersByTarget.entries()) {
+      const target = this.world.players.get(targetId);
+      if (!target?.alive || target.wantedLevel <= 0) continue;
+      const targetSpeed = Math.hypot(target.vx, target.vy);
+      const assigned = assignPolicePursuitRoles(squad, target, targetSpeed);
+      for (const [vid, m] of assigned.entries()) {
+        metricsByVehicle.set(vid, m);
+      }
+    }
+    return metricsByVehicle;
+  }
+
+  /**
    * 全警察・軍隊車両の追跡・降車・攻撃を更新する
    * 概要: 追跡対象の生存確認、視認判定、ロードブロック攻撃、降車展開、移動制御を順次処理する
    * 理由: 車両更新ループを分離し個別ステップを明確にするため
@@ -562,19 +585,12 @@ export class PoliceDispatchSystem {
     pursuersByTarget: Map<string, VehicleActor[]>,
     spottedSet: Set<string>,
   ): void {
-    const metricsByVehicle = new Map<string, PoliceRelativeMetrics>();
-    for (const [targetId, squad] of pursuersByTarget.entries()) {
-      const target = this.world.players.get(targetId);
-      if (!target?.alive || target.wantedLevel <= 0) continue;
-      const targetSpeed = Math.hypot(target.vx, target.vy);
-      const assigned = assignPolicePursuitRoles(squad, target, targetSpeed);
-      for (const [vid, m] of assigned.entries()) {
-        metricsByVehicle.set(vid, m);
-      }
-    }
+    const metricsByVehicle = this.collectPursuitMetrics(pursuersByTarget);
 
     for (const v of this.world.vehicles.values()) {
       if (!v.isPoliceNpc || v.exploded || !v.policeTargetId) continue;
+      // 運転席を奪われかけて止まっている間は走らせない（player_controls.md §5.5）
+      if ((v.aiDriver?.boardingDoorTimer ?? 0) > 0) continue;
       if (isVehicleBurningOut(v)) {
         // 炎上中の車両は操作できない（visual_update_daytime_tokyo_spec §8.4）
         v.throttleActive = false;
@@ -784,6 +800,7 @@ export class PoliceDispatchSystem {
       const sy = v.y + Math.sin(v.angle + side * (Math.PI / 2)) * 1.8;
       const ped = this.manager.spawnPedestrian('cop', sx, sy, undefined, 'pistol');
       ped.sourceVehicleId = v.id;
+      beginExit(this.world, ped, v, { side: k % 2 === 0 ? 1 : -1, hurried: true });
       ped.state = target.vehicleId ? 'arrest' : 'combat';
       ped.targetId = target.id;
     }
@@ -805,6 +822,12 @@ export class PoliceDispatchSystem {
       const sy = v.y + sideOffsetY - Math.sin(v.angle) * (k * 1.1);
       const ped = this.manager.spawnPedestrian('swat_trooper', sx, sy, undefined, 'smg');
       ped.sourceVehicleId = v.id;
+      beginExit(this.world, ped, v, {
+        side: 1,
+        asPassenger: true,
+        hurried: true,
+        delaySec: k * CREW_EXIT_INTERVAL_SEC,
+      });
       ped.state = k === 0 ? 'arrest' : 'combat';
       ped.targetId = target.id;
     }
@@ -824,6 +847,7 @@ export class PoliceDispatchSystem {
       const sy = v.y + Math.sin(v.angle + side * (Math.PI / 2)) * 1.8;
       const ped = this.manager.spawnPedestrian('agent', sx, sy, undefined, k === 0 ? 'shotgun' : 'silenced_smg');
       ped.sourceVehicleId = v.id;
+      beginExit(this.world, ped, v, { side: k === 0 ? 1 : -1, hurried: true });
       ped.state = 'combat';
       ped.targetId = target.id;
     }

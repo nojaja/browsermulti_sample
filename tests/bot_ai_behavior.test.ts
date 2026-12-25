@@ -3,6 +3,7 @@ import type { GameMode } from '../src/game-app/game/rules/GameRules';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
+import { stepUntil } from './helpers/boarding';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 import { createWorldWithStepAndRamp, paveArea } from './helpers/v3Terrain';
 
@@ -139,7 +140,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     const car = world.spawnVehicle('sports', bot.x - 2.0, bot.y, Math.PI);
     car.isNpc = false;
 
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 150; i++) {
       world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
       world.step(1 / 60);
     }
@@ -191,7 +192,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     car.isNpc = false;
     const startX = bot.x;
 
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 150; i++) {
       world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
       world.step(1 / 60);
     }
@@ -269,8 +270,10 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     world.step(1 / 60);
 
     expect(bot.botVehiclePhase).toBe(exits ? 'exit_attack' : 'ram');
-    expect(bot.vehicleId).toBe(exits ? null : car.id);
+    expect(bot.boarding?.kind).toBe(exits ? 'exit' : undefined);
     expect(bot.botVehicleDecisionTimer).toBe(timer);
+    if (exits) stepUntil(world, () => bot.vehicleId === null);
+    else expect(bot.vehicleId).toBe(car.id);
   });
 
   it('武装した乗車中のBOTは生存中の対戦相手がいなくても自律走行（ローミング）を行う', () => {
@@ -766,7 +769,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     const botCar = world.spawnVehicle('sports', 260, 263, 0);
     botCar.isNpc = false;
 
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 180; i++) {
       world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
       world.step(1 / 60);
     }
@@ -883,7 +886,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     bot.botTargetTimer = 10;
 
     let jumped = false;
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 150; i++) {
       world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 });
       world.step(1 / 60);
       if (bot.vz > 0.5 || bot.vehicleId !== null) jumped = true;

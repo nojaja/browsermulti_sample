@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { CombatVfxPool } from '../src/game-app/engine/vfx/CombatVfxPool';
 import { DynamicLightPool } from '../src/game-app/engine/lighting/DynamicLightPool';
-import { buildLightningBolt } from '../src/game-app/engine/vfx/LightningBolt';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { CombatVfxPool } from '../src/game-app/engine/vfx/CombatVfxPool';
+import { buildLightningBolt } from '../src/game-app/engine/vfx/LightningBolt';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { generateCityMap, TileType } from '../src/map/MapData';
 

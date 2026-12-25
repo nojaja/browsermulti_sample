@@ -119,6 +119,23 @@ describe('駅の配置', () => {
     expect(center(st.stop).x).toBeCloseTo(200, 6);
   });
 
+  it('区画の横幅は、12m を下限に、いちばん外側の線路まで届く広さにする', () => {
+    /**
+     * 線路の本数ごとの、区画の横幅（東西の線路なので南北の長さ）
+     * @param trackCount 線路の本数
+     * @returns 入口・停車・ホーム・出口の横幅
+     */
+    const widths = (trackCount?: number): number[] => {
+      const [st] = placeTrainStations([{ ...EAST_LINE, trackCount }], [{ x: 200, y: 130 }]);
+      return [st.entry.h, st.stop.h, st.platform.h, st.exit.h];
+    };
+    expect(widths()).toEqual([12, 12, 16, 12]);
+    // 4 本（12.8m）は下限より広い
+    for (const w of [widths(4)[0], widths(4)[1]]) expect(w).toBeCloseTo(12.8, 9);
+    expect(widths(6)[1]).toBeCloseTo(19.2, 9);
+    expect(widths(6)[2]).toBeCloseTo(23.2, 9);
+  });
+
   it('環状線の進行方向（経由点の順）に合わせて向きを変える', () => {
     // 東の辺（北 → 南へ進む）に駅
     const [st] = placeTrainStations([LOOP], [{ x: 380, y: 200 }]);

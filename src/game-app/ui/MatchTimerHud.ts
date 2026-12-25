@@ -41,9 +41,7 @@ export class MatchTimerHud {
 
     this.checkMilestones(remainingSec);
 
-    if (this.visibleTimerSec > 0) {
-      this.visibleTimerSec = Math.max(0, this.visibleTimerSec - dt);
-    }
+    this.visibleTimerSec = Math.max(0, this.visibleTimerSec - dt);
   }
 
   /**

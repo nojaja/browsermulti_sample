@@ -285,6 +285,16 @@ describe('VehicleDriveController.driveVehicle: タッチ直接操舵', () => {
   it('スティックの倒し量が 0.05 未満なら何もしない', () => {
     const { v } = drive({}, driveInput(0.03, 0.03, DIRECT));
     expect(v).toMatchObject({ vx: 0, vy: 0, angle: 0, throttleActive: false });
+    // 走行中でも、触れただけの入力では曲がらない（ちょうど 0.05 からは曲がる）
+    expect(drive({ vx: 8 }, driveInput(0, 0.03, DIRECT)).v.angle).toBe(0);
+    expect(drive({ vx: 8 }, driveInput(0, 0.05, DIRECT)).v.angle).toBeGreaterThan(0);
+  });
+
+  it('ハンドブレーキで滑りながら後退すると、前進時と逆向きに車体が回る', () => {
+    const front = drive({ vx: 4 }, driveInput(1, 0, InputAction.JUMP_HANDBRAKE)).v;
+    const back = drive({ vx: -4 }, driveInput(1, 0, InputAction.JUMP_HANDBRAKE)).v;
+    expect(front.angle).toBeGreaterThan(0.01);
+    expect(back.angle).toBeCloseTo(-front.angle, 10);
   });
 
   it('目標方向との角度差に応じて操舵し、大きく曲がるほどアクセルを緩める', () => {

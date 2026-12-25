@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { loadEditorDraftFromIndexedDb } from '../src/map/V3RuntimeBridge';
 import { BaseCameraController } from '../src/shared/BaseCameraController';
 import { PreviewCameraRig } from '../src/shared/PreviewCameraRig';
-import { loadEditorDraftFromIndexedDb } from '../src/map/V3RuntimeBridge';
 
 const ROOT = resolve(__dirname, '..');
 

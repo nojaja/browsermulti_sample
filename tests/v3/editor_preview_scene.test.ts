@@ -2,11 +2,7 @@ import type * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { EditorPreviewScene } from '../../src/editor/EditorPreviewScene';
 import { buildPreviewSceneDescriptor, buildPreviewSceneDescriptorInSlices } from '../../src/map/V3RuntimeBridge';
-import {
-  DETAIL_CULL_RADIUS_METERS,
-  updateV3SceneCulling,
-  type V3ChunkRenderEntry,
-} from '../../src/map/V3SceneBuilder';
+import { DETAIL_CULL_RADIUS_METERS, updateV3SceneCulling, type V3ChunkRenderEntry } from '../../src/map/V3SceneBuilder';
 import { buildParkTileRoles, createTestMapProject } from '../helpers/testMapProject';
 
 /**

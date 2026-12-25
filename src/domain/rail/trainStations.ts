@@ -4,10 +4,12 @@
  * 駅はマップのデータから作る（環状線の有無や固定の位置に頼らない）。
  * - マップの station の区画（駅ビル。`tileRoles` の 'station'）ごとに、最も近い線路上へ駅を置く
  * - station の区画が無い環状線には、従来どおり北端と南端に駅を置く
- * - 駅の区画（入口・停車・ホーム・出口）は、列車の進行方向（線路の点の順）へ入口 → 停車 → 出口の順に並べる
+ * - 駅の区画（入口・停車・ホーム・出口）は、線路の点の順に入口 → 停車 → 出口と並べる（逆向きの列車には入口と出口が入れ替わる）
  */
 
+import { type GridCell, groupAdjacentCells } from '../math/gridClusters';
 import { PLACEMENT_BLOCK_METERS } from '../schema/mapSchema';
+import { RAIL_TRACK_SPACING } from './railLines';
 
 /** ワールド座標の点 [m] */
 export interface RailPoint {
@@ -20,6 +22,8 @@ export interface RailPath {
   points: RailPoint[];
   /** 環状線（最後の点から最初の点へつながる） */
   closed: boolean;
+  /** 線路の本数（省略時は 1 本） */
+  trackCount?: number;
 }
 
 /** 軸に沿った矩形 [m] */
@@ -46,56 +50,35 @@ export const STATION_MAX_RAIL_DISTANCE = 60;
 export const STATION_MIN_SPACING = 80;
 /** 停車区画の中心から入口・出口の中心までの距離 [m] */
 const STATION_GATE_OFFSET = 26;
-/** 区画の大きさ（進行方向の長さ・横幅）[m] */
-const GATE_SIZE = { along: 20, across: 12 };
-const STOP_SIZE = { along: 8, across: 12 };
-const PLATFORM_SIZE = { along: 24, across: 16 };
+/** 区画の、進行方向の長さ [m] */
+const GATE_LENGTH = 20;
+const STOP_LENGTH = 8;
+const PLATFORM_LENGTH = 24;
+/** 列車が通る区画の横幅の下限 [m] */
+const MIN_ZONE_WIDTH = 12;
+/** ホームが列車の通る区画より広い分 [m] */
+const PLATFORM_EXTRA_WIDTH = 4;
 
 /**
  * station の区画（10m の配置区画）を隣り合う塊にまとめ、塊ごとの中心を返す
  * @param tileRoles 配置区画ごとの役割（キーは "gx,gy"）
- * @returns 駅の場所（ワールド座標）
+ * @returns 駅の場所（ワールド座標。塊の最初の区画の順）
  */
 export function collectStationSites(tileRoles: Readonly<Record<string, string>> | undefined): RailPoint[] {
-  if (!tileRoles) return [];
-  const cells = new Set<string>();
-  for (const [key, role] of Object.entries(tileRoles)) {
-    if (role === 'station') cells.add(key);
-  }
-  const sites: RailPoint[] = [];
-  const seen = new Set<string>();
-  for (const start of cells) {
-    if (!seen.has(start)) sites.push(clusterCenter(start, cells, seen));
-  }
-  return sites;
+  const cells = Object.entries(tileRoles ?? {})
+    .filter(([, role]) => role === 'station')
+    .map(([key]) => key.split(',').map(Number) as GridCell);
+  return groupAdjacentCells(cells).map(clusterCenter);
 }
 
 /**
- * start から隣り合う区画をたどり、塊の中心（ワールド座標）を返す
- * @param start 最初の区画（"gx,gy"）
- * @param cells station の区画
- * @param seen たどった区画（書き込む）
- * @returns 塊の中心
+ * 区画の塊の中心（ワールド座標）
+ * @param cluster 区画
+ * @returns 中心
  */
-function clusterCenter(start: string, cells: ReadonlySet<string>, seen: Set<string>): RailPoint {
-  seen.add(start);
-  const stack = [start];
-  let sx = 0;
-  let sy = 0;
-  let n = 0;
-  while (stack.length > 0) {
-    const [gx, gy] = (stack.pop() as string).split(',').map(Number);
-    sx += gx + 0.5;
-    sy += gy + 0.5;
-    n++;
-    for (const next of [`${gx + 1},${gy}`, `${gx - 1},${gy}`, `${gx},${gy + 1}`, `${gx},${gy - 1}`]) {
-      if (cells.has(next) && !seen.has(next)) {
-        seen.add(next);
-        stack.push(next);
-      }
-    }
-  }
-  return { x: (sx / n) * PLACEMENT_BLOCK_METERS, y: (sy / n) * PLACEMENT_BLOCK_METERS };
+function clusterCenter(cluster: readonly GridCell[]): RailPoint {
+  const [x, y] = [0, 1].map((axis) => cluster.reduce((sum, cell) => sum + cell[axis] + 0.5, 0) / cluster.length);
+  return { x: x * PLACEMENT_BLOCK_METERS, y: y * PLACEMENT_BLOCK_METERS };
 }
 
 /** 線路上の最寄りの点 */
@@ -106,6 +89,8 @@ interface RailHit {
   dx: number;
   dy: number;
   dist: number;
+  /** 線路の本数 */
+  trackCount: number;
 }
 
 /**
@@ -121,7 +106,7 @@ function nearestOnRails(paths: readonly RailPath[], p: RailPoint): RailHit | nul
     const segCount = path.closed ? pts.length : pts.length - 1;
     for (let i = 0; i < segCount; i++) {
       const hit = projectOnSegment(pts[i], pts[(i + 1) % pts.length], p);
-      if (hit && (!best || hit.dist < best.dist)) best = hit;
+      if (hit && (!best || hit.dist < best.dist)) best = { ...hit, trackCount: path.trackCount ?? 1 };
     }
   }
   return best;
@@ -134,7 +119,7 @@ function nearestOnRails(paths: readonly RailPath[], p: RailPoint): RailHit | nul
  * @param p 点
  * @returns 線分上の最寄りの点（長さ 0 の線分なら null）
  */
-function projectOnSegment(a: RailPoint, b: RailPoint, p: RailPoint): RailHit | null {
+function projectOnSegment(a: RailPoint, b: RailPoint, p: RailPoint): Omit<RailHit, 'trackCount'> | null {
   const vx = b.x - a.x;
   const vy = b.y - a.y;
   const len = Math.hypot(vx, vy);
@@ -151,25 +136,18 @@ function projectOnSegment(a: RailPoint, b: RailPoint, p: RailPoint): RailHit | n
  * @param cy 中心 Y
  * @param dx 進行方向 X（単位ベクトル）
  * @param dy 進行方向 Y
- * @param size 進行方向の長さと横幅
- * @param size.along 進行方向の長さ
- * @param size.across 横幅
+ * @param along 進行方向の長さ
+ * @param across 横幅
  * @returns 矩形
  */
-function orientedRect(
-  cx: number,
-  cy: number,
-  dx: number,
-  dy: number,
-  size: { along: number; across: number },
-): StationRect {
-  const hw = (Math.abs(dx) * size.along + Math.abs(dy) * size.across) / 2;
-  const hh = (Math.abs(dy) * size.along + Math.abs(dx) * size.across) / 2;
+function orientedRect(cx: number, cy: number, dx: number, dy: number, along: number, across: number): StationRect {
+  const hw = (Math.abs(dx) * along + Math.abs(dy) * across) / 2;
+  const hh = (Math.abs(dy) * along + Math.abs(dx) * across) / 2;
   return { x: cx - hw, y: cy - hh, w: hw * 2, h: hh * 2 };
 }
 
 /**
- * 線路上の点に駅の区画を作る
+ * 線路上の点に駅の区画を作る（線路が何本でも、すべての列車が通る横幅にする）
  * @param hit 線路上の点と進行方向
  * @param index 駅の番号（0 から）
  * @returns 駅
@@ -177,13 +155,14 @@ function orientedRect(
 function buildStation(hit: RailHit, index: number): StationZones {
   const { x, y, dx, dy } = hit;
   const o = STATION_GATE_OFFSET;
+  const width = Math.max(MIN_ZONE_WIDTH, hit.trackCount * RAIL_TRACK_SPACING);
   return {
     id: `station_${index + 1}`,
     name: `駅${index + 1}`,
-    entry: orientedRect(x - dx * o, y - dy * o, dx, dy, GATE_SIZE),
-    stop: orientedRect(x, y, dx, dy, STOP_SIZE),
-    platform: orientedRect(x, y, dx, dy, PLATFORM_SIZE),
-    exit: orientedRect(x + dx * o, y + dy * o, dx, dy, GATE_SIZE),
+    entry: orientedRect(x - dx * o, y - dy * o, dx, dy, GATE_LENGTH, width),
+    stop: orientedRect(x, y, dx, dy, STOP_LENGTH, width),
+    platform: orientedRect(x, y, dx, dy, PLATFORM_LENGTH, width + PLATFORM_EXTRA_WIDTH),
+    exit: orientedRect(x + dx * o, y + dy * o, dx, dy, GATE_LENGTH, width),
   };
 }
 
@@ -217,12 +196,10 @@ function loopEndSites(path: RailPath): RailPoint[] {
  * @returns 駅
  */
 export function placeTrainStations(paths: readonly RailPath[], sites: readonly RailPoint[]): StationZones[] {
-  const usable = paths.filter((p) => p.points.length >= 2);
-  if (usable.length === 0) return [];
   const targets: { site: RailPoint; paths: readonly RailPath[]; maxDist: number }[] =
     sites.length > 0
-      ? sites.map((site) => ({ site, paths: usable, maxDist: STATION_MAX_RAIL_DISTANCE }))
-      : usable
+      ? sites.map((site) => ({ site, paths, maxDist: STATION_MAX_RAIL_DISTANCE }))
+      : paths
           .filter((p) => p.closed && p.points.length >= 3)
           .flatMap((p) => loopEndSites(p).map((site) => ({ site, paths: [p], maxDist: Infinity })));
 

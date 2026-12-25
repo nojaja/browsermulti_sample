@@ -18,6 +18,7 @@ import {
 } from '../domain/vfx/nightTuning';
 import { FIXED_SUN, type SunState, sunLightPosition, sunStateAt } from '../domain/vfx/sunPath';
 import { setBuildingSignageNightStrength } from '../map/BuildingSignageMesh';
+import { setGiantVisionDayTime } from '../map/GiantVisionMesh';
 import { setGlassGlareStrength } from '../map/GlassGlareMesh';
 import { setNightGlowGains, setNightGlowStrength } from '../map/NightGlowMesh';
 import { setRoadWetness } from '../map/RoadDetailShader';
@@ -186,6 +187,7 @@ export function applyDayLookToShared(look: DayLook, opts: { windowGlow: boolean 
   setWindowGlowStrength(opts.windowGlow ? look.nightStrength : 0);
   setNightGlowStrength(look.nightStrength);
   setBuildingSignageNightStrength(look.nightStrength);
+  setGiantVisionDayTime(look.nightStrength, look.hours);
   setNightGlowGains(look.tuning.windowSpill, look.tuning.shopFront);
   setRoadMarkingBrightness(look.markingBrightness);
   setRoadWetness(look.nightStrength);

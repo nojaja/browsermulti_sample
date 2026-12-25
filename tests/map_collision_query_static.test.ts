@@ -293,13 +293,44 @@ describe('静的クリア判定（高速経路）', () => {
     },
   );
 
-  it('半径 1.5m 以下で 1 タイルに収まる場合だけ衝突判定を省く', () => {
+  it('半径 1.5m 以下で、重なるタイルがすべてクリアな場合だけ衝突判定を省く', () => {
     const query = makeQuery(makeMap(), { walkSurface: probeSurface() });
 
     expect(query.isPointBlocked(6, 6, 1.5, 0)).toBe(false);
     expect(query.isPointBlocked(6, 6, 1.6, 0)).toBe(true);
-    expect(query.isPointBlocked(4.5, 6, 1, 0)).toBe(true);
-    expect(query.isPointBlocked(6, 4.5, 1, 0)).toBe(true);
+    expect(query.isPointBlocked(4.5, 6, 1, 0)).toBe(false);
+    expect(query.isPointBlocked(6, 4.5, 1, 0)).toBe(false);
+    expect(query.isPointBlocked(4, 4, 1)).toBe(false);
+  });
+
+  it('タイル境界をまたぐとき、重なる 4 タイルのどれか 1 つでも要検査なら詳細に判定する', () => {
+    for (const [tx, ty] of [
+      [2, 2],
+      [3, 2],
+      [2, 3],
+      [3, 3],
+    ]) {
+      const map = makeMap();
+      map.slopeTiles![idx(tx, ty)] = 1;
+      const query = makeQuery(map, { walkSurface: probeSurface() });
+      expect(query.isPointBlocked(12, 12, 1, 0), `${tx},${ty}`).toBe(true);
+    }
+  });
+
+  it('旧タイル地形で標高 0m より 0.65m を超えて低い位置は、またぐときも詳細に判定する', () => {
+    const query = makeQuery(makeMap(), { walkSurface: probeSurface() });
+
+    expect(query.isPointBlocked(4, 6, 1, -0.65)).toBe(false);
+    expect(query.isPointBlocked(4, 6, 1, -0.66)).toBe(true);
+  });
+
+  it('座標が NaN・無限大なら、マップ外として遮る', () => {
+    const query = makeQuery(makeMap());
+
+    for (const bad of [Number.NaN, Infinity, -Infinity]) {
+      expect(query.isPointBlocked(bad, 6, 1, 0), `x=${bad}`).toBe(true);
+      expect(query.isPointBlocked(6, bad, 1, 0), `y=${bad}`).toBe(true);
+    }
   });
 
   it('建物配列を差し替えるとクリア判定のキャッシュも作り直す', () => {

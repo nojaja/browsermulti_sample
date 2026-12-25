@@ -9,6 +9,7 @@
 import type * as THREE from 'three';
 import { WINDOW_GLOW_INTENSITY, WINDOW_LIT_GLSL } from '../domain/vfx/nightLights';
 import { FACADE_FRAGMENT } from './Facade';
+import { chainShaderInjection } from './ShaderChain';
 
 /** 窓の発光の共有 uniform */
 export interface WindowGlowUniforms {
@@ -63,17 +64,7 @@ ${WINDOW_LIT_GLSL}
  * @param material 建物のアトラスのマテリアル
  */
 export function applyWindowGlow(material: THREE.Material): void {
-  if (material.userData.windowGlow) return;
-  material.userData.windowGlow = true;
-  const prevOnBeforeCompile = material.onBeforeCompile.bind(material);
-  const prevCacheKey = material.customProgramCacheKey.bind(material);
-  /**
-   * 窓の発光の uniform・式を差し込む
-   * @param shader シェーダ
-   * @param renderer 描画器
-   */
-  material.onBeforeCompile = (shader, renderer) => {
-    prevOnBeforeCompile(shader, renderer);
+  chainShaderInjection(material, 'windowGlow', 'windowGlow', (shader) => {
     shader.uniforms.uWindowGlow = uniforms.uWindowGlow;
     shader.uniforms.tWindowMask = uniforms.tWindowMask;
     shader.vertexShader = shader.vertexShader
@@ -91,10 +82,5 @@ export function applyWindowGlow(material: THREE.Material): void {
         '#include <common>\nvarying vec4 vFacade;\nvarying vec3 vWinPos;\nuniform float uWindowGlow;\nuniform sampler2D tWindowMask;',
       )
       .replace('#include <emissivemap_fragment>', FRAGMENT_GLOW);
-  };
-  /**
-   * プログラムのキャッシュキー
-   * @returns キー
-   */
-  material.customProgramCacheKey = () => `${prevCacheKey()}|windowGlow`;
+  });
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
+import { stepUntilAlighted } from './helpers/boarding';
 
 /**
  * テスト用ワールド生成
@@ -120,9 +121,8 @@ describe('Milestone 2 コアゲームプレイ拡張', () => {
     const prevScore = p1.score;
 
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
-    world.step(1 / 60);
+    stepUntilAlighted(world, p1);
 
-    expect(p1.vehicleId).toBeNull();
     expect(car.exploded).toBe(true);
     expect(p1.score).toBeGreaterThan(prevScore);
   });

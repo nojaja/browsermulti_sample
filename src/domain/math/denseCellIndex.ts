@@ -1,3 +1,5 @@
+import type { Bounds } from './bounds';
+
 /**
  * 要素の外接範囲を整数格子セルへ登録する密な空間インデックス（CSR 形式の型付き配列）。
  * 接地高さ・擁壁判定のようにゲーム中 1 ティックに数千回引く格子を、
@@ -13,6 +15,21 @@ export interface CellRange {
   gy1: number;
 }
 
+/**
+ * 外接範囲が載る格子セルの範囲
+ * @param b 外接範囲 [m]
+ * @param size セルの一辺 [m]
+ * @returns セルの範囲
+ */
+export function cellRangeOf(b: Bounds, size: number): CellRange {
+  return {
+    gx0: Math.floor(b.minX / size),
+    gx1: Math.floor(b.maxX / size),
+    gy0: Math.floor(b.minY / size),
+    gy1: Math.floor(b.maxY / size),
+  };
+}
+
 /** 密な空間インデックス（生成後は読み取り専用） */
 export interface DenseCellIndex {
   /** 格子の左端セル番号 */
@@ -23,8 +40,10 @@ export interface DenseCellIndex {
   readonly spanX: number;
   /** 格子の縦セル数 */
   readonly spanY: number;
-  /** セル k の要素は cellItems[cellStart[k] .. cellStart[k + 1]) */
+  /** セル k の要素は cellItems[cellStart[k] .. cellEnd[k])。最後の 1 つは「格子の外」を表す空のセル */
   readonly cellStart: Int32Array;
+  /** セルごとの要素の終わり（cellStart を 1 つずらした写し。窓（subarray）より引くのが速い。cellEnd[k] は cellStart[k + 1] と同じ値） */
+  readonly cellEnd: Int32Array;
   /** セルごとに並べた要素番号（ranges の添字） */
   readonly cellItems: Int32Array;
 }
@@ -36,7 +55,8 @@ export interface DenseCellIndex {
  */
 export function buildDenseCellIndex(ranges: readonly CellRange[]): DenseCellIndex {
   if (ranges.length === 0) {
-    return { minGx: 0, minGy: 0, spanX: 0, spanY: 0, cellStart: new Int32Array(1), cellItems: new Int32Array(0) };
+    const none = new Int32Array(1);
+    return { minGx: 0, minGy: 0, spanX: 0, spanY: 0, cellStart: none, cellEnd: none, cellItems: new Int32Array(0) };
   }
   let minGx = Infinity;
   let minGy = Infinity;
@@ -51,17 +71,17 @@ export function buildDenseCellIndex(ranges: readonly CellRange[]): DenseCellInde
   const spanX = maxGx - minGx + 1;
   const spanY = maxGy - minGy + 1;
   const cellCount = spanX * spanY;
-  const cellStart = new Int32Array(cellCount + 1);
+  const cellStart = new Int32Array(cellCount + 2);
   forEachItemCell(ranges, minGx, minGy, spanX, (cell) => {
     cellStart[cell + 1]++;
   });
-  for (let k = 0; k < cellCount; k++) cellStart[k + 1] += cellStart[k];
+  for (let k = 0; k <= cellCount; k++) cellStart[k + 1] += cellStart[k];
   const fill = cellStart.slice(0, cellCount);
   const cellItems = new Int32Array(cellStart[cellCount]);
   forEachItemCell(ranges, minGx, minGy, spanX, (cell, item) => {
     cellItems[fill[cell]++] = item;
   });
-  return { minGx, minGy, spanX, spanY, cellStart, cellItems };
+  return { minGx, minGy, spanX, spanY, cellStart, cellEnd: cellStart.slice(1), cellItems };
 }
 
 /**
@@ -89,7 +109,7 @@ function forEachItemCell(
 }
 
 /**
- * セル座標 (gx, gy) のセル番号（格子の外・NaN なら -1）
+ * セル座標 (gx, gy) のセル番号（格子の外・NaN なら、末尾の空のセル）
  * @param index 空間インデックス
  * @param gx セル X
  * @param gy セル Y
@@ -99,6 +119,6 @@ export function denseCellAt(index: DenseCellIndex, gx: number, gy: number): numb
   const lx = gx - index.minGx;
   const ly = gy - index.minGy;
   // NaN もここで弾く（比較が false になるため否定形で書く）
-  if (!(lx >= 0 && lx < index.spanX && ly >= 0 && ly < index.spanY)) return -1;
+  if (!(lx >= 0 && lx < index.spanX && ly >= 0 && ly < index.spanY)) return index.spanX * index.spanY;
   return ly * index.spanX + lx;
 }

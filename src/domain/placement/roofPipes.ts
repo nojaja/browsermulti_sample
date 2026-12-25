@@ -1,8 +1,8 @@
+import { signedArea } from '../math/bounds';
 import {
   AC_AISLE,
   insideDistance,
   ROOF_EDGE_MARGIN,
-  signedArea,
   type RooftopItem,
   type RooftopPlan,
   type Vec2,

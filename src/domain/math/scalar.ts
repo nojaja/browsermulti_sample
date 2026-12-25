@@ -131,3 +131,27 @@ export function segmentProjectionT(
   if (lenSq <= minLenSq) return 0;
   return Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
 }
+
+/**
+ * 線分 (ax, ay)-(bx, by) の上で、点 (px, py) に最も近い点と距離を返す
+ * @param px 点 X
+ * @param py 点 Y
+ * @param ax 始点 X
+ * @param ay 始点 Y
+ * @param bx 終点 X
+ * @param by 終点 Y
+ * @returns 最も近い点と距離
+ */
+export function closestPointOnSegment(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): { x: number; y: number; dist: number } {
+  const t = segmentProjectionT(px, py, ax, ay, bx, by);
+  const x = ax + (bx - ax) * t;
+  const y = ay + (by - ay) * t;
+  return { x, y, dist: Math.hypot(px - x, py - y) };
+}

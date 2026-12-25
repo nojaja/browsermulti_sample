@@ -1,3 +1,4 @@
+import { cellSpan, packCellKey, pushToCell } from '../math/cellGrid';
 import { segmentProjectionT } from '../math/scalar';
 import type { MapEdge, MapNode, MapProject } from '../schema/mapSchema';
 import { offsetPolyline, polylineLength, type Vec2 } from './centerline';
@@ -28,6 +29,10 @@ const CONNECTOR_SAMPLES = 16;
 const CROSSWALK_DEPTH = 2.4;
 /** 最寄り車線検索の空間格子の一辺 [m] */
 const GRID = 20;
+/** 最寄り車線検索で広げる範囲（中心のマスからのずれ [列, 行]。近い順に 1・9・25・49 マス） */
+const SEARCH_SQUARES: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [1, 3, 5, 7].map((side) =>
+  Array.from({ length: side * side }, (_, i) => [(i % side) - (side - 1) / 2, Math.floor(i / side) - (side - 1) / 2]),
+);
 
 export type LaneTurn = 'straight' | 'left' | 'right' | 'uturn';
 
@@ -274,8 +279,6 @@ function connectorPoints(p0: Vec2, t0: Vec2, p3: Vec2, t3: Vec2): Vec2[] {
       u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1],
     ]);
   }
-  out[0] = p0;
-  out[out.length - 1] = p3;
   return out;
 }
 
@@ -315,7 +318,7 @@ function stopLineS(
   edgeId: string,
   edgeBaseLength: number,
 ): number | null {
-  if (!ln || !node || node.override === 'no_crosswalk') return null;
+  if (!ln || node?.override === 'no_crosswalk') return null;
   if (ln.kind !== 'junction' && ln.kind !== 'pedestrian_crossing') return null;
   if (edgeBaseLength < MIN_EDGE_LENGTH_FOR_STOP) return null;
   let fromMouth = STOP_LINE_FROM_MOUTH;
@@ -347,18 +350,11 @@ function buildEdgeLanes(
 ): Approach[] {
   const centers = laneCenters(edge.roadProfile);
   const baseLength = polylineLength(base);
-  const out: Approach[] = [];
-  let directions: Array<readonly [Vec2[], string, string]>;
-  if (edge.roadProfile === 'R1_1L') {
-    directions =
-      edge.onewayDirection === 'backward' ? [[[...base].reverse(), edge.to, edge.from]] : [[base, edge.from, edge.to]];
-  } else {
-    directions = [
-      [base, edge.from, edge.to],
-      [[...base].reverse(), edge.to, edge.from],
-    ];
-  }
-  for (const [pts, from, to] of directions) {
+  const forward = { pts: base, from: edge.from, to: edge.to };
+  const backward = { pts: [...base].reverse(), from: edge.to, to: edge.from };
+  let directions = [forward, backward];
+  if (edge.roadProfile === 'R1_1L') directions = [edge.onewayDirection === 'backward' ? backward : forward];
+  return directions.map(({ pts, from, to }) => {
     const lanes = centers.map((c, i) =>
       makePath(
         {
@@ -377,7 +373,7 @@ function buildEdgeLanes(
           rightId: null,
         },
         // 進行方向の左へ（offsetPolyline の正は右）
-        offsetPolyline(pts as Vec2[], -c),
+        offsetPolyline(pts, -c),
       ),
     );
     lanes.forEach((l, i) => {
@@ -385,9 +381,8 @@ function buildEdgeLanes(
       l.rightId = lanes[i + 1]?.id ?? null;
       l.stopS = stopLineS(l, layoutNodes.get(to), nodeMap.get(to), edge.id, baseLength);
     });
-    out.push({ edge, fromNodeId: from, toNodeId: to, lanes });
-  }
-  return out;
+    return { edge, fromNodeId: from, toNodeId: to, lanes };
+  });
 }
 
 /**
@@ -484,7 +479,7 @@ function connectApproachPair(
   const delta = wrap(Math.atan2(tout[1], tout[0]) - Math.atan2(tin[1], tin[0]));
   const turn: LaneTurn = isDeadEnd ? 'uturn' : classifyTurn(delta);
   if (!isDeadEnd && Math.abs(delta) > MAX_TURN) return;
-  for (const [i, j] of laneMapping(turn, inc.lanes.length, out.lanes.length, degree2 && !isDeadEnd)) {
+  for (const [i, j] of laneMapping(turn, inc.lanes.length, out.lanes.length, degree2)) {
     connectLanePair(nodeId, inc.lanes[i], out.lanes[j], turn, j, paths);
   }
 }
@@ -511,22 +506,28 @@ function connectNode(nodeId: string, incoming: Approach[], outgoing: Approach[],
  * @param lanes 車線・接続路
  * @returns 格子 → (車線, 区間番号)
  */
-function buildGrid(lanes: LanePath[]): Map<string, Array<[LanePath, number]>> {
-  const grid = new Map<string, Array<[LanePath, number]>>();
+function buildGrid(lanes: LanePath[]): Map<number, Array<[LanePath, number]>> {
+  const grid = new Map<number, Array<[LanePath, number]>>();
   for (const lane of lanes) {
     for (let i = 0; i + 1 < lane.points.length; i++) {
       const [a, b] = [lane.points[i], lane.points[i + 1]];
-      for (let gy = Math.floor(Math.min(a[1], b[1]) / GRID); gy <= Math.floor(Math.max(a[1], b[1]) / GRID); gy++) {
-        for (let gx = Math.floor(Math.min(a[0], b[0]) / GRID); gx <= Math.floor(Math.max(a[0], b[0]) / GRID); gx++) {
-          const key = `${gx},${gy}`;
-          const list = grid.get(key) ?? [];
-          list.push([lane, i]);
-          grid.set(key, list);
+      for (const gy of cellSpan(a[1], b[1], GRID)) {
+        for (const gx of cellSpan(a[0], b[0], GRID)) {
+          pushToCell(grid, packCellKey(gx, gy), [lane, i]);
         }
       }
     }
   }
   return grid;
+}
+
+/**
+ * 地上の車道か（車線と横断歩道を作る対象）
+ * @param edge エッジ
+ * @returns 地上の車道なら true
+ */
+function isGroundRoad(edge: MapEdge): boolean {
+  return edge.kind === 'road' && edge.elevationMode === 'ground';
 }
 
 /**
@@ -541,7 +542,7 @@ function collectApproaches(nodes: MapNode[], edges: MapEdge[], paths: Map<string
   const layout = resolveRoadLayout(nodes, edges);
   const approaches: Approach[] = [];
   for (const edge of edges) {
-    if (edge.kind !== 'road' || edge.elevationMode !== 'ground') continue;
+    if (!isGroundRoad(edge)) continue;
     const le = layout.edges.get(edge.id);
     if (!le || polylineLength(le.base) < 1) continue;
     for (const ap of buildEdgeLanes(edge, le.base, layout.nodes, nodeMap)) {
@@ -582,33 +583,29 @@ function pickBetterHitInCell(
 }
 
 /**
- * 指定半径の格子リング内から最寄り車線を探索する
+ * 中心のマスからのずれで指定した範囲のマスから、最寄りの車線を探す
  * @param grid 空間格子
  * @param x X 座標
  * @param y Y 座標
- * @param r 格子半径
+ * @param square 調べるマス（中心のマスからのずれ）
  * @param heading 進行方向フィルタ
  * @param includeConnectors 接続路を含めるか
  * @returns 最良ヒット
  */
-function searchGridRing(
-  grid: Map<string, Array<[LanePath, number]>>,
+function searchGridSquare(
+  grid: Map<number, Array<[LanePath, number]>>,
   x: number,
   y: number,
-  r: number,
+  square: ReadonlyArray<readonly [number, number]>,
   heading: number | undefined,
   includeConnectors: boolean,
 ): LaneHit | null {
   let best: LaneHit | null = null;
   const gx0 = Math.floor(x / GRID);
   const gy0 = Math.floor(y / GRID);
-  for (let gy = gy0 - r; gy <= gy0 + r; gy++) {
-    for (let gx = gx0 - r; gx <= gx0 + r; gx++) {
-      const entries = grid.get(`${gx},${gy}`);
-      if (entries) {
-        best = pickBetterHitInCell(entries, x, y, heading, includeConnectors, best);
-      }
-    }
+  for (const [dx, dy] of square) {
+    const entries = grid.get(packCellKey(gx0 + dx, gy0 + dy));
+    if (entries) best = pickBetterHitInCell(entries, x, y, heading, includeConnectors, best);
   }
   return best;
 }
@@ -625,15 +622,12 @@ export function buildLaneNetwork(nodes: MapNode[], edges: MapEdge[]): LaneNetwor
   for (const node of nodes) {
     const incoming = approaches.filter((a) => a.toNodeId === node.id);
     const outgoing = approaches.filter((a) => a.fromNodeId === node.id);
-    if (incoming.length > 0 && outgoing.length > 0) connectNode(node.id, incoming, outgoing, paths);
+    connectNode(node.id, incoming, outgoing, paths);
   }
 
   const grid = buildGrid([...paths.values()]);
   // 横断歩道は描画と同じ配置（road_geometry_and_junction_spec.md §5）を使う
-  const crosswalks = buildRoadNetworkGeometry(
-    nodes,
-    edges.filter((e) => e.kind === 'road' && e.elevationMode === 'ground'),
-  )
+  const crosswalks = buildRoadNetworkGeometry(nodes, edges.filter(isGroundRoad))
     .layer3DecalPlacements.filter((d) => d.kind === 'crosswalk' || d.kind === 'scramble_crosswalk')
     .map((d) => ({
       x: d.x,
@@ -659,11 +653,11 @@ export function buildLaneNetwork(nodes: MapNode[], edges: MapEdge[]): LaneNetwor
      * @returns 最寄り車線ヒット
      */
     nearestLane(x: number, y: number, heading?: number, includeConnectors = false): LaneHit | null {
-      let best: LaneHit | null = null;
-      for (let r = 0; r <= 3 && !best; r++) {
-        best = searchGridRing(grid, x, y, r, heading, includeConnectors);
+      for (const square of SEARCH_SQUARES) {
+        const hit = searchGridSquare(grid, x, y, square, heading, includeConnectors);
+        if (hit) return hit;
       }
-      return best;
+      return null;
     },
   };
 }

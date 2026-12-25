@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { DynamicLightPool } from '../src/game-app/engine/lighting/DynamicLightPool';
-import { MuzzleVfxManager } from '../src/game-app/engine/vfx/MuzzleVfx';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { MuzzleVfxManager } from '../src/game-app/engine/vfx/MuzzleVfx';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
 

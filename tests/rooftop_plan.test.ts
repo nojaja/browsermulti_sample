@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { signedArea } from '../src/domain/math/bounds';
 import {
   buildProceduralEnvironment,
   type ProceduralBuildingDescriptor,
@@ -24,7 +25,6 @@ import {
   type RooftopItem,
   type RooftopPlan,
   roofFinishOf,
-  signedArea,
 } from '../src/domain/placement/rooftopPlan';
 import { readTestMapProject } from './helpers/testMaps';
 
@@ -461,5 +461,78 @@ describe('planRooftop（実写との比較で足した設備）', () => {
       expect(c.h).toBeCloseTo(CUBICLE_H, 9);
     }
     expect([CUBICLE_W, CUBICLE_D, CUBICLE_H]).toEqual([3, 1.2, 2.2]);
+  });
+});
+
+describe('planRooftop の配置の値', () => {
+  /**
+   * 配置を 1 設備 1 行の文字列にする（中心・寸法・高さは mm まで）
+   * @param plan 配置
+   * @returns 行の列
+   */
+  function rowsOf(plan: RooftopPlan): string[] {
+    return plan.items.map(({ kind, x, y, w, d, z, h, ring, ...rest }) =>
+      [kind, ...[x, y, w, d, z, h].map((v) => Math.round(v * 1000) / 1000), ring, JSON.stringify(rest)].join(' '),
+    );
+  }
+
+  it.each([
+    ['商業の中層', { kind: 'commercial_building', floors: 6, w: 24, d: 18 }],
+    ['商業の低層', { kind: 'commercial_building', floors: 3, w: 20, d: 14, facingRad: Math.PI / 2 }],
+    ['大きな商業', { kind: 'commercial_building', floors: 9, w: 42, d: 34, facingRad: Math.PI }],
+    ['事務所の中層', { kind: 'office_building', floors: 10, w: 26, d: 22 }],
+    ['事務所の高層', { kind: 'office_building', floors: 15, w: 48, d: 40 }],
+    ['頂部に箱のある事務所', { kind: 'office_building', floors: 12, w: 36, d: 36, roofShape: 'stepped_crown' }],
+    ['マンション', { kind: 'mansion_building', floors: 7, w: 28, d: 12 }],
+    ['駅', { kind: 'station_complex', floors: 5, w: 70, d: 44 }],
+    ['細長い事務所', { kind: 'office_building', floors: 5, w: 6, d: 30 }],
+  ] as const)('%s', (_, over) => {
+    expect(many(8, over, 'shibuya').map(rowsOf)).toMatchSnapshot();
+  });
+
+  it('L 字の棟は、いちばん広い矩形に主な設備を、室外機は矩形ごとに順に置く', () => {
+    const collisionParts = [
+      { x: 90, y: 100, w: 12, d: 14 },
+      { x: 110, y: 100, w: 28, d: 24 },
+    ];
+    const plan = planRooftop(building({ footprintShape: 'tetromino_l', collisionParts, floors: 9 }));
+    expect(plan && rowsOf(plan)).toMatchSnapshot();
+  });
+
+  it('室外機の台数は 200m² ごとに 1 台を四捨五入し、2〜48 台に収める', () => {
+    /**
+     * 事務所の室外機の台数
+     * @param roofArea 屋上面積
+     * @param floors 階数
+     * @returns 台数
+     */
+    const count = (roofArea: number, floors: number) => acUnitCount({ b: building(), roofArea, floors }, () => 0);
+    expect([count(100, 1), count(499, 1), count(500, 1), count(950, 10), count(2000, 10)]).toEqual([2, 2, 3, 48, 48]);
+    const b = building({ kind: 'mansion_building' });
+    expect([0, 0.49, 0.5, 0.99].map((r) => acUnitCount({ b, roofArea: 9000, floors: 9 }, () => r))).toEqual([
+      1, 1, 2, 2,
+    ]);
+  });
+
+  it('キュービクルの基数は、2,000m² ちょうどから 1 基、6,000m² を超えると 2 基', () => {
+    /**
+     * 事務所のキュービクルの基数
+     * @param roofArea 屋上面積
+     * @param floors 階数
+     * @returns 基数
+     */
+    const count = (roofArea: number, floors: number) => cubicleCount({ b: building(), roofArea, floors });
+    expect([count(399.9, 5), count(400, 5), count(1200, 5), count(1200.1, 5), count(900, 4)]).toEqual([0, 1, 1, 2, 0]);
+  });
+
+  it('正面の向きは近い方の軸に丸め、ちょうど斜めなら X 軸にする', () => {
+    const facing = [0.7, 0.9, -0.7, -0.9, Math.PI - 0.7].map((rad) => facingVector(rad).map((v) => v + 0));
+    expect(facing).toEqual([
+      [0, 1],
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+      [0, -1],
+    ]);
   });
 });

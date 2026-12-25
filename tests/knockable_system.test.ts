@@ -41,6 +41,12 @@ function fakeVehicle(x: number, y: number, speed: number): KnockingVehicle {
  */
 const visible = (): boolean => false;
 
+/**
+ * 軌道車両か
+ * @returns 常に true
+ */
+const isRail = (): boolean => true;
+
 describe('吹き飛ばせる配置物の当たり（各クライアントで計算。Phase 7 フィードバック）', () => {
   it('マップの工事現場のコーン・バリケードとスタンド看板から決定論的に作る（仮囲いは無い）', () => {
     const project = readTestMapProject('shibuya');
@@ -82,6 +88,65 @@ describe('吹き飛ばせる配置物の当たり（各クライアントで計�
     high.z = 8;
     sys.step(1 / 60, [high], visible);
     expect(sys.props[0].state).toBe('home');
+  });
+
+  it.each([
+    [1.95, 0, 0, 8.1, 0],
+    [-1.95, 0, Math.PI, -8.1, 0],
+    [0, 1.95, Math.PI / 2, 0, 8.1],
+    [0, -1.95, -Math.PI / 2, 0, -8.1],
+  ])('大型車 (%f, %f) の先端が隣の格子の配置物に触れれば飛ばす', (x, y, angle, propX, propY) => {
+    const far = createKnockableProp(0, 'cone', 100, 100, 0);
+    const sys = new KnockablePropSystem([far, createKnockableProp(1, 'cone', propX, propY, 0)], () => 0);
+    const bus = { ...fakeVehicle(x, y, 0), angle, vx: 9 * Math.cos(angle), vy: 9 * Math.sin(angle) };
+    sys.step(1 / 60, [{ ...bus, spec: { lengthMeters: 12, widthMeters: 3 } }], visible);
+    expect(sys.props.map((p) => p.state)).toEqual(['home', 'moving']);
+  });
+
+  it.each([
+    ['爆発した車両', { isAlive: false }, 0],
+    ['軌道車両', { isRailVehicle: isRail }, 0],
+    ['高く舞い上がった配置物', {}, 1.6],
+  ])('%sでは飛ばない', (_label, over, lift) => {
+    const sys = new KnockablePropSystem([createKnockableProp(0, 'cone', 10, 0, 0)], () => 0);
+    sys.props[0].lift = lift;
+    sys.step(1 / 60, [{ ...fakeVehicle(7.6, 0, 15), ...over }], visible);
+    expect(sys.props[0].state).toBe('home');
+  });
+
+  it('地面の高さを基準に高さの差 2m までの車両だけが当たる', () => {
+    const states = [7, 7.1].map((z) => {
+      const sys = new KnockablePropSystem([createKnockableProp(0, 'cone', 10, 0, 0)], (x) => x / 2);
+      sys.step(1 / 60, [{ ...fakeVehicle(7.6, 0, 15), z }], visible);
+      return sys.props[0].state;
+    });
+    expect(states).toEqual(['moving', 'home']);
+  });
+
+  it('飛ばした配置物は元の場所から離れた先でも、また飛ばせる', () => {
+    const sys = new KnockablePropSystem([createKnockableProp(0, 'cone', 10, 0, 0)], () => 0);
+    const prop = sys.props[0];
+    sys.step(1 / 60, [fakeVehicle(7.6, 0, 15)], visible);
+    for (let i = 0; i < 600; i++) sys.step(1 / 60, [], visible);
+    prop.x = 60;
+    prop.y = 70;
+    sys.step(1 / 60, [fakeVehicle(57.6, 70, 15)], visible);
+    expect(prop.state).toBe('moving');
+  });
+
+  it('1 回に進める時間は 0.05 秒で頭打ちにする', () => {
+    const sys = new KnockablePropSystem([createKnockableProp(0, 'cone', 10, 0, 0)], () => 0);
+    sys.step(0, [fakeVehicle(7.6, 0, 15)], visible);
+    const { vx } = sys.props[0];
+    sys.step(3, [], visible);
+    expect(sys.props[0].x).toBeCloseTo(10 + vx * 0.05, 10);
+  });
+
+  it('地形セルの無いマップ・マップなしでは空になる', () => {
+    const project = readTestMapProject('shibuya');
+    expect(KnockablePropSystem.fromProject(null).props).toEqual([]);
+    expect(KnockablePropSystem.fromProject({ ...project, terrainCells: [] }).props).toEqual([]);
+    expect(KnockablePropSystem.fromProject(project).props.length).toBeGreaterThan(0);
   });
 
   it('ゲームの進行に影響しない: ワールドの人の当たりを止めず、同期の内容にも入らない', async () => {

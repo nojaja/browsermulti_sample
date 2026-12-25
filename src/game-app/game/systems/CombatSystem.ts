@@ -84,7 +84,7 @@ export class CombatSystem {
    * @param durationSec 持続時間（秒）
    * @param ownerId 発生源プレイヤーID
    * @param isWallFire 壁炎エフェクト扱いの場合は true
-   * @param source 発生源種別（既定 `'fire'`）
+   * @param source 発生源種別
    * @returns 生成された炎ゾーンエンティティ
    */
   spawnFireZone(
@@ -93,8 +93,8 @@ export class CombatSystem {
     radius: number,
     durationSec: number,
     ownerId: string | null,
-    isWallFire = false,
-    source: FireZone['source'] = 'fire',
+    isWallFire: boolean,
+    source: FireZone['source'],
   ): FireZone {
     return this.fireSystem.spawnFireZone(x, y, radius, durationSec, ownerId, isWallFire, source);
   }

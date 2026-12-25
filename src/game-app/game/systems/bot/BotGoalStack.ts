@@ -101,7 +101,7 @@ export function pushGoal(stack: BotGoal[], goal: BotGoal): void {
   const idx = stack.findIndex((g) => goalKey(g) === key);
   const entry = idx >= 0 ? stack.splice(idx, 1)[0] : goal;
   stack.push(entry);
-  while (stack.length > MAX_GOAL_STACK_DEPTH) stack.shift();
+  if (stack.length > MAX_GOAL_STACK_DEPTH) stack.shift();
 }
 
 /**

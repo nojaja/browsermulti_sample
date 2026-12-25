@@ -2,6 +2,7 @@ import { smoothstep } from '../math/scalar';
 import type { ProceduralBuildingDescriptor } from './proceduralStructures';
 import { buildingShadowCasters, type ShadowSunLike } from './projectedShadow';
 import { buildingFloors } from './roofRings';
+import { type FacadeWall, ringWalls } from './streetDressing';
 
 /**
  * 窓ガラスの照り返し（visual_update_daytime_tokyo_spec §7.3）
@@ -121,43 +122,7 @@ export function glassGlareWindowBands(b: ProceduralBuildingDescriptor): Array<[n
       bands.push([z + fh * GLARE_WINDOW_FROM, z + fh * GLARE_WINDOW_TO]);
     }
   }
-  return bands.sort((p, q) => p[0] - q[0]).slice(0, GLARE_MAX_FLOORS);
-}
-
-/**
- * 多角形の重心（頂点の平均）
- * @param poly 多角形
- * @returns 重心
- */
-function centroid(poly: ReadonlyArray<Vec2>): Vec2 {
-  let x = 0;
-  let y = 0;
-  for (const p of poly) {
-    x += p[0];
-    y += p[1];
-  }
-  return [x / poly.length, y / poly.length];
-}
-
-/**
- * 壁 a→b の外向きの単位法線
- * @param a 壁の始点
- * @param b 壁の終点
- * @param c 多角形の重心
- * @returns 外向き法線（長さ 0 の壁は null）
- */
-function outwardNormal(a: Vec2, b: Vec2, c: Vec2): Vec2 | null {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const len = Math.hypot(dx, dy);
-  if (len < 1e-6) return null;
-  let nx = dy / len;
-  let ny = -dx / len;
-  if (nx * ((a[0] + b[0]) / 2 - c[0]) + ny * ((a[1] + b[1]) / 2 - c[1]) < 0) {
-    nx = -nx;
-    ny = -ny;
-  }
-  return [nx, ny];
+  return bands.sort((p, q) => p[0] - q[0]);
 }
 
 /**
@@ -172,31 +137,26 @@ export function floorFade(k: number, count: number): number {
 
 /**
  * 壁 1 面の照り返しの平行四辺形（階ごと）を out に積む
- * @param a 壁の始点
- * @param b 壁の終点
- * @param n 外向き法線
+ * @param wall 壁
  * @param bands 窓の帯の高さ
  * @param opacity 建物の不透明度（低層階の壁際の値）
  * @param out 出力先
  */
 function pushWallGlare(
-  a: Vec2,
-  b: Vec2,
-  n: Vec2,
+  wall: FacadeWall,
   bands: ReadonlyArray<[number, number]>,
   opacity: number,
   out: GlassGlareQuad[],
 ): void {
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const { a, b, nx, ny, length: len } = wall;
   if (len < GLARE_MIN_WALL) return;
   const ux = (b[0] - a[0]) / len;
   const uy = (b[1] - a[1]) / len;
   const a2: Vec2 = [a[0] + ux * GLARE_CORNER_INSET, a[1] + uy * GLARE_CORNER_INSET];
   const b2: Vec2 = [b[0] - ux * GLARE_CORNER_INSET, b[1] - uy * GLARE_CORNER_INSET];
-  for (let k = 0; k < bands.length; k++) {
-    const [z0, z1] = bands[k];
+  for (const [k, [z0, z1]] of bands.entries()) {
     const near = opacity * floorFade(k, bands.length);
-    out.push({ wall: [a2, b2], z0, z1, normal: [n[0], n[1]], opacity: near, farOpacity: near * GLARE_FAR_FADE });
+    out.push({ wall: [a2, b2], z0, z1, normal: [nx, ny], opacity: near, farOpacity: near * GLARE_FAR_FADE });
   }
 }
 
@@ -212,15 +172,7 @@ export function planGlassGlare(b: ProceduralBuildingDescriptor): GlassGlareQuad[
   const opacity = glassGlareOpacity(b);
   const out: GlassGlareQuad[] = [];
   for (const caster of buildingShadowCasters(b)) {
-    const poly = caster.polygon;
-    const c = centroid(poly);
-    for (let i = 0; i < poly.length; i++) {
-      const a = poly[i];
-      const e = poly[(i + 1) % poly.length];
-      const n = outwardNormal(a, e, c);
-      if (!n) continue;
-      pushWallGlare(a, e, n, bands, opacity, out);
-    }
+    for (const wall of ringWalls(caster.polygon)) pushWallGlare(wall, bands, opacity, out);
   }
   return out;
 }

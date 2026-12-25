@@ -13,14 +13,11 @@ describe('フローティングスコアの表示', () => {
     [[250, 999], '#f8fafc', '#94a3b8', 1],
     [[1000, 1999], '#ffffff', '#84cc16', 1.15],
     [[2000], '#fef08a', '#ef4444', 1.25],
-  ] as const)(
-    '%j点のポップアップに対応する上下の色と倍率を選ぶ',
-    (amounts, topColor, bottomColor, scaleMultiplier) => {
-      for (const amount of amounts) {
-        expect(getScorePopupStyle(amount, 'minor_hit')).toEqual({ topColor, bottomColor, scaleMultiplier });
-      }
-    },
-  );
+  ] as const)('%j点のポップアップに対応する上下の色と倍率を選ぶ', (amounts, topColor, bottomColor, scaleMultiplier) => {
+    for (const amount of amounts) {
+      expect(getScorePopupStyle(amount, 'minor_hit')).toEqual({ topColor, bottomColor, scaleMultiplier });
+    }
+  });
 
   it.each([
     ['kill_weapon', '#ef4444'],
@@ -67,7 +64,10 @@ describe('フローティングスコアの表示', () => {
     }
 
     expect(pool.activeCount).toBe(32);
-    const activeX = pool.getActiveItems().map((score) => score.x).sort((a, b) => a - b);
+    const activeX = pool
+      .getActiveItems()
+      .map((score) => score.x)
+      .sort((a, b) => a - b);
     expect(activeX).toEqual(Array.from({ length: 32 }, (_, index) => total - 32 + index));
   });
 

@@ -95,9 +95,7 @@ function pickTrafficLightBranchAngle(candidates: number[], currentAngle: number,
     const idx = Math.min(nonUturn.length - 1, Math.floor((r / uturnThreshold) * nonUturn.length));
     return nonUturn[idx];
   }
-  const pool = nonUturn.length > 0 ? nonUturn : candidates;
-  const idx = Math.min(pool.length - 1, Math.floor(r * pool.length));
-  return pool[idx];
+  return candidates[Math.floor(r * candidates.length)];
 }
 
 /**
@@ -118,7 +116,6 @@ export function chooseNextDirectionAngle(
 ): number {
   const candidates = extractCandidateAngles(arrowMask);
   if (candidates.length === 0) return currentAngle;
-  if (candidates.length === 1) return candidates[0];
   if (!hasTrafficLight) {
     return pickStraightAngle(candidates, currentAngle);
   }
@@ -183,6 +180,29 @@ export function isOutsidePlayableAndInvisible(world: IWorldState, x: number, y: 
 }
 
 /**
+ * 座標を含むタイルの添字
+ * @param map - マップデータ
+ * @param tx - タイルX座標
+ * @param ty - タイルY座標
+ * @returns タイル配列の添字（マップ範囲外なら -1）
+ */
+function tileIndexAt(map: CityMapData, tx: number, ty: number): number {
+  if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return -1;
+  return ty * map.width + tx;
+}
+
+/**
+ * ワールド座標を含むタイルの添字
+ * @param map - マップデータ
+ * @param x - ワールドX座標
+ * @param y - ワールドY座標
+ * @returns タイル配列の添字（マップ範囲外なら -1）
+ */
+export function tileIndexAtWorld(map: CityMapData, x: number, y: number): number {
+  return tileIndexAt(map, Math.floor(x / map.tileSize), Math.floor(y / map.tileSize));
+}
+
+/**
  * 赤信号・停止線での一時停止判定
  * 概要: 赤信号または未処理の停止線による一時停止が必要か判定する（aggression=true 時は無視）
  * 理由: 通常運転の交通ルール遵守と緊急車両・パニック車両の信号無視を切り替えるため
@@ -206,20 +226,9 @@ export function shouldStopAtSignalOrStopLine(
 ): boolean {
   if (aggression) return false;
 
-  const tx = Math.floor(x / map.tileSize);
-  const ty = Math.floor(y / map.tileSize);
-  if (tx >= 0 && ty >= 0 && tx < map.width && ty < map.height) {
-    const idx = ty * map.width + tx;
-    if (!stopLineHandled && map.stopLines[idx] > 0) {
-      return true;
-    }
-  }
-
+  if (!stopLineHandled && map.stopLines[tileIndexAtWorld(map, x, y)] > 0) return true;
   const tl = findTrafficLightAt(map, x, y);
-  if (tl && getTrafficLightState(tl, elapsedSec, headingAngle) === 'red') {
-    return true;
-  }
-  return false;
+  return tl !== null && getTrafficLightState(tl, elapsedSec, headingAngle) === 'red';
 }
 
 /**
@@ -234,10 +243,8 @@ export function shouldStopAtSignalOrStopLine(
  */
 export function shouldAvoidSidewalk(map: CityMapData, x: number, y: number, allowOffroad: boolean): boolean {
   if (allowOffroad) return false;
-  const tx = Math.floor(x / map.tileSize);
-  const ty = Math.floor(y / map.tileSize);
-  if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return true;
-  return map.tiles[ty * map.width + tx] === TileType.SIDEWALK;
+  const idx = tileIndexAtWorld(map, x, y);
+  return idx < 0 || map.tiles[idx] === TileType.SIDEWALK;
 }
 
 /**
@@ -252,10 +259,7 @@ export function shouldAvoidSidewalk(map: CityMapData, x: number, y: number, allo
  */
 export function isTunnelBlockedForVehicle(map: CityMapData, x: number, y: number, category: VehicleCategory): boolean {
   if (category === 'train') return false;
-  const tx = Math.floor(x / map.tileSize);
-  const ty = Math.floor(y / map.tileSize);
-  if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return false;
-  return map.tunnelBlockers[ty * map.width + tx] > 0;
+  return map.tunnelBlockers[tileIndexAtWorld(map, x, y)] > 0;
 }
 
 export interface SameDirectionLaneInfo {
@@ -272,38 +276,22 @@ export interface SameDirectionLaneInfo {
 
 /**
  * 進行方向に基づく車線基底ベクトルの取得
- * 概要: 進行方向角を4近傍（東西南北）に量子化し、前方・左方単位ステップと矢印ビットを返す
+ * 概要: 進行方向角を4近傍（東西南北）に量子化し、左方の単位ステップと矢印ビットを返す
  * 理由: タイルグリッド上で同方向車線の隣接探索を簡潔に行うため
  * @param headingAngle - 進行方向角（ラジアン）
- * @returns 前方ステップ・左方ステップ・矢印ビットを含む基底情報
+ * @returns 左方ステップ・矢印ビットを含む基底情報
  */
-function getCardinalLaneBasis(headingAngle: number): {
-  fwdDx: number;
-  fwdDy: number;
-  leftDx: number;
-  leftDy: number;
-  arrowBit: number;
-} {
+function getCardinalLaneBasis(headingAngle: number): { leftDx: number; leftDy: number; arrowBit: number } {
   const cos = Math.cos(headingAngle);
   const sin = Math.sin(headingAngle);
   if (Math.abs(cos) >= Math.abs(sin)) {
-    const fwdDx = cos >= 0 ? 1 : -1;
-    return {
-      fwdDx,
-      fwdDy: 0,
-      leftDx: 0,
-      leftDy: -fwdDx,
-      arrowBit: fwdDx > 0 ? ROAD_ARROW_RIGHT : ROAD_ARROW_LEFT,
-    };
+    return cos > 0
+      ? { leftDx: 0, leftDy: -1, arrowBit: ROAD_ARROW_RIGHT }
+      : { leftDx: 0, leftDy: 1, arrowBit: ROAD_ARROW_LEFT };
   }
-  const fwdDy = sin >= 0 ? 1 : -1;
-  return {
-    fwdDx: 0,
-    fwdDy,
-    leftDx: fwdDy,
-    leftDy: 0,
-    arrowBit: fwdDy > 0 ? ROAD_ARROW_DOWN : ROAD_ARROW_UP,
-  };
+  return sin > 0
+    ? { leftDx: 1, leftDy: 0, arrowBit: ROAD_ARROW_DOWN }
+    : { leftDx: -1, leftDy: 0, arrowBit: ROAD_ARROW_UP };
 }
 
 /**
@@ -316,12 +304,9 @@ function getCardinalLaneBasis(headingAngle: number): {
  * @returns 走行可能な道路タイルであれば true
  */
 export function isDrivableRoadTile(map: CityMapData, tx: number, ty: number): boolean {
-  if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return false;
-  const idx = ty * map.width + tx;
+  const idx = tileIndexAt(map, tx, ty);
   if (map.tiles[idx] !== TileType.ROAD) return false;
-  if (map.medianTiles && map.medianTiles[idx] > 0) return false;
-  if (map.tunnelBlockers && map.tunnelBlockers[idx] > 0) return false;
-  return true;
+  return !(map.medianTiles?.[idx] > 0) && !(map.tunnelBlockers?.[idx] > 0);
 }
 
 /**

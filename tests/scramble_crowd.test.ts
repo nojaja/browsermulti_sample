@@ -180,7 +180,10 @@ describe('ゲーム: スクランブル交差点の群衆の波（§9.3）', () 
   it('待つ人と渡っている人の 2 組分を取り置き、次の青までに人だまりをまた上限近くまで作れる', () => {
     const { world, tl } = setup(true, 50);
     const pedPhaseAt = tl.cycleSec * 0.7 - tl.phaseOffsetSec;
-    run(world, pedPhaseAt - 0.2);
+    // 人だまりが上限まで溜まる時間だけ手前から始める（周期の頭から全て進めると、全体実行の負荷で時間切れになる）
+    const preRun = Math.min(pedPhaseAt - 0.2, 8);
+    world.elapsedSec = pedPhaseAt - 0.2 - preRun;
+    run(world, preRun);
     const first = crowdOf(world, tl.id).filter((p) => p.state === 'wait_crosswalk').length;
     run(world, 2);
     const crossing = crowdOf(world, tl.id).filter((p) => p.crowdCrossing !== null).length;

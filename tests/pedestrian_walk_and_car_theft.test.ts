@@ -18,9 +18,8 @@ vi.mock('../src/game-app/game/npc/PedestrianRoadRules', () => ({
 // PedestrianWalkAndCarTheft を読み込み済みだと上のモックが効かない。
 // モジュールキャッシュを捨ててから読み込み、必ずモック版の道路ルールに結びつける。
 vi.resetModules();
-const { canStartCrossing, decidePedestrianRoadWalk, turnAlongSidewalk } = await import(
-  '../src/game-app/game/npc/PedestrianRoadRules'
-);
+const { canStartCrossing, decidePedestrianRoadWalk, turnAlongSidewalk } =
+  await import('../src/game-app/game/npc/PedestrianRoadRules');
 const { PedestrianWalkAndCarTheft } = await import('../src/game-app/game/npc/pedestrian/PedestrianWalkAndCarTheft');
 // このファイルで読み込んだモック版モジュールを共有キャッシュに残さず、後続ファイルへ漏らさない
 afterAll(() => {
@@ -376,6 +375,83 @@ describe('updateWaitCrosswalkPedestrian: 横断待ち', () => {
     world.elapsedSec = timeWhenLight(tl, 'green', 0);
     ai.updateWaitCrosswalkPedestrian(away, 0.1);
     expect(away.state).toBe('walk');
+  });
+});
+
+describe('updateWaitCrosswalkPedestrian: 横断待ちの時間切れ', () => {
+  /**
+   * 車両側が青のままの信号で待ち続ける歩行者を用意する
+   * @returns セットアップ一式と待機中の歩行者・信号
+   */
+  function setupStuck() {
+    const map = makeMap(TileType.SIDEWALK);
+    const tl = placeLight(map, 10, 10);
+    const ctx = setup(map);
+    ctx.world.elapsedSec = timeWhenLight(tl, 'green', 0);
+    return { ...ctx, tl, ped: makePed('civilian', 10, 10, { state: 'wait_crosswalk', vx: 1, vy: 2 }) };
+  }
+
+  it('待ち時間の合計が 30 秒に達したら、横断方向を忘れて歩き出す', () => {
+    const { ai, ped } = setupStuck();
+    ai.updateWaitCrosswalkPedestrian(ped, 16);
+    ai.updateWaitCrosswalkPedestrian(ped, 13.5);
+    expect(ped.state).toBe('wait_crosswalk');
+    ped.crossingAngle = 1;
+    ai.updateWaitCrosswalkPedestrian(ped, 0.5);
+    expect(ped.state).toBe('walk');
+    expect(ped.crossingAngle).toBeNull();
+    expect([ped.vx, ped.vy]).toEqual([0, 0]);
+  });
+
+  it('時間切れで歩き出した後の待ち時間は最初から数え直す', () => {
+    const { ai, ped } = setupStuck();
+    ai.updateWaitCrosswalkPedestrian(ped, 30);
+    ped.state = 'wait_crosswalk';
+    ai.updateWaitCrosswalkPedestrian(ped, 29);
+    expect(ped.state).toBe('wait_crosswalk');
+  });
+
+  it('待ち時間は歩行者ごとに数える', () => {
+    const { ai, ped } = setupStuck();
+    const other = makePed('civilian', 10, 10, { id: 'ped_6', state: 'wait_crosswalk' });
+    ai.updateWaitCrosswalkPedestrian(ped, 20);
+    ai.updateWaitCrosswalkPedestrian(other, 20);
+    expect(other.state).toBe('wait_crosswalk');
+  });
+
+  it('群衆の待機処理に引き継いだら待ち時間を捨てる', () => {
+    const { ai, manager, ped } = setupStuck();
+    ai.updateWaitCrosswalkPedestrian(ped, 20);
+    manager.scrambleCrowd.updateWaiting.mockReturnValueOnce(true);
+    ai.updateWaitCrosswalkPedestrian(ped, 1);
+    ai.updateWaitCrosswalkPedestrian(ped, 20);
+    expect(ped.state).toBe('wait_crosswalk');
+  });
+
+  it('信号が変わって歩き出したら待ち時間を捨てる', () => {
+    const { ai, world, tl, ped } = setupStuck();
+    ai.updateWaitCrosswalkPedestrian(ped, 20);
+    const green = world.elapsedSec;
+    world.elapsedSec = timeWhenLight(tl, 'red', 0);
+    ai.updateWaitCrosswalkPedestrian(ped, 1);
+    expect(ped.state).toBe('walk');
+    world.elapsedSec = green;
+    ped.state = 'wait_crosswalk';
+    ai.updateWaitCrosswalkPedestrian(ped, 20);
+    expect(ped.state).toBe('wait_crosswalk');
+  });
+
+  it('v3 マップで渡り始めたら待ち時間を捨てる', () => {
+    const { ai, world, ped } = setupStuck();
+    world.laneNetwork = { nodes: new Map(), paths: new Map() };
+    ped.crossingAngle = 0;
+    ai.updateWaitCrosswalkPedestrian(ped, 20);
+    vi.mocked(canStartCrossing).mockReturnValueOnce(true);
+    ai.updateWaitCrosswalkPedestrian(ped, 1);
+    expect(ped.state).toBe('walk');
+    ped.state = 'wait_crosswalk';
+    ai.updateWaitCrosswalkPedestrian(ped, 20);
+    expect(ped.state).toBe('wait_crosswalk');
   });
 });
 
@@ -906,6 +982,23 @@ describe('updateWalkingPedestrian: 横並び歩き', () => {
   });
 
   it.each([
+    ['東向き・右側', 0, 1],
+    ['東向き・左側', 0, -1],
+    ['南向き・右側', Math.PI / 2, 1],
+    ['南向き・左側', Math.PI / 2, -1],
+    ['斜め・右側', 2.3, 1],
+    ['斜め・左側', 2.3, -1],
+  ])('先行の向きによらず、斜め前 0.4m・横 1m の位置へ同じ曲がり方で寄る（%s）', (_label, angle, side) => {
+    // 先行から見て後ろ 1m・横 1.5m。目標位置までは前へ 1.4m・内側へ 0.5m（距離 1.4866m、内側へ 0.34302 rad）
+    const [fwdX, fwdY] = [Math.cos(angle), Math.sin(angle)];
+    const x = 20 - fwdX - fwdY * side * 1.5;
+    const y = 20 - fwdY + fwdX * side * 1.5;
+    const { ped } = runPair({ angle }, { x, y, angle }, 1);
+    // 0.34302 × (1.4866 × 0.35) × 3.5 = 0.62467
+    expect(ped.angle - angle).toBeCloseTo(-side * 0.62467, 4);
+  });
+
+  it.each([
     ['先行の ID が大きい', { id: 'ped_9' }],
     ['先行が死亡', { alive: false }],
     ['先行が横並び歩きでない', { role: 'civilian' as NpcPedRole }],
@@ -1064,6 +1157,20 @@ describe('updateWalkingPedestrian: 信号のない車道の手前で歩道沿い
 
   it('先に試す側が衝突物で塞がれていれば反対側へ曲がる', () => {
     expect(walkTowardRoad(both, 0, 0, (_x, y) => y > 19)).toBeCloseTo(-Math.PI / 2, 10);
+  });
+
+  it('曲がった先はタイル幅の 0.55 倍だけ横の点で確かめる', () => {
+    const probed: Array<[number, number]> = [];
+    walkTowardRoad(both, 0, 0, (x, y) => {
+      probed.push([x, y]);
+      return y > 18.1 && x < 20;
+    });
+    const sides = probed.filter(([x]) => x < 20);
+    expect(sides).toHaveLength(2);
+    expect(sides[0][0]).toBeCloseTo(19.5, 10);
+    expect(sides[0][1]).toBeCloseTo(20.2, 10);
+    expect(sides[1][0]).toBeCloseTo(19.5, 10);
+    expect(sides[1][1]).toBeCloseTo(15.8, 10);
   });
 
   it('両側とも歩けなければ向きを変えない', () => {

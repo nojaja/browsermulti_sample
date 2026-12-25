@@ -25,58 +25,39 @@ export interface FormatKillMessageParams {
 
 const master: KillMessagesMaster = killMessagesData;
 
+/** 詳細が無いときに死因から選ぶテンプレート */
+const KEY_BY_CAUSE: Partial<Record<KillCause, string>> = {
+  [KillCause.VEHICLE_RAM]: 'vehicle_ram',
+  [KillCause.CAR_BOMB]: 'car_bomb',
+};
+
 /**
- * キルメッセージキー・攻撃者名解決。
- * 死亡原因と詳細からテンプレートキーおよび表示用攻撃者名を決定する。
+ * キルメッセージキー解決。
+ * 死亡原因と詳細からテンプレートキーを決定する（水没・自殺は詳細キーのテンプレートを使う）。
  * formatKillMessage の条件分岐を整理し認知的複雑度を抑えるため切り出している。
  * @param params キルメッセージ生成パラメータ
- * @param entries テンプレート定義マップ
- * @returns テンプレートキーと解決済み攻撃者名
+ * @returns テンプレートキー
  */
-function resolveKillKeyAndAttacker(
-  params: FormatKillMessageParams,
-  entries: Record<string, KillMessageEntry>,
-): { key: string; resolvedAttacker: string | null } {
+function resolveKillKey(params: FormatKillMessageParams): string {
   const { attackerName, victimName, cause, detail } = params;
-  if (detail === 'water') {
-    return { key: 'water', resolvedAttacker: attackerName };
-  }
-
-  const hasDetailEntry = Boolean(detail && entries[detail]);
-  if (attackerName === victimName || detail === 'suicide') {
-    const key = hasDetailEntry && detail !== 'cop' ? (detail as string) : 'suicide';
-    return { key, resolvedAttacker: attackerName };
-  }
-
-  if (cause === KillCause.SUICIDE_OR_COP || !attackerName) {
-    return { key: hasDetailEntry ? (detail as string) : 'cop', resolvedAttacker: attackerName ?? '警察' };
-  }
-
-  if (hasDetailEntry) {
-    return { key: detail as string, resolvedAttacker: attackerName };
-  }
-
-  const keyByCause: Partial<Record<KillCause, string>> = {
-    [KillCause.VEHICLE_RAM]: 'vehicle_ram',
-    [KillCause.CAR_BOMB]: 'car_bomb',
-  };
-  return { key: keyByCause[cause] ?? 'default_kill', resolvedAttacker: attackerName };
+  const known = detail && master.entries[detail] ? detail : null;
+  if (attackerName === victimName) return known && known !== 'cop' ? known : 'suicide';
+  if (known) return known;
+  if (cause === KillCause.SUICIDE_OR_COP || !attackerName) return 'cop';
+  return KEY_BY_CAUSE[cause] ?? 'default_kill';
 }
 
 /**
  * 死亡メッセージ生成。
  * 外部マスタ (killMessages.json) を参照し、「誰が何で何をどうしたか」の死亡メッセージを生成する。
- * キルフィード表示用の文言フォーマットをマスタ駆動で統一するため。
+ * 攻撃者名が無ければ警察とみなす。キルフィード表示用の文言フォーマットをマスタ駆動で統一するため。
  * @param params キル要因・攻撃者・被害者などのフォーマット用パラメータ
  * @returns 整形された死亡メッセージ文字列
  */
 export function formatKillMessage(params: FormatKillMessageParams): string {
-  const entries = master.entries;
-  const { key, resolvedAttacker } = resolveKillKeyAndAttacker(params, entries);
-
-  const entry = entries[key] ?? entries.default_kill;
+  const entry = master.entries[resolveKillKey(params)];
   return entry.template
-    .replace(/\{attacker\}/g, resolvedAttacker ?? '')
-    .replace(/\{tool\}/g, entry.tool)
-    .replace(/\{victim\}/g, params.victimName);
+    .replaceAll('{attacker}', () => params.attackerName ?? '警察')
+    .replaceAll('{tool}', () => entry.tool)
+    .replaceAll('{victim}', () => params.victimName);
 }

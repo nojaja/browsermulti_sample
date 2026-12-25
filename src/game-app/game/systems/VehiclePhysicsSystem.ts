@@ -119,6 +119,24 @@ export class VehiclePhysicsSystem {
   }
 
   /**
+   * 乗降操作の開始（乗車中なら降りる動作、徒歩なら最寄り車両へ乗る動作）
+   * @param p 操作したプレイヤー
+   */
+  beginEnterOrExit(p: PlayerEntity): void {
+    this.driveController.beginEnterOrExit(p);
+  }
+
+  /**
+   * プレイヤーの乗り降りの動作を 1 ステップ進める
+   * @param p 動作中のプレイヤー
+   * @param dt 経過時間（秒）
+   * @returns 動作を取りやめた場合は false
+   */
+  stepPlayerBoarding(p: PlayerEntity, dt: number): boolean {
+    return this.driveController.stepPlayerBoarding(p, dt);
+  }
+
+  /**
    * 車両外降車位置配置。
    * プレイヤーを車両の運転席側または反対側ドアの外側へ建物衝突を避けて配置する。
    * 降車時に車両や壁に埋まらない安全な位置へプレイヤーを移動させるため。

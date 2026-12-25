@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { glslFloat } from '../../../domain/vfx/glsl';
 import {
   getSmokeNoiseData,
   SMOKE_DARK_SIDE,
@@ -52,16 +53,6 @@ export function getSmokeShadingUniforms(): SmokeShadingUniforms {
 }
 
 /**
- * 数値を GLSL の浮動小数点リテラルにする
- * @param v 数値
- * @returns 小数点付きの文字列
- */
-function glslNumber(v: number): string {
-  const r = Number(v.toFixed(6));
-  return Number.isInteger(r) ? `${r}.0` : `${r}`;
-}
-
-/**
  * フラグメントシェーダの関数群（smokeShadeAlpha: ノイズ溶解、smokeShadeLight: 擬似法線のハーフランバート）
  * q は板の座標（−1〜1）、seed はノイズの読み出し位置のずらし、life は寿命の進み（0〜1）、
  * axisX・axisY・axisZ は板のローカル軸のワールドの向き（axisZ = 板の正面）。
@@ -70,15 +61,15 @@ export const SMOKE_SHADING_FRAGMENT_FUNCS = /* glsl */ `
 uniform sampler2D uSmokeNoise;
 uniform vec3 uSmokeSunDir;
 float smokeShadeAlpha(vec2 q, vec2 seed, float life) {
-  float n = texture2D(uSmokeNoise, q * ${glslNumber(SMOKE_NOISE_UV_SCALE)} + seed).r;
-  n *= 1.0 - ${glslNumber(SMOKE_EDGE_FADE)} * dot(q, q);
-  float e0 = life * ${glslNumber(SMOKE_DISSOLVE_LIFE_SCALE)};
-  return smoothstep(e0, e0 + ${glslNumber(SMOKE_DISSOLVE_WIDTH)}, n);
+  float n = texture2D(uSmokeNoise, q * ${glslFloat(SMOKE_NOISE_UV_SCALE)} + seed).r;
+  n *= 1.0 - ${glslFloat(SMOKE_EDGE_FADE)} * dot(q, q);
+  float e0 = life * ${glslFloat(SMOKE_DISSOLVE_LIFE_SCALE)};
+  return smoothstep(e0, e0 + ${glslFloat(SMOKE_DISSOLVE_WIDTH)}, n);
 }
 float smokeShadeLight(vec2 q, vec3 axisX, vec3 axisY, vec3 axisZ) {
   float z = sqrt(max(0.0, 1.0 - dot(q, q)));
   vec3 n = normalize(axisX * q.x + axisY * q.y + axisZ * z);
   float h = dot(n, uSmokeSunDir) * 0.5 + 0.5;
-  return ${glslNumber(SMOKE_DARK_SIDE)} + ${glslNumber(1 - SMOKE_DARK_SIDE)} * h;
+  return ${glslFloat(SMOKE_DARK_SIDE)} + ${glslFloat(1 - SMOKE_DARK_SIDE)} * h;
 }
 `;

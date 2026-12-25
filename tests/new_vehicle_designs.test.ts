@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MapProject } from '../src/domain/schema/mapSchema';
 import { VEHICLES } from '../src/game-app/game/constants';
-import {
-  computeDefaultVariantIndex,
-  createVehicleActor,
-  TAXI_VARIANT_COUNT,
-} from '../src/game-app/game/VehicleActor';
+import { computeDefaultVariantIndex, createVehicleActor, TAXI_VARIANT_COUNT } from '../src/game-app/game/VehicleActor';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction, InputManager } from '../src/game-app/input/InputManager';
 import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
@@ -160,10 +156,19 @@ describe('マップエディタ vehicle 配置オブジェクト', () => {
     expect(found?.angle).toBeCloseTo(0.5, 5);
 
     const world = new WorldState(
-      { mode: 'points', mapId: 'shibuya', targetValue: 50000, timeLimitSec: 300, copsEnabled: false, maxWantedLevel: 4 },
+      {
+        mode: 'points',
+        mapId: 'shibuya',
+        targetValue: 50000,
+        timeLimitSec: 300,
+        copsEnabled: false,
+        maxWantedLevel: 4,
+      },
       { project },
     );
-    const spawned = [...world.vehicles.values()].find((v) => v.category === 'tank' && Math.hypot(v.x - 100, v.y - 120) < 0.01);
+    const spawned = [...world.vehicles.values()].find(
+      (v) => v.category === 'tank' && Math.hypot(v.x - 100, v.y - 120) < 0.01,
+    );
     expect(spawned).toBeDefined();
   });
 
@@ -186,7 +191,14 @@ describe('マップエディタ vehicle 配置オブジェクト', () => {
       ],
     };
     const world = new WorldState(
-      { mode: 'points', mapId: 'shibuya', targetValue: 50000, timeLimitSec: 300, copsEnabled: false, maxWantedLevel: 4 },
+      {
+        mode: 'points',
+        mapId: 'shibuya',
+        targetValue: 50000,
+        timeLimitSec: 300,
+        copsEnabled: false,
+        maxWantedLevel: 4,
+      },
       { project },
     );
     const first = [...world.vehicles.values()].find((v) => v.category === 'tank');

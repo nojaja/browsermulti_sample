@@ -60,7 +60,7 @@ export function getLiveSun(): Readonly<SunState> {
 function applyStrength(r: { material: THREE.Material; opacity: number; alphaTest: number }): void {
   const s = liveSun.strength;
   r.material.opacity = r.opacity * s;
-  if (r.alphaTest > 0) r.material.alphaTest = r.alphaTest * s;
+  r.material.alphaTest = r.alphaTest * s;
   r.material.visible = s > 0.001;
 }
 

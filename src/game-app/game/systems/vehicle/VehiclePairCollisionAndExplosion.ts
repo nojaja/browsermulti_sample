@@ -1,4 +1,5 @@
 import { CRASH_DEBRIS_MIN_SPEED } from '../../../../domain/vfx/collisionDebris';
+import { isBoardingVehicle } from '../../BoardingState';
 import { CRIME_SCORE_WEIGHTS, type ExplosionClass, VEHICLES } from '../../constants';
 import { KillCause } from '../../rules/GameRules';
 import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
@@ -20,17 +21,16 @@ const VEHICLE_POSITIONAL_PERCENT = 0.8;
 /** 軍用車両として扱うカテゴリ集合 */
 const MILITARY_VEHICLE_CATEGORIES = new Set(['tank', 'apc', 'land_roamer', 'armed_land_roamer']);
 
+/** 衝突した NPC 車両が操作不能になる時間 [秒] */
+const NPC_COLLISION_RECOIL_SEC = 0.16;
+
 /**
- * プレイヤー座標更新ヘルパー。
- * 対象プレイヤーエンティティのX・Y座標を新しい値で更新する。
- * 車両との接触押し出し時の座標反映を簡潔に記述するため。
- * @param target 対象プレイヤーエンティティ
- * @param x 新しいX座標
- * @param y 新しいY座標
+ * 衝突した NPC 車両を短時間だけ操作不能にする（爆発済みなら何もしない）。
+ * @param v 衝突した車両
  */
-function actorSetPos(target: PlayerEntity, x: number, y: number): void {
-  target.x = x;
-  target.y = y;
+function startNpcRecoil(v: VehicleActor): void {
+  if (v.exploded || !v.isNpc) return;
+  v.collisionRecoilTimer = Math.max(v.collisionRecoilTimer ?? 0, NPC_COLLISION_RECOIL_SEC);
 }
 
 /**
@@ -51,6 +51,21 @@ export class VehicleCombatAndPairResolver {
   ) {}
 
   /**
+   * プレイヤーを法線方向へずらす（移動先が塞がれていれば動かさない）。
+   * @param target 対象プレイヤー
+   * @param nx 法線X
+   * @param ny 法線Y
+   * @param dist 移動距離 [m]
+   */
+  private shovePlayer(target: PlayerEntity, nx: number, ny: number, dist: number): void {
+    const x = target.x + nx * dist;
+    const y = target.y + ny * dist;
+    if (this.world.isPointBlocked(x, y, target.radius)) return;
+    target.x = x;
+    target.y = y;
+  }
+
+  /**
    * 車両と単一プレイヤーの接触・轢殺処理。
    * OBB接触時にプレイヤーを外周へ押し出し、高速衝突時は轢殺ダメージとノックバックを適用する。
    * resolveVehiclePlayerRamming の認知的複雑度を10以下に抑えるため分離している。
@@ -63,14 +78,8 @@ export class VehicleCombatAndPairResolver {
     const contact = computeVehicleObbContact(target.x, target.y, target.radius, v);
     if (!contact.hit) return false;
 
-    const pushX = target.x + contact.nx * contact.penetration;
-    const pushY = target.y + contact.ny * contact.penetration;
-    if (!this.world.isPointBlocked(pushX, pushY, target.radius)) {
-      target.x = pushX;
-      actorSetPos(target, pushX, pushY);
-    }
-
-    if (speed <= 2.5 || (target.vehicleRamCooldown ?? 0) > 0) return false;
+    this.shovePlayer(target, contact.nx, contact.ny, contact.penetration);
+    if ((target.vehicleRamCooldown ?? 0) > 0) return false;
 
     const dmg = computeVehiclePedestrianImpactDamage(v, contact.damageNx, contact.damageNy, target.stunTimer > 0);
     if (dmg <= 0) return false;
@@ -78,14 +87,21 @@ export class VehicleCombatAndPairResolver {
     this.world.damagePlayer(target.id, dmg, v.driverId, KillCause.VEHICLE_RAM, 'vehicle_ram');
     this.world.recentVehicleRunOvers.push({ x: target.x, y: target.y, speed });
     target.vehicleRamCooldown = 0.45;
-    const kbX = target.x + contact.nx * 0.6;
-    const kbY = target.y + contact.ny * 0.6;
-    if (!this.world.isPointBlocked(kbX, kbY, target.radius)) {
-      target.x = kbX;
-      target.y = kbY;
-    }
+    this.shovePlayer(target, contact.nx, contact.ny, 0.6);
     v.tireCoat = 2;
     return true;
+  }
+
+  /**
+   * 車両がはねる対象になるプレイヤーか。この車両に乗り降りしている途中の人は含めない。
+   * @param v 車両
+   * @param target プレイヤー
+   * @param carTopZ 車両の上面の高さ
+   * @returns 対象なら true
+   */
+  private isRammablePlayer(v: VehicleActor, target: PlayerEntity, carTopZ: number): boolean {
+    if (!target.alive || target.vehicleId || target.id === v.driverId) return false;
+    return target.z < carTopZ - 0.1 && !isBoardingVehicle(target.boarding, v);
   }
 
   /**
@@ -95,15 +111,14 @@ export class VehicleCombatAndPairResolver {
    * @param v 対象車両
    */
   resolveVehiclePlayerRamming(v: VehicleActor): void {
-    const speedSq = v.vx * v.vx + v.vy * v.vy;
-    const speed = speedSq > 0 ? Math.sqrt(speedSq) : 0;
+    const speed = Math.sqrt(v.vx * v.vx + v.vy * v.vy);
     const spec = VEHICLES[v.category];
     const carTopZ = v.z + spec.heightMeters;
     const boundPad = (spec.lengthMeters + spec.widthMeters) * 0.5 + 1.0;
     let rammed = false;
 
     for (const target of this.world.players.values()) {
-      if (!target.alive || target.vehicleId || target.id === v.driverId || target.z >= carTopZ - 0.1) continue;
+      if (!this.isRammablePlayer(v, target, carTopZ)) continue;
       if (Math.abs(target.x - v.x) > boundPad || Math.abs(target.y - v.y) > boundPad) continue;
       if (this.handleVehiclePlayerContact(v, target, speed)) {
         rammed = true;
@@ -193,8 +208,8 @@ export class VehicleCombatAndPairResolver {
     b.omega += (rBx * jy - rBy * jx) * invInertiaB;
 
     if (-vn > 0.8) {
-      if (!a.exploded && a.isNpc) a.collisionRecoilTimer = Math.max(a.collisionRecoilTimer ?? 0, 0.16);
-      if (!b.exploded && b.isNpc) b.collisionRecoilTimer = Math.max(b.collisionRecoilTimer ?? 0, 0.16);
+      startNpcRecoil(a);
+      startNpcRecoil(b);
     }
   }
 
@@ -265,15 +280,10 @@ export class VehicleCombatAndPairResolver {
    * @returns 戦車による即破が適用された場合は true
    */
   private tryApplyTankCollisionKill(a: VehicleActor, b: VehicleActor): boolean {
-    if (a.category === 'tank' && b.category !== 'tank') {
-      b.hp = 0;
-      return true;
-    }
-    if (b.category === 'tank' && a.category !== 'tank') {
-      a.hp = 0;
-      return true;
-    }
-    return false;
+    const aIsTank = a.category === 'tank';
+    if (aIsTank === (b.category === 'tank')) return false;
+    (aIsTank ? b : a).hp = 0;
+    return true;
   }
 
   /**
@@ -331,8 +341,8 @@ export class VehicleCombatAndPairResolver {
     if (!col.hit || col.penetration <= 0.0005) return;
 
     const approachSpeed = (a.vx - b.vx) * col.nx + (a.vy - b.vy) * col.ny;
-    const massA = VEHICLES[a.category].massRatio * (a.isAnchorPinning ? 2.85 : 1) * (a.policeRamMassMult ?? 1);
-    const massB = VEHICLES[b.category].massRatio * (b.isAnchorPinning ? 2.85 : 1) * (b.policeRamMassMult ?? 1);
+    const massA = a.getEffectiveMassRatio();
+    const massB = b.getEffectiveMassRatio();
     const invMassA = 1 / massA;
     const invMassB = 1 / massB;
     const totalMass = massA + massB;
@@ -355,20 +365,6 @@ export class VehicleCombatAndPairResolver {
   }
 
   /**
-   * 車両配列を X 座標昇順で挿入ソートする（フレーム間でほぼ整列済みのため O(N) に近い）。
-   * @param list ソート対象の車両配列
-   */
-  private sortVehiclesByX(list: VehicleActor[]): void {
-    for (let i = 1; i < list.length; i++) {
-      const key = list[i];
-      const kx = key.x;
-      let j = i - 1;
-      for (; j >= 0 && list[j].x > kx; j--) list[j + 1] = list[j];
-      list[j + 1] = key;
-    }
-  }
-
-  /**
    * 全車両間衝突一括解決。
    * 列車を除く全車両を X 軸ソート＋スイープ法で絞り込み、近傍ペアに対してOBB衝突判定・押し出し・反発・ダメージ解決を実行する。
    * 1ティック内の車両同士の重なりと衝突応答を O(N^2) を避けつつ解決するため。
@@ -380,8 +376,8 @@ export class VehicleCombatAndPairResolver {
     for (const v of this.world.vehicles.values()) {
       if (v.category !== 'train') list.push(v);
     }
-    if (list.length < 2) return;
-    this.sortVehiclesByX(list);
+    // フレーム間でほぼ整列済みのため、整列（TimSort）は O(N) に近い
+    list.sort((a, b) => a.x - b.x);
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
       const maxX = a.x + 16.0;

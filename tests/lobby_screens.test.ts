@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { HostLobbySettings, PlayerProfile, StorageService } from '../src/game-app/app/StorageService';
 import type { HostSessionEntry, LobbyScreenContext } from '../src/game-app/app/screens/LobbyScreens';
+import type { HostLobbySettings, PlayerProfile, StorageService } from '../src/game-app/app/StorageService';
 import { PLAYER_COLORS } from '../src/game-app/game/constants';
 import type { LobbyMatchSettings } from '../src/game-app/net/LobbyState';
 import type { ActiveRoomHandle, PeerChannelSession, PeerMessageChannel } from '../src/game-app/net/RoomSignaling';

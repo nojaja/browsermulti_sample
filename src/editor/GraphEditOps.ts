@@ -120,20 +120,15 @@ export function edgeHandleShape(edge: MapEdge): HandleShape {
  * @returns 実操作点と仮想操作点の配列
  */
 export function edgeHandles(edge: MapEdge, a: Point, b: Point): EdgeHandle[] {
-  const handles: EdgeHandle[] = [];
-  const pts: Point[] = [a, ...edge.controlPoints.map(([x, y]) => ({ x, y })), b];
-  for (let i = 0; i < edge.controlPoints.length; i++) {
-    handles.push({ x: edge.controlPoints[i][0], y: edge.controlPoints[i][1], isVirtual: false, index: i });
-  }
-  for (let i = 0; i < pts.length - 1; i++) {
-    handles.push({
-      x: (pts[i].x + pts[i + 1].x) * 0.5,
-      y: (pts[i].y + pts[i + 1].y) * 0.5,
-      isVirtual: true,
-      index: i,
-    });
-  }
-  return handles;
+  const points = edge.controlPoints.map(([x, y]) => ({ x, y }));
+  const ends = [...points, b];
+  return [
+    ...points.map((p, index) => ({ ...p, isVirtual: false, index })),
+    ...[a, ...points].map((p, index) => {
+      const next = ends[index];
+      return { x: (p.x + next.x) * 0.5, y: (p.y + next.y) * 0.5, isVirtual: true, index };
+    }),
+  ];
 }
 
 /**

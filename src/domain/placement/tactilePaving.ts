@@ -71,13 +71,12 @@ function collectRuns(
   const runs: SidewalkFrontageSample[][] = [];
   let run: SidewalkFrontageSample[] = [];
   let key = '';
-  let prev = { x: Number.NaN, y: Number.NaN };
+  let prev = { x: 0, y: 0 };
   for (const s of samples) {
     const k = `${s.edgeId}:${s.side}`;
     const p = frontagePoint(s, s.sidewalkWidth / 2);
     const ok = s.sidewalkWidth >= TACTILE_MIN_SIDEWALK && surfaces.isSidewalk(p.x, p.y);
-    const gap = Math.hypot(p.x - prev.x, p.y - prev.y);
-    const jump = Number.isNaN(gap) || gap > TACTILE_MAX_GAP;
+    const jump = Math.hypot(p.x - prev.x, p.y - prev.y) > TACTILE_MAX_GAP;
     if (k !== key || !ok || jump) {
       if (run.length >= MIN_RUN) runs.push(run);
       run = [];

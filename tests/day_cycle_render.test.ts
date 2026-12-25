@@ -4,6 +4,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { CLOUD_SHADOW_DEPTH } from '../src/domain/placement/cloudShadow';
 import { DEFAULT_NIGHT_TUNING, nightAmbient, nightFogHex } from '../src/domain/vfx/nightTuning';
 import { FIXED_SUN, sunLightPosition, sunStateAt } from '../src/domain/vfx/sunPath';
+import { getGlassGlareMaterial, setGlassGlareStrength } from '../src/map/GlassGlareMesh';
+import { getNightGlowMaterial, getNightGlowUniforms, setNightGlowGains } from '../src/map/NightGlowMesh';
+import { getLiveSun, setShadowSun } from '../src/map/SunShadow';
+import { getWindowGlowUniforms } from '../src/map/WindowGlowShader';
+import { getWorldLightUniforms, updateWorldLightUniforms } from '../src/map/WorldLightShader';
 import {
   applyDayLookToScene,
   applyDayLookToShared,
@@ -12,11 +17,7 @@ import {
   dayLookNightTone,
 } from '../src/shared/DayLook';
 import { getTimeOfDayPalette, lerpTimeOfDayPalette, type TimeOfDayPalette } from '../src/shared/LightingShadowSystem';
-import { getGlassGlareMaterial, setGlassGlareStrength } from '../src/map/GlassGlareMesh';
-import { getNightGlowMaterial, getNightGlowUniforms, setNightGlowGains } from '../src/map/NightGlowMesh';
-import { getLiveSun, setShadowSun } from '../src/map/SunShadow';
-import { getWindowGlowUniforms } from '../src/map/WindowGlowShader';
-import { getWorldLightUniforms, updateWorldLightUniforms } from '../src/map/WorldLightShader';
+import { readGameAppSource } from './helpers/gameAppSource';
 
 /**
  * 16 進の色の 1 成分
@@ -75,7 +76,7 @@ describe('昼だけの演出の強さ（§10.1。雲の影・照り返しを時�
 });
 
 describe('ゲーム本体の配線（§10.1）', () => {
-  const game = fs.readFileSync('src/game-app/app/GameApp.ts', 'utf8');
+  const game = readGameAppSource();
   const storage = fs.readFileSync('src/game-app/app/StorageService.ts', 'utf8');
 
   it('従来の「時間帯ライティング」は無く、開始時間は試合の設定（ホストロビー設定に保存。既定はなし）', () => {
@@ -211,7 +212,7 @@ describe('時刻の見た目の計算と反映（§10.1・§10.6・§10.7。ゲ�
 });
 
 describe('夜の見え方の調整の配線（§10.11）', () => {
-  const game = `${fs.readFileSync('src/game-app/app/GameApp.ts', 'utf8')}\n${fs.readFileSync('src/game-app/app/screens/SettingsAndResultScreens.ts', 'utf8')}`;
+  const game = `${readGameAppSource()}\n${fs.readFileSync('src/game-app/app/screens/SettingsAndResultScreens.ts', 'utf8')}`;
   const storage = fs.readFileSync('src/game-app/app/StorageService.ts', 'utf8');
 
   it('設定画面に 5 つのスライダーを置き、動かしたら時刻の見た目を強制的に反映し直して保存する', () => {

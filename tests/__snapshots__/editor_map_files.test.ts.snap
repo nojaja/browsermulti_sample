@@ -1,0 +1,161 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`ブラウザ内（OPFS）の保存 > 管理画面の一覧から読み込むと閉じ、削除すると一覧から消える 1`] = `"<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px; background: #1e293b; border-radius: 6px; border: 1px solid #334155;"><div><strong>a</strong> (A 町)<div style="color:#94a3b8;font-size:11px;">2x1 チャンク / 更新: 日時</div></div><div style="display: flex; gap: 6px;"><button class="primary">読込</button><button>削除</button></div></div>"`;
+
+exports[`起動時のサンプル > 6×6 チャンクの平らな土地に、交差点から伸びる 3 本の道路を置く 1`] = `
+{
+  "chunkBiomes": {},
+  "edges": [
+    {
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "from": "shibuya_c",
+      "geometryType": "line",
+      "id": "r246_1",
+      "kind": "road",
+      "medianStyle": "planted_trees",
+      "roadProfile": "R4_6L_MED",
+      "sidewalkLeft": "S3_COMMERCIAL",
+      "sidewalkRight": "S3_COMMERCIAL",
+      "to": "aoyama_e",
+    },
+    {
+      "controlPoints": [
+        [
+          530,
+          380,
+        ],
+      ],
+      "elevationMode": "ground",
+      "from": "shibuya_c",
+      "geometryType": "spline",
+      "id": "meiji_n",
+      "kind": "road",
+      "medianStyle": "none",
+      "roadProfile": "R2_4L",
+      "sidewalkLeft": "S2_BOULEVARD",
+      "sidewalkRight": "S2_BOULEVARD",
+      "to": "harajuku_n",
+    },
+    {
+      "controlPoints": [],
+      "elevationMode": "ground",
+      "from": "shibuya_c",
+      "geometryType": "line",
+      "id": "meiji_s",
+      "kind": "road",
+      "medianStyle": "none",
+      "roadProfile": "R2_4L",
+      "sidewalkLeft": "S1_STANDARD",
+      "sidewalkRight": "S1_STANDARD",
+      "to": "ebisu_s",
+    },
+  ],
+  "id": "shibuya_sample",
+  "nodes": [
+    {
+      "id": "shibuya_c",
+      "x": 500,
+      "y": 500,
+      "z": 0,
+    },
+    {
+      "id": "aoyama_e",
+      "x": 750,
+      "y": 500,
+      "z": 0,
+    },
+    {
+      "id": "harajuku_n",
+      "x": 500,
+      "y": 260,
+      "z": 0,
+    },
+    {
+      "id": "ebisu_s",
+      "x": 500,
+      "y": 740,
+      "z": 0,
+    },
+  ],
+  "objects": [],
+  "spec": {
+    "biomes": [
+      {
+        "carDensity": 850,
+        "carthiefCount": 2,
+        "civilianCount": 22,
+        "color": "#ec4899",
+        "hansyaCharCount": 3,
+        "id": "shibuya_neon",
+        "muggerCount": 2,
+        "name": "渋谷・原宿繁華街",
+        "policePedCount": 2,
+        "sideBySideWalkerCount": 1,
+      },
+      {
+        "carDensity": 850,
+        "carthiefCount": 1,
+        "civilianCount": 20,
+        "color": "#38bdf8",
+        "hansyaCharCount": 0,
+        "id": "marunouchi_cbd",
+        "muggerCount": 1,
+        "name": "丸の内ビジネス街",
+        "policePedCount": 3,
+        "sideBySideWalkerCount": 0,
+      },
+      {
+        "carDensity": 450,
+        "carthiefCount": 0,
+        "civilianCount": 14,
+        "color": "#22c55e",
+        "hansyaCharCount": 0,
+        "id": "bunkyo_hill",
+        "muggerCount": 1,
+        "name": "本郷・文京台地",
+        "policePedCount": 1,
+        "sideBySideWalkerCount": 0,
+      },
+    ],
+    "chunksX": 6,
+    "chunksY": 6,
+    "description": "エディタ初期サンプルプロジェクト",
+    "hasBorderPadding": true,
+    "hasCircularTrain": false,
+    "id": "shibuya_sample",
+    "name": "渋谷サンプル",
+    "seed": 2026,
+  },
+  "version": "3.0",
+  "zoningAreas": [
+    {
+      "archetype": "dense_alley",
+      "biome": "shibuya_neon",
+      "density": 0.9,
+      "heightMultiplier": 1.5,
+      "id": "zone_shibuya",
+      "polygon": [
+        [
+          320,
+          320,
+        ],
+        [
+          820,
+          320,
+        ],
+        [
+          820,
+          820,
+        ],
+        [
+          320,
+          820,
+        ],
+      ],
+      "priority": 10,
+      "seed": 101,
+    },
+  ],
+}
+`;

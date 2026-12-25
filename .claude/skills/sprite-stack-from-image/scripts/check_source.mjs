@@ -153,6 +153,9 @@ if (category === 'vehicles') {
           const p = core.getPixel(mask, x, y);
           if (p[3] < 128) continue;
           const kind = core.classifyLightColor(p);
+          const isDoor = p[1] >= core.LIGHT_HI && p[0] <= core.LIGHT_LO && (p[2] <= core.LIGHT_LO || p[2] >= core.LIGHT_HI);
+          if (isDoor) core.setPixel(overlay, x, y, p);
+          if (isDoor) continue;
           if (!kind) {
             ignored++;
             continue;
@@ -162,7 +165,7 @@ if (category === 'vehicles') {
           core.setPixel(overlay, x, y, p);
         }
       }
-      if (ignored > 0) warn(`灯火マスクに対象外の色の画素が ${ignored} 個あります（黄・赤・青・マゼンタ以外は無視される。下絵を残していないか確認）`);
+      if (ignored > 0) warn(`灯火マスクに対象外の色の画素が ${ignored} 個あります（黄・赤・青・マゼンタと扉の緑・シアン以外は無視される。下絵を残していないか確認）`);
       if (offBody > 0) warn(`灯火マスクの塗りのうち ${offBody} 個が 4面図の透明部分にあります（立体に当たらず無視される）`);
       for (const k of ['head', 'tail']) if (counts[k] === 0) warn(`灯火マスクに ${k} の塗りがありません（立体から自動で決まる）`);
       console.log(`灯火マスクの塗り: ${JSON.stringify(counts)}`);

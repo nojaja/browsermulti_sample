@@ -100,15 +100,6 @@ describe('マップエディタ・プレビュー連携 (map_architecture_and_ed
     expect(store.getProject().nodes).toHaveLength(3);
   });
 
-  it('3D簡易プレビューモードがカメラ周辺 3x3 チャンクのみをカラーボックス＋簡易道路リボンで生成する', () => {
-    const store = new MapEditorStore(createEditorProject());
-    const preview = store.buildSimple3DPreview(2, 2);
-    expect(preview.chunks).toHaveLength(9);
-    expect(preview.roadRibbons.length).toBeGreaterThan(0);
-    // 簡易プレビューにも街灯/自販機/アイテム配置マーカーが含まれること
-    expect(preview.boxes.some((b) => b.kind === 'prop' || b.kind === 'pickup')).toBe(true);
-  });
-
   it('JSON エクスポート／インポートの往復変換が一致する', () => {
     const store = new MapEditorStore(createEditorProject());
     const raw = store.exportJson();

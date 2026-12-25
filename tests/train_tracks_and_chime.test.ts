@@ -213,22 +213,24 @@ describe('TrainChimeAudio synthesis data', () => {
 });
 
 describe('shibuya v3 map rail tracks', () => {
-  it('extracts both viaduct rail tracks with elevated Z and outside spawn terminal', () => {
+  it('extracts up/down tracks of both viaduct lines with elevated Z and opposite running directions', () => {
     const raw = fs.readFileSync(path.join(process.cwd(), 'assets/map/v3/shibuya.json'), 'utf8');
     const project = JSON.parse(raw) as MapProject;
     const tracks = buildRailEdgeTracks(project);
 
-    expect(tracks).toHaveLength(2);
+    expect(tracks).toHaveLength(4);
     for (const track of tracks) {
       expect(track.points.length).toBeGreaterThanOrEqual(2);
       expect(track.points[0].z).toBeGreaterThan(5);
     }
 
-    const stub = tracks.find((t) => t.id === 'e_mxb78o7v');
-    expect(stub).toBeDefined();
-    if (stub) {
-      const spawn = resolveRailSpawn(stub, BOUNDS);
-      expect(isOutsideSafeArea(stub.points[spawn.startIndex].x, stub.points[spawn.startIndex].y, BOUNDS)).toBe(true);
-    }
+    // 南北の線は北端がセーフエリアの中、南端が外。上りは中から、下りは外から走り始める
+    const startsOutside = ['e_mxb78o7v#1', 'e_mxb78o7v#2'].map((id) => {
+      const track = tracks.find((t) => t.id === id);
+      if (!track) return null;
+      const start = track.points[resolveRailSpawn(track, BOUNDS).startIndex];
+      return isOutsideSafeArea(start.x, start.y, BOUNDS);
+    });
+    expect(startsOutside).toEqual([false, true]);
   });
 });

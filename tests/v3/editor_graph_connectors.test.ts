@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { nearestPointOnEdge, splitEdgeAtPoint } from '../../src/domain/road/graphNormalize';
-import { type MapEdge, type MapNode, type MapProject, TERRAIN_CELLS_PER_CHUNK } from '../../src/domain/schema/mapSchema';
+import {
+  type MapEdge,
+  type MapNode,
+  type MapProject,
+  TERRAIN_CELLS_PER_CHUNK,
+} from '../../src/domain/schema/mapSchema';
 import { EditorLayerController } from '../../src/editor/EditorLayerController';
 import {
   collectLinterIssues,

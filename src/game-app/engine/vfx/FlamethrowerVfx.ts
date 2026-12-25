@@ -396,7 +396,6 @@ export class FlamethrowerVfx {
    * @returns 連続する次ノード（非連続時は null）
    */
   private findNextConnectedNode(step: number, node: FlameRibbonNode): FlameRibbonNode | null {
-    if (step + 1 >= this.maxNodes) return null;
     const candidate = this.nodes[(this.cursor + step + 1) % this.maxNodes];
     if (!candidate.active || candidate.streamId !== node.streamId || candidate.seq !== node.seq + 1) {
       return null;
@@ -432,14 +431,12 @@ export class FlamethrowerVfx {
     let vertCursor = 0;
     let indexCursor = 0;
     let prevNode: FlameRibbonNode | null = null;
-    let prevVertPair = -1;
 
     // 古いノードから新しいノードへ時系列順に走査する
     for (let step = 0; step < this.maxNodes; step++) {
       const node = this.nodes[(this.cursor + step) % this.maxNodes];
       if (!node.active) {
         prevNode = null;
-        prevVertPair = -1;
         continue;
       }
 
@@ -448,12 +445,10 @@ export class FlamethrowerVfx {
       const pairIndex = vertCursor++;
       this.writeNodeVertices(pairIndex, node, isConnected ? prevNode : null, nextNode);
 
-      if (isConnected && prevVertPair >= 0) {
-        indexCursor = this.appendQuadIndices(indexCursor, prevVertPair, pairIndex);
-      }
+      // つながっている直前のノードは、必ず 1 つ前の頂点ペアになっている
+      if (isConnected) indexCursor = this.appendQuadIndices(indexCursor, pairIndex - 1, pairIndex);
 
       prevNode = node;
-      prevVertPair = pairIndex;
     }
 
     this.mesh.geometry.setDrawRange(0, indexCursor);

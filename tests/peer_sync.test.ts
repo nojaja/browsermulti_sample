@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { isPlayerBlownAirborne } from '../src/game-app/engine/audio/AudioEngine';
 import { PLAYER_COLORS } from '../src/game-app/game/constants';
+import { KillCause } from '../src/game-app/game/rules/KillMessageFormatter';
 import type { WorldState } from '../src/game-app/game/WorldState';
 import { decodeSnapshotPacket, encodeSnapshotPacket } from '../src/game-app/net/BinaryProtocol';
-import { isPlayerBlownAirborne } from '../src/game-app/engine/audio/AudioEngine';
-import { KillCause } from '../src/game-app/game/rules/KillMessageFormatter';
 import {
   applyInterpolatedSnapshot,
   applyMatchEndPayload,
@@ -15,6 +15,7 @@ import {
   SnapshotInterpolator,
 } from '../src/game-app/net/PeerSync';
 import { computeRadarIndicators } from '../src/game-app/ui/RadarIndicator';
+import { stepUntilSeated } from './helpers/boarding';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 describe('PeerSync (ホストスナップショット構築 & ゲスト補間)', () => {
@@ -178,10 +179,9 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
     p2.x = 101;
     p2.y = 100;
     world.applyInput('p2', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: 1 << 1 });
-    world.step(1 / 60);
+    stepUntilSeated(world, p2, car);
 
     expect(p1.vehicleId).toBeNull();
-    expect(p2.vehicleId).toBe(car.id);
     expect(car.driverId).toBe(p2.id);
   });
 

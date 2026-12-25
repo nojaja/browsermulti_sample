@@ -184,6 +184,8 @@ export function createCrowGeometry(): THREE.BufferGeometry {
  * 車両・人物の位置を探す関数を作る元（描画側が毎フレーム与える）
  */
 export interface CrowActorSource {
+  /** 今のフレームの車両・人物の位置を集め直す（位置を写して使う探索元だけが持つ） */
+  refresh?(): void;
   /**
    * 半径内で最寄りの車両・人物を探す
    * @param x 中心 X
@@ -295,6 +297,7 @@ export class CrowFlockRenderer {
     this.time += dt;
     this.timeUniform.value = this.time;
     this.applyActivity(active);
+    source.refresh?.();
     let birds = 0;
     let shadows = 0;
     for (let f = 0; f < this.flocks.length; f++) {

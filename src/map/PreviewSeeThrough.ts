@@ -41,6 +41,8 @@ export interface PreviewSeeThrough {
     res: { w: number; h: number },
     dt: number,
   ): void;
+  /** 透かしをすぐに消す（自由俯瞰のカメラ。次の update で遮蔽を調べ直す） */
+  disable(): void;
 }
 
 /**
@@ -52,7 +54,7 @@ export function createPreviewSeeThrough(): PreviewSeeThrough {
   const head = new THREE.Vector3();
   const camPos = new THREE.Vector3();
   let timer = 0;
-  let occluded = false;
+  let occluded: boolean;
   return {
     uniforms,
     /**
@@ -80,12 +82,17 @@ export function createPreviewSeeThrough(): PreviewSeeThrough {
         occluded = detectCameraOcclusion(camPos.setFromMatrixPosition(camera.matrixWorld), head, group);
       }
       const { screenU, screenV, fragZ } = computePlayerScreenState(camera, head);
-      const radiusPx = computeCutoutRadiusPx(camera, head, res.w, res.h);
+      const radiusPx = computeCutoutRadiusPx(camera, head, res.w);
       updateSeeThroughUniforms(
         uniforms,
         { screenU, screenV, fragZ, resW: res.w, resH: res.h, radiusPx, occluded, headWorldY: head.y },
         dt,
       );
+    },
+    /** 透かしをすぐに消す */
+    disable() {
+      uniforms.uOccludedFactor.value = 0;
+      timer = 0;
     },
   };
 }

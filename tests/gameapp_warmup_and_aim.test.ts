@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disposeThreeResources, GameApp, type ThreeResourceHolder } from '../src/game-app/app/GameApp';
-import { resolveGraphicsFeatures, type GraphicsFeatures } from '../src/shared/GraphicsFeatures';
-import { ChunkRenderer } from '../src/game-app/engine/world/ChunkRenderer';
 import { ExplosionVfxManager } from '../src/game-app/engine/vfx/ExplosionVfx';
+import { ChunkRenderer } from '../src/game-app/engine/world/ChunkRenderer';
+import { resolveGraphicsFeatures, type GraphicsFeatures } from '../src/shared/GraphicsFeatures';
 import { gridMap } from './helpers/chunkGrid';
 
 interface GameAppTestAccess {

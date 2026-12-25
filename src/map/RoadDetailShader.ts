@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { chainShaderInjection } from './ShaderChain';
 
 /**
  * 路面ディテール（visual_update_daytime_tokyo_spec §4.1）
@@ -336,20 +337,11 @@ function emissiveChunk(o: RoadDetailOptions): string {
  */
 export function applyRoadDetail(material: THREE.Material, options: RoadDetailOptions): void {
   if (!options.grain && !options.mottle && !options.sparkle) return;
-  if (material.userData.roadDetail) return;
-  material.userData.roadDetail = true;
   const o = { ...options };
   const tex = getRoadDetailTexture();
-  const prevOnBeforeCompile = material.onBeforeCompile.bind(material);
-  const prevCacheKey = material.customProgramCacheKey.bind(material);
-  const key = `road-detail:g${o.grain ? 1 : 0}m${o.mottle ? 1 : 0}s${o.sparkle ? 1 : 0}t${o.tileGrid ? 1 : 0}`;
-  /**
-   * 既存の差し込みの後に、路面ディテールの uniform とシェーダ断片を足す
-   * @param shader コンパイル前のシェーダ
-   * @param renderer レンダラ
-   */
-  material.onBeforeCompile = (shader, renderer) => {
-    prevOnBeforeCompile(shader, renderer);
+  const asphalt = o.asphalt && o.mottle ? ':asphalt' : '';
+  const key = `road-detail:g${o.grain ? 1 : 0}m${o.mottle ? 1 : 0}s${o.sparkle ? 1 : 0}t${o.tileGrid ? 1 : 0}${asphalt}`;
+  chainShaderInjection(material, 'roadDetail', key, (shader) => {
     shader.uniforms.uRoadDetail = { value: tex };
     shader.uniforms.uRoadWetness = roadWetnessUniform;
     shader.vertexShader = `varying vec2 vRoadUv;\n${shader.vertexShader}`.replace(
@@ -366,10 +358,5 @@ export function applyRoadDetail(material: THREE.Material, options: RoadDetailOpt
         shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvCurbEdge = curbEdge;');
       shader.fragmentShader = 'varying float vCurbEdge;\n' + shader.fragmentShader;
     }
-  };
-  /**
-   * 組み合わせごとに共有するプログラムのキャッシュキー
-   * @returns キー
-   */
-  material.customProgramCacheKey = () => `${prevCacheKey()}|${key}${o.asphalt && o.mottle ? ':asphalt' : ''}`;
+  });
 }

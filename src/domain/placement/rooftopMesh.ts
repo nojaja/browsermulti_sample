@@ -1,3 +1,5 @@
+import { pointsBounds, signedArea } from '../math/bounds';
+import { evenPositions } from '../math/cellGrid';
 import { rectPolygon as rectPoly } from '../math/scalar';
 import { srgbHexToLinear } from '../road/roadMarkings';
 import { clipHalfPlane } from '../terrain/terrainDrape';
@@ -18,7 +20,6 @@ import {
   SOLAR_MODULE_W,
   SOLAR_ROW_GAP,
   SOLAR_TILT_RAD,
-  signedArea,
   WATER_TANK_STAND,
 } from './rooftopPlan';
 
@@ -302,14 +303,13 @@ export function emitRoofJoints(plan: RooftopPlan, out: RoofTriangles): void {
  * @returns 帯の列
  */
 function jointStrips(ring: ReadonlyArray<Vec2>): Vec2[][] {
-  const xs = ring.map((p) => p[0]);
-  const ys = ring.map((p) => p[1]);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const { minX: x0, maxX: x1, minY: y0, maxY: y1 } = pointsBounds(ring);
   const hw = JOINT_WIDTH / 2;
   const strips: Vec2[][] = [];
-  for (let x = x0 + JOINT_SPACING; x < x1 - 1e-6; x += JOINT_SPACING)
+  // 外接矩形の縁ちょうどには引かない
+  for (const x of evenPositions(x0 + JOINT_SPACING, x1 - 1e-3, JOINT_SPACING))
     strips.push(rectPoly(x - hw, y0 - 1, x + hw, y1 + 1));
-  for (let y = y0 + JOINT_SPACING; y < y1 - 1e-6; y += JOINT_SPACING)
+  for (const y of evenPositions(y0 + JOINT_SPACING, y1 - 1e-3, JOINT_SPACING))
     strips.push(rectPoly(x0 - 1, y - hw, x1 + 1, y + hw));
   return strips;
 }

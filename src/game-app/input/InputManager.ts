@@ -62,10 +62,10 @@ export const DIRECT_WEAPON_SLOTS = WEAPON_SLOT_KEYS.length;
  * @returns テキスト入力対象要素であれば true
  */
 export function isTextInputElement(target: EventTarget | null): boolean {
-  if (!target || typeof target !== 'object') return false;
+  if (!target) return false;
   const el = target as { tagName?: unknown; isContentEditable?: unknown };
   if (el.isContentEditable === true) return true;
-  const tag = typeof el.tagName === 'string' ? el.tagName.toUpperCase() : '';
+  const tag = String(el.tagName).toUpperCase();
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 }
 
@@ -427,7 +427,7 @@ export class InputManager {
     const [kx, ky] = this.sampleKeyboardMove(map);
     const { gx, gy, gActions } = this.pollGamepad();
 
-    const usingTouch = Math.abs(this.touchMoveX) > 0 || Math.abs(this.touchMoveY) > 0;
+    const usingTouch = this.touchMoveX !== 0 || this.touchMoveY !== 0;
     const moveX = Math.max(-1, Math.min(1, kx + this.touchMoveX + gx));
     const moveY = Math.max(-1, Math.min(1, ky + this.touchMoveY + gy));
 
@@ -550,10 +550,8 @@ export class InputManager {
     let gx = 0;
     let gy = 0;
     let gActions = 0;
-    if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') {
-      return { gx, gy, gActions };
-    }
-    const pad = navigator.getGamepads()[0];
+    // 非対応ブラウザと Node.js では navigator または getGamepads が無い
+    const pad = (globalThis.navigator as Partial<Navigator> | undefined)?.getGamepads?.()[0];
     if (!pad) return { gx, gy, gActions };
 
     const ax = pad.axes[0] ?? 0;

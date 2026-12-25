@@ -155,14 +155,14 @@ export function splitMapProjectToV4(
  * @param gridW グローバルグリッド幅
  */
 function copyChunkTerrainCells(chunk: V4MapChunkData, terrainCells: TerrainCell[], gridW: number): void {
-  for (let i = 0; i < chunk.terrainCells.length; i++) {
+  for (const [i, cell] of chunk.terrainCells.entries()) {
     const lx = i % TERRAIN_CELLS_PER_CHUNK;
     const ly = Math.floor(i / TERRAIN_CELLS_PER_CHUNK);
     const gx = chunk.cx * TERRAIN_CELLS_PER_CHUNK + lx;
     const gy = chunk.cy * TERRAIN_CELLS_PER_CHUNK + ly;
     const globalIdx = gy * gridW + gx;
     if (globalIdx >= 0 && globalIdx < terrainCells.length) {
-      terrainCells[globalIdx] = chunk.terrainCells[i];
+      terrainCells[globalIdx] = cell;
     }
   }
 }

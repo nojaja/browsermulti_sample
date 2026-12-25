@@ -65,6 +65,24 @@ export interface VehicleLightAnchors {
 
 export function classifyLightColor(rgba: ArrayLike<number>): 'head' | 'tail' | 'sirenFlash' | 'sirenRotate' | null;
 
+/** 車両の扉（位置と長さは描画枠の全長に対する割合） */
+export interface VehicleDoorAnchor {
+  side: 1 | -1;
+  /** 扉の前端: 前方 +0.5 〜 後方 -0.5 */
+  hinge: number;
+  length: number;
+  /** 下端・上端: 接地 0 〜 描画枠の上端 1（高さの塗りが無ければ省略） */
+  bottom?: number;
+  top?: number;
+  use: 'crew' | 'passenger';
+}
+
+export function resolveDisplayHeight(sheet: Canvas, config: SpriteConfig): number;
+
+export function classifyDoorColor(rgba: ArrayLike<number>): 'crew' | 'passenger' | null;
+
+export function buildVehicleDoors(sheet: Canvas, config: SpriteConfig, mask: Canvas | null): VehicleDoorAnchor[] | null;
+
 export function buildVehicleLights(sheet: Canvas, config: SpriteConfig, mask: Canvas | null): VehicleLightAnchors;
 
 export function resolveSpriteConfig(category: string, json: unknown): SpriteConfig;

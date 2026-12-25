@@ -75,7 +75,8 @@ describe('rail elevation on multi-height viaducts', () => {
     } as unknown as MapProject;
 
     const tracks = buildRailEdgeTracks(project);
-    expect(tracks).toHaveLength(2);
+    // 複線なので、環状線と直線に上り・下りが 1 本ずつある
+    expect(tracks.map((t) => t.id).sort()).toEqual(['loop0#1', 'loop0#2', 'open0#1', 'open0#2']);
     const loopTrack = tracks.find((t) => t.closed);
     const openTrack = tracks.find((t) => !t.closed);
     expect(loopTrack).toBeDefined();

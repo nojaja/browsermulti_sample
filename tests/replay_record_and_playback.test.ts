@@ -22,6 +22,7 @@ describe('隠しモードの判定 (replay_and_free_camera_spec §1)', () => {
     ['?hidden=1', true],
     ['?hidden=true', true],
     ['?hidden=ON', true],
+    ['?hidden=%201%20', true],
     ['?seed=3&hidden=1', true],
     ['', false],
     ['?hidden=0', false],

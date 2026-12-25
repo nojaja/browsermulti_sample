@@ -1,3 +1,5 @@
+import { evenPositions } from '../math/cellGrid';
+
 /** tar アーカイブ内の1エントリを表す型 */
 export interface TarEntry {
   /** アーカイブ内相対パス（例: `meta.json`, `chunks/0_0.json`） */
@@ -44,12 +46,9 @@ function writeOctal(buf: Uint8Array, offset: number, length: number, value: numb
  * @returns 読み取った文字列
  */
 function readAscii(buf: Uint8Array, offset: number, length: number): string {
-  let end = offset;
-  const limit = offset + length;
-  while (end < limit && buf[end] !== 0) {
-    end++;
-  }
-  return textDecoder.decode(buf.subarray(offset, end));
+  const field = buf.subarray(offset, offset + length);
+  const end = field.indexOf(0);
+  return textDecoder.decode(end < 0 ? field : field.subarray(0, end));
 }
 
 /**
@@ -77,10 +76,7 @@ function createTarHeader(name: string, size: number): Uint8Array {
   writeAscii(header, 257, 6, 'ustar\0');
   writeAscii(header, 263, 2, '00');
 
-  let checksum = 0;
-  for (let i = 0; i < TAR_BLOCK_SIZE; i++) {
-    checksum += header[i];
-  }
+  const checksum = header.reduce((sum, byte) => sum + byte, 0);
   const chkStr = checksum.toString(8).padStart(6, '0');
   writeAscii(header, 148, 6, chkStr);
   header[154] = 0;
@@ -126,10 +122,26 @@ export function packTar(entries: readonly TarEntry[]): Uint8Array {
  * @returns すべて0なら true
  */
 function isZeroBlock(buf: Uint8Array, offset: number): boolean {
-  for (let i = 0; i < TAR_BLOCK_SIZE; i++) {
-    if (buf[offset + i] !== 0) return false;
-  }
-  return true;
+  return buf.subarray(offset, offset + TAR_BLOCK_SIZE).every((byte) => byte === 0);
+}
+
+/**
+ * エントリのヘッダを読む
+ * @param buf tar バイト列
+ * @param offset ヘッダの位置
+ * @returns 名前・本体の大きさ・通常のファイルか
+ */
+function readTarHeader(buf: Uint8Array, offset: number): { name: string; size: number; isFile: boolean } {
+  const rawName = readAscii(buf, offset, 100);
+  const prefix = readAscii(buf, offset + 345, 155);
+  const sizeText = readAscii(buf, offset + 124, 12).trim();
+  const typeFlag = buf[offset + 156];
+  return {
+    name: prefix ? `${prefix}/${rawName}` : rawName,
+    size: Number.parseInt(sizeText || '0', 8),
+    // 通常のファイルの種別は '0'（古い形式では 0）
+    isFile: typeFlag === 0x30 || typeFlag === 0,
+  };
 }
 
 /**
@@ -139,30 +151,24 @@ function isZeroBlock(buf: Uint8Array, offset: number): boolean {
  */
 export function unpackTar(tarBytes: Uint8Array): TarEntry[] {
   const entries: TarEntry[] = [];
-  let cursor = 0;
-  while (cursor + TAR_BLOCK_SIZE <= tarBytes.byteLength) {
-    if (isZeroBlock(tarBytes, cursor)) {
-      break;
-    }
-    const rawName = readAscii(tarBytes, cursor, 100);
-    const prefix = readAscii(tarBytes, cursor + 345, 155);
-    const name = prefix ? `${prefix}/${rawName}` : rawName;
-    const sizeText = readAscii(tarBytes, cursor + 124, 12).trim();
-    const size = Number.parseInt(sizeText || '0', 8);
-    const typeFlag = tarBytes[cursor + 156];
-    cursor += TAR_BLOCK_SIZE;
-    const dataEnd = cursor + size;
+  // 次のヘッダの位置。ブロックを先頭から順に見て、エントリの本体は読み飛ばす
+  let next = 0;
+  for (const cursor of evenPositions(0, tarBytes.byteLength - TAR_BLOCK_SIZE, TAR_BLOCK_SIZE)) {
+    if (cursor !== next) continue;
+    if (isZeroBlock(tarBytes, cursor)) break;
+    const { name, size, isFile } = readTarHeader(tarBytes, cursor);
+    const dataStart = cursor + TAR_BLOCK_SIZE;
+    const dataEnd = dataStart + size;
     if (dataEnd > tarBytes.byteLength) {
       throw new Error(`Unexpected EOF while reading tar entry "${name}"`);
     }
-    // 通常ファイル ('0' または '\0') のみ抽出する
-    if (typeFlag === 0x30 || typeFlag === 0) {
+    if (isFile) {
       entries.push({
         name,
-        data: tarBytes.slice(cursor, dataEnd),
+        data: tarBytes.slice(dataStart, dataEnd),
       });
     }
-    cursor += alignTarBlock(size);
+    next = dataStart + alignTarBlock(size);
   }
   return entries;
 }

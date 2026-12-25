@@ -298,7 +298,11 @@ describe('GameApp の試合開始 (ホスト/ゲスト) と設定画面反映', 
       expect(slider.valueAsNumber).toBe((Number(slider.min) + Number(slider.max)) / 2);
       expect(slider.getAttribute('aria-valuetext')).toBe('100%');
 
-      for (const [position, zoom] of [[slider.value, 1], [slider.min, 0.3], [slider.max, 3]] as const) {
+      for (const [position, zoom] of [
+        [slider.value, 1],
+        [slider.min, 0.3],
+        [slider.max, 3],
+      ] as const) {
         slider.value = position;
         slider.dispatchEvent(new Event('input'));
         camera.update(0, 0, 0, 0, false, 10);

@@ -59,15 +59,9 @@ export class VehiclePool {
    * @returns 事前確保すべき車両容量
    */
   static computeMaxPoolCapacity(biomes?: readonly BiomeDefinition[]): number {
-    let biomeSum = 0;
-    if (biomes && biomes.length > 0) {
-      let maxDensity = 0;
-      for (const b of biomes) {
-        const density = b.carDensity ?? 0;
-        if (density > maxDensity) maxDensity = density;
-      }
-      biomeSum = Math.ceil(maxDensity * 4);
-    }
+    let maxDensity = 0;
+    for (const b of biomes ?? []) maxDensity = Math.max(maxDensity, b.carDensity ?? 0);
+    const biomeSum = Math.ceil(maxDensity * 4);
     // 通常交通上限 + 緊急車両・警察車両・プレイヤー放置車両の余裕分
     return Math.max(MAX_TRAFFIC_NPCS + 24, biomeSum + 24);
   }

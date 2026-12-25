@@ -1,4 +1,6 @@
-import { pointInPolygon } from '../math/scalar';
+import { pointsBounds } from '../math/bounds';
+import { cellRangeOf } from '../math/denseCellIndex';
+import { closestPointOnSegment, pointInPolygon } from '../math/scalar';
 import { TERRAIN_CELL_METERS, TERRAIN_CELLS_PER_CHUNK, type TerrainCell } from '../schema/mapSchema';
 
 /**
@@ -90,33 +92,6 @@ export interface TerrainSurfaceInput {
 }
 
 /**
- * 点と線分の距離
- * @param px 点 X
- * @param py 点 Y
- * @param a 始点
- * @param b 終点
- * @returns 距離
- */
-function distToSegment(px: number, py: number, a: Vec2, b: Vec2): number {
-  const dx = b[0] - a[0],
-    dy = b[1] - a[1];
-  const l2 = dx * dx + dy * dy;
-  const t = l2 > 0 ? Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / l2)) : 0;
-  return Math.hypot(a[0] + dx * t - px, a[1] + dy * t - py);
-}
-
-/**
- * 点が多角形の内側か（偶奇判定）
- * @param px 点 X
- * @param py 点 Y
- * @param poly 多角形
- * @returns 内側なら true
- */
-function insidePolygon(px: number, py: number, poly: Vec2[]): boolean {
-  return pointInPolygon(px, py, poly);
-}
-
-/**
  * 道路帯の芯（中心線 / 多角形）からの距離
  * @param c 道路帯
  * @param px 点 X
@@ -124,12 +99,15 @@ function insidePolygon(px: number, py: number, poly: Vec2[]): boolean {
  * @returns 距離
  */
 function corridorDistance(c: RoadCorridor, px: number, py: number): number {
-  if (c.kind === 'polygon' && insidePolygon(px, py, c.polygon)) return 0;
+  if (c.kind === 'polygon' && pointInPolygon(px, py, c.polygon)) return 0;
   const pts = c.kind === 'band' ? c.pts : c.polygon;
-  if (pts.length === 1) return Math.hypot(pts[0][0] - px, pts[0][1] - py);
+  // 1 点だけの帯は、長さ 0 の線分とみなす
+  const n = c.kind === 'band' ? Math.max(1, pts.length - 1) : pts.length;
   let d = Infinity;
-  const n = c.kind === 'band' ? pts.length - 1 : pts.length;
-  for (let i = 0; i < n; i++) d = Math.min(d, distToSegment(px, py, pts[i], pts[(i + 1) % pts.length]));
+  for (let i = 0; i < n; i++) {
+    const [q0, q1] = [pts[i], pts[(i + 1) % pts.length]];
+    d = Math.min(d, closestPointOnSegment(px, py, q0[0], q0[1], q1[0], q1[1]).dist);
+  }
   return d;
 }
 
@@ -155,13 +133,16 @@ class RampMask {
    * @returns サブ区画の列・行の範囲
    */
   private range(pts: Vec2[], reach: number): { sx0: number; sx1: number; sy0: number; sy1: number } {
-    const xs = pts.map((p) => p[0]);
-    const ys = pts.map((p) => p[1]);
+    const b = pointsBounds(pts);
+    const r = cellRangeOf(
+      { minX: b.minX - reach, maxX: b.maxX + reach, minY: b.minY - reach, maxY: b.maxY + reach },
+      SUB_CELL_METERS,
+    );
     return {
-      sx0: Math.max(0, Math.floor((Math.min(...xs) - reach) / SUB_CELL_METERS)),
-      sx1: Math.min(this.subCols - 1, Math.floor((Math.max(...xs) + reach) / SUB_CELL_METERS)),
-      sy0: Math.max(0, Math.floor((Math.min(...ys) - reach) / SUB_CELL_METERS)),
-      sy1: Math.min(this.subRows - 1, Math.floor((Math.max(...ys) + reach) / SUB_CELL_METERS)),
+      sx0: Math.max(0, r.gx0),
+      sx1: Math.min(this.subCols - 1, r.gx1),
+      sy0: Math.max(0, r.gy0),
+      sy1: Math.min(this.subRows - 1, r.gy1),
     };
   }
   /**
@@ -170,7 +151,6 @@ class RampMask {
    */
   add(c: RoadCorridor): void {
     const pts = c.kind === 'band' ? c.pts : c.polygon;
-    if (pts.length === 0) return;
     const reach = (c.kind === 'band' ? c.halfWidth : c.margin) + SUB_HALF_DIAGONAL;
     const r = this.range(pts, reach);
     for (let sy = r.sy0; sy <= r.sy1; sy++) {
@@ -197,7 +177,8 @@ class RampMask {
    * @returns スロープ化区画なら true
    */
   has(sx: number, sy: number): boolean {
-    return sx >= 0 && sy >= 0 && sx < this.subCols && sy < this.subRows && this.bits[sy * this.subCols + sx] === 1;
+    // 行が範囲外なら番号もビットマップの外になるので、列だけを確かめる
+    return sx >= 0 && sx < this.subCols && this.bits[sy * this.subCols + sx] === 1;
   }
 }
 
@@ -345,12 +326,12 @@ class GridTerrainSurface implements TerrainSurface {
    */
   private buildEdgeFlags(): Uint8Array {
     const flags = new Uint8Array(this.cols * this.rows);
-    for (let ry = 0; ry < this.rows; ry++) {
-      for (let rx = 0; rx < this.cols; rx++) {
-        const east = this.isEastEdgeSlope(rx, ry) ? EDGE_FLAG_EAST : 0;
-        const south = this.isSouthEdgeSlope(rx, ry) ? EDGE_FLAG_SOUTH : 0;
-        flags[ry * this.cols + rx] = east | south;
-      }
+    for (const k of flags.keys()) {
+      const rx = k % this.cols;
+      const ry = Math.floor(k / this.cols);
+      const east = this.isEastEdgeSlope(rx, ry) ? EDGE_FLAG_EAST : 0;
+      const south = this.isSouthEdgeSlope(rx, ry) ? EDGE_FLAG_SOUTH : 0;
+      flags[k] = east | south;
     }
     return flags;
   }
@@ -446,11 +427,6 @@ class GridTerrainSurface implements TerrainSurface {
   }
 
   /**
-   * @param sx サブ区画の列
-   * @param sy サブ区画の行
-   * @returns [北西, 北東, 南西, 南東]
-   */
-  /**
    * 範囲外サブ区画 (sx, sy) の四隅の標高 [北西, 北東, 南西, 南東] を返す
    * @param sx サブ区画列
    * @param sy サブ区画行
@@ -464,6 +440,11 @@ class GridTerrainSurface implements TerrainSurface {
     return [this.heightAt(x0, y0), this.heightAt(x1, y0), this.heightAt(x0, y1), this.heightAt(x1, y1)];
   }
 
+  /**
+   * @param sx サブ区画の列
+   * @param sy サブ区画の行
+   * @returns [北西, 北東, 南西, 南東]
+   */
   subQuadCorners(sx: number, sy: number): [number, number, number, number] {
     if (sx < 0 || sy < 0 || sx >= this.subCols || sy >= this.subRows) {
       return this.outOfBoundsSubCorners(sx, sy);
@@ -617,11 +598,8 @@ class GridTerrainSurface implements TerrainSurface {
     const east = side === 'east';
     const edgeIndex = east ? sx : sy;
     if (edgeIndex % TERRAIN_SUBDIVISIONS !== TERRAIN_SUBDIVISIONS - 1) return null;
-    if (
-      east ? this.isEastEdgeSlope(rx, ry) || rx + 1 >= this.cols : this.isSouthEdgeSlope(rx, ry) || ry + 1 >= this.rows
-    ) {
-      return null;
-    }
+    if (east ? this.isEastEdgeSlope(rx, ry) : this.isSouthEdgeSlope(rx, ry)) return null;
+    // マップの端の外は端のセルで代用されるので、段差は 0 になる
     const drop = Math.abs((east ? this.cellAt(rx + 1, ry) : this.cellAt(rx, ry + 1)).z - c.z);
     if (drop <= CLIFF_EPS) return null;
     const t = east ? sy : sx;

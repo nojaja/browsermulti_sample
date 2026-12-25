@@ -17,6 +17,7 @@ import { createVehicleActor } from '../src/game-app/game/VehicleActor';
 import type { HudNoticeEvent, NpcPedestrian, PlayerEntity, ScorePopupEvent } from '../src/game-app/game/WorldTypes';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { type CityMapData, TileType } from '../src/map/MapData';
+import { runBoarding } from './helpers/boarding';
 
 /**
  * テスト用の簡易ワールドポートを作成する。
@@ -336,6 +337,7 @@ describe('VehicleMissionSystem', () => {
     taxi.y = dropoff!.destY;
     sys.step(0.05);
     expect(sys.getMissionByVehicle(taxi.id)?.phase).toBe('alighting');
+    for (const ped of peds) runBoarding(port, ped);
     for (let i = 0; i < 40; i++) sys.step(0.05);
     expect(scores.get(player.id) ?? 0).toBeGreaterThan(0);
     const alighted = peds.find((p) => p.noTaxiBoarding);

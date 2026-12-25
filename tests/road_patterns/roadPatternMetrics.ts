@@ -29,6 +29,8 @@ export const IDEAL_SIDEWALK_WIDTH: Record<SidewalkPatternId, number> = {
 const CELL = 0.25;
 /** 境界の許容誤差（m）。ポリゴン近似の弦誤差を破綻として数えないため */
 const TOL = 0.3;
+/** 中心線 1 区間のサンプル数の上限（座標が壊れたときに計測が終わらなくなるのを防ぐ） */
+const MAX_SAMPLES = 4000;
 
 type P = [number, number];
 
@@ -84,7 +86,7 @@ export function idealCenterline(edge: MapEdge, a: MapNode, b: MapNode): P[] {
   if (edge.geometryType === 'spline' && edge.controlPoints.length > 0) {
     const [cx, cy] = edge.controlPoints[0];
     const approx = Math.hypot(cx - a.x, cy - a.y) + Math.hypot(b.x - cx, b.y - cy);
-    const n = Math.max(8, Math.ceil(approx / 0.5));
+    const n = Math.min(MAX_SAMPLES, Math.max(8, Math.ceil(approx / 0.5)));
     const pts: P[] = [];
     for (let i = 0; i <= n; i++) {
       const t = i / n;
@@ -98,7 +100,7 @@ export function idealCenterline(edge: MapEdge, a: MapNode, b: MapNode): P[] {
   for (let i = 0; i < way.length - 1; i++) {
     const [ax, ay] = way[i];
     const [bx, by] = way[i + 1];
-    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 0.5));
+    const n = Math.min(MAX_SAMPLES, Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 0.5)));
     for (let k = 1; k <= n; k++) pts.push([ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n]);
   }
   return pts;

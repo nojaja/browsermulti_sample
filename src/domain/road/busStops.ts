@@ -1,3 +1,4 @@
+import { evenPositions } from '../math/cellGrid';
 import type { MapEdge, MapProject, RoadProfileId } from '../schema/mapSchema';
 import { pointAtDistance, polylineLength } from './centerline';
 import { ROAD_LANE_COUNT, roadHalfWidth, SIDEWALK_WIDTH_METERS } from './profiles';
@@ -129,36 +130,24 @@ function slotDirs(onewayDirection: 'forward' | 'backward' | undefined): Array<1 
  * @param centerline 中心線ポリライン
  * @param dir 進行方向（1 / -1）
  * @param zoneCenterS 区画本体中心の弧長 [m]
- * @param length 中心線長 [m]
  * @returns カーブが閾値以内なら true
  */
-function isBusStopSpanStraight(
-  centerline: Vec2[] | undefined,
-  dir: 1 | -1,
-  zoneCenterS: number,
-  length: number,
-): boolean {
-  if (!centerline || centerline.length < 3) return true;
+function isBusStopSpanStraight(centerline: Vec2[] | undefined, dir: 1 | -1, zoneCenterS: number): boolean {
+  if (!centerline) return true;
   const bayHalfLen = BUS_STOP_BAY_LENGTH * 0.5;
   const backLen = dir === 1 ? bayHalfLen + BUS_STOP_TAPER_LENGTH : bayHalfLen;
   const frontLen = dir === 1 ? bayHalfLen : bayHalfLen + BUS_STOP_TAPER_LENGTH;
-  const sStart = Math.max(0, zoneCenterS - backLen);
-  const sEnd = Math.min(length, zoneCenterS + frontLen);
-  const ref = pointAtDistance(centerline, sStart).tangent;
+  const sStart = zoneCenterS - backLen;
   const steps = 6;
+  // 向きの変化は符号によらず足す（S 字に折れる所も曲がっているとみなす）
   let totalTurn = 0;
-  let prev = ref;
+  let prev = pointAtDistance(centerline, sStart).tangent;
   for (let i = 1; i <= steps; i++) {
-    const s = sStart + ((sEnd - sStart) * i) / steps;
-    const cur = pointAtDistance(centerline, s).tangent;
-    const dotFromRef = Math.max(-1, Math.min(1, ref[0] * cur[0] + ref[1] * cur[1]));
-    if (Math.acos(dotFromRef) > BUS_STOP_MAX_CURVE_RAD) return false;
-    const dotStep = Math.max(-1, Math.min(1, prev[0] * cur[0] + prev[1] * cur[1]));
-    totalTurn += Math.acos(dotStep);
-    if (totalTurn > BUS_STOP_MAX_CURVE_RAD) return false;
+    const cur = pointAtDistance(centerline, sStart + ((backLen + frontLen) * i) / steps).tangent;
+    totalTurn += Math.acos(Math.max(-1, Math.min(1, prev[0] * cur[0] + prev[1] * cur[1])));
     prev = cur;
   }
-  return true;
+  return totalTurn <= BUS_STOP_MAX_CURVE_RAD;
 }
 
 /**
@@ -184,14 +173,12 @@ function pushDirBusStopSlots(
   const bayHalfLen = BUS_STOP_BAY_LENGTH * 0.5;
   const minS = BUS_STOP_END_MARGIN + (dir === 1 ? bayHalfLen + BUS_STOP_TAPER_LENGTH : bayHalfLen);
   const maxS = length - BUS_STOP_END_MARGIN - (dir === 1 ? bayHalfLen : bayHalfLen + BUS_STOP_TAPER_LENGTH);
-  if (maxS < minS) return;
-
   const offset = dir === -1 && maxS - minS >= BUS_STOP_STAGGER ? BUS_STOP_STAGGER : 0;
   const curbOffset = -dir * halfW;
   const bayCenterOffset = -dir * (halfW - BUS_STOP_BAY_WIDTH * 0.5);
 
-  for (let s = minS + offset; s <= maxS + 1e-6; s += BUS_STOP_SPACING) {
-    if (!isBusStopSpanStraight(centerline, dir, s, length)) continue;
+  for (const s of evenPositions(minS + offset, maxS, BUS_STOP_SPACING)) {
+    if (!isBusStopSpanStraight(centerline, dir, s)) continue;
     out.push({
       edgeId,
       dir,
@@ -249,7 +236,7 @@ export function planBusStops(project: MapProject, groundAt: (x: number, y: numbe
   for (const edge of project.edges) {
     if (!isGroundRoadEdge(edge)) continue;
     const base = layout.edges.get(edge.id)?.base;
-    if (!base || base.length < 2) continue;
+    if (!base) continue;
     const len = polylineLength(base);
     const slots = planEdgeBusStopSlots(
       edge.id,
@@ -501,23 +488,24 @@ function buildTaperPolygons(): Vec2[][] {
   border = clipPolyHalfPlane(border, -1, 0, -halfW);
   border = clipPolyHalfPlane(border, 0, 1, y0);
   border = clipPolyHalfPlane(border, 0, -1, -y1);
-  if (border.length >= 3) polys.push(border);
+  polys.push(border);
 
   // テーパー部の 3 辺で定義される三角形（内部は x >= -halfW, y <= y1, dy*x - dx*y <= cDiag）
   const diagC = dy * -halfW - dx * y0;
   const invSqrt2 = Math.SQRT1_2;
-  // 45° 斜線: x - y = k を一定間隔で並べる（区間: -halfW - y1 .. halfW - y0）
+  // 45° 斜線: x - y = k を一定間隔で並べる（区間: 三角形の角 (-halfW, y1) .. (-halfW, y0)）
   const kMin = -halfW - y1;
-  const kMax = halfW - y0;
+  const kMax = -halfW - y0;
   const hw = (BUS_STOP_TAPER_STRIPE_WIDTH * 0.5) / invSqrt2;
-  for (let k = kMin + BUS_STOP_TAPER_STRIPE_SPACING * 0.6; k < kMax - 0.1; k += BUS_STOP_TAPER_STRIPE_SPACING) {
+  const spacing = BUS_STOP_TAPER_STRIPE_SPACING;
+  for (const k of evenPositions(kMin + spacing * 0.6, kMax, spacing)) {
     let poly = localRect(-halfW, y0, halfW, y1);
     poly = clipPolyHalfPlane(poly, -dy, dx, -diagC);
     // x - y >= k - hw
     poly = clipPolyHalfPlane(poly, 1, -1, k - hw);
     // -(x - y) >= -(k + hw)
     poly = clipPolyHalfPlane(poly, -1, 1, -(k + hw));
-    if (poly.length >= 3) polys.push(poly);
+    polys.push(poly);
   }
   return polys;
 }
@@ -593,7 +581,7 @@ function diamondOverlapsSlot(shape: PlacedMarkingShape, dMinS: number, dMaxS: nu
  * @returns バス停と重複し除外すべきひし形標示なら true
  */
 export function overlapsBusStopDiamond(shape: PlacedMarkingShape, slots: readonly BusStopEdgeSlot[]): boolean {
-  if (shape.kind !== 'diamond' || slots.length === 0) return false;
+  if (shape.kind !== 'diamond') return false;
   const dMinS = shape.s - DIAMOND_CLEAR_HALF_LENGTH - DIAMOND_CLEAR_MARGIN_S;
   const dMaxS = shape.s + DIAMOND_CLEAR_HALF_LENGTH + DIAMOND_CLEAR_MARGIN_S;
   return slots.some((slot) => diamondOverlapsSlot(shape, dMinS, dMaxS, slot));
