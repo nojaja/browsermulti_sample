@@ -73,20 +73,71 @@ function input(patch: Partial<PlayerInputState>): PlayerInputState {
 afterEach(() => vi.restoreAllMocks());
 
 describe('列車の音', () => {
-  it('動いている列車だけを数え、最も近い列車の速さと距離を渡す', () => {
+  it('動いている列車のうち、編成のどこかが最も近い列車の状態を渡す', () => {
     const { world, walk } = createHarness();
-    const base = { active: true, approachChimeSeq: 0, departureMelodySeq: 0 };
+    // 東向きに走る（後ろの車両は西に 61.2m 続く）
+    const base = { active: true, angle: 0, stationPhase: 'exit', approachChimeSeq: 0, departureMelodySeq: 0 };
     const rails = [
       { ...base, id: 'off', active: false, x: 100, y: 201, speed: 99 },
       { ...base, id: 'far', x: 130, y: 240, speed: 7 },
-      { ...base, id: 'near', x: 106, y: 208, speed: 12 },
-      { ...base, id: 'same', x: 94, y: 192, speed: 20 },
+      { ...base, id: 'near', x: 140, y: 210, speed: 12 },
+      { ...base, id: 'same', x: 100, y: 190, speed: 20 },
       { ...base, id: 'last', x: 100, y: 230, speed: 30 },
     ];
     vi.spyOn(world, 'getRailVehicles').mockReturnValue(rails as never);
-    expect(walk()).toMatchObject({ trainActive: true, trainSpeed: 12, trainDistance: 10 });
+    expect(walk().train).toEqual({
+      id: 'near',
+      speed: 12,
+      drive: 'power',
+      distance: 10,
+      pan: 0,
+      structure: { viaduct: false, tunnel: false },
+      dtSec: 0.02,
+    });
     for (const r of rails) r.active = false;
-    expect(walk()).toMatchObject({ trainActive: false, trainSpeed: 0, trainDistance: Infinity });
+    expect(walk().train).toBeNull();
+  });
+
+  it('走っている区間の構造（高架・トンネル）と、近い車両の左右の位置を渡す', () => {
+    const { world, walk } = createHarness();
+    const viaduct = { viaduct: true, tunnel: false };
+    const tunnel = { viaduct: false, tunnel: true };
+    world.map.railTracks = [
+      {
+        id: 't',
+        closed: false,
+        points: [0, 200, 400].map((x) => ({ x, y: 200 })),
+        segmentStructures: [viaduct, tunnel],
+      },
+    ];
+    const rail = { id: 'r', active: true, trackId: 't', direction: 1, waypointIndex: 1, angle: Math.PI };
+    Object.assign(rail, {
+      x: 105,
+      y: 200,
+      speed: 5,
+      stationPhase: 'entry',
+      approachChimeSeq: 0,
+      departureMelodySeq: 0,
+    });
+    vi.spyOn(world, 'getRailVehicles').mockReturnValue([rail] as never);
+    const train = walk().train;
+    expect(train).toMatchObject({ distance: 5, drive: 'brake', structure: viaduct });
+    expect(train?.pan).toBeCloseTo(0.2);
+    rail.waypointIndex = 2;
+    expect(walk().train?.structure).toEqual(tunnel);
+  });
+
+  it('バス・トラックがブレーキで止まるとエア排気音を鳴らし、乗用車・爆発した車両では鳴らさない', () => {
+    const { world, walk } = createHarness();
+    const air = vi.spyOn(AudioEngine.prototype, 'playVehicleAirBrake').mockImplementation(() => {});
+    const [bus, taxi, wreck] = (['bus', 'taxi', 'truck'] as const).map((c) => world.spawnVehicle(c, 103, 204, 0));
+    for (const v of [bus, taxi, wreck]) Object.assign(v, { braking: true, vx: 10 });
+    wreck.exploded = true;
+    walk();
+    for (const v of [bus, taxi, wreck]) v.vx = 0;
+    walk();
+    walk();
+    expect(air.mock.calls).toEqual([['stop', 5, 3 / 25]]);
   });
 
   it('接近チャイムと発車メロディは番号が進んだときに 1 回だけ鳴らし、リセット後は同じ番号でも鳴らす', () => {

@@ -1,0 +1,216 @@
+/**
+ * E231系500番台の三相 3 レベル PWM インバーターが出すモーター音の波形合成（shadow_sfx_and_casual_controls §2.3）
+ *
+ * AudioWorklet の中で動くため、DOM・Web Audio の API は使わない。
+ */
+
+/** インバーターの動作状態 */
+export interface VvvfPwmParams {
+  /** スイッチングしているか */
+  active: boolean;
+  /** 低速のダイポーラ変調を使うか */
+  dipolar: boolean;
+  /** モーターに流す交流の周波数 [Hz] */
+  feHz: number;
+  /** 搬送波の周波数 [Hz]（非同期モードだけで使う） */
+  fcHz: number;
+  /** 同期モードのパルス数（0 は非同期モード） */
+  syncPulse: 0 | 1 | 3;
+  /** 変調率 */
+  modIndex: number;
+  /** 搬送波の周波数を散らす幅 [Hz] */
+  randomRangeHz: number;
+  /** 音量 */
+  gain: number;
+}
+
+/** 止まっているインバーター */
+export const VVVF_GATE_OFF: VvvfPwmParams = {
+  active: false,
+  dipolar: false,
+  feHz: 0,
+  fcHz: 1000,
+  syncPulse: 0,
+  modIndex: 0,
+  randomRangeHz: 0,
+  gain: 0,
+};
+
+/** 1 サンプルあたりの計算回数（折り返し雑音を抑える） */
+const OVERSAMPLE = 4;
+const TWO_PI = Math.PI * 2;
+const SIN_120 = Math.sin(TWO_PI / 3);
+/** 搬送波の周波数を散らし直す間隔 [s] */
+const RANDOM_INTERVAL_SEC = 1 / 90;
+/** これより小さい音量の立ち下がりは無音とみなす */
+const SILENT_ENVELOPE = 0.0001;
+
+/** 1 相の出力を決めるしきい値 */
+interface PwmThresholds {
+  upper: number;
+  lower: number;
+}
+
+/**
+ * 三角波
+ * @param phase 位相（0..1）
+ * @returns 値（-1..1）
+ */
+function triangle(phase: number): number {
+  return phase < 0.5 ? 4 * phase - 1 : 3 - 4 * phase;
+}
+
+/**
+ * 3 レベルインバーター 1 相の出力
+ * @param value 電圧の指令値
+ * @param t しきい値
+ * @returns -1・0・1 のいずれか
+ */
+function threeLevel(value: number, t: PwmThresholds): number {
+  if (value >= t.upper) return 1;
+  return value < t.lower ? -1 : 0;
+}
+
+/**
+ * 三相 PWM の線間電圧からモーター音の波形を作る
+ */
+export class VvvfPwmCore {
+  /** 目標の動作状態（値は滑らかに追従する） */
+  params: VvvfPwmParams = VVVF_GATE_OFF;
+  private theta = 0;
+  private carrierPhase = 0;
+  private envelope = 0;
+  private gain = 0;
+  private fe = 0;
+  private fc = 1000;
+  private mod = 0;
+  private randomTimer = 0;
+  private randomOffsetHz = 0;
+  private coil = 0;
+  private dcIn = 0;
+  private dcOut = 0;
+  private readonly dt: number;
+
+  /**
+   * @param sampleRate サンプルレート [Hz]
+   * @param random 搬送波を散らす乱数（0 以上 1 未満）
+   */
+  constructor(
+    sampleRate: number,
+    private readonly random: () => number = Math.random,
+  ) {
+    this.dt = 1 / (sampleRate * OVERSAMPLE);
+  }
+
+  /**
+   * 波形を書き込む
+   * @param out 出力先
+   */
+  process(out: Float32Array): void {
+    const target = this.params;
+    for (let i = 0; i < out.length; i++) {
+      this.envelope += ((target.active ? 1 : 0) - this.envelope) * 0.0045;
+      if (!target.active && this.envelope < SILENT_ENVELOPE) {
+        out[i] = 0;
+        continue;
+      }
+      this.follow(target);
+      out[i] = this.removeDc(this.sampleMotor()) * this.envelope * this.gain;
+    }
+  }
+
+  /**
+   * 周波数・変調率・音量を目標へ近づける
+   * @param target 目標の動作状態
+   */
+  private follow(target: VvvfPwmParams): void {
+    this.gain += (target.gain - this.gain) * 0.004;
+    this.fe += (target.feHz - this.fe) * 0.006;
+    this.fc += (target.fcHz - this.fc) * 0.008;
+    this.mod += (target.modIndex - this.mod) * 0.006;
+  }
+
+  /**
+   * 1 サンプル分のモーター音
+   * @returns 波形の値
+   */
+  private sampleMotor(): number {
+    let sum = 0;
+    for (let s = 0; s < OVERSAMPLE; s++) {
+      this.theta = (this.theta + TWO_PI * this.fe * this.dt) % TWO_PI;
+      const voltage = this.lineVoltage();
+      // モーターの巻線（電流の遅れ）を通した成分と、スイッチングの角の成分を混ぜる
+      this.coil += (voltage - this.coil) * 0.16;
+      sum += this.coil * 0.72 + (voltage - this.coil) * 0.34;
+    }
+    return sum / OVERSAMPLE;
+  }
+
+  /**
+   * 三相の線間電圧を混ぜた値
+   * @returns 電圧（-1..1）
+   */
+  private lineVoltage(): number {
+    const sin = Math.sin(this.theta);
+    const cos = Math.cos(this.theta);
+    const sinV = -0.5 * sin - SIN_120 * cos;
+    const sinW = -0.5 * sin + SIN_120 * cos;
+    const isSinglePulse = this.params.syncPulse === 1;
+    const thresholds = isSinglePulse ? this.singlePulseThresholds() : this.carrierThresholds();
+    const scale = isSinglePulse ? 1 : this.mod;
+    // 3 次高調波を足して、電圧の利用率を上げる（1 パルスモードでは使わない）
+    const third = isSinglePulse ? 0 : 0.16 * this.mod * (3 * sin - 4 * sin * sin * sin);
+    const u = threeLevel(scale * sin + third, thresholds);
+    const v = threeLevel(scale * sinV + third, thresholds);
+    const w = threeLevel(scale * sinW + third, thresholds);
+    return ((u - v) * 0.62 + (v - w) * 0.24 - (w - u) * 0.14) * 0.5;
+  }
+
+  /**
+   * 1 パルスモードのしきい値（半周期に 1 回だけ切り替える）
+   * @returns しきい値
+   */
+  private singlePulseThresholds(): PwmThresholds {
+    const dead = Math.max(0.02, (1.12 - this.mod) * 0.55);
+    return { upper: dead, lower: -dead };
+  }
+
+  /**
+   * 搬送波と比べるモードのしきい値
+   * @returns しきい値
+   */
+  private carrierThresholds(): PwmThresholds {
+    const carrier = triangle(this.advanceCarrier());
+    const upper = (carrier + 1) * 0.5;
+    const lower = (carrier - 1) * 0.5;
+    if (!this.params.dipolar) return { upper, lower };
+    return { upper: upper * 1.15 - 0.15, lower: lower * 1.15 + 0.15 };
+  }
+
+  /**
+   * 搬送波を進める（同期モードでは交流の位相に合わせる）
+   * @returns 搬送波の位相（0..1）
+   */
+  private advanceCarrier(): number {
+    const { syncPulse, randomRangeHz } = this.params;
+    if (syncPulse > 0) return ((this.theta * (syncPulse * 2 - 1)) / TWO_PI) % 1;
+    this.randomTimer += this.dt;
+    if (this.randomTimer >= RANDOM_INTERVAL_SEC) {
+      this.randomTimer -= RANDOM_INTERVAL_SEC;
+      this.randomOffsetHz = (this.random() + this.random() - 1) * randomRangeHz;
+    }
+    this.carrierPhase = (this.carrierPhase + Math.max(80, this.fc + this.randomOffsetHz) * this.dt) % 1;
+    return this.carrierPhase;
+  }
+
+  /**
+   * 直流成分を取り除く
+   * @param sample 波形の値
+   * @returns 直流を除いた値
+   */
+  private removeDc(sample: number): number {
+    this.dcOut = sample - this.dcIn + 0.996 * this.dcOut;
+    this.dcIn = sample;
+    return this.dcOut;
+  }
+}

@@ -214,32 +214,6 @@ function synthVehicleHorn(kind = 'car', durationSec = 0.6) {
   return makeSeamlessLoop(buf, 256);
 }
 
-function synthTrainLoop(durationSec = 1.6) {
-  const len = Math.floor(SAMPLE_RATE * durationSec);
-  const buf = new Float32Array(len);
-  const rng = createRng(701);
-  let lp = 0;
-  for (let i = 0; i < len; i++) {
-    const t = i / SAMPLE_RATE;
-    // レールジョイント「ガタン・ゴトン」2回/ループ
-    const p1 = Math.exp(-Math.pow((t - 0.2) / 0.025, 2));
-    const p2 = Math.exp(-Math.pow((t - 0.36) / 0.025, 2));
-    const p3 = Math.exp(-Math.pow((t - 1.0) / 0.025, 2));
-    const p4 = Math.exp(-Math.pow((t - 1.16) / 0.025, 2));
-    const clack = (p1 + p2 + p3 + p4) * (0.6 * Math.sin(2 * Math.PI * 110 * t) + 0.4 * rng());
-
-    // VVVF インバータ風モーター唸り
-    const motor =
-      0.22 * Math.sin(2 * Math.PI * 185 * t) +
-      0.12 * Math.sin(2 * Math.PI * 370 * t) +
-      0.06 * Math.sin(2 * Math.PI * 555 * t);
-
-    lp = lp * 0.88 + rng() * 0.12;
-    buf[i] = clack * 0.65 + motor * 0.4 + lp * 0.35;
-  }
-  return makeSeamlessLoop(buf, 256);
-}
-
 function synthCityAmbience(durationSec = 4.0) {
   const len = Math.floor(SAMPLE_RATE * durationSec);
   const buf = new Float32Array(len);
@@ -448,7 +422,6 @@ export async function generateAllAudioAssets(outAssetsDir) {
   emitSe('assets/sfx/siren_ambulance_jp.wav', synthAmbulanceSirenJp(1.3), 'Self-made (JP Ambulance Siren Synth)', 'Japanese ambulance hi-lo siren loop');
   emitSe('assets/sfx/horn_car.wav', synthVehicleHorn('car', 0.6), 'Self-made (Vehicle Horn Synth)', 'Standard dual-tone car horn loop');
   emitSe('assets/sfx/horn_truck.wav', synthVehicleHorn('truck', 0.8), 'Self-made (Heavy Air Horn Synth)', 'Heavy truck/bus dual-tone air horn loop');
-  emitSe('assets/sfx/train_loop.wav', synthTrainLoop(1.6), 'Self-made (Yamanote Train Synth)', 'Railway joint clack and motor loop');
   emitSe('assets/sfx/city_ambience.wav', synthCityAmbience(4.0), 'Self-made (Urban Ambience Synth)', 'Tokyo urban traffic ambience loop');
 
   emitSe('assets/sfx/shot_pistol.wav', synthShot('pistol'), 'Self-made (Procedural Weapon SFX)', 'Pistol shot');

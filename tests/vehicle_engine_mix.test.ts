@@ -93,9 +93,6 @@ describe('自車以外のエンジン音', () => {
         inVehicle: false,
         sirenType: 'none',
         sirenDistance: Infinity,
-        trainActive: false,
-        trainSpeed: 0,
-        trainDistance: Infinity,
       } as const;
       const a = { vehicleId: 'a', profile: 'sedan', gain: 0.1, pan: 0.2, playbackRate: 1 } as const;
       const loops = audio['otherEngineLoops'];

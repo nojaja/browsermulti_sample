@@ -42,7 +42,17 @@ export interface RecordedBuffer {
 }
 
 /** 記録したノードの種別 */
-export type RecordedNodeKind = 'gain' | 'filter' | 'panner' | 'oscillator' | 'source' | 'convolver' | 'shaper';
+export type RecordedNodeKind =
+  | 'gain'
+  | 'filter'
+  | 'panner'
+  | 'oscillator'
+  | 'source'
+  | 'convolver'
+  | 'shaper'
+  | 'delay'
+  | 'merger'
+  | 'compressor';
 
 /** 作成順に記録した音声ノード */
 export interface RecordedNode {
@@ -54,6 +64,9 @@ export interface RecordedNode {
   Q: RecordedParam;
   pan: RecordedParam;
   detune: RecordedParam;
+  delayTime: RecordedParam;
+  /** disconnect されたか */
+  disconnected: boolean;
   startTime: number | null;
   stopTime: number | null;
   buffer: RecordedBuffer | null;
@@ -122,12 +135,17 @@ function recordedNode(kind: RecordedNodeKind, nodes: RecordedNode[]): RecordedNo
     Q: recordedParam(1),
     pan: recordedParam(0),
     detune: recordedParam(0),
+    delayTime: recordedParam(0),
+    disconnected: false,
     startTime: null,
     stopTime: null,
     buffer: null,
     curve: null,
     oversample: 'none',
   };
+  // コンプレッサーの設定値
+  for (const key of ['threshold', 'knee', 'ratio', 'attack', 'release'])
+    Object.assign(node, { [key]: recordedParam(0) });
   Object.assign(node, {
     /**
      * 接続先を記録する
@@ -137,6 +155,10 @@ function recordedNode(kind: RecordedNodeKind, nodes: RecordedNode[]): RecordedNo
     connect: (target: unknown) => {
       node.targets.push(target);
       return target;
+    },
+    /** 切断を記録する */
+    disconnect: () => {
+      node.disconnected = true;
     },
     /** @param t 開始時刻 */
     start: (t: number) => {
@@ -206,6 +228,9 @@ export function createRecordingAudioContext(sampleRate: number, currentTime = 0)
     createBufferSource: make('source'),
     createConvolver: make('convolver'),
     createWaveShaper: make('shaper'),
+    createDelay: make('delay'),
+    createChannelMerger: make('merger'),
+    createDynamicsCompressor: make('compressor'),
     /**
      * @param channels チャンネル数
      * @param length サンプル数

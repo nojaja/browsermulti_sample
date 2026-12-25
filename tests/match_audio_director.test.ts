@@ -152,9 +152,7 @@ describe('MatchAudioDirector', () => {
       otherEngines: [],
       rocketDistance: Infinity,
       rocketPan: 0,
-      trainActive: false,
-      trainSpeed: 0,
-      trainDistance: Infinity,
+      train: null,
       pedSignal: {
         signalId: null,
         mode: 'none',

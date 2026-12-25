@@ -407,7 +407,6 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
       'assets/sfx/siren_ambulance_jp.wav',
       'assets/sfx/horn_car.wav',
       'assets/sfx/horn_truck.wav',
-      'assets/sfx/train_loop.wav',
       'assets/sfx/city_ambience.wav',
       'assets/sfx/shot_pistol.wav',
       'assets/sfx/explosion.wav',

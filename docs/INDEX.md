@@ -87,7 +87,7 @@ docs/
 | [procedural_architecture_and_env.md](./specs/procedural_architecture_and_env.md) | プロシージャル構造物・4面図ビルアトラス・箱ビル/戸建て・公園/緑地生成仕様 |
 | [env_water_grass_and_emergency_vfx.md](./specs/env_water_grass_and_emergency_vfx.md) | 草シェル軽量化・透かし窓・水域 Dual-Grid・水面/緊急灯火 VFX・車載ラジオ制御 |
 | [graphics_shadow_and_occlusion.md](./specs/graphics_shadow_and_occlusion.md) | グラフィックス詳細・影・オクルージョン・車両灯火 VFX |
-| [shadow_sfx_and_casual_controls.md](./specs/shadow_sfx_and_casual_controls.md) | 車両/草/建物影の反映・効果音追加・カジュアル操作方式 |
+| [shadow_sfx_and_casual_controls.md](./specs/shadow_sfx_and_casual_controls.md) | 車両/草/建物影の反映・効果音追加（電車の走行音・空気ブレーキの排気音を含む）・カジュアル操作方式 |
 | [tire_marks.md](./specs/tire_marks.md) | タイヤ痕（スキッドマーク）描画・リングバッファ仕様 |
 | [visual_update_daytime_tokyo.md](./specs/visual_update_daytime_tokyo.md) | ビジュアルアップデート（昼の都心・ヘリ視点・ポストエフェクト・昼夜変化・巨大ビジョン・`?gfx=`） |
 | [shibuya_rendering_phases.md](./specs/shibuya_rendering_phases.md) | 渋谷交差点の描画改善。Phase 0〜6 の実装・性能比較・目視評価と残課題 |

@@ -1,5 +1,6 @@
 import type { PedestrianSignalAudioMode } from '../../../domain/road/signalTiming';
 import type { VehicleCategory, WeaponId } from '../../game/constants';
+import { type AirExhaustKind, computeAirBrakeGain, playAirExhaust } from './AirBrakeAudio';
 import { AUDIO_ASSET_PATHS, isLazyAudioKey, RADIO_STATIONS, type RadioStation } from './audioConfig';
 import {
   computePedestrianSignalGain,
@@ -28,6 +29,8 @@ import {
   type TrainChimePlayback,
   TrainChimeSynth,
 } from './TrainChimeAudio';
+import { TrainRunSynth } from './TrainRunAudio';
+import type { TrainRunPlayback } from './TrainRunModel';
 import type { VehicleEnginePlayback } from './VehicleEngineMix';
 
 export { AUDIO_ASSET_PATHS, RADIO_STATIONS, type RadioStation };
@@ -139,7 +142,7 @@ export class AudioEngine {
   private ambienceLoop: LoopHandle | null = null;
   private sirenLoop: LoopHandle | null = null;
   private hornLoop: LoopHandle | null = null;
-  private trainLoop: LoopHandle | null = null;
+  private trainRunSynth: TrainRunSynth | null = null;
   private pedSignalSynth: Koito1015SynthEngine | null = null;
   private pedSignalScheduler: PedestrianSignalScheduler | null = null;
   private trainChimeSynth: TrainChimeSynth | null = null;
@@ -1070,7 +1073,7 @@ export class AudioEngine {
   /**
    * 空間環境音・サイレン・列車音更新
    *
-   * 都市環境音・近接サイレン・車両クラクション・山手線電車走行音の空間音響を更新する。
+   * 都市環境音・近接サイレン・車両クラクション・電車の走行音の空間音響を更新する。
    * リスナー周囲の交通状況と緊急車両の接近を立体音響でリアルタイムに表現するため。
    * @param params 空間音響更新パラメータ
    * @param params.inGame ゲームプレイ中フラグ
@@ -1081,9 +1084,7 @@ export class AudioEngine {
    * @param params.hornProfile クラクション音プロファイル
    * @param params.hornDistance クラクション音源距離（メートル）
    * @param params.hornPan クラクションステレオパン（-1..1）
-   * @param params.trainActive 山手線列車アクティブフラグ
-   * @param params.trainSpeed 山手線列車速度（m/s）
-   * @param params.trainDistance 山手線列車距離（メートル）
+   * @param params.train 最も近い電車（無ければ null）
    * @param params.vehicleMusic 周囲の車両 BGM（曲ごとに最も大きく聞こえる車両の音量・ステレオパン）
    * @param params.otherEngines 自車以外の車両のエンジン音
    * @param params.rocketDistance 最寄り飛行中ロケット弾距離（メートル）
@@ -1099,9 +1100,7 @@ export class AudioEngine {
     hornProfile?: 'car' | 'truck';
     hornDistance?: number;
     hornPan?: number;
-    trainActive: boolean;
-    trainSpeed: number;
-    trainDistance: number;
+    train?: TrainRunPlayback | null;
     vehicleMusic?: ReadonlyArray<VehicleMusicPlayback>;
     otherEngines?: ReadonlyArray<VehicleEnginePlayback>;
     rocketDistance?: number;
@@ -1116,7 +1115,7 @@ export class AudioEngine {
 
     this.updateCityAmbienceLoop(params.inVehicle);
     this.updateSirenLoop(params.sirenType, params.sirenDistance);
-    this.updateTrainLoop(params.trainActive, params.trainSpeed, params.trainDistance);
+    this.updateTrainRun(params.train ?? null);
     this.updateHornLoop(
       params.hornActive ?? false,
       params.hornProfile ?? 'car',
@@ -1345,22 +1344,34 @@ export class AudioEngine {
   }
 
   /**
-   * 山手線電車走行音ループ更新
-   * @param trainActive 電車稼働フラグ
-   * @param trainSpeed 電車速度（m/s）
-   * @param trainDistance 電車までの距離（m）
-   * @remarks 速度と距離に応じた電車走行音のゲインを更新または停止する。
+   * 電車の走行音・加速音・ブレーキ音の更新
+   * @param train 最も近い電車（無ければ null）
    */
-  private updateTrainLoop(trainActive: boolean, trainSpeed: number, trainDistance: number): void {
-    if (!trainActive || trainSpeed <= 0.5 || trainDistance >= 70) {
-      this.trainLoop = this.clearLoopHandle(this.trainLoop);
-      return;
+  private updateTrainRun(train: TrainRunPlayback | null): void {
+    if (train && !this.trainRunSynth && this.ctx && this.masterGain && this.noiseBuffer) {
+      this.trainRunSynth = new TrainRunSynth(this.ctx, this.seGain ?? this.masterGain, this.noiseBuffer);
     }
-    const key = 'sfx/train_loop';
-    const buf = this.buffers.get(key);
-    if (!buf) return;
-    const gainVal = Math.max(0, 1 - trainDistance / 70) * 0.24 * Math.min(1, trainSpeed / 12);
-    this.trainLoop = this.syncLoopHandle(this.trainLoop, key, buf, gainVal, 0.1);
+    this.trainRunSynth?.update(train);
+  }
+
+  /**
+   * バス・トラックの空気ブレーキのエア排気音を、距離で減衰させて 1 回鳴らす
+   * @param kind 排気の種類
+   * @param distance 車両までの距離 [m]
+   * @param pan ステレオパン（-1..1）
+   */
+  playVehicleAirBrake(kind: AirExhaustKind, distance: number, pan: number): void {
+    const volume = computeAirBrakeGain(distance);
+    if (!this.ctx || !this.masterGain || !this.noiseBuffer || volume <= 0) return;
+    const output = this.seGain ?? this.masterGain;
+    let destination: AudioNode = output;
+    if (typeof this.ctx.createStereoPanner === 'function') {
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.value = pan;
+      panner.connect(output);
+      destination = panner;
+    }
+    playAirExhaust({ ctx: this.ctx, noise: this.noiseBuffer, destination }, kind, volume);
   }
 
   /**
@@ -1824,8 +1835,7 @@ export class AudioEngine {
     this.sirenLoop = null;
     this.stopLoopHandle(this.hornLoop);
     this.hornLoop = null;
-    this.stopLoopHandle(this.trainLoop);
-    this.trainLoop = null;
+    this.trainRunSynth?.stop();
     this.stopLoopHandle(this.rocketLoop);
     this.rocketLoop = null;
     for (const handle of this.vehicleMusicLoops.values()) this.stopLoopHandle(handle);

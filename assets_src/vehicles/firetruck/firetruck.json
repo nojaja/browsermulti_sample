@@ -25,6 +25,7 @@
     "skidSize": "huge",
     "engineSound": "emergency",
     "hornSound": "car",
+    "airBrake": true,
     "trafficBucket": "none",
     "syncOrder": 6
   },

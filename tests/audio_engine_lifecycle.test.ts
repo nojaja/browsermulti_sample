@@ -236,9 +236,15 @@ describe('AudioEngine のループ音の一括停止', () => {
     sirenDistance: 10,
     hornActive: true,
     hornDistance: 5,
-    trainActive: true,
-    trainSpeed: 10,
-    trainDistance: 10,
+    train: {
+      id: 'train-1',
+      speed: 10,
+      drive: 'power',
+      distance: 10,
+      pan: 0,
+      structure: { viaduct: true, tunnel: true },
+      dtSec: 0.1,
+    },
     rocketDistance: 10,
     vehicleMusic: [{ track: 'bgm/catch_the_fire', gain: 0.3, pan: 0 }],
     pedSignal: { signalId: null, mode: 'none', distance: 5, dtSec: 0.1 },
@@ -290,12 +296,12 @@ describe('AudioEngine のループ音の一括停止', () => {
       /city_ambience|siren|horn|train|rocket_loop|catch_the_fire/.test(s.buffer?.url ?? ''),
     );
     audio.updateSpatialAmbience({ ...ambience, inGame: false });
-    expect(spatial).toHaveLength(6);
+    expect(spatial).toHaveLength(5);
     for (const s of spatial) {
       expect(s).toMatchObject({ stopped: true, disconnected: true });
     }
     expect(reset).toHaveBeenCalledTimes(1);
-    for (const field of ['ambienceLoop', 'sirenLoop', 'hornLoop', 'trainLoop', 'rocketLoop']) {
+    for (const field of ['ambienceLoop', 'sirenLoop', 'hornLoop', 'rocketLoop']) {
       expect(audio[field as 'sirenLoop']).toBeNull();
     }
   });
@@ -332,9 +338,6 @@ describe('AudioEngine の AudioContext 作成前の呼び出し', () => {
         sirenDistance: Infinity,
         hornActive: true,
         hornDistance: 5,
-        trainActive: false,
-        trainSpeed: 0,
-        trainDistance: Infinity,
       }),
     ).not.toThrow();
     expect(fake.nodes).toEqual([]);

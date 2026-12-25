@@ -110,6 +110,8 @@ export interface VehicleSpec {
   engineSound: VehicleEngineSound;
   /** クラクション音プロファイル */
   hornSound: VehicleHornSound;
+  /** 空気ブレーキか（止まったとき・緩めたときにエア排気音を鳴らす） */
+  airBrake?: boolean;
   /** 自然交通スポーンのバケット区分 */
   trafficBucket: VehicleTrafficBucket;
   /** ネットワークスナップショット同期順序（省略時は末尾） */
