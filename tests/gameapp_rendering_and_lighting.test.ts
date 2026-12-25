@@ -23,6 +23,7 @@ interface RenderingLightingAccess {
     getCenterX: () => number;
     getCenterY: () => number;
     getHeight: () => number;
+    isSpawnZooming?: () => boolean;
   } | null;
   spriteRenderer: { setTimeOfDay: (t: string) => void } | null;
   chunkRenderer: { setTimeOfDay: (t: string) => void } | null;
@@ -197,6 +198,7 @@ describe('GameApp の描画・昼夜サイクル・ライティング・透視�
       getCenterX: vi.fn(() => 5),
       getCenterY: vi.fn(() => 6),
       getHeight: vi.fn(() => 30),
+      isSpawnZooming: vi.fn(() => false),
     };
 
     const poolUpdate = vi.fn();

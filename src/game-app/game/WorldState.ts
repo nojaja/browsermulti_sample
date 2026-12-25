@@ -120,6 +120,9 @@ export interface WorldStateOptions {
   project?: MapProject;
 }
 
+/** 徒歩で後ろへ下がる速さの、前進に対する割合 */
+const FOOT_BACK_SPEED_RATIO = 0.65;
+
 /** 操作していないときの入力（乗り降りの動作中に使う） */
 const IDLE_INPUT: PlayerInputState = { seq: 0, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 };
 
@@ -278,6 +281,7 @@ export class WorldState implements IWorldState {
       map: this.map,
       project: v3Project ?? null,
       laneNetwork: this.laneNetwork,
+      roadSurfaces: this.roadSurfaces,
       random: this.random,
       players: this.players,
       vehicles: this.vehicles,
@@ -962,7 +966,7 @@ export class WorldState implements IWorldState {
   ): void {
     p.angle += input.moveX * 4.2 * dt;
     const forwardInput = -input.moveY; // ArrowUp (-1) -> +1
-    const directionalSpeed = forwardInput >= 0 ? baseSpeed : baseSpeed * 0.65;
+    const directionalSpeed = forwardInput >= 0 ? baseSpeed : baseSpeed * FOOT_BACK_SPEED_RATIO;
     // 接地中、または空中でも前後入力がある場合は入力どおりの速度。空中で入力が無ければ現在の水平速さを保って向きだけ変える
     const keepAirSpeed = !isGrounded && forwardInput === 0;
     const speed = keepAirSpeed ? Math.hypot(p.vx, p.vy) : forwardInput * directionalSpeed;
@@ -1074,6 +1078,55 @@ export class WorldState implements IWorldState {
   }
 
   /**
+   * 操作の種類（後進のボタン・タンク・ダイレクト）に応じて、徒歩の速度と向きを決める。
+   * @param p 対象プレイヤー
+   * @param input プレイヤー入力状態
+   * @param baseSpeed 前進の速度
+   * @param isGrounded 接地中かどうか
+   * @param dt 経過時間（秒）
+   */
+  private applyFootMovement(
+    p: PlayerEntity,
+    input: PlayerInputState,
+    baseSpeed: number,
+    isGrounded: boolean,
+    dt: number,
+  ): void {
+    if ((input.actions & InputAction.BACK_PEDAL) !== 0) {
+      this.applyFootBackPedal(p, input, baseSpeed, isGrounded, dt);
+    } else if ((input.actions & InputAction.TANK_MODE) !== 0) {
+      this.applyTankMovement(p, input, baseSpeed, isGrounded, dt);
+    } else {
+      this.applyDirectFootMovement(p, input, baseSpeed, dt);
+    }
+  }
+
+  /**
+   * 後進のボタンを押している間の徒歩移動。
+   * 移動の操作があればその方向へ、無ければ向いている方向の反対へ、前進より遅く下がる（向きは入力の照準に従う）。
+   * @param p 対象プレイヤー
+   * @param input プレイヤー入力状態
+   * @param baseSpeed 前進の速度
+   * @param isGrounded 接地中かどうか
+   * @param dt 経過時間（秒）
+   */
+  private applyFootBackPedal(
+    p: PlayerEntity,
+    input: PlayerInputState,
+    baseSpeed: number,
+    isGrounded: boolean,
+    dt: number,
+  ): void {
+    if ((input.actions & InputAction.TANK_MODE) !== 0) {
+      this.applyTankMovement(p, { ...input, moveY: 1 }, baseSpeed, isGrounded, dt);
+      return;
+    }
+    const backSpeed = baseSpeed * FOOT_BACK_SPEED_RATIO;
+    this.applyDirectFootMovement(p, input, backSpeed, dt);
+    if (input.moveX === 0 && input.moveY === 0) this.setHeadingVelocity(p, -backSpeed);
+  }
+
+  /**
    * 徒歩移動およびジャンプ入力処理。
    * カメラパン制御・タンク/ダイレクト移動速度設定・ジャンプ開始・水平移動適用を行う。
    * updatePlayer の徒歩物理処理を集約して複雑度を抑制するため切り出している。
@@ -1089,11 +1142,7 @@ export class WorldState implements IWorldState {
     if (!isCameraPan) {
       const baseSpeed =
         (input.actions & InputAction.SPRINT) !== 0 ? PLAYER_CONFIG.sprintSpeed : PLAYER_CONFIG.walkSpeed;
-      if ((input.actions & InputAction.TANK_MODE) !== 0) {
-        this.applyTankMovement(p, input, baseSpeed, isGrounded, dt);
-      } else {
-        this.applyDirectFootMovement(p, input, baseSpeed, dt);
-      }
+      this.applyFootMovement(p, input, baseSpeed, isGrounded, dt);
     } else if (isGrounded) {
       p.vx = 0;
       p.vy = 0;

@@ -199,6 +199,13 @@ function getProjectTerrainSurface(project: MapProject): TerrainSurface; // 同�
 3. 三角形は描画と同じ `buildRoadNetworkGeometry` の `layer1RoadVertices` / `layer1SidewalkVertices` を使い、プロジェクトごとに 1 回だけ 8m 格子へ登録する（地形表面と同じく、地形セル・ノード・エッジが変わったら作り直す）。区画線・路面標示（+0.15m / +0.17m）は塗装なので接地面にしない。
 4. タイヤ痕・焦げ跡・血痕のデカールは接地面 + `DECAL.yOffset`（0.04m）に描く。車道の上では車道面より上、区画線（+0.35m）より下になる。
 
+### 8.2 路面に置くもの（タイヤ痕・デカール・設置物・マーカー）
+
+1. **ストリーミング中の地形**: 読み込んだチャンクだけから地形を組み立てると、未読み込みのチャンクの標高が欠け、読み込みの端に近い路面の高さが描画済みの道路と食い違う。`V4ChunkSceneStreamer` には全域のデータ（`wholeMap`）を渡し、読み込み状況によらず同じ高さにする。
+2. **高架**: 高架の上と下を取り違えないよう、接地面の高さを求めるときは対象の現在の高さ（`refZ`）を渡す。
+3. **傾き**: タイヤ痕は左右の端ごとに路面の高さを取る。焦げ跡・血痕のデカール、オイル・地雷、目的地マーカーの枠は、路面の勾配に合わせて傾ける（`src/game-app/engine/vfx/groundSlope.ts`）。勾配が 0.6 を超える箇所は崖とみなし、傾けない。
+4. 受け入れ条件: `tests/v4/v4_chunk_streamer_slope.test.ts`（テストマップ `slope_stream_test`）、`tests/ground_slope_vfx.test.ts`、`tests/skid_mark_system_precision.test.ts`。
+
 * `TerrainSurface` は道路グラフに依存するため、生成順は「道路レイアウト → 地形表面 → 地形メッシュ・道路メッシュ・配置」とする。
 * プロジェクトの地形または道路グラフが変わったら作り直す。
 

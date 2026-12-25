@@ -6,12 +6,16 @@ import type { CombatVfxPool } from '../vfx/CombatVfxPool';
 import type { DecalParticlePool } from '../vfx/DecalParticlePool';
 import type { ExplosionVfxManager } from '../vfx/ExplosionVfx';
 import type { FlamethrowerVfx } from '../vfx/FlamethrowerVfx';
+import { groundTiltQuaternion, sampleGroundSlope } from '../vfx/groundSlope';
 import type { LightningRenderer } from '../vfx/LightningBolt';
 import type { MolotovFireZoneSample, MolotovProjectileSample, MolotovVfxManager } from '../vfx/MolotovVfx';
 import type { MuzzleVfxManager, MuzzleWeaponKind, TracerSample } from '../vfx/MuzzleVfx';
 import type { RocketProjectileSample, RocketTrailVfx } from '../vfx/RocketTrailVfx';
 import type { CharacterStackVisuals } from './CharacterStackVisuals';
 import { isOutOfRenderRange } from './RendererTypes';
+
+/** 路面の危険物（オイル・地雷）を坂に沿わせるときに高さを調べる、中心からの距離 [m] */
+const HAZARD_SLOPE_HALF_METERS = 1.1;
 
 /**
  * 弾丸・ハザード・爆発・マズルフラッシュ・火炎放射・火災ゾーン・火花/出血デカールおよび動的ポイントライトの同期を担当する。
@@ -33,6 +37,7 @@ export class CombatEventVfxSync {
   readonly projectileSphereSharedMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   readonly projectileSphereInstanced: THREE.InstancedMesh;
   private readonly tmpMatrix4 = new THREE.Matrix4();
+  private readonly tmpHazardTilt = new THREE.Quaternion();
   private readonly tmpColor = new THREE.Color();
   private readonly rocketSamplesBuf: RocketProjectileSample[] = [];
   private readonly molotovSamplesBuf: MolotovProjectileSample[] = [];
@@ -209,8 +214,17 @@ export class CombatEventVfxSync {
     let mineCount = 0;
     for (const h of world.hazards) {
       if (isOutOfRenderRange(h.x, h.y, camX, camY, hasCam)) continue;
-      const hGroundZ = world.getGroundElevationAt(h.x, h.y);
-      this.tmpMatrix4.makeTranslation(h.x, hGroundZ + RENDER_LAYERS.DECAL.yOffset + 0.02, h.y);
+      const hGroundZ = world.getGroundElevationAt(h.x, h.y, h.z);
+      const slope = sampleGroundSlope(
+        (x, y, refZ) => world.getGroundElevationAt(x, y, refZ),
+        h.x,
+        h.y,
+        HAZARD_SLOPE_HALF_METERS,
+        h.z,
+      );
+      this.tmpMatrix4
+        .makeRotationFromQuaternion(groundTiltQuaternion(slope, this.tmpHazardTilt))
+        .setPosition(h.x, hGroundZ + RENDER_LAYERS.DECAL.yOffset + 0.02, h.y);
       if (h.kind === 'oil' && oilCount < 256) {
         this.oilHazardInstanced.setMatrixAt(oilCount++, this.tmpMatrix4);
       } else if (h.kind !== 'oil' && mineCount < 256) {
@@ -258,7 +272,8 @@ export class CombatEventVfxSync {
   private syncExplosionEvents(world: WorldState, camX: number, camY: number, hasCam: boolean): void {
     for (const exp of world.recentExplosions) {
       if (isOutOfRenderRange(exp.x, exp.y, camX, camY, hasCam)) continue;
-      const groundZ = world.getGroundElevationAt(exp.x, exp.y);
+      // 爆発の高さを渡し、高架の上の爆発の焦げ跡はその路面に置く
+      const groundZ = world.getGroundElevationAt(exp.x, exp.y, exp.z);
       if (exp.detail === 'grenade') {
         this.molotovVfx.spawnSmallExplosion({
           x: exp.x,
@@ -412,20 +427,41 @@ export class CombatEventVfxSync {
       return;
     }
     const groundZ = world.getGroundElevationAt(shot.x, shot.y);
-    this.emitShotMuzzleFlash(shot.x, shot.y, groundZ, angle, silenced, cfg);
-    if (shot.weaponId === 'rocket') {
-      this.vfxPool.spawnRocketBackblast(shot.x, shot.y, angle);
+    if (shot.muzzleHeight === undefined) {
+      this.emitHandheldShotVfx(shot, groundZ, angle, cfg, actorMesh);
+    } else {
+      // 車載砲は砲口の高さで光らせる。後方への噴煙は砲身に重なるので出さない
+      this.vfxPool.spawnMuzzleFlash(shot.x, shot.y, angle, silenced, cfg.flashScale, shot.muzzleHeight);
     }
-    if (actorMesh) actorMesh.userData.recoilTimer = cfg.recoilSec;
     this.lightPool.spawnLight({
       x: shot.x + Math.cos(angle) * 0.75,
       y: shot.y + Math.sin(angle) * 0.75,
-      z: groundZ + 0.75,
+      z: groundZ + (shot.muzzleHeight ?? 0.75),
       kind: 'muzzle',
       ttl: cfg.lightTtl,
       intensity: cfg.lightIntensity,
       colorHex: 0xff8822,
     });
+  }
+
+  /**
+   * 手持ちの武器の発砲炎・後方への噴煙・反動の動作を発行する。
+   * @param shot 発砲イベント
+   * @param groundZ 地面標高
+   * @param angle 発射角度（ラジアン）
+   * @param cfg 解決済み発砲VFX設定
+   * @param actorMesh 撃った人のメッシュ（無ければ反動の動作を付けない）
+   */
+  private emitHandheldShotVfx(
+    shot: WorldState['recentShots'][number],
+    groundZ: number,
+    angle: number,
+    cfg: ReturnType<CombatEventVfxSync['resolveShotVfxConfig']>,
+    actorMesh: ReturnType<CharacterStackVisuals['getActorMesh']>,
+  ): void {
+    this.emitShotMuzzleFlash(shot.x, shot.y, groundZ, angle, Boolean(shot.isSilenced), cfg);
+    if (shot.weaponId === 'rocket') this.vfxPool.spawnRocketBackblast(shot.x, shot.y, angle);
+    if (actorMesh) actorMesh.userData.recoilTimer = cfg.recoilSec;
   }
 
   /**

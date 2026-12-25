@@ -924,13 +924,14 @@ export class CombatVfxPool {
    * @param angle 発射角度（ラジアン）
    * @param silenced サイレンサー装備中かどうか
    * @param scaleMultiplier フラッシュサイズ倍率
+   * @param height 地面からの高さ [m]
    */
-  spawnMuzzleFlash(x: number, y: number, angle: number, silenced = false, scaleMultiplier = 1.0): void {
+  spawnMuzzleFlash(x: number, y: number, angle: number, silenced = false, scaleMultiplier = 1.0, height = 0.65): void {
     this.additivePool.allocate({
       kind: 'muzzle_flash',
       x: x + Math.cos(angle) * 0.7,
       y: y + Math.sin(angle) * 0.7,
-      z: 0.65,
+      z: height,
       vx: 0,
       vy: 0,
       vz: 0,

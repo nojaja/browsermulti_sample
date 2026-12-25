@@ -11,10 +11,11 @@ const DT = 0.1;
  * @param over 車両の上書き
  * @param actions 入力ビット
  * @param aimAngle 照準角
+ * @param ground 標高
  * @returns 車両・弾・発射記録
  */
-function driveArmed(over: Partial<VehicleActor>, actions: number, aimAngle = 0) {
-  const f = createDriveFixture();
+function driveArmed(over: Partial<VehicleActor>, actions: number, aimAngle = 0, ground = () => 0) {
+  const f = createDriveFixture({ ground });
   const shots: Array<Record<string, unknown>> = [];
   Object.assign(f.world, { recentShots: shots });
   const v = makeDriveVehicle({ category: 'tank', ...over });
@@ -65,8 +66,23 @@ describe('戦車の主砲: 砲口の位置と弾', () => {
       damage: WEAPONS.rocket.damage,
       explosionRadius: WEAPONS.rocket.explosionRadius,
     });
-    expect(shots).toEqual([{ playerId: 'p1', weaponId: 'rocket', x: shell.x, y: shell.y, isSilenced: false }]);
+    expect(shots).toEqual([
+      {
+        playerId: 'p1',
+        weaponId: 'rocket',
+        x: shell.x,
+        y: shell.y,
+        angle: turret,
+        isSilenced: false,
+        muzzleHeight: shell.z,
+      },
+    ]);
     expect(v.vehicleFireCooldown).toBe(1);
+  });
+
+  it('標高のある場所でも、弾の高さは地面から測った砲口の高さになる', () => {
+    const { projectiles } = driveArmed({ z: 12 }, InputAction.FIRE, 0, () => 12);
+    expect((projectiles[0] as { z: number }).z).toBeCloseTo(1.75, 8);
   });
 
   it.each([

@@ -20,7 +20,9 @@ describe('ポストエフェクトの配線（ゲーム本体・実ゲームプ�
     // 破棄は DISPOSABLE_KEYS の各項目の dispose() で行う
     expect(game).toMatch(/'postFx',/);
     expect(game).toMatch(/target\[key\]\?\.dispose\(\)/);
-    expect(game).toMatch(/this\.postFx\?\.update\(rawDt, this\.cameraCtrl\.camera\)/);
+    expect(game).toMatch(/this\.updatePostFx\(this\.cameraCtrl, rawDt\)[\s\S]*this\.renderScene\(\)/);
+    expect(game).toMatch(/this\.postFx\.update\(rawDt, cameraCtrl\.camera\)/);
+    expect(game).toMatch(/this\.postFx\.setZoomBlur\(/);
   });
 
   it('GameApp は爆発・火炎瓶の着弾で衝撃（陽炎・色収差）を起こす', () => {

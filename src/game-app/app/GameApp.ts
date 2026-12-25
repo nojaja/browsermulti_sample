@@ -885,7 +885,7 @@ export class GameApp extends GameReplayControls {
     await this.waitForSpriteAssetsReady(loadingUi.update);
     if (lp) {
       lp.loading = false;
-      this.cameraCtrl?.snapTo(lp.x, lp.y);
+      this.focusSpawnCamera(lp);
     }
     if (this.guestEventChannel?.readyState === 'open') {
       this.guestEventChannel.send(JSON.stringify({ type: 'player_ready', peerId: this.localPlayerId }));
@@ -1002,10 +1002,20 @@ export class GameApp extends GameReplayControls {
       localPlayer.loading = false;
     }
     if (focusTarget) {
-      this.cameraCtrl?.snapTo(focusTarget.x, focusTarget.y);
+      this.focusSpawnCamera(focusTarget);
     }
     this.mountHud();
     this.startGameLoop();
+  }
+
+  /**
+   * 開始時のカメラを追従対象へ合わせ、自分が参加しているときは広域表示から寄る
+   * @param target 追従対象のプレイヤー
+   */
+  private focusSpawnCamera(target: PlayerEntity): void {
+    this.cameraCtrl?.snapTo(target.x, target.y);
+    if (!this.isSpectator) this.startSpawnZoomFromMapCenter();
+    this.spawnZoomArmed = false;
   }
 
   /**

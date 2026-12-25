@@ -101,14 +101,14 @@ describe('操作ガイドの表示内容', () => {
 
 describe('ゲームパッドとホットバーの入力', () => {
   it.each([
-    [0, InputAction.FIRE],
-    [7, InputAction.FIRE],
+    [0, InputAction.JUMP_HANDBRAKE],
+    [1, InputAction.BACK_PEDAL | InputAction.TOUCH_DIRECT_STEER | InputAction.TOUCH_REVERSE],
+    [2, 0],
     [3, InputAction.ENTER_EXIT],
-    [2, InputAction.SPECIAL],
-    [1, InputAction.JUMP_HANDBRAKE],
-    [5, InputAction.JUMP_HANDBRAKE],
-    [4, InputAction.NEXT_WEAPON],
-    [6, 0],
+    [4, InputAction.PREV_WEAPON],
+    [5, InputAction.NEXT_WEAPON],
+    [6, InputAction.SPECIAL],
+    [7, InputAction.FIRE],
   ])('ゲームパッドのボタン %s をアクション %s へ変換する', (pressed, action) => {
     const buttons = Array.from({ length: 8 }, (_, index) => ({ pressed: index === pressed }));
     vi.stubGlobal('navigator', { getGamepads: vi.fn().mockReturnValue([{ axes: [0.15, 0], buttons }]) });

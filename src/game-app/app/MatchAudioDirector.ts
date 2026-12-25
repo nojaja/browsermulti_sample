@@ -6,6 +6,8 @@ import {
   isPlayerBlownAirborne,
   type VehicleMusicPlayback,
 } from '../engine/audio/AudioEngine';
+import type { TrainChimePlayback } from '../engine/audio/TrainChimeAudio';
+import { mixOtherVehicleEngines } from '../engine/audio/VehicleEngineMix';
 import { computeVehicleMusicGain, isVehicleMusicPlaying, isVehicleRadioAllowed } from '../engine/audio/VehicleMusic';
 import type { CameraController } from '../engine/camera/CameraController';
 import { type ExplosionClass, VEHICLES } from '../game/constants';
@@ -31,6 +33,8 @@ interface NearbyVehicleAudioState {
 export interface AudioListenerPosition {
   x: number;
   y: number;
+  /** 自分が乗っている車両（そのエンジン音は自車の音として別に鳴らす） */
+  vehicleId?: string | null;
 }
 
 /** 爆発衝撃波コールバック型 */
@@ -52,6 +56,8 @@ export class MatchAudioDirector {
   private readonly blownPlayerIds = new Set<string>();
   private readonly trainApproachSeqById = new Map<string, number>();
   private readonly trainDepartureSeqById = new Map<string, number>();
+  /** 鳴っている駅の音と、鳴り始めた位置（列車が走り去っても音は駅に残る） */
+  private stationChimes: Array<{ x: number; y: number; playback: TrainChimePlayback }> = [];
   private lastVehicleId: string | null = null;
   private lastRadioSlotMask = 0;
 
@@ -68,6 +74,7 @@ export class MatchAudioDirector {
     this.blownPlayerIds.clear();
     this.trainApproachSeqById.clear();
     this.trainDepartureSeqById.clear();
+    this.stationChimes = [];
     this.lastVehicleId = null;
     this.lastRadioSlotMask = 0;
     this.lastRadioPressed = false;
@@ -266,6 +273,7 @@ export class MatchAudioDirector {
     rawDt: number,
   ): void {
     const vehicleAudio = this.scanNearbyVehicleAudio(world, local);
+    this.updateStationChimes(local);
     const rails = world.getRailVehicles();
     let trainActive = false;
     let trainSpeed = 0;
@@ -281,12 +289,12 @@ export class MatchAudioDirector {
       const prevApp = this.trainApproachSeqById.get(rail.id) ?? 0;
       if (rail.approachChimeSeq > prevApp) {
         this.trainApproachSeqById.set(rail.id, rail.approachChimeSeq);
-        this.audio.playTrainApproachChime(d);
+        this.trackStationChime(rail, this.audio.playTrainApproachChime(d));
       }
       const prevDep = this.trainDepartureSeqById.get(rail.id) ?? 0;
       if (rail.departureMelodySeq > prevDep) {
         this.trainDepartureSeqById.set(rail.id, rail.departureMelodySeq);
-        this.audio.playTrainDepartureMelody(d);
+        this.trackStationChime(rail, this.audio.playTrainDepartureMelody(d));
       }
     }
     const pedSignal = this.findNearestPedestrianSignal(world, local);
@@ -294,6 +302,7 @@ export class MatchAudioDirector {
       inGame: true,
       inVehicle,
       ...vehicleAudio,
+      otherEngines: mixOtherVehicleEngines(world.vehicles.values(), local, local.vehicleId ?? null),
       ...this.findNearestRocketAudio(world, local),
       trainActive,
       trainSpeed,
@@ -301,6 +310,27 @@ export class MatchAudioDirector {
       pedSignal: { ...pedSignal, dtSec: rawDt },
     });
     this.playBlownPlayerScreams(world, local);
+  }
+
+  /**
+   * 鳴り始めた駅の音を、鳴り終わるまで音量を変え続ける対象に加える
+   * @param at 鳴り始めた位置
+   * @param at.x ワールド X
+   * @param at.y ワールド Y
+   * @param playback 再生中の音（鳴らなかった場合は null）
+   */
+  private trackStationChime(at: { x: number; y: number }, playback: TrainChimePlayback | null): void {
+    if (playback) this.stationChimes.push({ x: at.x, y: at.y, playback });
+  }
+
+  /**
+   * 鳴っている駅の音の音量を、今の距離に合わせる
+   * @param local 聞く位置
+   */
+  private updateStationChimes(local: AudioListenerPosition): void {
+    this.stationChimes = this.stationChimes.filter((c) =>
+      c.playback.setDistance(Math.hypot(c.x - local.x, c.y - local.y)),
+    );
   }
 
   /**

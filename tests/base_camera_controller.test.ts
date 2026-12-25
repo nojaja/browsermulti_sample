@@ -1,12 +1,21 @@
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { BaseCameraController, CAMERA_TILT_RAD, computeCameraPose } from '../src/shared/BaseCameraController';
+import {
+  BaseCameraController,
+  CAMERA_TILT_RAD,
+  computeCameraPose,
+  SPAWN_ZOOM_DURATION_SEC,
+  SPAWN_ZOOM_WIDE_HEIGHT,
+} from '../src/shared/BaseCameraController';
 
 /** 補間が終わりきる長い経過時間 [s] */
 const SETTLE = 1000;
 /** 徒歩・乗車の基準の高さ [m] */
 const ON_FOOT = 20.8 / 1.7;
 const IN_CAR = 36 / 1.7;
+
+/** 寄りを始めるマップの中心 */
+const ORIGIN = { x: 0, y: 0, z: 0 };
 
 /** 追従対象の状態（省略した項目は、原点に立つ歩行者） */
 interface Target {
@@ -122,6 +131,84 @@ describe('追従の補間', () => {
     const near = 1 - Math.exp(-follow * 0.1);
     const height = 32 + (goal - 32) * (1 - Math.exp(-zoom * 0.1));
     expectClose([...view(), cam.camera.position.y], [10 * near, 20 * near, height, 1 + 2 * near + height]);
+  });
+
+  it('スポーン時は広域表示から 2 段で寄り、2 段目で通常の画角になる', () => {
+    cam.startSpawnZoom(ORIGIN);
+    expect(cam.getHeight()).toBe(SPAWN_ZOOM_WIDE_HEIGHT);
+    const dt = 1 / 60;
+    const frames = Math.ceil(SPAWN_ZOOM_DURATION_SEC / dt) + 1;
+    const heights = Array.from({ length: frames }, () => {
+      step({}, dt);
+      return cam.getHeight();
+    });
+    // 止まっている高さ（2 フレーム続けて同じ）を順に並べる
+    const held = heights.filter((h, i) => i > 0 && Math.abs(h - heights[i - 1]) < 1e-9);
+    const stages = held.filter((h, i) => i === 0 || Math.abs(h - held[i - 1]) > 1e-6);
+    const ratio = (ON_FOOT / SPAWN_ZOOM_WIDE_HEIGHT) ** (1 / 2);
+    expectClose(stages.slice(0, 2), [SPAWN_ZOOM_WIDE_HEIGHT, SPAWN_ZOOM_WIDE_HEIGHT * ratio]);
+    expect(heights.every((h, i) => i === 0 || h <= heights[i - 1] + 1e-9)).toBe(true);
+    expect(cam.getHeight()).toBeCloseTo(ON_FOOT, 9);
+  });
+
+  it('寄っている途中で乗車したら乗車の画角へ寄り、倒れたら寄りをやめる', () => {
+    cam.startSpawnZoom(ORIGIN);
+    step({ car: true }, SPAWN_ZOOM_DURATION_SEC);
+    expect(cam.getHeight()).toBeCloseTo(IN_CAR, 9);
+    cam.startSpawnZoom(ORIGIN);
+    step({ dead: true }, 0.1);
+    expect(cam.getHeight()).toBeCloseTo(14 + (SPAWN_ZOOM_WIDE_HEIGHT - 14) * Math.exp(-0.4), 9);
+  });
+
+  it('マップの中心の上から始め、1 段目で自分の真上へ移り、2 段目はまっすぐ寄る', () => {
+    const me = { x: 30, y: 40, z: 2 };
+    cam.startSpawnZoom({ x: 700, y: 600, z: 9 });
+    expect(view()).toEqual([700, 600, SPAWN_ZOOM_WIDE_HEIGHT]);
+    expect(cam.isSpawnZooming()).toBe(true);
+    const stage = SPAWN_ZOOM_DURATION_SEC / 2;
+    step(me, 0.01);
+    expectClose([...view(), cam.camera.position.y], [700, 600, SPAWN_ZOOM_WIDE_HEIGHT, SPAWN_ZOOM_WIDE_HEIGHT + 9]);
+    step(me, stage - 0.15);
+    expect(cam.getCenterX()).toBeGreaterThan(30);
+    expect(cam.getCenterX()).toBeLessThan(700);
+    step(me, 0.15);
+    expectClose(view().slice(0, 2), [30, 40]);
+    expect(cam.camera.position.y - cam.getHeight()).toBeCloseTo(2, 9);
+    expect(cam.isSpawnZooming()).toBe(true);
+    step(me, stage);
+    expectClose(view(), [30, 40, ON_FOOT]);
+    expect(cam.isSpawnZooming()).toBe(false);
+  });
+
+  it('スピード感のぼかしは、寄る速さに合わせて各段の中間が最も強く、止まっている間は掛けない', () => {
+    expect(cam.getSpawnZoomBlur()).toBe(0);
+    cam.startSpawnZoom(ORIGIN);
+    const dt = 1 / 100;
+    const blur = Array.from({ length: Math.ceil(SPAWN_ZOOM_DURATION_SEC / dt) + 1 }, () => {
+      step({}, dt);
+      return cam.getSpawnZoomBlur();
+    });
+    const peaks = blur.filter((b, i) => i > 0 && b > 0.9 && b > blur[i - 1] && b >= (blur[i + 1] ?? 0));
+    expect(peaks).toHaveLength(2);
+    // 止まっている間（1 段につき 0.35 秒）
+    expect(blur.slice(0, 34).every((b) => b === 0)).toBe(true);
+    expect(blur.at(-1)).toBe(0);
+    expect(Math.max(...blur)).toBeLessThanOrEqual(1);
+  });
+
+  it('寄りは目で追えるように、急に動き出さず、速くなりすぎない', () => {
+    const dt = 1 / 60;
+    cam.startSpawnZoom(ORIGIN);
+    let prev = cam.getHeight();
+    let prevRate = 0;
+    while (cam.isSpawnZooming()) {
+      step({}, dt);
+      const rate = Math.log(prev / cam.getHeight()) / dt;
+      expect(rate).toBeLessThan(3);
+      expect(Math.abs(rate - prevRate)).toBeLessThan(0.5);
+      prev = cam.getHeight();
+      prevRate = rate;
+    }
   });
 
   it('スナップは注視点だけをすぐに移す', () => {

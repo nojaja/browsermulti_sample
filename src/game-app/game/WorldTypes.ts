@@ -79,6 +79,8 @@ export interface HazardEntity {
   ownerId: string;
   x: number;
   y: number;
+  /** 設置した高さ（高架の上に置いたとき、下の道路と区別する。古いリプレイには無い） */
+  z?: number;
   armTimer: number;
   ttl: number;
 }
@@ -109,6 +111,7 @@ export interface ProjectileEntity {
   weaponId: WeaponId;
   x: number;
   y: number;
+  /** 地面からの高さ [m]（標高は含めない） */
   z?: number;
   vx: number;
   vy: number;
@@ -203,6 +206,8 @@ export interface ShotAudioEvent {
   y: number;
   angle?: number;
   isSilenced?: boolean;
+  /** 車載砲の砲口の、地面からの高さ [m]（手持ちの武器では省略） */
+  muzzleHeight?: number;
 }
 
 export interface MeleeHitEvent {

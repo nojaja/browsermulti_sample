@@ -43,7 +43,10 @@ interface MatchStartAccess {
   lastHostSpectator: boolean;
   lastRecordReplay: boolean;
   hudLayer: HTMLDivElement | null;
-  cameraCtrl: { snapTo: (x: number, y: number) => void } | null;
+  cameraCtrl: {
+    snapTo: (x: number, y: number) => void;
+    startSpawnZoom: (origin: { x: number; y: number; z: number }) => void;
+  } | null;
   guestEventChannel: { readyState: string; send: (data: string) => void } | null;
   hostSessions: Array<{
     peerId: string;
@@ -117,7 +120,7 @@ describe('GameApp の試合開始 (ホスト/ゲスト) と設定画面反映', 
     vi.spyOn(app, 'createMatchWorld').mockReturnValue(world);
     const snapMock = vi.fn();
     vi.spyOn(app, 'initThreeScene').mockImplementation(() => {
-      app.cameraCtrl = { snapTo: snapMock };
+      app.cameraCtrl = { snapTo: snapMock, startSpawnZoom: vi.fn() };
     });
     vi.spyOn(app, 'waitForSpriteAssetsReady').mockResolvedValue(undefined);
     const loopSpy = vi.spyOn(app, 'startGameLoop').mockImplementation(() => undefined);
@@ -164,7 +167,7 @@ describe('GameApp の試合開始 (ホスト/ゲスト) と設定画面反映', 
     vi.spyOn(app, 'createMatchWorld').mockReturnValue(world);
     const snapMock = vi.fn();
     vi.spyOn(app, 'initThreeScene').mockImplementation(() => {
-      app.cameraCtrl = { snapTo: snapMock };
+      app.cameraCtrl = { snapTo: snapMock, startSpawnZoom: vi.fn() };
     });
     vi.spyOn(app, 'waitForSpriteAssetsReady').mockResolvedValue(undefined);
     const loopSpy = vi.spyOn(app, 'startGameLoop').mockImplementation(() => undefined);

@@ -161,6 +161,7 @@ export interface RocketProjectileSample {
 
 interface RocketVisualSlot {
   root: THREE.Group;
+  coreFlame: THREE.Mesh;
   coreFlameMat: THREE.ShaderMaterial;
   pointLight: THREE.PointLight;
 }
@@ -169,8 +170,12 @@ interface TrackedRocketState {
   x: number;
   y: number;
   z: number;
+  /** 現れてから飛んだ距離 [m] */
+  traveled: number;
 }
 
+/** 推進炎の後端の、弾の中心からの距離 [m] */
+const FLAME_REACH = 3.35;
 const SPAWN_STEP_DISTANCE = 0.13;
 const MAX_SPAWN_PER_ROCKET_FRAME = 16;
 
@@ -345,7 +350,7 @@ export class RocketTrailVfx {
 
     // PointLight は常時 visible に保ち NUM_POINT_LIGHTS 変化による再コンパイルを防ぐため group 直下へ配置する
     root.add(body, nose, coreFlame);
-    return { root, coreFlameMat, pointLight };
+    return { root, coreFlame, coreFlameMat, pointLight };
   }
 
   /**
@@ -364,13 +369,16 @@ export class RocketTrailVfx {
       const dirX = r.vx / speed;
       const dirZ = r.vy / speed;
 
+      const prev = this.trackedRockets.get(r.id);
+      const traveled = prev ? prev.traveled + Math.hypot(r.x - prev.x, r.y - prev.y) : 0;
+
       if (slotIdx < this.rocketSlots.length) {
-        this.updateRocketSlot(this.rocketSlots[slotIdx], r, dirX, dirZ);
+        this.updateRocketSlot(this.rocketSlots[slotIdx], r, dirX, dirZ, traveled);
         slotIdx++;
       }
 
       this.spawnInterpolatedTrail(r, dirX, dirZ);
-      this.trackedRockets.set(r.id, { x: r.x, y: r.y, z: r.z });
+      this.trackedRockets.set(r.id, { x: r.x, y: r.y, z: r.z, traveled });
     }
 
     this.activeRocketCount = slotIdx;
@@ -384,12 +392,20 @@ export class RocketTrailVfx {
    * @param rocket ロケット状態
    * @param dirX 進行方向単位ベクトル X
    * @param dirZ 進行方向単位ベクトル Z（ワールド Y）
+   * @param traveled 現れてから飛んだ距離 [m]（推進炎は、発射口より後ろへ伸びないようこの長さまでにする）
    */
-  private updateRocketSlot(slot: RocketVisualSlot, rocket: RocketProjectileSample, dirX: number, dirZ: number): void {
+  private updateRocketSlot(
+    slot: RocketVisualSlot,
+    rocket: RocketProjectileSample,
+    dirX: number,
+    dirZ: number,
+    traveled: number,
+  ): void {
     slot.root.visible = true;
     slot.root.position.set(rocket.x, rocket.z, rocket.y);
     slot.root.rotation.y = Math.atan2(dirX, dirZ);
     slot.coreFlameMat.uniforms.uTime.value = this.elapsedTime;
+    slot.coreFlame.scale.z = Math.max(0.01, Math.min(1, traveled / FLAME_REACH));
     slot.pointLight.position.set(rocket.x, rocket.z + 0.8, rocket.y);
     slot.pointLight.intensity = 9.0 + Math.sin(this.elapsedTime * 60.0) * 2.2;
   }

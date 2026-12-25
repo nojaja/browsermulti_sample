@@ -147,6 +147,7 @@ WebGL / Three.js でタイヤ痕を実装する代表的手法は以下の 3 方
 ### 4.3 スロープ（傾斜ブロック）上でのめり込み・浮遊防止
 * **問題**: 水平な平面クワッドのまま坂道へタイヤ痕を置くと、クワッドの半分が地面へめり込み、もう半分が空中に浮く。
 * **対策**: 路面高さ関数 `getGroundInfo(x, y, zHint)` から接地点の高さ $z_{\text{ground}}$ と**路面法線ベクトル $\vec{n}$** を取得し、左右エッジ頂点位置を路面法線方向へ微小オフセット $\vec{p} + \vec{n} \cdot 0.010$ して配置する。さらに、スロープ境界（平面↔坂道の折れ目）を跨ぐセグメントは自動的に境界位置で分割するか、各頂点 `(left, right)` の高さを個別に `getGroundHeight()` でサンプリングして路面形状へ完全密着させる。
+* **実装**: 左右の端ごとに `world.getGroundElevationAt(x, y, 車両の高さ)` で路面の高さを取る（`SkidMarkSystem.ts`）。チャンク読み込み中の高さの扱いは [terrain_elevation_and_road_draping.md](./terrain_elevation_and_road_draping.md) §8.2。
 
 ### 4.4 Z ファイティング（路面とのちらつき）防止
 * `graphics_shadow_and_occlusion.md` の深度規約に準拠し、以下の 3 点を同時適用する。

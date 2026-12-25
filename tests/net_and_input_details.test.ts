@@ -576,13 +576,13 @@ describe('入力', () => {
       expect(input.sampleState()).toMatchObject({ moveX: x, moveY: y });
     }
     for (const [i, action] of [
-      InputAction.FIRE,
       InputAction.JUMP_HANDBRAKE,
-      InputAction.SPECIAL,
-      InputAction.ENTER_EXIT,
-      InputAction.NEXT_WEAPON,
-      InputAction.JUMP_HANDBRAKE,
+      InputAction.BACK_PEDAL | InputAction.TOUCH_DIRECT_STEER | InputAction.TOUCH_REVERSE,
       0,
+      InputAction.ENTER_EXIT,
+      InputAction.PREV_WEAPON,
+      InputAction.NEXT_WEAPON,
+      InputAction.SPECIAL,
       InputAction.FIRE,
     ].entries()) {
       buttons[i].pressed = true;

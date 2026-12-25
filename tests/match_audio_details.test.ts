@@ -36,8 +36,8 @@ function createHarness() {
   const calls = {
     ambience: vi.spyOn(audio, 'updateSpatialAmbience').mockImplementation(() => {}),
     engine: vi.spyOn(audio, 'updateEngine').mockImplementation(() => {}),
-    approach: vi.spyOn(audio, 'playTrainApproachChime').mockImplementation(() => {}),
-    departure: vi.spyOn(audio, 'playTrainDepartureMelody').mockImplementation(() => {}),
+    approach: vi.spyOn(audio, 'playTrainApproachChime').mockReturnValue(null),
+    departure: vi.spyOn(audio, 'playTrainDepartureMelody').mockReturnValue(null),
     select: vi.spyOn(audio, 'selectRadioStation').mockReturnValue(station),
     cycle: vi.spyOn(audio, 'cycleRadioStation').mockReturnValue(station),
     enter: vi.spyOn(audio, 'enterVehicleRadio').mockReturnValue(station),
@@ -109,6 +109,26 @@ describe('列車の音', () => {
     walk();
     expect(calls.approach).toHaveBeenCalledTimes(2);
     expect(calls.departure).toHaveBeenCalledTimes(2);
+  });
+
+  it('鳴っている間は、鳴り始めた駅の位置からの距離を毎フレーム伝え、鳴り終わったらやめる', () => {
+    const { world, local, walk, calls } = createHarness();
+    const rail = { id: 'r', active: true, x: 103, y: 204, speed: 1, approachChimeSeq: 0, departureMelodySeq: 1 };
+    vi.spyOn(world, 'getRailVehicles').mockReturnValue([rail] as never);
+    const setDistance = vi.fn().mockReturnValue(true);
+    calls.departure.mockReturnValue({ setDistance });
+    walk();
+    // 列車が走り去っても、音は駅から聞こえる
+    rail.x = 900;
+    local.x = 97;
+    local.y = 196;
+    walk();
+    expect(setDistance).toHaveBeenLastCalledWith(10);
+    setDistance.mockReturnValue(false);
+    walk();
+    setDistance.mockClear();
+    walk();
+    expect(setDistance).not.toHaveBeenCalled();
   });
 });
 

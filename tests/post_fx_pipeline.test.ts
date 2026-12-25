@@ -233,4 +233,19 @@ describe('PostFxPipeline（オフスクリーン描画 + ユーバーパス）',
     expect(r.compiledTargets.at(-1)).toBeNull();
     expect(r.getRenderTarget()).toBeNull();
   });
+
+  it('スピード感のぼかしの強さを 0〜1 で受け取り、ぼかし量は画面の外側ほど大きい', () => {
+    const m = new PostFxPipeline(fakeRenderer().r, { bloom: false }, 'noon');
+    const uniform = m.getUberMaterial().uniforms.uZoomBlur;
+    expect(uniform.value).toBe(0);
+    for (const [given, used] of [
+      [0.5, 0.5],
+      [2, 1],
+      [-1, 0],
+    ]) {
+      m.setZoomBlur(given);
+      expect(uniform.value).toBe(used);
+    }
+    expect(m.getUberMaterial().fragmentShader).toContain('smoothstep(ZOOM_BLUR_CLEAR_RADIUS, 1.0, length(d) * SQRT2)');
+  });
 });

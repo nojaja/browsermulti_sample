@@ -518,8 +518,8 @@ describe('getTokenDurationSec', () => {
 
 describe('computePedestrianSignalGain', () => {
   it('距離に比例して減衰し、負の距離は 0m として扱い、55m ちょうどと非有限値は 0', () => {
-    expect(computePedestrianSignalGain(27.5)).toBeCloseTo(0.14, 12);
-    expect(computePedestrianSignalGain(-10)).toBeCloseTo(0.28, 12);
+    expect(computePedestrianSignalGain(27.5)).toBeCloseTo(0.06, 12);
+    expect(computePedestrianSignalGain(-10)).toBeCloseTo(0.12, 12);
     expect(computePedestrianSignalGain(54.999)).toBeGreaterThan(0);
     expect(computePedestrianSignalGain(55)).toBe(0);
     expect(computePedestrianSignalGain(Number.NaN)).toBe(0);

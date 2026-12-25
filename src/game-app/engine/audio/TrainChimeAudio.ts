@@ -10,8 +10,24 @@ import { JRE_IKST_010_01_MML, type MmlNoteEvent, type ParsedDepartureMml, parseD
 const SAFE_MIN_GAIN = 0.0001;
 
 /** 電車チャイムの最大ゲインと可聴距離 [m] */
-export const TRAIN_CHIME_MAX_GAIN = 0.42;
-export const TRAIN_CHIME_MAX_DISTANCE = 110;
+export const TRAIN_CHIME_MAX_GAIN = 0.28;
+export const TRAIN_CHIME_MAX_DISTANCE = 75;
+/** 鳴り始めに聞こえなくても再生を始める距離 [m]（鳴っている間に車で近づけば途中から聞こえる） */
+export const TRAIN_CHIME_START_DISTANCE = 250;
+/** これ以下の音量は聞こえないものとして扱う */
+const INAUDIBLE_GAIN = 0.005;
+/** 再生中の音量を変えるときの時定数 [s] */
+const DISTANCE_GAIN_SMOOTH_SEC = 0.05;
+
+/** 再生中の駅の音 */
+export interface TrainChimePlayback {
+  /**
+   * 音の位置までの距離に合わせて音量を変える
+   * @param distanceMeters 距離 [m]
+   * @returns まだ鳴っているなら true（残響まで消えたら false）
+   */
+  setDistance(distanceMeters: number): boolean;
+}
 
 /** ATOS 7音アルペジオ仕様（E4 → A4 → E5 → B5 → E6 → A6短 → G#6） */
 export interface AtosNoteSpec {
@@ -240,6 +256,19 @@ function createStationPaBus(
   return input;
 }
 
+/** 接近チャイムが残響まで消えるまでの時間 [s]（最後の音の開始 0.9 + 音 2.54 + 残響 1.45） */
+const APPROACH_TOTAL_SEC = 4.9;
+/** 発車メロディの最後の音符の後、余韻（1.54 以下）と残響（1.8）が消えるまでの時間 [s] */
+const DEPARTURE_TAIL_SEC = 3.4;
+
+/** 駅の音の出力 */
+interface ChimePaBus {
+  /** 距離で音量を変えるバス */
+  busGain: GainNode;
+  /** 音を入れるノード */
+  input: GainNode;
+}
+
 /**
  * 電車到着前の ATOS 型接近チャイムと発車時の JRE-IKST-010-01 発車メロディを再生するシンセ。
  */
@@ -275,25 +304,50 @@ export class TrainChimeSynth {
    * @param config.reverbWet 残響 Wet 量
    * @param config.rt60Sec 残響時間 [s]
    * @param config.irSeed IR シード
-   * @returns 入力バスノード
+   * @returns 入力バスノードと、音量を変えるバス
    */
-  private createChimePaBus(gain: number, config: Parameters<typeof createStationPaBus>[2]): GainNode {
+  private createChimePaBus(gain: number, config: Parameters<typeof createStationPaBus>[2]): ChimePaBus {
     const busGain = this.ctx.createGain();
     busGain.gain.value = Math.min(1, gain);
     busGain.connect(this.destination);
-    return createStationPaBus(this.ctx, busGain, config);
+    return { busGain, input: createStationPaBus(this.ctx, busGain, config) };
+  }
+
+  /**
+   * 再生中の音量を距離で変えるための操作を作る。
+   * @param busGain 音量を変えるバス
+   * @param endSec 残響まで消える時刻 [s]
+   * @returns 再生中の音
+   */
+  private createPlayback(busGain: GainNode, endSec: number): TrainChimePlayback {
+    let current = busGain.gain.value;
+    return {
+      /**
+       * @param distanceMeters 距離 [m]
+       * @returns まだ鳴っているなら true
+       */
+      setDistance: (distanceMeters) => {
+        if (this.ctx.currentTime >= endSec) return false;
+        const gain = computeTrainChimeGain(distanceMeters);
+        if (gain !== current) {
+          current = gain;
+          busGain.gain.setTargetAtTime(gain, this.ctx.currentTime, DISTANCE_GAIN_SMOOTH_SEC);
+        }
+        return true;
+      },
+    };
   }
 
   /**
    * ATOS 型 7 音接近チャイムを再生する。
    * @param gain 再生ゲイン (0..1)
    * @param nowMs 重複抑止用の現在時刻 [ms]
-   * @returns 実際に発音を開始した場合は true
+   * @returns 再生中の音（重複のため鳴らさない場合は null）
    */
-  playApproachChime(gain: number, nowMs = Date.now()): boolean {
-    if (gain <= 0.005 || nowMs - this.lastApproachAtMs < 2500) return false;
-    this.lastApproachAtMs = nowMs;
-    const paInput = this.createChimePaBus(gain, {
+  playApproachChime(gain: number, nowMs = Date.now()): TrainChimePlayback | null {
+    if (nowMs - this.lastApproachAtMs < 2500) return null;
+    if (gain > INAUDIBLE_GAIN) this.lastApproachAtMs = nowMs;
+    const { busGain, input: paInput } = this.createChimePaBus(gain, {
       hpfHz: 260,
       peakHz: 2900,
       peakGainDb: 4.0,
@@ -307,19 +361,19 @@ export class TrainChimeSynth {
     for (const note of ATOS_CHIME_NOTES) {
       this.scheduleAtosNote(note, startBase + note.offsetSec, paInput);
     }
-    return true;
+    return this.createPlayback(busGain, startBase + APPROACH_TOTAL_SEC);
   }
 
   /**
    * JRE-IKST-010-01 発車メロディを再生する。
    * @param gain 再生ゲイン (0..1)
    * @param nowMs 重複抑止用の現在時刻 [ms]
-   * @returns 実際に発音を開始した場合は true
+   * @returns 再生中の音（重複のため鳴らさない場合は null）
    */
-  playDepartureMelody(gain: number, nowMs = Date.now()): boolean {
-    if (gain <= 0.005 || nowMs - this.lastDepartureAtMs < 4000) return false;
-    this.lastDepartureAtMs = nowMs;
-    const paInput = this.createChimePaBus(gain, {
+  playDepartureMelody(gain: number, nowMs = Date.now()): TrainChimePlayback | null {
+    if (nowMs - this.lastDepartureAtMs < 4000) return null;
+    if (gain > INAUDIBLE_GAIN) this.lastDepartureAtMs = nowMs;
+    const { busGain, input: paInput } = this.createChimePaBus(gain, {
       hpfHz: 140,
       peakHz: 2400,
       peakGainDb: 4.5,
@@ -335,7 +389,7 @@ export class TrainChimeSynth {
       const track = JRE_TRACK_CONFIGS[ev.trackIndex];
       this.scheduleDepartureNote(ev, track, ev.durationSteps * stepSec, startBase + ev.startStep * stepSec, paInput);
     }
-    return true;
+    return this.createPlayback(busGain, startBase + this.parsedDeparture.totalSteps * stepSec + DEPARTURE_TAIL_SEC);
   }
 
   /**

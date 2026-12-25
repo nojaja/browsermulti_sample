@@ -22,7 +22,13 @@ import {
   type EngineUpdateExtras,
   getEngineSoundProfile,
 } from './SoundModel';
-import { computeTrainChimeGain, TrainChimeSynth } from './TrainChimeAudio';
+import {
+  computeTrainChimeGain,
+  TRAIN_CHIME_START_DISTANCE,
+  type TrainChimePlayback,
+  TrainChimeSynth,
+} from './TrainChimeAudio';
+import type { VehicleEnginePlayback } from './VehicleEngineMix';
 
 export { AUDIO_ASSET_PATHS, RADIO_STATIONS, type RadioStation };
 export {
@@ -125,6 +131,8 @@ export class AudioEngine {
   private radioStaticBuffer: AudioBuffer | null = null;
   /** 車両 BGM のループ（曲ごと） */
   private vehicleMusicLoops = new Map<string, LoopHandle>();
+  /** 自車以外のエンジン音（車両 ID ごと） */
+  private otherEngineLoops = new Map<string, LoopHandle>();
   private radioNoiseSource: AudioBufferSourceNode | null = null;
   private radioNoiseGain: GainNode | null = null;
   private menuBgmLoop: LoopHandle | null = null;
@@ -1077,6 +1085,7 @@ export class AudioEngine {
    * @param params.trainSpeed 山手線列車速度（m/s）
    * @param params.trainDistance 山手線列車距離（メートル）
    * @param params.vehicleMusic 周囲の車両 BGM（曲ごとに最も大きく聞こえる車両の音量・ステレオパン）
+   * @param params.otherEngines 自車以外の車両のエンジン音
    * @param params.rocketDistance 最寄り飛行中ロケット弾距離（メートル）
    * @param params.rocketPan 最寄り飛行中ロケット弾ステレオパン（-1..1）
    * @param params.pedSignal 最寄り歩行者用音響信号の状態
@@ -1094,6 +1103,7 @@ export class AudioEngine {
     trainSpeed: number;
     trainDistance: number;
     vehicleMusic?: ReadonlyArray<VehicleMusicPlayback>;
+    otherEngines?: ReadonlyArray<VehicleEnginePlayback>;
     rocketDistance?: number;
     rocketPan?: number;
     pedSignal?: PedestrianSignalAudioInput;
@@ -1114,6 +1124,7 @@ export class AudioEngine {
       params.hornPan ?? 0,
     );
     this.updateVehicleMusicLoops(params.vehicleMusic ?? []);
+    this.updateOtherEngineLoops(params.otherEngines ?? []);
     this.updateRocketLoop(params.rocketDistance ?? Number.POSITIVE_INFINITY, params.rocketPan ?? 0);
     if (params.pedSignal) {
       this.updatePedestrianSignalAudio(
@@ -1147,34 +1158,39 @@ export class AudioEngine {
   }
 
   /**
-   * 電車チャイム／発車メロディを距離減衰付きで再生する共通ヘルパー
+   * 電車チャイム／発車メロディを距離減衰付きで再生する共通ヘルパー（再生中の距離の変化は戻り値で伝える）
    * @param kind 種別（approach: ATOS / departure: JRE-IKST-010-01）
    * @param distance 電車または駅までの距離 [m]
+   * @returns 再生中の音（鳴らさない場合は null）
    */
-  private playTrainChime(kind: 'approach' | 'departure', distance: number): void {
-    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+  private playTrainChime(kind: 'approach' | 'departure', distance: number): TrainChimePlayback | null {
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return null;
+    if (distance > TRAIN_CHIME_START_DISTANCE) return null;
     if (!this.trainChimeSynth) {
       this.trainChimeSynth = new TrainChimeSynth(this.ctx, this.seGain ?? this.masterGain);
     }
     const gain = computeTrainChimeGain(distance);
-    if (kind === 'approach') this.trainChimeSynth.playApproachChime(gain);
-    else this.trainChimeSynth.playDepartureMelody(gain);
+    return kind === 'approach'
+      ? this.trainChimeSynth.playApproachChime(gain)
+      : this.trainChimeSynth.playDepartureMelody(gain);
   }
 
   /**
    * 電車到着前の ATOS 型接近チャイムを距離減衰付きで再生する
    * @param distance 電車または到着駅までの距離 [m]
+   * @returns 再生中の音（鳴らさない場合は null）
    */
-  playTrainApproachChime(distance: number): void {
-    this.playTrainChime('approach', distance);
+  playTrainApproachChime(distance: number): TrainChimePlayback | null {
+    return this.playTrainChime('approach', distance);
   }
 
   /**
    * 電車発車時の JRE-IKST-010-01 発車メロディを距離減衰付きで再生する
    * @param distance 電車または発車駅までの距離 [m]
+   * @returns 再生中の音（鳴らさない場合は null）
    */
-  playTrainDepartureMelody(distance: number): void {
-    this.playTrainChime('departure', distance);
+  playTrainDepartureMelody(distance: number): TrainChimePlayback | null {
+    return this.playTrainChime('departure', distance);
   }
 
   /**
@@ -1219,15 +1235,45 @@ export class AudioEngine {
   }
 
   /**
-   * 再生対象から外れた車両 BGM ループを停止する
-   * @param wanted 再生継続する曲キーの集合
+   * 再生対象から外れたループを停止する
+   * @param loops キーごとのループ
+   * @param wanted 再生を続けるキーの集合
    */
-  private stopUnusedVehicleMusicLoops(wanted: Set<string>): void {
-    for (const [track, handle] of this.vehicleMusicLoops) {
-      if (wanted.has(track)) continue;
+  private stopUnusedLoops(loops: Map<string, LoopHandle>, wanted: Set<string>): void {
+    for (const [key, handle] of loops) {
+      if (wanted.has(key)) continue;
       this.stopLoopHandle(handle);
-      this.vehicleMusicLoops.delete(track);
+      loops.delete(key);
     }
+  }
+
+  /**
+   * 自車以外の車両のエンジン音を、車両ごとのループで鳴らす（一覧から外れた車両の音は止める）
+   * @param list 車両ごとの音量・ステレオパン・再生速度
+   */
+  private updateOtherEngineLoops(list: ReadonlyArray<VehicleEnginePlayback>): void {
+    this.stopUnusedLoops(this.otherEngineLoops, new Set(list.map((e) => e.vehicleId)));
+    for (const [i, e] of list.entries()) this.syncOtherEngineLoop(e, i);
+  }
+
+  /**
+   * 自車以外の車両 1 台のエンジン音を同期・開始する
+   * @param e 音量・ステレオパン・再生速度
+   * @param index 一覧での順番（同じ音源の車両が同時に鳴り始めても波形が重ならないよう、開始位置をずらす）
+   */
+  private syncOtherEngineLoop(e: VehicleEnginePlayback, index: number): void {
+    const key = `sfx/engine_${e.profile}`;
+    const buf = this.buffers.get(key) ?? this.buffers.get('sfx/engine_sedan');
+    if (!this.ctx || !buf) return;
+    let handle = this.otherEngineLoops.get(e.vehicleId);
+    if (handle) {
+      this.syncLoopHandle(handle, key, buf, e.gain, 0.08, e.pan);
+    } else {
+      const offsetSec = ((index * 0.37) % 1) * buf.duration;
+      handle = this.startSimpleLoop(key, buf, e.gain, e.pan, undefined, offsetSec);
+      this.otherEngineLoops.set(e.vehicleId, handle);
+    }
+    handle.source.playbackRate.setTargetAtTime(e.playbackRate, this.ctx.currentTime, 0.08);
   }
 
   /**
@@ -1256,7 +1302,7 @@ export class AudioEngine {
    * @param list 曲ごとの音量・ステレオパン
    */
   private updateVehicleMusicLoops(list: ReadonlyArray<VehicleMusicPlayback>): void {
-    this.stopUnusedVehicleMusicLoops(new Set(list.map((m) => m.track)));
+    this.stopUnusedLoops(this.vehicleMusicLoops, new Set(list.map((m) => m.track)));
     for (const m of list) {
       this.syncVehicleMusicLoop(m);
     }
@@ -1784,6 +1830,7 @@ export class AudioEngine {
     this.rocketLoop = null;
     for (const handle of this.vehicleMusicLoops.values()) this.stopLoopHandle(handle);
     this.vehicleMusicLoops.clear();
+    this.stopUnusedLoops(this.otherEngineLoops, new Set());
     this.pedSignalScheduler?.reset();
   }
 }

@@ -305,6 +305,13 @@ describe('発砲', () => {
     expect(h.calls.lights.spawnLight.mock.calls[0][0]).toMatchObject({ ttl: 0.18, intensity });
   });
 
+  it('戦車砲は砲口の高さで光り、砲身に重なる後方の噴煙は出さない', () => {
+    shoot({ weaponId: 'rocket', muzzleHeight: 1.8 });
+    expect(h.calls.pool.spawnMuzzleFlash.mock.calls).toEqual([[10, 20, ANGLE, false, 2.2, 1.8]]);
+    expect(h.calls.pool.spawnRocketBackblast).not.toHaveBeenCalled();
+    expect(h.actor.userData.recoilTimer).toBeUndefined();
+  });
+
   it('素手は拳の軌跡だけを出し、向きが無ければ撃った人の向き、それも無ければ 0 にする', () => {
     h.world.players.set('p', { angle: 1.5 });
     shoot({ weaponId: 'fist' });

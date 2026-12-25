@@ -194,6 +194,11 @@ export function makeLaneNetwork(lanes: LanePath[], nodes: Record<string, [number
   return {
     paths: new Map(lanes.map((l) => [l.id, l])),
     nodes: new Map(Object.entries(nodes).map(([id, [x, y]]) => [id, { x, y, hasTrafficLight: false }])),
+    /**
+     * 車道の断面を持たない代役（目的地の枠は最小の大きさになる）
+     * @returns null
+     */
+    nearestLane: () => null,
   } as unknown as LaneNetwork;
 }
 

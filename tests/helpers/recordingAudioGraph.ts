@@ -6,7 +6,12 @@
 
 /** AudioParam へのスケジュール呼び出し 1 件 */
 export interface RecordedCall {
-  method: 'setValueAtTime' | 'linearRampToValueAtTime' | 'exponentialRampToValueAtTime' | 'cancelScheduledValues';
+  method:
+    | 'setValueAtTime'
+    | 'linearRampToValueAtTime'
+    | 'exponentialRampToValueAtTime'
+    | 'setTargetAtTime'
+    | 'cancelScheduledValues';
   /** 設定値（cancelScheduledValues では取り消し開始時刻） */
   value: number;
   time: number;
@@ -63,7 +68,12 @@ export interface RecordedNode {
  */
 function recordedParam(value: number): RecordedParam {
   const param: RecordedParam = { value, calls: [], curves: [] };
-  for (const method of ['setValueAtTime', 'linearRampToValueAtTime', 'exponentialRampToValueAtTime'] as const) {
+  for (const method of [
+    'setValueAtTime',
+    'linearRampToValueAtTime',
+    'exponentialRampToValueAtTime',
+    'setTargetAtTime',
+  ] as const) {
     Object.assign(param, {
       /**
        * 呼び出しを記録する

@@ -75,10 +75,11 @@ export class SpriteStackRenderer {
    * 地形高度クエリの事前バインド関数（クロージャ生成回避用）
    * @param gx ワールド X 座標
    * @param gy ワールド Y 座標
+   * @param refZ 基準の高さ（高架の上と下を区別する。省略時は地上）
    * @returns 地面高度（メートル）
    */
-  private readonly boundGroundElevFn = (gx: number, gy: number): number =>
-    this.elevQueryWorld?.getGroundElevationAt(gx, gy) ?? 0;
+  private readonly boundGroundElevFn = (gx: number, gy: number, refZ?: number): number =>
+    this.elevQueryWorld?.getGroundElevationAt(gx, gy, refZ) ?? 0;
 
   /**
    * レンダラー初期化
@@ -99,6 +100,7 @@ export class SpriteStackRenderer {
     // 粒子は地点の地面標高を基準にする（渋谷の路面は標高 1.62m）
     this.vfxPool.setGroundHeightSource(this.boundGroundElevFn);
     this.decals = new DecalParticlePool(maxDecals);
+    this.decals.setGroundHeightSource(this.boundGroundElevFn);
     this.skidMarks = new SkidMarkSystem(Math.max(4096, maxDecals));
     void this.assets.loadAll();
 

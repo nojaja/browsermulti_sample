@@ -5,7 +5,7 @@
  * シーンは画面へ直接描くときと同じ処理順（マテリアルごとにトーンマッピング → sRGB 変換 → 霧）で描画先へ描き、
  * ポストのパスは表示用の値（sRGB）で処理する。three.js は画面へ直接描くときだけ霧をトーンマッピングの後で混ぜるため、
  * 線形 HDR で描いてからトーンマッピングすると霧・背景の見え方が変わってしまう（霧の色の逆算では、霧が部分的に混ざる地面を再現できない）。
- * ユーバーパスは FXAA・爆発直後の陽炎と色収差・Bloom の合成・3D LUT・ビネットを順に行う。
+ * ユーバーパスは FXAA・爆発直後の陽炎と色収差・スポーン時の寄りの放射状のぼかし・Bloom の合成・3D LUT・ビネットを順に行う。
  * Bloom（High のみ）は 1/4 解像度の輝度抽出 → 横ぼかし → 縦ぼかしの 3 パスを足す。
  *
  * 試合中にシェーダをコンパイルしないよう、パスの組み合わせ（defines）は生成時に固定し、warmUp で事前にコンパイルする。
@@ -62,9 +62,28 @@ uniform float uVignette;
 uniform float uLutSize;
 uniform float uBloomStrength;
 uniform vec2 uNightTone;
+uniform float uZoomBlur;
 varying vec2 vUv;
 
+const int ZOOM_BLUR_SAMPLES = 16;
+const float ZOOM_BLUR_CLEAR_RADIUS = 0.15;
+const float ZOOM_BLUR_MAX_SHRINK = 0.4;
+const float SQRT2 = 1.41421356;
+
 vec3 sampleScene(vec2 uv) { return texture2D(tScene, uv).rgb; }
+
+// 画面の中央へ向かう放射状のぼかし。中央は鮮明なまま、外側ほど長く伸ばす（四隅で最大）
+vec3 zoomBlur(vec2 uv) {
+  vec2 d = uv - 0.5;
+  float len = uZoomBlur * ZOOM_BLUR_MAX_SHRINK * smoothstep(ZOOM_BLUR_CLEAR_RADIUS, 1.0, length(d) * SQRT2);
+  // 画素ごとに標本の位置をずらし、縞が見えないようにする
+  float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < ZOOM_BLUR_SAMPLES; i++) {
+    sum += sampleScene(0.5 + d * (1.0 - len * (float(i) + jitter) / float(ZOOM_BLUR_SAMPLES)));
+  }
+  return sum / float(ZOOM_BLUR_SAMPLES);
+}
 
 #ifdef FXAA
 float lumaOf(vec3 c) { return sqrt(dot(min(c, vec3(1.0)), vec3(0.299, 0.587, 0.114))); }
@@ -104,7 +123,9 @@ vec3 applyLut(vec3 c) {
 
 void main() {
   vec3 color;
-  if (uShock.z > 0.0) {
+  if (uZoomBlur > 0.0) {
+    color = zoomBlur(vUv);
+  } else if (uShock.z > 0.0) {
     // 爆発直後のみ: 中心の周りを揺らがせ（陽炎）、外向きに RGB をずらす（色収差）
     vec2 d = (vUv - uShock.xy) * vec2(uAspect, 1.0);
     float r = length(d);
@@ -293,6 +314,7 @@ export class PostFxPipeline {
         uLutSize: { value: n },
         uBloomStrength: { value: BLOOM_STRENGTH },
         uNightTone: { value: new THREE.Vector2(1, 1) },
+        uZoomBlur: { value: 0 },
       },
       depthTest: false,
       depthWrite: false,
@@ -383,6 +405,14 @@ export class PostFxPipeline {
    */
   setNightTone(exposure: number, gamma: number): void {
     (this.uber.uniforms.uNightTone.value as THREE.Vector2).set(exposure, gamma);
+  }
+
+  /**
+   * スポーン時の寄りのスピード感（画面の外側ほど強い放射状のぼかし）
+   * @param strength 強さ（0 = 掛けない、1 = 最大）
+   */
+  setZoomBlur(strength: number): void {
+    this.uber.uniforms.uZoomBlur.value = Math.min(1, Math.max(0, strength));
   }
 
   /**

@@ -30,7 +30,7 @@ import { setShadowSun } from '../../map/SunShadow';
 import type { TrafficSignalLights } from '../../map/TrafficSignalMesh';
 import { getCachedV3MapProject } from '../../map/V3RuntimeBridge';
 import { populateV3SceneGroup, updateV3SceneCulling } from '../../map/V3SceneBuilder';
-import { V4ChunkSceneStreamer } from '../../map/v4ChunkStreamer';
+import { type ExtraLoadArea, V4ChunkSceneStreamer } from '../../map/v4ChunkStreamer';
 import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../../map/WorldLightShader';
 import { configureGameToneMapping, setupDaylightScene } from '../../shared/DaylightScene';
 import {
@@ -70,7 +70,8 @@ import { KnockablePropRenderer } from '../engine/world/KnockablePropRenderer';
 import { PigeonFlockRenderer } from '../engine/world/PigeonFlockRenderer';
 import type { ExplosionClass } from '../game/constants';
 import { KnockablePropSystem } from '../game/KnockablePropSystem';
-import { MISSION_MARKER_SIZE_METERS, type VehicleMissionState } from '../game/systems/VehicleMissionSystem';
+import { missionMarkerFrameOf } from '../game/systems/MissionMarkerFrame';
+import type { VehicleMissionState } from '../game/systems/VehicleMissionSystem';
 import { type VehicleActor, WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
 import { InputAction, type PlayerInputState } from '../input/InputManager';
@@ -92,6 +93,29 @@ import { MOBILE_BASE_ZOOM, StorageService } from './StorageService';
 
 /** v3 マップの See-Through 遮蔽判定（レイキャスト）の間隔 [秒] */
 const V3_OCCLUSION_CHECK_INTERVAL_SEC = 0.1;
+
+/** スポーンの寄りを始めるマップの中心で読み込む半径 [m]（高さ 180m から見える範囲） */
+const SPAWN_VIEW_LOAD_RADIUS = 200;
+
+/**
+ * マップの中心
+ * @param world ワールド状態
+ * @returns 中心のワールド座標 [m]
+ */
+function mapCenterOf(world: WorldState): { x: number; y: number } {
+  // map の width・height はタイル数
+  const { width, height, tileSize } = world.map;
+  return { x: (width * tileSize) / 2, y: (height * tileSize) / 2 };
+}
+
+/**
+ * スポーンの寄りを始めるときに画面へ映る範囲
+ * @param world ワールド状態
+ * @returns 読み込む範囲
+ */
+function spawnViewAreaOf(world: WorldState): ExtraLoadArea {
+  return { ...mapCenterOf(world), radius: SPAWN_VIEW_LOAD_RADIUS };
+}
 
 export const QUALITY_MAX_DPR: Record<string, number> = {
   low: 1.0,
@@ -249,6 +273,8 @@ export abstract class GameSceneRuntime extends GameViewport {
   private worldHudRenderer: WorldHudRenderer | null = null;
 
   private destinationMarkerVfx: DestinationMarkerVfx | null = null;
+  /** 自分が倒れていて、復活したら広域表示から寄るか */
+  protected spawnZoomArmed = false;
 
   private lastShownMissionId: string | null = null;
 
@@ -455,6 +481,18 @@ export abstract class GameSceneRuntime extends GameViewport {
   }
 
   /**
+   * ポストエフェクト（爆発の衝撃・スポーンの寄りのぼかし）を 1 フレーム進める
+   * @param cameraCtrl カメラ
+   * @param rawDt フレーム経過時間（秒）
+   */
+  private updatePostFx(cameraCtrl: CameraController, rawDt: number): void {
+    if (!this.postFx) return;
+    this.postFx.update(rawDt, cameraCtrl.camera);
+    // フリーカメラ中は寄りが進まないため、ぼかしも掛けない
+    this.postFx.setZoomBlur(this.freeCamera.isActive() ? 0 : cameraCtrl.getSpawnZoomBlur());
+  }
+
+  /**
    * シーンを画面へ描く（ポストエフェクトが有効ならパイプラインを通す。visual_update_daytime_tokyo_spec §6）
    */
   private renderScene(): void {
@@ -637,7 +675,7 @@ export abstract class GameSceneRuntime extends GameViewport {
     world.controlPreset = this.resolveControlPreset(settings.controlPreset, settings.touchControlMode);
     this.worldHudRenderer = new WorldHudRenderer();
     this.destinationMarkerVfx?.dispose();
-    this.destinationMarkerVfx = new DestinationMarkerVfx();
+    this.destinationMarkerVfx = new DestinationMarkerVfx((x, y, refZ) => world.getGroundElevationAt(x, y, refZ));
     this.lastShownMissionId = null;
     if (v3Project) {
       this.chunkRenderer = null;
@@ -794,6 +832,7 @@ export abstract class GameSceneRuntime extends GameViewport {
       this.freeCamera.applyTo(this.cameraCtrl.camera);
       return;
     }
+    this.startRespawnZoom(local);
     const groundZ = this.world.getGroundElevationAt(local.x, local.y);
     const airHeight = veh ? 0 : Math.max(0, local.z - groundZ);
     this.cameraCtrl.update(
@@ -809,6 +848,55 @@ export abstract class GameSceneRuntime extends GameViewport {
       veh ? veh.z : groundZ,
       airHeight,
     );
+  }
+
+  /**
+   * 自分が復活した瞬間に、カメラを復活地点へ移して広域表示から寄る
+   * @param local フォーカス対象プレイヤー
+   */
+  private startRespawnZoom(local: PlayerEntity): void {
+    if (this.isSpectator || local.id !== this.localPlayerId) return;
+    if (local.alive && this.spawnZoomArmed) {
+      this.cameraCtrl?.snapTo(local.x, local.y);
+      this.startSpawnZoomFromMapCenter();
+    }
+    this.spawnZoomArmed = !local.alive;
+  }
+
+  /**
+   * マップの中心の上空から自機へ寄る演出を始める
+   */
+  protected startSpawnZoomFromMapCenter(): void {
+    if (!this.world) return;
+    const { x, y } = mapCenterOf(this.world);
+    this.cameraCtrl?.startSpawnZoom({ x, y, z: this.world.getGroundElevationAt(x, y) });
+  }
+
+  /**
+   * 処理名: v3 ワールドの読み込みと表示範囲の更新
+   * 処理概要: 自機（フリーカメラ中はその注視点）の周りを読み込む。寄っている間は画面の中央の周りを描き、
+   * 寄りを始めるマップの中心も、倒れてから寄り終わるまで読み込んだままにする。
+   * @param worldGroup ワールドのグループ
+   * @param world ワールド状態
+   * @param cameraCtrl カメラ
+   * @param head 自機の判定点（ワールド座標）
+   */
+  private updateV3Chunks(
+    worldGroup: THREE.Group,
+    world: WorldState,
+    cameraCtrl: CameraController,
+    head: THREE.Vector3,
+  ): void {
+    const isFree = this.freeCamera.isActive();
+    const focus = isFree ? this.freeCamera.getCenter() : { x: head.x, y: head.z };
+    const isZooming = !isFree && cameraCtrl.isSpawnZooming();
+    const cullCenter = isZooming ? { x: cameraCtrl.getCenterX(), y: cameraCtrl.getCenterY() } : focus;
+    if (!this.v4ChunkStreamer) {
+      updateV3SceneCulling(worldGroup, cullCenter.x, cullCenter.y, world.elapsedSec);
+      return;
+    }
+    const extraArea = isZooming || this.spawnZoomArmed ? spawnViewAreaOf(world) : null;
+    this.v4ChunkStreamer.update(focus, world.elapsedSec, { cullCenter, extraArea });
   }
 
   /**
@@ -830,12 +918,12 @@ export abstract class GameSceneRuntime extends GameViewport {
   ): Promise<void> {
     const focusPlayer =
       this.world?.players.get(this.localPlayerId) ?? Array.from(this.world?.players.values() ?? [])[0];
-    const initX = focusPlayer?.x ?? world.map.width * 0.5;
-    const initY = focusPlayer?.y ?? world.map.height * 0.5;
+    const { x: initX, y: initY } = focusPlayer ?? mapCenterOf(world);
     const scope = getV4MapOpfsScope(world.map.id);
     if (await hasOpfsMap(world.map.id, scope)) {
       const streamer = new V4ChunkSceneStreamer(targetGroup, world.map.id, scope, {
         ...resolveChunkStreamRadii(detectTouchDevice()),
+        wholeMap: v3Project,
         sceneOptions,
         /**
          * 動的ロードされたチャンクへワールドライトと See-Through シェーダを適用する
@@ -849,7 +937,7 @@ export abstract class GameSceneRuntime extends GameViewport {
         },
       });
       this.v4ChunkStreamer = streamer;
-      await streamer.initAt(initX, initY);
+      await streamer.initAt(initX, initY, this.isSpectator ? null : spawnViewAreaOf(world));
       return;
     }
     await populateV3SceneGroup(targetGroup, v3Project, sceneOptions);
@@ -865,12 +953,7 @@ export abstract class GameSceneRuntime extends GameViewport {
    */
   private updateV3SeeThrough(head: THREE.Vector3, screen: Omit<SeeThroughState, 'occluded'>, rawDt: number): void {
     if (!this.v3SeeThrough || !this.v3WorldGroup || !this.cameraCtrl || !this.world) return;
-    const cull = this.freeCamera.isActive() ? this.freeCamera.getCenter() : { x: head.x, y: head.z };
-    if (this.v4ChunkStreamer) {
-      this.v4ChunkStreamer.update(cull.x, cull.y, this.world.elapsedSec);
-    } else {
-      updateV3SceneCulling(this.v3WorldGroup, cull.x, cull.y, this.world.elapsedSec);
-    }
+    this.updateV3Chunks(this.v3WorldGroup, this.world, this.cameraCtrl, head);
     this.v3OcclusionTimer -= rawDt;
     if (this.v3OcclusionTimer <= 0) {
       this.v3OcclusionTimer = V3_OCCLUSION_CHECK_INTERVAL_SEC;
@@ -887,7 +970,7 @@ export abstract class GameSceneRuntime extends GameViewport {
    * @returns エイム十字状態。非表示時は null
    */
   private buildAimCrosshair(local: PlayerEntity) {
-    const aimPreview = this.input.getTouchAimPreview();
+    const aimPreview = this.input.getAimPreview();
     if (!aimPreview.active || !local.alive || local.vehicleId) return null;
     const aimAngle = aimPreview.angleRad ?? local.angle;
     return {
@@ -951,11 +1034,12 @@ export abstract class GameSceneRuntime extends GameViewport {
     if (!marker) return;
 
     if (mission) {
+      const { x, y, yaw, size } = missionMarkerFrameOf(mission);
       if (this.lastShownMissionId !== mission.id) {
         this.lastShownMissionId = mission.id;
-        marker.show(mission.destX, mission.destY, mission.destZ, mission.destYaw, MISSION_MARKER_SIZE_METERS);
+        marker.show(x, y, mission.destZ, yaw, size);
       } else {
-        marker.setTransform(mission.destX, mission.destY, mission.destZ, mission.destYaw);
+        marker.setTransform(x, y, mission.destZ, yaw);
       }
     } else if (this.lastShownMissionId !== null) {
       const completed = this.world?.vehicleMissions.recentEvents.some(
@@ -1011,7 +1095,7 @@ export abstract class GameSceneRuntime extends GameViewport {
     this.worldLightTime += rawDt;
     this.updateDayCycle(rawDt);
     updateWorldLightUniforms(getWorldLightUniforms(), this.worldLightTime, this.cloudStrength);
-    this.postFx?.update(rawDt, this.cameraCtrl.camera);
+    this.updatePostFx(this.cameraCtrl, rawDt);
     // カラスは午前、ハトは昼〜夕方だけ（§9.1・§9.5）
     this.crowRenderer?.update(rawDt, this.crowActors, isBirdActive('crow', this.dayClockHours));
     this.pigeonRenderer?.update(rawDt, this.crowActors, isBirdActive('pigeon', this.dayClockHours));

@@ -669,6 +669,8 @@ export interface SyncedVehicleMission {
   destZ: number;
   destYaw: number;
   destKind: VehicleMissionState['destKind'];
+  /** 目的地マーカーの枠（古いリプレイには無い） */
+  marker?: VehicleMissionState['marker'];
   phase: VehicleMissionState['phase'];
 }
 
@@ -780,6 +782,7 @@ function buildSyncedVehicleMissions(world: WorldState): SyncedVehicleMission[] {
       destZ: m.destZ,
       destYaw: m.destYaw,
       destKind: m.destKind,
+      marker: m.marker,
       phase: m.phase,
     });
   }
@@ -811,6 +814,7 @@ function syncVehicleMissions(world: WorldState, missions: SyncedVehicleMission[]
       destZ: m.destZ,
       destYaw: m.destYaw,
       destKind: m.destKind,
+      marker: m.marker,
       distanceMeters: 0,
       npcId: null,
       phase: m.phase,

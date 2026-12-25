@@ -209,7 +209,7 @@ describe('computeTrainChimeGain', () => {
   it('距離の 2 乗で減衰し、負の距離は 0 m、非有限値と可聴距離以上は無音として扱う', () => {
     expect(computeTrainChimeGain(TRAIN_CHIME_MAX_DISTANCE / 2)).toBeCloseTo(TRAIN_CHIME_MAX_GAIN * 0.25, 12);
     expect(computeTrainChimeGain(-30)).toBeCloseTo(TRAIN_CHIME_MAX_GAIN, 12);
-    expect(computeTrainChimeGain(TRAIN_CHIME_MAX_DISTANCE - 11)).toBeCloseTo(TRAIN_CHIME_MAX_GAIN * 0.01, 12);
+    expect(computeTrainChimeGain(TRAIN_CHIME_MAX_DISTANCE * 0.9)).toBeCloseTo(TRAIN_CHIME_MAX_GAIN * 0.01, 12);
     expect(computeTrainChimeGain(Number.NaN)).toBe(0);
     expect(computeTrainChimeGain(Number.POSITIVE_INFINITY)).toBe(0);
     expect(computeTrainChimeGain(Number.NEGATIVE_INFINITY)).toBe(0);
@@ -231,56 +231,86 @@ describe('TrainChimeSynth 共有ノイズバッファ', () => {
 });
 
 describe('TrainChimeSynth 接近チャイムの発音条件', () => {
-  it('ゲイン 0.005 以下では鳴らさず、ノードも作らない', () => {
+  it('聞こえない音量でも途中から聞こえるように始め、続けて鳴る別の音は止めない', () => {
     const audio = setup();
-    expect(audio.synth.playApproachChime(0.005, 0)).toBe(false);
-    expect(audio.nodes).toHaveLength(0);
-    expect(audio.synth.playApproachChime(0.0051, 0)).toBe(true);
-    expect(audio.nodes.length).toBeGreaterThan(0);
+    expect(audio.synth.playApproachChime(0.005, 0)).not.toBeNull();
+    expect(audio.synth.playApproachChime(0.0051, 0)).not.toBeNull();
+    expect(audio.synth.playApproachChime(0.5, 0)).toBeNull();
   });
 
   it('前回の発音から 2500 ms 未満は鳴らさない', () => {
     const audio = setup();
-    expect(audio.synth.playApproachChime(0.5, 10_000)).toBe(true);
+    expect(audio.synth.playApproachChime(0.5, 10_000)).not.toBeNull();
     const count = audio.nodes.length;
-    expect(audio.synth.playApproachChime(0.5, 12_499)).toBe(false);
+    expect(audio.synth.playApproachChime(0.5, 12_499)).toBeNull();
     expect(audio.nodes).toHaveLength(count);
-    expect(audio.synth.playApproachChime(0.5, 12_500)).toBe(true);
+    expect(audio.synth.playApproachChime(0.5, 12_500)).not.toBeNull();
     expect(audio.nodes).toHaveLength(count * 2);
   });
 
   it('時刻を省略すると現在時刻で重複を抑止する', () => {
     const audio = setup();
-    expect(audio.synth.playApproachChime(0.5)).toBe(true);
-    expect(audio.synth.playApproachChime(0.5)).toBe(false);
+    expect(audio.synth.playApproachChime(0.5)).not.toBeNull();
+    expect(audio.synth.playApproachChime(0.5)).toBeNull();
   });
 
   it('接近チャイムの抑止は発車メロディの抑止と独立している', () => {
     const audio = setup();
-    expect(audio.synth.playDepartureMelody(0.5, 0)).toBe(true);
-    expect(audio.synth.playApproachChime(0.5, 0)).toBe(true);
+    expect(audio.synth.playDepartureMelody(0.5, 0)).not.toBeNull();
+    expect(audio.synth.playApproachChime(0.5, 0)).not.toBeNull();
   });
 });
 
 describe('TrainChimeSynth 発車メロディの発音条件', () => {
-  it('ゲイン 0.005 以下では鳴らさず、前回から 4000 ms 未満も鳴らさない', () => {
+  it('前回から 4000 ms 未満は鳴らさない（聞こえない音量で始めた分は数えない）', () => {
+    const silent = setup();
+    expect(silent.synth.playDepartureMelody(0, 4999)).not.toBeNull();
+    expect(silent.synth.playDepartureMelody(0.5, 5000)).not.toBeNull();
     const audio = setup();
-    expect(audio.synth.playDepartureMelody(0.005, 0)).toBe(false);
-    expect(audio.nodes).toHaveLength(0);
-    expect(audio.synth.playDepartureMelody(0.0051, 5000)).toBe(true);
+    expect(audio.synth.playDepartureMelody(0.0051, 5000)).not.toBeNull();
     const count = audio.nodes.length;
-    expect(audio.synth.playDepartureMelody(0.5, 8999)).toBe(false);
+    expect(audio.synth.playDepartureMelody(0.5, 8999)).toBeNull();
     expect(audio.nodes).toHaveLength(count);
-    expect(audio.synth.playDepartureMelody(0.5, 9000)).toBe(true);
+    expect(audio.synth.playDepartureMelody(0.5, 9000)).not.toBeNull();
     expect(audio.nodes).toHaveLength(count * 2);
   });
 
   it('時刻を省略すると現在時刻で重複を抑止し、接近チャイムの抑止とは独立している', () => {
     const audio = setup();
-    expect(audio.synth.playApproachChime(0.5, 0)).toBe(true);
-    expect(audio.synth.playDepartureMelody(0.5)).toBe(true);
-    expect(audio.synth.playDepartureMelody(0.5)).toBe(false);
+    expect(audio.synth.playApproachChime(0.5, 0)).not.toBeNull();
+    expect(audio.synth.playDepartureMelody(0.5)).not.toBeNull();
+    expect(audio.synth.playDepartureMelody(0.5)).toBeNull();
   });
+});
+
+describe('TrainChimeSynth 再生中の音量', () => {
+  it.each(['playApproachChime', 'playDepartureMelody'] as const)(
+    '%s: 鳴り終わるまで、距離に合わせて音量を変える',
+    (play) => {
+      const audio = setup();
+      const playback = audio.synth[play](computeTrainChimeGain(0), 0)!;
+      const bus = audio.nodes[0].gain;
+      expect(bus.value).toBe(TRAIN_CHIME_MAX_GAIN);
+      expect(playback.setDistance(TRAIN_CHIME_MAX_DISTANCE / 2)).toBe(true);
+      const target = bus.calls.at(-1)!;
+      expect(target.method).toBe('setTargetAtTime');
+      expect(target.value).toBeCloseTo(TRAIN_CHIME_MAX_GAIN / 4, 12);
+      expect(target.time).toBe(1);
+      // 同じ距離のままなら予約を増やさない
+      const count = bus.calls.length;
+      playback.setDistance(TRAIN_CHIME_MAX_DISTANCE / 2);
+      expect(bus.calls).toHaveLength(count);
+      playback.setDistance(1000);
+      expect(bus.calls.at(-1)!.value).toBe(0);
+      // 最後の音が止まってから、残響が消えるまでは続く
+      const lastStop = Math.max(...audio.nodes.map((n) => n.stopTime ?? 0));
+      const clock = audio.ctx as unknown as { currentTime: number };
+      clock.currentTime = lastStop;
+      expect(playback.setDistance(0)).toBe(true);
+      clock.currentTime = lastStop + 2;
+      expect(playback.setDistance(0)).toBe(false);
+    },
+  );
 });
 
 describe('TrainChimeSynth 接近チャイムの PA バスと残響', () => {
