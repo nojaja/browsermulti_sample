@@ -360,6 +360,56 @@
     "notes": "18 slices 18x34px burned"
   },
   {
+    "assetPath": "assets/vehicles/kei_truck_c1_slices.png",
+    "category": "vehicle",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
+    "sourceUrl": "-",
+    "author": "リソース作成チーム",
+    "licenseType": "Internal",
+    "attributionRequired": false,
+    "notes": "18 slices 18x34px outline-stripped"
+  },
+  {
+    "assetPath": "assets/vehicles/kei_truck_c1_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "18 slices 18x34px burned"
+  },
+  {
+    "assetPath": "assets/vehicles/kickboard_slices.png",
+    "category": "vehicle",
+    "sourceName": "4-view (SpriteCook-compatible carve)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "30 slices 15x30px outline-stripped"
+  },
+  {
+    "assetPath": "assets/ui/icon_kickboard.png",
+    "category": "ui",
+    "sourceName": "Self-made (Baked from Sprite Stack)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "32x32px UI icon squash=0.75 spacing=1.0"
+  },
+  {
+    "assetPath": "assets/vehicles/kickboard_burned_slices.png",
+    "category": "vehicle",
+    "sourceName": "Self-made (Procedural Burned)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "30 slices 15x30px burned"
+  },
+  {
     "assetPath": "assets/vehicles/land_roamer_slices.png",
     "category": "vehicle",
     "sourceName": "4-view (SpriteCook-compatible carve)",
@@ -620,7 +670,7 @@
     "notes": "17 slices 22x47px burned"
   },
   {
-    "assetPath": "assets/vehicles/taxi_yellow_slices.png",
+    "assetPath": "assets/vehicles/taxi_c1_slices.png",
     "category": "vehicle",
     "sourceName": "4-view (SpriteCook-compatible carve)",
     "sourceUrl": "-",
@@ -630,7 +680,7 @@
     "notes": "17 slices 22x47px outline-stripped"
   },
   {
-    "assetPath": "assets/vehicles/taxi_yellow_burned_slices.png",
+    "assetPath": "assets/vehicles/taxi_c1_burned_slices.png",
     "category": "vehicle",
     "sourceName": "Self-made (Procedural Burned)",
     "sourceUrl": "-",
@@ -640,7 +690,7 @@
     "notes": "17 slices 22x47px burned"
   },
   {
-    "assetPath": "assets/vehicles/taxi_green_slices.png",
+    "assetPath": "assets/vehicles/taxi_c2_slices.png",
     "category": "vehicle",
     "sourceName": "4-view (SpriteCook-compatible carve)",
     "sourceUrl": "-",
@@ -650,27 +700,7 @@
     "notes": "17 slices 22x47px outline-stripped"
   },
   {
-    "assetPath": "assets/vehicles/taxi_green_burned_slices.png",
-    "category": "vehicle",
-    "sourceName": "Self-made (Procedural Burned)",
-    "sourceUrl": "-",
-    "author": "Project Team",
-    "licenseType": "Original",
-    "attributionRequired": false,
-    "notes": "17 slices 22x47px burned"
-  },
-  {
-    "assetPath": "assets/vehicles/taxi_orange_slices.png",
-    "category": "vehicle",
-    "sourceName": "4-view (SpriteCook-compatible carve)",
-    "sourceUrl": "-",
-    "author": "Project Team",
-    "licenseType": "Original",
-    "attributionRequired": false,
-    "notes": "17 slices 22x47px outline-stripped"
-  },
-  {
-    "assetPath": "assets/vehicles/taxi_orange_burned_slices.png",
+    "assetPath": "assets/vehicles/taxi_c2_burned_slices.png",
     "category": "vehicle",
     "sourceName": "Self-made (Procedural Burned)",
     "sourceUrl": "-",
@@ -837,10 +867,190 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "8 slices 16x16px outline-stripped"
+    "notes": "20 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_casual_c1_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "20 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_casual_c2_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "20 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_casual_c3_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "20 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_casual_c4_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "20 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_casual_c5_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "20 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_casual_c6_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "20 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_casual_c7_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "20 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_casual_c8_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "20 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_casual_c9_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "20 slices 16x16px outline-stripped"
   },
   {
     "assetPath": "assets/characters/ped_casual_downed_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_casual_downed_c1_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_casual_downed_c2_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_casual_downed_c3_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_casual_downed_c4_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_casual_downed_c5_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_casual_downed_c6_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_casual_downed_c7_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_casual_downed_c8_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_casual_downed_c9_slices.png",
     "category": "character",
     "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
     "sourceUrl": "-",
@@ -857,10 +1067,190 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "8 slices 16x16px outline-stripped"
+    "notes": "20 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_suit_c1_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "20 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_suit_c2_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "20 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_suit_c3_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "20 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_suit_c4_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "20 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_suit_c5_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "20 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_suit_c6_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "20 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_suit_c7_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "20 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_suit_c8_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "20 slices 16x16px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_suit_c9_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "20 slices 16x16px outline-stripped"
   },
   {
     "assetPath": "assets/characters/ped_suit_downed_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_suit_downed_c1_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_suit_downed_c2_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_suit_downed_c3_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_suit_downed_c4_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_suit_downed_c5_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_suit_downed_c6_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_suit_downed_c7_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_suit_downed_c8_slices.png",
+    "category": "character",
+    "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "4 slices 16x20px outline-stripped"
+  },
+  {
+    "assetPath": "assets/characters/ped_suit_downed_c9_slices.png",
     "category": "character",
     "sourceName": "Self-made (SpriteCook 4-view + views_to_slices)",
     "sourceUrl": "-",
@@ -877,7 +1267,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "8 slices 16x16px outline-stripped"
+    "notes": "20 slices 16x16px outline-stripped"
   },
   {
     "assetPath": "assets/characters/player_green_downed_slices.png",
@@ -897,7 +1287,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "8 slices 16x16px outline-stripped"
+    "notes": "20 slices 16x16px outline-stripped"
   },
   {
     "assetPath": "assets/characters/player_orange_downed_slices.png",
@@ -917,7 +1307,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "8 slices 16x16px outline-stripped"
+    "notes": "20 slices 16x16px outline-stripped"
   },
   {
     "assetPath": "assets/characters/player_purple_downed_slices.png",
@@ -937,7 +1327,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "8 slices 16x16px outline-stripped"
+    "notes": "20 slices 16x16px outline-stripped"
   },
   {
     "assetPath": "assets/characters/player_rose_downed_slices.png",
@@ -957,7 +1347,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "8 slices 16x16px outline-stripped"
+    "notes": "20 slices 16x16px outline-stripped"
   },
   {
     "assetPath": "assets/characters/player_sky_downed_slices.png",
@@ -977,7 +1367,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "8 slices 16x16px outline-stripped"
+    "notes": "20 slices 16x16px outline-stripped"
   },
   {
     "assetPath": "assets/characters/player_yellow_downed_slices.png",
@@ -997,7 +1387,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "8 slices 16x16px outline-stripped"
+    "notes": "20 slices 16x16px outline-stripped"
   },
   {
     "assetPath": "assets/characters/police_officer_downed_slices.png",
@@ -1177,7 +1567,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "4 slices 16x16px"
+    "notes": "9 slices 16x16px"
   },
   {
     "assetPath": "assets/characters/walk_1_slices.png",
@@ -1187,7 +1577,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "4 slices 16x16px"
+    "notes": "9 slices 16x16px"
   },
   {
     "assetPath": "assets/characters/walk_2_slices.png",
@@ -1197,7 +1587,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "4 slices 16x16px"
+    "notes": "9 slices 16x16px"
   },
   {
     "assetPath": "assets/characters/walk_3_slices.png",
@@ -1207,7 +1597,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "4 slices 16x16px"
+    "notes": "9 slices 16x16px"
   },
   {
     "assetPath": "assets/characters/weapon_fist_slices.png",
@@ -1217,7 +1607,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "2 slices 16x16px"
+    "notes": "5 slices 16x16px"
   },
   {
     "assetPath": "assets/characters/weapon_fist_w1_slices.png",
@@ -1227,7 +1617,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "2 slices 16x16px"
+    "notes": "5 slices 16x16px"
   },
   {
     "assetPath": "assets/characters/weapon_fist_w2_slices.png",
@@ -1237,7 +1627,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "2 slices 16x16px"
+    "notes": "5 slices 16x16px"
   },
   {
     "assetPath": "assets/characters/weapon_fist_w3_slices.png",
@@ -1247,7 +1637,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "2 slices 16x16px"
+    "notes": "5 slices 16x16px"
   },
   {
     "assetPath": "assets/characters/weapon_pistol_slices.png",
@@ -1257,7 +1647,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "2 slices 16x16px"
+    "notes": "5 slices 16x16px"
   },
   {
     "assetPath": "assets/characters/weapon_dual_pistol_slices.png",
@@ -1267,7 +1657,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "2 slices 16x16px"
+    "notes": "5 slices 16x16px"
   },
   {
     "assetPath": "assets/characters/weapon_smg_slices.png",
@@ -1277,7 +1667,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "2 slices 16x16px"
+    "notes": "5 slices 16x16px"
   },
   {
     "assetPath": "assets/characters/weapon_shotgun_slices.png",
@@ -1287,7 +1677,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "2 slices 16x16px"
+    "notes": "5 slices 16x16px"
   },
   {
     "assetPath": "assets/characters/weapon_flamethrower_slices.png",
@@ -1297,7 +1687,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "2 slices 16x16px"
+    "notes": "5 slices 16x16px"
   },
   {
     "assetPath": "assets/characters/weapon_rocket_slices.png",
@@ -1307,7 +1697,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "2 slices 16x16px"
+    "notes": "5 slices 16x16px"
   },
   {
     "assetPath": "assets/sfx/engine_sedan.wav",
@@ -1388,16 +1778,6 @@
     "licenseType": "Original",
     "attributionRequired": false,
     "notes": "Heavy truck/bus dual-tone air horn loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
-  },
-  {
-    "assetPath": "assets/sfx/train_loop.wav",
-    "category": "se",
-    "sourceName": "Self-made (Yamanote Train Synth)",
-    "sourceUrl": "-",
-    "author": "Project Team",
-    "licenseType": "Original",
-    "attributionRequired": false,
-    "notes": "Railway joint clack and motor loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
   },
   {
     "assetPath": "assets/sfx/city_ambience.wav",
@@ -1888,5 +2268,35 @@
     "licenseType": "MIT",
     "attributionRequired": true,
     "notes": "Invite QR code"
+  },
+  {
+    "assetPath": "maps/v4/akihabara.tar.gz",
+    "category": "map",
+    "sourceName": "OpenStreetMap",
+    "sourceUrl": "https://www.openstreetmap.org/copyright",
+    "author": "© OpenStreetMap contributors",
+    "licenseType": "ODbL 1.0",
+    "attributionRequired": true,
+    "notes": "秋葉原・神田エリアの道路・線路・川・公園を加工して作成。このマップデータは ODbL 1.0（opendatacommons.org/licenses/odbl/1-0/）で公開"
+  },
+  {
+    "assetPath": "map/akihabara/plateau-chiyoda",
+    "category": "map",
+    "sourceName": "3D都市モデル（Project PLATEAU）千代田区（2025年度）",
+    "sourceUrl": "https://www.geospatial.jp/ckan/dataset/plateau-13101-chiyoda-ku-2025",
+    "author": "国土交通省 Project PLATEAU・東京都",
+    "licenseType": "PLATEAU Site Policy 「３．著作権について」に拠る（PDL1.0。CC BY 4.0・ODbL でも利用可）",
+    "attributionRequired": true,
+    "notes": "ライセンス: https://www.mlit.go.jp/plateau/site-policy/ 。秋葉原・神田エリアの建物の高さ・用途と地形を集計・加工して作成"
+  },
+  {
+    "assetPath": "map/akihabara/plateau-taito",
+    "category": "map",
+    "sourceName": "3D都市モデル（Project PLATEAU）台東区（2024年度）",
+    "sourceUrl": "https://search.ckan.jp/datasets/www.geospatial.jp__ckan__dataset:plateau-13106-taito-ku-2024",
+    "author": "国土交通省 Project PLATEAU・台東区",
+    "licenseType": "PLATEAU Site Policy 「３．著作権について」に拠る（PDL1.0。CC BY 4.0・ODbL でも利用可）",
+    "attributionRequired": true,
+    "notes": "ライセンス: https://www.mlit.go.jp/plateau/site-policy/ 。秋葉原・神田エリアの台東区側の建物の高さ・用途を集計・加工して作成"
   }
 ]

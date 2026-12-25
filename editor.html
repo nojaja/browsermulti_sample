@@ -51,6 +51,7 @@
       }
       button:hover { background: #475569; }
       button.active { background: #0284c7; border-color: #38bdf8; }
+      button:disabled { opacity: 0.5; cursor: not-allowed; }
       button.primary { background: #059669; border-color: #10b981; }
       .graph-place { position: relative; display: inline-block; }
       .connector-menu {
@@ -199,8 +200,8 @@
         justify-content: space-between;
       }
     </style>
-    <script type="module" crossorigin src="./assets/editor-BNOxhOMQ.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/PreviewCameraModeSelect-B03uV6mH.js">
+    <script type="module" crossorigin src="./assets/editor-BqbqJYRm.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/PreviewCameraModeSelect-C09eZB_Q.js">
   </head>
   <body>
     <header>
@@ -258,6 +259,7 @@
           <button id="tool-select-move" class="active">選択・移動</button>
           <button id="tool-draw" style="display:none;">描画 / 配置</button>
           <span id="toolbar-graph" style="display:flex;gap:4px;align-items:center;">
+            <button id="tool-cut" title="線の上をクリックして、その位置で 2 本に分ける">✂ ハサミ</button>
             <span class="graph-place"><button data-place-kind="road" style="border-color:#06b6d4;">道路配置</button></span>
             <span class="graph-place"><button data-place-kind="sidewalk" style="border-color:#10b981;">歩道配置</button></span>
             <span class="graph-place"><button data-place-kind="railway" style="border-color:#f59e0b;">鉄道配置</button></span>
@@ -267,6 +269,8 @@
           <div id="connector-menu" class="connector-menu">
             <button data-connector="line">直線コネクタ</button>
             <button data-connector="spline">曲線コネクタ</button>
+            <button data-connector="line" data-only-for="railway" data-place-as="station" style="border-color:#f97316;">駅（直線コネクタ）</button>
+            <button data-connector="spline" data-only-for="railway" data-place-as="station" style="border-color:#f97316;">駅（曲線コネクタ）</button>
           </div>
           <span id="toolbar-chunk" style="display:none;gap:4px;align-items:center;">
             <span id="chunk-biome-buttons" style="display:flex;gap:4px;flex-wrap:wrap;"></span>
