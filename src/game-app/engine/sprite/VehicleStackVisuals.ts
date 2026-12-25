@@ -337,11 +337,13 @@ export class VehicleStackVisuals {
       g.add(damageMarker);
 
       // 運転席側ドア開閉デルタ用ピボット (vehicle_physics_spec 5.3節)
-      const doorPivot = this.createDoorPivot(category, 0);
-      // 閉じた扉は車体の絵に描かれているため、開くときだけ見せる
-      doorPivot.visible = false;
-      g.userData.driverDoor = doorPivot;
-      g.add(doorPivot);
+      if (VEHICLES[category].hasDoors !== false) {
+        const doorPivot = this.createDoorPivot(category, 0);
+        // 閉じた扉は車体の絵に描かれているため、開くときだけ見せる
+        doorPivot.visible = false;
+        g.userData.driverDoor = doorPivot;
+        g.add(doorPivot);
+      }
     }
     return g;
   }
@@ -1009,6 +1011,7 @@ export class VehicleStackVisuals {
     v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
     dt: number,
   ): void {
+    if (VEHICLES[v.category].hasDoors === false) return;
     const driverDoor = mesh.userData.driverDoor as THREE.Group | undefined;
     const prev = (mesh.userData.doorRatio as number | undefined) ?? 0;
     if (!driverDoor || (prev === 0 && v.doorTimer <= 0)) return;

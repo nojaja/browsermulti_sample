@@ -335,6 +335,7 @@ export class SpriteStackRenderer {
     this.characterVisuals.syncPlayers(world, localPlayerId, dt, camX, camY, hasCam);
     this.characterVisuals.syncPlayerCorpses(world, camX, camY, hasCam);
     this.characterVisuals.syncPedestrians(world, dt, camX, camY, hasCam);
+    this.characterVisuals.syncOpenVehicleRiders(world, dt, camX, camY, hasCam);
     this.syncPickups(world, camX, camY, hasCam);
     this.combatVfxSync.syncProjectiles(world, dt, camX, camY, hasCam);
     this.combatVfxSync.syncHazards(world, camX, camY, hasCam);
@@ -486,6 +487,11 @@ export class SpriteStackRenderer {
   /** @returns 歩行者影マップ（テスト互換用） */
   get pedestrianShadows(): Map<string, THREE.Mesh> {
     return this.characterVisuals.pedestrianShadows;
+  }
+
+  /** @returns オープン車両搭乗者メッシュマップ（テスト互換用） */
+  get openRiderMeshes(): Map<string, THREE.Group> {
+    return this.characterVisuals.openRiderMeshes;
   }
 
   /**

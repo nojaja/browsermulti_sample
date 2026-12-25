@@ -720,5 +720,38 @@
     "isTrailer": true,
     "kingpinOffsetMeters": 5.5,
     "axleOffsetMeters": -3.8
+  },
+  "kickboard": {
+    "name": "電動キックボード",
+    "maxSpeed": 10,
+    "aiMaxSpeed": 5.6,
+    "accel": 12,
+    "turnRate": 4.2,
+    "maxHp": 60,
+    "massRatio": 0.15,
+    "rearEndStability": 1.4,
+    "brakeFriction": 2.6,
+    "handbrakeSlide": 0.6,
+    "skidThreshold": 0.45,
+    "antiStrength": 1.6,
+    "colorHex": "#f0642d",
+    "widthMeters": 0.6,
+    "lengthMeters": 1.2,
+    "heightMeters": 1.2,
+    "specialAction": "none",
+    "classKey": "standard",
+    "skidSize": "small",
+    "engineSound": "sedan",
+    "hornSound": "car",
+    "silentEngine": true,
+    "trafficBucket": "bad_car",
+    "syncOrder": 26,
+    "openRider": true,
+    "riderOffset": {
+      "forward": -0.12,
+      "up": 0.17
+    },
+    "hasDoors": false,
+    "keepLeftEdge": true
   }
 }

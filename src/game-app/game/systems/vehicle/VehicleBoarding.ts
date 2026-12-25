@@ -399,12 +399,13 @@ function boardingSway(b: BoardingState): number {
 function applyToVehicle(b: BoardingState, v: VehicleActor, dt: number): void {
   if (b.kind === 'enter') holdVehicle(v, dt);
   if (b.time < 0) return;
-  if (DOOR_HELD_PHASES.has(b.phase)) {
+  const hasDoors = VEHICLES[v.category].hasDoors !== false;
+  if (hasDoors && DOOR_HELD_PHASES.has(b.phase)) {
     // 他の扉も開いていれば、一緒に開けたままにする
     v.openDoors = (v.doorTimer > 0 ? v.openDoors : 0) | (1 << b.door);
     v.doorTimer = Math.max(v.doorTimer, DOOR_HOLD_SEC);
   }
-  const sway = boardingSway(b);
+  const sway = hasDoors ? boardingSway(b) : 0;
   if (sway !== 0) v.bodySway = sway * b.side;
 }
 
@@ -428,19 +429,31 @@ function goTo(b: BoardingState, phase: BoardingPhase): BoardingEvent {
  * @returns イベント
  */
 function finishEnterPhase(actor: CharacterActor, b: BoardingState, v: VehicleActor): BoardingEvent {
+  const noDoors = VEHICLES[v.category].hasDoors === false;
   switch (b.phase) {
     case 'moveToDoor':
-      return goTo(b, 'openDoor');
-    case 'openDoor': {
-      const occupied = needsPull(actor, v, b.asPassenger);
-      if (b.pullOnly && !occupied) return 'finished';
-      return goTo(b, occupied ? 'pullNpc' : 'enterCar');
-    }
+      if (!noDoors) return goTo(b, 'openDoor');
+      return finishOpenDoorEnter(actor, b, v);
+    case 'openDoor':
+      return finishOpenDoorEnter(actor, b, v);
     case 'pullNpc':
       return b.pullOnly ? 'finished' : goTo(b, 'enterCar');
     default:
       return 'seated';
   }
+}
+
+/**
+ * 扉を開け終えた（または扉の無い車両で乗降位置に着いた）後の乗車遷移。
+ * @param actor アクター
+ * @param b 進行状態
+ * @param v 車両
+ * @returns イベント
+ */
+function finishOpenDoorEnter(actor: CharacterActor, b: BoardingState, v: VehicleActor): BoardingEvent {
+  const occupied = needsPull(actor, v, b.asPassenger);
+  if (b.pullOnly && !occupied) return 'finished';
+  return goTo(b, occupied ? 'pullNpc' : 'enterCar');
 }
 
 /**
@@ -450,13 +463,14 @@ function finishEnterPhase(actor: CharacterActor, b: BoardingState, v: VehicleAct
  * @returns イベント
  */
 function finishExitPhase(b: BoardingState, v: VehicleActor): BoardingEvent {
+  const noDoors = VEHICLES[v.category].hasDoors === false;
   switch (b.phase) {
     case 'openDoor':
       goTo(b, 'exitCar');
       b.driving = false;
       return 'doorOpened';
     case 'exitCar':
-      if (b.hurried || Math.hypot(v.vx, v.vy) > MOVING_EXIT_SPEED) return 'finished';
+      if (noDoors || b.hurried || Math.hypot(v.vx, v.vy) > MOVING_EXIT_SPEED) return 'finished';
       v.doorTimer = DOOR_CLOSE_SEC;
       return goTo(b, 'closeDoor');
     case 'closeDoor':

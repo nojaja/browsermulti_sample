@@ -172,7 +172,8 @@ export class NpcTrafficManager {
     placeOnLane = false,
   ): VehicleActor {
     // 車両は車道の車線の上にだけ出現させる（npc_vehicle_ai_spec.md §7.5。ロードブロックは道路を塞ぐ向きに置くため除く）
-    const snapped = placeOnLane && this.world.laneNetwork ? snapToLane(this.world.laneNetwork, x, y) : null;
+    const snapped =
+      placeOnLane && this.world.laneNetwork ? snapToLane(this.world.laneNetwork, x, y, undefined, category) : null;
     if (snapped) {
       x = snapped.x;
       y = snapped.y;

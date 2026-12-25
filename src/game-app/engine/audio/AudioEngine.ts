@@ -1,5 +1,5 @@
 import type { PedestrianSignalAudioMode } from '../../../domain/road/signalTiming';
-import type { VehicleCategory, WeaponId } from '../../game/constants';
+import { VEHICLES, type VehicleCategory, type WeaponId } from '../../game/constants';
 import { type AirExhaustKind, computeAirBrakeGain, playAirExhaust } from './AirBrakeAudio';
 import { AUDIO_ASSET_PATHS, isLazyAudioKey, RADIO_STATIONS, type RadioStation } from './audioConfig';
 import {
@@ -857,6 +857,10 @@ export class AudioEngine {
       this.stopRadioLoop();
       return;
     }
+    if (this.isSilentEngineCategory(category)) {
+      this.stopEngineNodes();
+      return;
+    }
 
     const profile = getEngineSoundProfile(category);
     if (this.engineProfile !== profile) {
@@ -881,6 +885,29 @@ export class AudioEngine {
       maxScale,
       airborneBoost,
     );
+    this.applyEngineAudioParams(pitchHz, cutoffHz, playbackRate, gainScale);
+    this.updateBrakeSkidAudio(speedMetersPerSec, extras);
+    this.syncCarRadio(dt);
+  }
+
+  /**
+   * 電動モーター等の静音車両カテゴリかどうかを返す
+   * @param category 車両カテゴリ
+   * @returns 静音車両なら true
+   */
+  private isSilentEngineCategory(category?: VehicleCategory): boolean {
+    return Boolean(category && VEHICLES[category]?.silentEngine);
+  }
+
+  /**
+   * エンジン音源ノードの周波数・フィルタ・音量を反映する
+   * @param pitchHz 発振周波数
+   * @param cutoffHz ローパスカットオフ周波数
+   * @param playbackRate 再生倍率
+   * @param gainScale 音量倍率
+   */
+  private applyEngineAudioParams(pitchHz: number, cutoffHz: number, playbackRate: number, gainScale: number): void {
+    if (!this.ctx) return;
     if (this.engineBufSource) {
       this.engineBufSource.playbackRate.setTargetAtTime(playbackRate, this.ctx.currentTime, 0.05);
     } else if (this.engineOsc) {
@@ -891,10 +918,13 @@ export class AudioEngine {
       const baseGain = this.engineBufSource ? 0.16 : 0.06;
       this.engineGain.gain.setTargetAtTime(baseGain * gainScale, this.ctx.currentTime, 0.05);
     }
+  }
 
-    this.updateBrakeSkidAudio(speedMetersPerSec, extras);
-
-    // カーラジオ（ラジオ再生が許可された車両に乗車中のみ。専用 BGM 車両では enterVehicleRadio されない）
+  /**
+   * 乗車中車両のカーラジオ再生状態を同期する
+   * @param dt 経過秒
+   */
+  private syncCarRadio(dt: number): void {
     if (this.activeVehicleId) {
       this.updateCarRadio(dt);
     } else {

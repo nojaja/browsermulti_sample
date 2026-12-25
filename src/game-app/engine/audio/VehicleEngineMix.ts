@@ -1,4 +1,4 @@
-import type { VehicleCategory } from '../../game/constants';
+import { VEHICLES, type VehicleCategory } from '../../game/constants';
 import {
   computeEnginePitchAndCutoff,
   computeSpatialAttenuationAndPan,
@@ -54,6 +54,7 @@ export interface VehicleEngineSource {
  */
 export function isVehicleEngineRunning(v: VehicleEngineSource): boolean {
   if (v.exploded || v.category === 'train' || v.towingTractorId !== null) return false;
+  if (VEHICLES[v.category]?.silentEngine) return false;
   // ゲスト側には運転者 ID が届かないため、乗車中フラグでも判定する
   return v.driverId !== null || v.lightsOccupied === true;
 }
