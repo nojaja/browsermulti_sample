@@ -12,7 +12,6 @@ import { PLAYER_COLORS } from '../src/game-app/game/constants';
 import type { WorldState } from '../src/game-app/game/WorldState';
 import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 
-const COLOR_NAMES = ['sky', 'rose', 'green', 'yellow', 'purple', 'orange'];
 const GROUND = 3;
 
 /**
@@ -146,7 +145,7 @@ describe('絵が無い間の人型と影', () => {
     const corpses = s.characters.collectOwnedGroups().slice(-13);
     for (let i = 0; i < 13; i++) {
       for (const g of [s.characters.playerMeshes.get(`q${i}`) as THREE.Group, corpses[i]]) {
-        expect(g.userData.baseKey).toBe(`characters/player_${COLOR_NAMES[i % 6]}`);
+        expect(g.userData.baseKey).toBe('characters/player');
         const body = (g.userData.bodyGroup as THREE.Group).children[0] as THREE.Mesh;
         const color = (body.material as THREE.MeshLambertMaterial).color.getHex();
         expect(color).toBe(new THREE.Color(PLAYER_COLORS[i % PLAYER_COLORS.length]).getHex());
@@ -287,7 +286,7 @@ describe('パンチと反動', () => {
   });
 
   it('パンチ中は体をひねり、歩きと静止で姿勢を変える', () => {
-    s.load('player_sky');
+    s.load('player');
     const g = s.step();
     const mesh = stackOf(g);
     g.userData.punchTimer = 0.24;
@@ -304,7 +303,7 @@ describe('パンチと反動', () => {
   });
 
   it('倒れている間は、滑って動いていても歩かせない', () => {
-    s.load('player_sky', 'player_sky_downed');
+    s.load('player', 'player_downed');
     Object.assign(s.player, { stunTimer: 1, vx: 5 });
     s.world.elapsedSec = 0.33;
     const mesh = stackOf(s.step());
@@ -317,7 +316,7 @@ describe('絵への差し替え', () => {
   it('絵を読み終えたら人型を消し、立ち姿と隠した倒れ姿を付ける。高さは絵の縦横比に合わせる', () => {
     const g = s.step();
     expect(stackOf(g)).toBeUndefined();
-    s.load('player_sky', 'player_sky_downed');
+    s.load('player', 'player_downed');
     s.step();
     const standing = stackOf(g);
     const downed = g.userData.downedStackMesh as THREE.Mesh;
@@ -341,7 +340,7 @@ describe('絵への差し替え', () => {
   it('倒れた後で絵を読み終えたら、最初から倒れ姿で出す', () => {
     s.player.stunTimer = 1;
     const g = s.step();
-    s.load('player_sky', 'player_sky_downed');
+    s.load('player', 'player_downed');
     s.step();
     expect(stackOf(g).visible).toBe(false);
     expect((g.userData.downedStackMesh as THREE.Mesh).visible).toBe(true);
@@ -351,7 +350,7 @@ describe('絵への差し替え', () => {
     s.corpses.push({ id: 'c', playerId: 'x', colorIndex: 1, x: 0, y: 0, z: 0, angle: 0 });
     s.characters.syncPlayerCorpses(s.world, 0, 0, false);
     const [g] = s.characters.collectOwnedGroups();
-    s.load('player_rose');
+    s.load('player');
     s.characters.syncPlayerCorpses(s.world, 0, 0, false);
     expect(stackOf(g).rotation.z).toBeCloseTo(Math.PI / 2, 10);
     expect(stackOf(g).position.y).toBe(0.675);
@@ -369,10 +368,10 @@ describe('絵への差し替え', () => {
     ['molotov', 'fist'],
     ['baseball', 'fist'],
   ])('%s を持つと %s の腕の絵を合成する', (weapon, part) => {
-    s.load('player_sky');
+    s.load('player');
     vi.spyOn(s.player, 'getActiveWeaponSlot').mockReturnValue({ id: weapon, ammo: 1 } as never);
     const mesh = stackOf(s.step());
-    expect(s.composed.mock.calls).toEqual([['characters/player_sky', 0, part]]);
+    expect(s.composed.mock.calls).toEqual([['characters/player', 0, part]]);
     expect(mesh.material.map).toBe(s.composed.mock.results[0].value);
     // 作った直後から 1 回だけ更新する
     expect(mesh.material.version).toBe(createSpriteStackMaterial(new THREE.Texture()).version + 1);
@@ -383,7 +382,7 @@ describe('絵への差し替え', () => {
 
 describe('明るさ', () => {
   it('影の中では立ち姿と倒れ姿の両方を同じ明るさにし、変わらない間は塗り直さない', () => {
-    s.load('player_sky', 'player_sky_downed');
+    s.load('player', 'player_downed');
     let level = 0.5;
     s.shade.setCloudShade(() => level);
     const g = s.step();

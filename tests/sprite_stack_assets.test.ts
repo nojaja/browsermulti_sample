@@ -6,7 +6,7 @@ import {
   type SpriteStackAtlasMeta,
 } from '../src/game-app/engine/sprite/SpriteStackAssets';
 
-const BASE = 'characters/player_sky';
+const BASE = 'characters/player';
 const INVALID_JSON = 'invalid-json';
 /** テスト中に固定する現在時刻 [ms]（画像 URL のキャッシュ回避クエリ値になる） */
 const FIXED_NOW = 1_700_000_000_000;
@@ -78,7 +78,7 @@ describe('スプライトアトラスの読み込み', () => {
     expect(
       listVehicleVariantTextures({
         'vehicles/sedan': sedan,
-        'props/parked_sedan': sedan,
+        'items/parked_sedan': sedan,
         'vehicles/decoration': atlas.assets[BASE],
       }),
     ).toEqual([{ key: 'vehicles/sedan_burned', url: './assets/vehicles/sedan_burned_slices.png' }]);
@@ -273,7 +273,13 @@ describe('スプライトアトラスの読み込み', () => {
       ...atlas,
       assets: {
         [BASE]: { path: `assets/${BASE}.png`, category: 'character', sliceW: 16, sliceH: 16, sliceCount: 20 },
-        'characters/walk_1': { path: 'assets/characters/walk_1.png', category: 'character', sliceW: 16, sliceH: 16, sliceCount: 9 },
+        'characters/walk_1': {
+          path: 'assets/characters/walk_1.png',
+          category: 'character',
+          sliceW: 16,
+          sliceH: 16,
+          sliceCount: 9,
+        },
         'characters/weapon_pistol': {
           path: 'assets/characters/weapon_pistol.png',
           category: 'character',

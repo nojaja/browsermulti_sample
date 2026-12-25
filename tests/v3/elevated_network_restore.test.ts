@@ -74,7 +74,7 @@ function networksById(p: MapProject) {
   return new Map(buildElevatedNetworks(p, TILE_METERS).map((n) => [n.id, n]));
 }
 
-describe('V3RuntimeBridge.buildElevatedNetworks: convert:v2 の経由点ノードから高架ネットワークを路線単位で復元する', () => {
+describe('V3RuntimeBridge.buildElevatedNetworks: 旧 v2 形式から変換した経由点ノードから高架ネットワークを路線単位で復元する', () => {
   it('経由点は連番の数値順（文字列順ではない）に並び、座標はタイル単位へ変換される', () => {
     const p = project(
       [

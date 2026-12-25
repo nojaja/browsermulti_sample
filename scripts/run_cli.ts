@@ -10,7 +10,6 @@ import {
   type DemInputData,
   type ImportMapOptions,
   type OverpassOsmInput,
-  convertV2MapToV3Project,
   runBuildAssets,
   runBuildMap,
   runImportMap,
@@ -204,22 +203,6 @@ async function main(): Promise<void> {
     console.log(
       `[import:map] id=${project.id ?? parsed.mapId}, nodes=${project.nodes.length}, edges=${project.edges.length}, terrainCells=${project.terrainCells.length} -> ${path.relative(root, parsed.outPath)}`,
     );
-    return;
-  }
-
-  if (command === 'convert:v2') {
-    const v2Dir = path.join(root, 'assets', 'map');
-    const v3Dir = path.join(root, 'public', 'maps', 'v3');
-    fs.mkdirSync(v3Dir, { recursive: true });
-    const files = fs.readdirSync(v2Dir).filter((f) => f.endsWith('.json'));
-    for (const file of files) {
-      const v2Raw = JSON.parse(fs.readFileSync(path.join(v2Dir, file), 'utf8')) as { topology?: unknown };
-      if (!v2Raw.topology) continue;
-      const v3Project = convertV2MapToV3Project(v2Raw as Parameters<typeof convertV2MapToV3Project>[0]);
-      const outPath = path.join(v3Dir, file);
-      fs.writeFileSync(outPath, JSON.stringify(v3Project, null, 2), 'utf8');
-      console.log(`[convert:v2] ${file} -> ${path.relative(root, outPath)} (${v3Project.spec.chunksX}x${v3Project.spec.chunksY} chunks)`);
-    }
     return;
   }
 

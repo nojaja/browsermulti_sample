@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { CHARACTER_BLUEPRINTS, DOWNED_CHARACTER_BLUEPRINTS } from './blueprints/characters.mjs';
-import { ITEM_BLUEPRINTS, PROP_BLUEPRINTS } from './blueprints/props_items.mjs';
+import { ITEM_BLUEPRINTS } from './blueprints/items.mjs';
 import { VEHICLE_BLUEPRINTS } from './blueprints/vehicles.mjs';
 import { buildBlueprintSource, shouldExportBlueprint } from './lib/sprite_source.mjs';
 import { writePng } from './lib/sprite_stack_pipeline.mjs';
@@ -19,7 +19,6 @@ const TARGETS = [
   ...VEHICLE_BLUEPRINTS.map((bp) => ({ bp, category: 'vehicles', options: { bakeUiIcon: true } })),
   ...CHARACTER_BLUEPRINTS.map((bp) => ({ bp, category: 'characters', options: {} })),
   ...DOWNED_CHARACTER_BLUEPRINTS.map((bp) => ({ bp, category: 'characters', options: {} })),
-  ...PROP_BLUEPRINTS.map((bp) => ({ bp, category: 'props', options: {} })),
   ...ITEM_BLUEPRINTS.map((bp) => ({ bp, category: 'items', options: { bakeUiIcon: true } })),
 ];
 
@@ -36,6 +35,8 @@ for (const { bp, category, options } of TARGETS) {
   fs.mkdirSync(dir, { recursive: true });
   const { sheet, sprite } = buildBlueprintSource(bp, { ...options, hasOutline: bp.hasOutline });
   writePng(path.join(dir, `${bp.id}_4view.png`), sheet);
+  // 共用するパレットの指定は blueprint に無いため引き継ぐ
+  if (json.sprite?.palette) sprite.palette = json.sprite.palette;
   const next = { sprite, ...Object.fromEntries(Object.entries(json).filter(([k]) => k !== 'sprite')) };
   next.credit ??= DEFAULT_CREDIT;
   fs.writeFileSync(jsonPath, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
