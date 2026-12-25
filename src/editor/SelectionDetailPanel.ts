@@ -6,6 +6,7 @@ import type {
   MapObjectHeightMode,
   RailStationForm,
   RoadProfileId,
+  SidewalkPatternId,
 } from '../domain/schema/mapSchema';
 import type { EditorLayerController, SelectedItemDetail, TileRole } from './EditorLayerController';
 import { CONNECTOR_LABELS, type ConnectorType } from './GraphEditOps';
@@ -103,6 +104,14 @@ const ROAD_PROFILE_OPTIONS: SelectOptions = [
   ['R2_4L', '4車線 (R2: 13.0m)'],
   ['R3_4L_MED', '4車線+分離帯 (R3: 16.0m)'],
   ['R4_6L_MED', '6車線+分離帯 (R4: 22.5m)'],
+];
+
+const SIDEWALK_OPTIONS: SelectOptions = [
+  ['S1_STANDARD', '標準 (2.5m)'],
+  ['S2_BOULEVARD', '街路樹付き (4.5m)'],
+  ['S3_COMMERCIAL', '商業・広い歩道 (4.5m)'],
+  ['S4_ARCADE', 'アーケード (3.5m)'],
+  ['S5_WATERFRONT', '水辺 (3.0m)'],
 ];
 
 const ELEVATION_MODE_OPTIONS: SelectOptions = [
@@ -457,6 +466,25 @@ function railKindHtml(sel: EdgeSel): string {
 }
 
 /**
+ * 処理名: 歩道の種類の HTML
+ *
+ * 処理概要: 道路は両側まとめて・片側ずつの選択欄、それ以外は値だけを出す。
+ * マップの Y は南向きなので、始点から終点へ進むとき `sidewalkLeft` は右手側になる。
+ * @param sel エッジの選択
+ * @returns HTML
+ */
+function sidewalkHtml(sel: EdgeSel): string {
+  if (sel.edgeKind !== 'road') return `<b>歩道(左/右):</b> ${sel.sidewalkLeft} / ${sel.sidewalkRight}`;
+  const both = sel.sidewalkLeft === sel.sidewalkRight ? sel.sidewalkLeft : '';
+  const heading = `${sel.from} → ${sel.to}`;
+  return (
+    `<b>歩道 (両側):</b><br/>${selectHtml('detail-edge-sidewalk-both', [MIXED_OPTION, ...SIDEWALK_OPTIONS], both)}<br/>` +
+    `<b>歩道 (${heading} の右手側):</b><br/>${selectHtml('detail-edge-sidewalk-left', SIDEWALK_OPTIONS, sel.sidewalkLeft)}<br/>` +
+    `<b>歩道 (${heading} の左手側):</b><br/>${selectHtml('detail-edge-sidewalk-right', SIDEWALK_OPTIONS, sel.sidewalkRight)}`
+  );
+}
+
+/**
  * 処理名: エッジ詳細 HTML
  * @param sel エッジの選択
  * @returns 接続・描画方式・車線規模・標高モード・指定高さ・歩道の HTML
@@ -502,7 +530,7 @@ function edgeDetailHtml(sel: EdgeSel): string {
     `<br/>` +
     viaductHeightHtml +
     customHeightHtml +
-    `<b>歩道(左/右):</b> ${sel.sidewalkLeft} / ${sel.sidewalkRight}`
+    sidewalkHtml(sel)
   );
 }
 
@@ -524,6 +552,16 @@ function bindEdgeDetail(binder: DetailBinder): void {
   );
   bindValue(binder, 'detail-edge-profile', (value) =>
     layerCtrl.updateSelectedEdge({ roadProfile: value as RoadProfileId }),
+  );
+  bindMixedValue(binder, 'detail-edge-sidewalk-both', (value) => {
+    const pattern = value as SidewalkPatternId;
+    layerCtrl.updateSelectedEdge({ sidewalkLeft: pattern, sidewalkRight: pattern });
+  });
+  bindValue(binder, 'detail-edge-sidewalk-left', (value) =>
+    layerCtrl.updateSelectedEdge({ sidewalkLeft: value as SidewalkPatternId }),
+  );
+  bindValue(binder, 'detail-edge-sidewalk-right', (value) =>
+    layerCtrl.updateSelectedEdge({ sidewalkRight: value as SidewalkPatternId }),
   );
   bindValue(binder, 'detail-edge-oneway', (value) =>
     layerCtrl.updateSelectedEdge({ onewayDirection: value as 'forward' | 'backward' }),

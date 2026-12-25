@@ -265,6 +265,28 @@ describe('キャラクターの積層描画', () => {
     expect(forget).toHaveBeenCalledExactlyOnceWith(id);
   });
 
+  it('一般市民だけにカラーパレットの色違いを使い、ダウン姿と歩行の合成も同じ色にする', () => {
+    const { assets, characters, world, pedestrians, textures } = makeScene();
+    assets.ready = true;
+    const compose = vi.spyOn(assets, 'getComposedCharacterTexture');
+    vi.spyOn(assets, 'resolvePaletteKey').mockImplementation((key, unit) => (unit > 0 ? `${key}_c1` : key));
+    const casual = 'characters/ped_casual';
+    for (const key of [casual, `${casual}_downed`]) {
+      textures.set(key, new THREE.Texture());
+      textures.set(`${key}_c1`, new THREE.Texture());
+    }
+    for (const [id, role, suffix] of [
+      ['npc1', 'civilian', '_c1'],
+      ['npc3', 'paramedic', ''],
+    ] as const) {
+      pedestrians.push(new NpcPedestrianActor({ id, role, x: 8, y: 12, z: 3 }));
+      characters.syncPedestrians(world);
+      const { downedStackMesh } = characters.getActorMesh(id)!.userData;
+      expect(downedStackMesh.material.map).toBe(textures.get(`${casual}_downed${suffix}`));
+      expect(compose).toHaveBeenLastCalledWith(`${casual}${suffix}`, 0, 'fist');
+    }
+  });
+
   it('死亡直後は本人のダウン姿勢を使い、リスポーン後は死体を独立して表示する', () => {
     const { assets, characters, world, player, ground } = makeScene();
     assets.ready = true;

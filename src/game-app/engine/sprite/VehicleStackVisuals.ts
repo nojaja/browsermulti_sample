@@ -27,6 +27,7 @@ import {
   RENDER_LAYERS,
   type TimeOfDay,
 } from '../../../shared/LightingShadowSystem';
+import { computePaletteUnit } from '../../game/ActorLook';
 import { VEHICLES, type VehicleCategory } from '../../game/constants';
 import { getVehicleDamageStage, type WorldState } from '../../game/WorldState';
 import type { DynamicLightPool } from '../lighting/DynamicLightPool';
@@ -58,22 +59,6 @@ const SIREN_CATEGORIES: ReadonlySet<VehicleCategory> = new Set<VehicleCategory>(
 ]);
 /** 車体の横揺れ 1m あたりの向きの揺れ [rad] */
 const SWAY_YAW_PER_METER = 0.35;
-/** タクシーの見た目バリアントアセットサフィックス */
-const TAXI_VARIANT_KEYS = ['taxi_yellow', 'taxi_green', 'taxi_orange'] as const;
-
-/**
- * 車両エンティティに対応するスプライトアセットキーを返す。
- * @param category 車両カテゴリ
- * @param variantIndex バリアント番号（taxi の 0〜2）
- * @returns `vehicles/<id>` 形式のアセットキー
- */
-function resolveVehicleAssetKey(category: VehicleCategory, variantIndex = 0): string {
-  if (category === 'taxi') {
-    const idx = Math.abs(Math.trunc(variantIndex)) % TAXI_VARIANT_KEYS.length;
-    return `vehicles/${TAXI_VARIANT_KEYS[idx]}`;
-  }
-  return `vehicles/${category}`;
-}
 /** 車両の投影シャドウの最大頂点数（矩形 2 つの凸包） */
 const VEHICLE_SHADOW_MAX_POINTS = 8;
 const MAX_TIRE_SMOKES = 256;
@@ -248,11 +233,10 @@ export class VehicleStackVisuals {
    * 非同期アセットロード完了前でも即座に車両を描画し、準備完了後に高精細モデルへ切り替えるため。
    * @param g 車両メッシュグループ
    * @param category 車両カテゴリ
-   * @param variantIndex 見た目バリアント番号（taxi の 0〜2）
    */
-  private upgradeVehicleToSpriteStack(g: THREE.Group, category: VehicleCategory, variantIndex = 0): void {
+  private upgradeVehicleToSpriteStack(g: THREE.Group, category: VehicleCategory): void {
     if (g.userData.usingSpriteStack || !this.assets.ready) return;
-    const key = this.resolveLoadedVehicleAssetKey(category, variantIndex);
+    const key = this.assets.resolvePaletteKey(`vehicles/${category}`, g.userData.paletteUnit as number);
     const tex = this.assets.getTexture(key);
     const meta = this.assets.getMeta(key);
     if (!tex || !meta) return;
@@ -273,20 +257,6 @@ export class VehicleStackVisuals {
     g.userData.usingSpriteStack = true;
     g.userData.damageState = 'normal';
     this.attachVehicleTurretIfNeeded(g, category);
-  }
-
-  /**
-   * 読み込み済みの車両アセットキーを決める。
-   * バリアントのテクスチャ・メタが揃っていなければ車種の基本アセット（`vehicles/<category>`）を使い、
-   * テクスチャ・メタ・ジオメトリ・損傷差分がすべて同じアセットを参照するようにする。
-   * @param category 車両カテゴリ
-   * @param variantIndex 見た目バリアント番号（taxi の 0〜2）
-   * @returns 使用するアセットキー
-   */
-  private resolveLoadedVehicleAssetKey(category: VehicleCategory, variantIndex: number): string {
-    const key = resolveVehicleAssetKey(category, variantIndex);
-    if (this.assets.getTexture(key) && this.assets.getMeta(key)) return key;
-    return `vehicles/${category}`;
   }
 
   /**
@@ -335,10 +305,10 @@ export class VehicleStackVisuals {
    * 指定カテゴリの車両向けにフォールバック積層ボディ・サイレン・ブレーキランプ・運転席ドア・ヘッドライトを構築する。
    * テクスチャ読み込み前でも即座に描画でき、準備完了後にスプライトスタックへ昇格できるようにするため。
    * @param category 車両カテゴリ
-   * @param variantIndex 見た目バリアント番号（taxi の 0〜2）
+   * @param paletteUnit カラーパレットの色違いを選ぶ値（0 以上 1 未満。0 は元の色）
    * @returns 構築された車両メッシュグループ
    */
-  createVehicleStack(category: VehicleCategory, variantIndex = 0): THREE.Group {
+  createVehicleStack(category: VehicleCategory, paletteUnit = 0): THREE.Group {
     const spec = VEHICLES[category];
     const g = new THREE.Group();
     const bodyGroup = new THREE.Group();
@@ -353,7 +323,8 @@ export class VehicleStackVisuals {
     g.userData.category = category;
     // 灯火はテクスチャ読み込み前は物理寸法の前面・後面・屋根に置き、スプライトスタック昇格時にメタの位置へ置き直す
     this.placeVehicleLights(g, category, resolveVehicleLightLayout(undefined, spec, 0));
-    this.upgradeVehicleToSpriteStack(g, category, variantIndex);
+    g.userData.paletteUnit = paletteUnit;
+    this.upgradeVehicleToSpriteStack(g, category);
 
     if (category !== 'train') {
       const damageMarker = new THREE.Mesh(
@@ -641,7 +612,7 @@ export class VehicleStackVisuals {
     let mesh = this.vehicleMeshes.get(v.id);
     let shadow = this.vehicleShadows.get(v.id);
     if (!mesh) {
-      mesh = this.createVehicleStack(v.category, v.variantIndex);
+      mesh = this.createVehicleStack(v.category, computePaletteUnit(v.id, v.numericId));
       mesh.renderOrder = RENDER_LAYERS.VEHICLE.renderOrder;
       this.vehicleMeshes.set(v.id, mesh);
       this.group.add(mesh);
@@ -655,7 +626,7 @@ export class VehicleStackVisuals {
       this.vehicleShadows.set(v.id, shadow);
       this.group.add(shadow);
     }
-    this.upgradeVehicleToSpriteStack(mesh, v.category, v.variantIndex);
+    this.upgradeVehicleToSpriteStack(mesh, v.category);
     const turretPivot = mesh.userData.turretPivot as THREE.Group | undefined;
     if (turretPivot) {
       turretPivot.rotation.y = -(v.turretAngle - v.angle);
@@ -758,8 +729,7 @@ export class VehicleStackVisuals {
     const desiredState: 'burned' | 'normal' = v.exploded ? 'burned' : 'normal';
     if (mesh.userData.damageState === desiredState) return;
 
-    const normalKey =
-      (mesh.userData.assetKey as string | undefined) ?? resolveVehicleAssetKey(v.category, v.variantIndex);
+    const normalKey = (mesh.userData.assetKey as string | undefined) ?? `vehicles/${v.category}`;
     // 黒焦げ差分が無い車種は通常テクスチャのまま（色調で焦げを表す）
     const burnedTex = v.exploded ? this.assets.getTexture(`${normalKey}_burned`) : undefined;
     const tex = burnedTex ?? this.assets.getTexture(normalKey);

@@ -222,6 +222,19 @@ export class PedestrianSpatialDodge {
   }
 
   /**
+   * 生存中の歩行者がジャンプで停車・低速車両の上を飛び越えているか判定する
+   * @param ped 歩行NPC
+   * @param v 車両
+   * @returns 飛び越え中なら true
+   */
+  private isJumpingOverStoppedVehicle(ped: NpcPedestrian, v: VehicleActor): boolean {
+    if (ped.pendingExplosionKill || ped.downed) return false;
+    if (Math.hypot(v.vx, v.vy) >= 2.0) return false;
+    const clearHeight = v.z + Math.min(0.85, VEHICLES[v.category].heightMeters * 0.55);
+    return ped.vz > 0 || ped.z >= clearHeight;
+  }
+
+  /**
    * 単一歩行NPCと単一車両の接触押し出しおよび轢きダメージを処理する
    * 概要: OBB接触時に外周へ押し出し、クールダウン外かつ衝撃ダメージ発生時はノックバックとダメージを与える
    * 理由: 2重ループ内の衝突処理を分離し checkVehiclePedestrianCollisions の複雑度を下げるため
@@ -230,8 +243,8 @@ export class PedestrianSpatialDodge {
    */
   private resolveVehiclePedestrianCollision(ped: NpcPedestrian, v: VehicleActor): void {
     if (ped.sourceVehicleId === v.id || isBoardingVehicle(ped.boarding, v)) return;
-    // 乗るために飛び越えている間は、下の車に押し出されない
-    if ((ped.boarding?.pose.rise ?? 0) > 0) return;
+    // 乗るために飛び越えている間や、ジャンプで停車車両の上を越えている間は押し出されない
+    if ((ped.boarding?.pose.rise ?? 0) > 0 || this.isJumpingOverStoppedVehicle(ped, v)) return;
     const contact = computeVehicleObbContact(ped.x, ped.y, 0.4, v);
     if (!contact.hit) return;
 
@@ -307,7 +320,12 @@ export class PedestrianSpatialDodge {
 
     const cosA = Math.cos(baseAngle);
     const sinA = Math.sin(baseAngle);
-    const closestVeh = this.findNearestBlockingVehicle(ped, baseAngle, goalDist, excludeVehicleId, cosA, sinA);
+    const groundZ =
+      typeof this.world.getGroundElevationAt === 'function' ? this.world.getGroundElevationAt(ped.x, ped.y) : 0;
+    const airborne = ped.vz > 0 || ped.z > groundZ + 0.35;
+    const closestVeh = airborne
+      ? null
+      : this.findNearestBlockingVehicle(ped, baseAngle, goalDist, excludeVehicleId, cosA, sinA);
     if (closestVeh) {
       return this.computeVehicleDodgeAngle(ped, closestVeh, baseAngle);
     }

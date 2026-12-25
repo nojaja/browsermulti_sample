@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { MapProject } from '../../src/domain/schema/mapSchema';
-import { getCatalogMapHash, loadMapCatalog, resetMapCatalogCache } from '../../src/map/MapSpecs';
+import { getCatalogMapHash, loadMapCatalog, MAPS, resetMapCatalogCache } from '../../src/map/MapSpecs';
 import {
   deleteOpfsMap,
   hasOpfsMap,
@@ -381,6 +381,11 @@ describe('loadV4MapProject: カタログハッシュによる OPFS キャッシ�
   });
 
   it('loadMapCatalog は no-cache で index.json を取得し、refresh で最新ハッシュへ更新する', async () => {
+    // MAPS は同じワーカーの他のテストと共有しているため、差し替えた一覧を元へ戻す
+    const builtin = [...MAPS];
+    onTestFinished(() => {
+      MAPS.splice(0, MAPS.length, ...builtin);
+    });
     let version = 1;
     const fetchMock = vi.fn(async () => {
       const payload = [

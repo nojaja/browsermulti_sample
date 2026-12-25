@@ -24,6 +24,7 @@ import {
   PLACEMENT_BLOCK_METERS,
   type RailStationForm,
   type RoadProfileId,
+  type SidewalkPatternId,
   TERRAIN_CELLS_PER_CHUNK,
   TERRAIN_CELL_METERS,
 } from '../domain/schema/mapSchema';
@@ -311,6 +312,8 @@ export class EditorLayerController {
    * @param patch.kind 線路と駅の切り替え（線路・駅のときだけ使う）
    * @param patch.stationName 駅名
    * @param patch.stationForm 駅の形
+   * @param patch.sidewalkLeft 歩道の種類（始点から終点へ進むときの右手側）
+   * @param patch.sidewalkRight 歩道の種類（同じく左手側）
    * @returns 変更した場合は true
    */
   updateSelectedEdge(patch: {
@@ -324,6 +327,8 @@ export class EditorLayerController {
     kind?: MapEdge['kind'];
     stationName?: string;
     stationForm?: RailStationForm;
+    sidewalkLeft?: SidewalkPatternId;
+    sidewalkRight?: SidewalkPatternId;
   }): boolean {
     if (this.activeLayer !== 'graph' || this.selectedItem?.kind !== 'edge') return false;
     const edgeId = this.selectedItem.id;
@@ -345,6 +350,8 @@ export class EditorLayerController {
       elevationMode: nextElevationMode,
       viaductHeightMeters: nextViaductHeight,
       customHeightMeters: patch.customHeightMeters ?? prevEdge.customHeightMeters,
+      sidewalkLeft: patch.sidewalkLeft ?? prevEdge.sidewalkLeft,
+      sidewalkRight: patch.sidewalkRight ?? prevEdge.sidewalkRight,
       ...(patch.riverWidthMeters === undefined ? {} : { riverWidthMeters: riverWidthOf(patch) }),
       ...(isRailEdge(prevEdge) ? railKindFields({ ...prevEdge, ...definedStationFields(patch) }) : {}),
     };

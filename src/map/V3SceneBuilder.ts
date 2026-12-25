@@ -4,6 +4,7 @@ import { collectCrowRoostCandidates, collectGapRoosts, createCrowPerchFn } from 
 import { sampleSidewalkFrontage } from '../domain/placement/sidewalkFrontage';
 import { planStreetDressing } from '../domain/placement/streetDressing';
 import { type StreetLightPlacement, planStreetLights } from '../domain/placement/streetLights';
+import { type StreetTreePlacement, planStreetTrees } from '../domain/placement/streetTrees';
 import { type BusStopPlacement, planBusStops } from '../domain/road/busStops';
 import { getProjectRoadSurfaces } from '../domain/road/walkSurface';
 import { type MapProject, projectPlayableBounds } from '../domain/schema/mapSchema';
@@ -160,6 +161,30 @@ function sceneBusStops(
 }
 
 /**
+ * マップ全域の街路樹の位置を求め、編集内容が変わるまで再利用する
+ * @param project マップ
+ * @param options シーン構築の指定
+ * @param groundAt 地面の高さ
+ * @param busStops バス停（標識柱を避ける）
+ * @returns 街路樹（公園の木を描かない設定なら空）
+ */
+function sceneStreetTrees(
+  project: MapProject,
+  options: PopulateV3SceneOptions,
+  groundAt: GroundHeightFn,
+  busStops: readonly BusStopPlacement[],
+): StreetTreePlacement[] {
+  if (!options.parkTrees) return [];
+  const cached = options.preview?.cache.streetTrees;
+  if (cached) return cached;
+  const poles = busStops.map((b) => ({ x: b.poleX, y: b.poleY }));
+  const surfaces = project.terrainCells.length > 0 ? getProjectRoadSurfaces(project) : undefined;
+  const trees = planStreetTrees(project, groundAt, poles, surfaces);
+  if (options.preview) options.preview.cache.streetTrees = trees;
+  return trees;
+}
+
+/**
  * カラスの止まり場の候補（陸屋根の屋上・歩道・ビルの間の空き地。visual_update_daytime_tokyo_spec §9.1）
  * @param project マッププロジェクト
  * @param buildings 建物
@@ -218,6 +243,7 @@ export async function populateV3SceneGroup(
   await pause();
   const streetLights = sceneStreetLights(project, options, groundAt);
   const busStops = sceneBusStops(project, options, groundAt);
+  const streetTrees = sceneStreetTrees(project, options, groundAt, busStops);
   // 草・公園の木の影の中の暗さは固定の太陽で焼き、車両・人物の減光は今の太陽で判定する（§10.6）
   const shadowField = sceneShadows(
     worldGroup,
@@ -239,7 +265,7 @@ export async function populateV3SceneGroup(
     shadowField,
     chunkEntries,
     sliceState,
-    envExtra,
+    { ...envExtra, streetTrees },
   );
   addSceneLights(
     worldGroup,
@@ -284,6 +310,7 @@ export async function populateV3SceneGroup(
       tactile: envExtra?.tactile,
       streetLights,
       busStops,
+      streetTrees,
       standbyRoadObjects,
     } satisfies V3StreamSceneCache;
   }
@@ -390,7 +417,14 @@ async function buildSingleChunkFromCache(
     skipGlobalWaterAndWalls: true,
   });
   await maybeYieldToMain(sliceState, STREAM_YIELD_BUDGET_MS);
-  const bucket = splitEnvByChunk(env, cache.streetDressing, cache.tactile, cache.streetLights, cache.busStops).get(key);
+  const bucket = splitEnvByChunk(
+    env,
+    cache.streetDressing,
+    cache.tactile,
+    cache.streetLights,
+    cache.busStops,
+    cache.streetTrees,
+  ).get(key);
   if (bucket) buildChunkEnvGroup(bucket, cache.assets, entry);
   for (const child of entry.group.children) {
     child.userData.v3TerrainOrEnv = true;

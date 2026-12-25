@@ -12,7 +12,7 @@ import {
   MatchRulesEngine,
 } from '../src/game-app/game/rules/GameRules';
 import { formatKillMessage } from '../src/game-app/game/rules/KillMessageFormatter';
-import { computeDefaultVariantIndex, createVehicleActor, type VehicleActor } from '../src/game-app/game/VehicleActor';
+import { createVehicleActor, type VehicleActor } from '../src/game-app/game/VehicleActor';
 import { VehiclePool } from '../src/game-app/game/VehiclePool';
 
 /**
@@ -113,15 +113,6 @@ describe('車両アクターの細部', () => {
     const rail = having((v) => v.isRailVehicle());
     expect(rail).toContain('train');
     expect(having((v) => !v.canBeDamagedByCollision(make('taxi'))).sort()).toEqual([...rail, 'tank'].sort());
-  });
-
-  it('タクシーの色は番号か ID から決め、他の車は 0 番にする', () => {
-    expect([0, 1, 2, 3, -4, 5.9].map((n) => computeDefaultVariantIndex('taxi', 'x', n))).toEqual([0, 1, 2, 0, 1, 2]);
-    expect(computeDefaultVariantIndex('bus', 'x', 2)).toBe(0);
-    // FNV-1a の剰余
-    const byId = ['', 'a', 'b', 'c', 'ab'].map((id) => computeDefaultVariantIndex('taxi', id));
-    expect(byId).toEqual(['', 'a', 'b', 'c', 'ab'].map((id) => computeDefaultVariantIndex('taxi', id, Number.NaN)));
-    expect(byId).toEqual([2166136261, 3826002220, 3876335077, 3859557458, 1294271946].map((h) => h % 3));
   });
 
   it('プールの容量は最も密度の高いバイオームの 4 倍に余裕 24 を足した数にする', () => {

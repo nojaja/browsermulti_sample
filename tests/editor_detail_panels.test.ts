@@ -38,6 +38,7 @@ const BIOMES: BiomeDefinition[] = [
 const ELEV_Z = '#detail-elev-z';
 const OBJ_ROT = '#detail-obj-rot';
 const SPEC_ID = '#meta-spec-id';
+const SIDEWALK_BOTH = '#detail-edge-sidewalk-both';
 const TRAIN = '#meta-spec-train';
 
 let panel: HTMLElement;
@@ -175,6 +176,16 @@ describe('選択中の項目の表示', () => {
     expect(optionsOf('#detail-edge-viaduct-height')).toEqual([['10', '20', '30', '40', '50', '60'], '10']);
   });
 
+  it('両側の歩道は、左右がそろっているときだけその種類を見せる', () => {
+    showDetail({ ...EDGE, sidewalkLeft: 'S2_BOULEVARD', sidewalkRight: 'S2_BOULEVARD' });
+    expect(chosen(SIDEWALK_BOTH)).toBe('S2_BOULEVARD');
+    showDetail({ ...EDGE, sidewalkLeft: 'S2_BOULEVARD', sidewalkRight: 'S1_STANDARD' });
+    const sides = ['both', 'left', 'right'].map((side) => chosen(`#detail-edge-sidewalk-${side}`));
+    expect(sides).toEqual(['', 'S2_BOULEVARD', 'S1_STANDARD']);
+    showDetail({ ...EDGE, edgeKind: 'railway' });
+    expect(panel.querySelector(SIDEWALK_BOTH)).toBeNull();
+  });
+
   it('向きは 0.1 度単位に丸めて見せる', () => {
     showDetail({ ...LAMP, rotationRad: 1 });
     expect(field(OBJ_ROT).value).toBe('57.3');
@@ -213,6 +224,30 @@ describe('選択中の項目の編集', () => {
     ['西の坂', ELEVATION, '#detail-elev-sw', 'true', 'updateSelectedElevation', { slopeWest: true }],
     ['線の描き方', EDGE, '#detail-edge-geometry', 'spline', 'updateSelectedEdge', { geometryType: 'spline' }],
     ['車線数', EDGE, '#detail-edge-profile', 'R1_2L', 'updateSelectedEdge', { roadProfile: 'R1_2L' }],
+    [
+      '両側の歩道',
+      EDGE,
+      SIDEWALK_BOTH,
+      'S2_BOULEVARD',
+      'updateSelectedEdge',
+      { sidewalkLeft: 'S2_BOULEVARD', sidewalkRight: 'S2_BOULEVARD' },
+    ],
+    [
+      '右手側の歩道',
+      EDGE,
+      '#detail-edge-sidewalk-left',
+      'S2_BOULEVARD',
+      'updateSelectedEdge',
+      { sidewalkLeft: 'S2_BOULEVARD' },
+    ],
+    [
+      '左手側の歩道',
+      EDGE,
+      '#detail-edge-sidewalk-right',
+      'S2_BOULEVARD',
+      'updateSelectedEdge',
+      { sidewalkRight: 'S2_BOULEVARD' },
+    ],
     [
       '進行方向',
       { ...EDGE, roadProfile: 'R1_1L' },
@@ -258,6 +293,7 @@ describe('選択中の項目の編集', () => {
     ['区画の役割', { kind: 'tile_cell', bx: 0, by: 0, role: 'park' }, 'select'],
     ['標高', ELEVATION, ELEV_Z],
     ['坂', ELEVATION, '#detail-elev-sn'],
+    ['両側の歩道', EDGE, SIDEWALK_BOTH],
   ])('%sを空欄にしても、何も変えない', (_label, sel, selector) => {
     const { onEdited, ...calls } = showDetail(sel);
     change(selector, '');

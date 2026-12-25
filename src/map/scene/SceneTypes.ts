@@ -6,6 +6,7 @@ import { buildGroundCarriagewayMask } from '../../domain/index';
 import type { ShadowCaster, ShadowField } from '../../domain/placement/projectedShadow';
 import type { StreetDressingPlan, StreetDressingSurfaces } from '../../domain/placement/streetDressing';
 import type { StreetLightPlacement } from '../../domain/placement/streetLights';
+import type { StreetTreePlacement } from '../../domain/placement/streetTrees';
 import type { TactileTile } from '../../domain/placement/tactilePaving';
 import type { BusStopPlacement } from '../../domain/road/busStops';
 import type { SignalPole } from '../../domain/road/signalPoles';
@@ -28,7 +29,7 @@ export interface PopulateV3SceneOptions {
   rooftop?: RooftopOptions;
   /** 窓ガラスの照り返し（visual_update_daytime_tokyo_spec §7.3。省略時は描かない） */
   glassGlare?: boolean;
-  /** 公園の木（visual_update_daytime_tokyo_spec §7.2。省略時は描かない） */
+  /** 公園の木と街路樹（visual_update_daytime_tokyo_spec §7.2。省略時は描かない） */
   parkTrees?: boolean;
   /** のぼり旗・日除け（visual_update_daytime_tokyo_spec §9.2。省略時は描かない） */
   streetDressing?: boolean;
@@ -104,6 +105,7 @@ export interface V3PreviewRoadCache {
 export interface V3PreviewSceneCache extends PreviewDescriptorCache {
   streetLights?: StreetLightPlacement[];
   busStops?: BusStopPlacement[];
+  streetTrees?: StreetTreePlacement[];
   signalPolesByChunk?: Map<string, SignalPole[]>;
   roadCache?: V3PreviewRoadCache;
 }
@@ -120,6 +122,7 @@ export interface V3StreamSceneCache {
   tactile?: TactileTile[];
   streetLights: StreetLightPlacement[];
   busStops: BusStopPlacement[];
+  streetTrees: StreetTreePlacement[];
   standbyRoadObjects: Map<string, THREE.Object3D[]>;
 }
 

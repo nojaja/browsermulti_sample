@@ -204,6 +204,18 @@ describe('駅の線の編集', () => {
     expect(store.getProject().edges[0]).toMatchObject(named);
   });
 
+  it('歩道の種類を片側ずつ変えられ、元に戻せる', () => {
+    const { store, ctrl } = open();
+    ctrl.selectAtWorld(100, 180);
+    const before = store.getProject().edges[1];
+    expect(ctrl.updateSelectedEdge({ sidewalkRight: 'S2_BOULEVARD' })).toBe(true);
+    const lined = { sidewalkLeft: before.sidewalkLeft, sidewalkRight: 'S2_BOULEVARD' };
+    expect(store.getProject().edges[1]).toMatchObject(lined);
+    expect(ctrl.getSelectedItem()).toMatchObject(lined);
+    store.undo();
+    expect(store.getProject().edges[1]).toEqual(before);
+  });
+
   it('道路は駅に変えない', () => {
     const { store, ctrl } = open();
     ctrl.selectAtWorld(100, 180);

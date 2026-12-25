@@ -2,8 +2,7 @@
   "sprite": {
     "slicer": "cook",
     "generateDamaged": true,
-    "bakeUiIcon": true,
-    "variants": ["yellow", "green", "orange"]
+    "bakeUiIcon": true
   },
   "spec": {
     "name": "タクシー",

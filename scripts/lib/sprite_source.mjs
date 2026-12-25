@@ -4,6 +4,7 @@
 //   描画枠 (frame) を指定した場合は立体を XY 中央・Z 下端 (zOffset 層目) に配置する。省略時は立体の外接範囲。
 import fs from 'node:fs';
 import path from 'node:path';
+import { readPaletteColumns, recolorCanvas } from './sprite_palette.mjs';
 import { carveSlices, removeBackground, stripDarkOutline } from './sprite_cook_slicer.mjs';
 import {
   composeFourViewSheet,
@@ -81,6 +82,7 @@ export function resolveSpriteConfig(category, json) {
     hasOutline: Boolean(sprite.hasOutline),
     display: resolveDisplay(json?.display),
     credit: json?.credit ?? null,
+    palette: sprite.palette ?? null,
   };
 }
 
@@ -114,10 +116,11 @@ export function placeSlicesInFrame(slices, frame) {
  * 2×2 4面図からのスライス生成
  * @param {{ width: number, height: number, data: Uint8Array }} sheet 4面図シート
  * @param {ReturnType<typeof resolveSpriteConfig>} config スプライト設定
+ * @param {Map<string, number[]>} [colors] 色違いの対応表（パレットの 1 列。省略時は 4面図の色のまま）
  * @returns {{ sheet: object, sliceW: number, sliceH: number, sliceCount: number }}
  */
-export function buildSlicesFromSheet(sheet, config) {
-  const { slices } = carveRawSlices(sheet, config);
+export function buildSlicesFromSheet(sheet, config, colors = new Map()) {
+  const { slices } = carveRawSlices(sheet, config, colors);
   return config.frame ? placeSlicesInFrame(slices, config.frame) : slices;
 }
 
@@ -125,8 +128,10 @@ export function buildSlicesFromSheet(sheet, config) {
  * 4面図から外接範囲のスライスと、各ビューの切り出し矩形 (シート座標) とビュー (縮尺合わせ後) を求める
  * @param {{ width: number, height: number, data: Uint8Array }} sheet 4面図シート
  * @param {ReturnType<typeof resolveSpriteConfig>} config スプライト設定
+ * @param {Map<string, number[]>} [colors] 色違いの対応表。legacy では減色の後（基準パレットに無い色も使えるように）、
+ *   cook では輪郭の除去の後・陰影の前に塗り替える（どちらも立体の形は元の色のときと変わらない）
  */
-function carveRawSlices(sheet, config) {
+function carveRawSlices(sheet, config, colors = new Map()) {
   if (config.slicer === 'legacy') {
     const rects = measureFourViewRects(sheet);
     const split = splitFourViewSheet(sheet);
@@ -134,12 +139,12 @@ function carveRawSlices(sheet, config) {
     if (issues.length > 0) throw new Error(`4面図の寸法が整合しません: ${issues.join(', ')}`);
     const views = config.hasOutline ? Object.fromEntries(Object.entries(split).map(([k, v]) => [k, stripOuterOutline(v)])) : split;
     const raw = viewsToSlices(views, dims);
-    return { slices: { ...raw, sheet: quantizeCanvas(raw.sheet) }, rects, views, backMirrored: false };
+    return { slices: { ...raw, sheet: recolorCanvas(quantizeCanvas(raw.sheet), colors) }, rects, views, backMirrored: false };
   }
   const opaqueSheet = removeBackground(sheet);
   const rects = measureFourViewRects(opaqueSheet);
   const views = fitViewsToTop(splitFourViewSheet(opaqueSheet));
-  const clean = Object.fromEntries(Object.entries(views).map(([k, v]) => [k, stripDarkOutline(v)]));
+  const clean = Object.fromEntries(Object.entries(views).map(([k, v]) => [k, recolorCanvas(stripDarkOutline(v), colors)]));
   return { slices: carveSlices(clean, { shade: config.shade }), rects, views, backMirrored: true };
 }
 
@@ -573,6 +578,23 @@ export function shouldExportBlueprint(json) {
 }
 
 /**
+ * スプライトのカラーパレットの読み込み
+ * 既定は自分のフォルダの <id>_palette.png。<id>.json の sprite.palette に同じカテゴリの別の ID を書くと、そのパレットを共用する。
+ * @param {string} catDir カテゴリのディレクトリ
+ * @param {string} id スプライトの ID
+ * @param {ReturnType<typeof resolveSpriteConfig>} config スプライト設定
+ * @returns {Map<string, number[]>[]} 列ごとの対応表（パレットが無ければ空）
+ * @throws sprite.palette で指定したパレットが無い場合
+ */
+function readSourcePalette(catDir, id, config) {
+  const owner = config.palette ?? id;
+  const file = path.join(catDir, owner, `${owner}_palette.png`);
+  if (fs.existsSync(file)) return readPaletteColumns(readPng(file));
+  if (config.palette) throw new Error(`${id} の sprite.palette が指すパレットがありません: ${file}`);
+  return [];
+}
+
+/**
  * スプライトソースの走査
  * <root>/<category>/<id>/<id>_4view.png を持つディレクトリを、カテゴリ順・ID 順に列挙する（4面図の無いディレクトリは対象外）。
  * @param {string} root assets_src ディレクトリ
@@ -596,7 +618,9 @@ export function readSpriteSources(root, categories) {
       const json = fs.existsSync(jsonPath) ? JSON.parse(fs.readFileSync(jsonPath, 'utf8')) : undefined;
       const lightsPath = path.join(dir, `${id}_lights.png`);
       const lightsMask = fs.existsSync(lightsPath) ? readPng(lightsPath) : null;
-      sources.push({ category, id, dir, json, config: resolveSpriteConfig(category, json), sheet: readPng(sheetPath), lightsMask });
+      const config = resolveSpriteConfig(category, json);
+      const palette = readSourcePalette(catDir, id, config);
+      sources.push({ category, id, dir, json, config, sheet: readPng(sheetPath), lightsMask, palette });
     }
   }
   return sources;

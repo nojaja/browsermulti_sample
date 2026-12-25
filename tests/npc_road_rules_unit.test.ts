@@ -529,12 +529,12 @@ describe('車道に出た歩行者', () => {
     expect(ped.angle).toBeCloseTo((7 / 16) * Math.PI * 2, 9);
   });
 
-  it('ちょうど 10m 先の歩道まで探し、無ければ向きを変えない', () => {
+  it('ちょうど 22m 先の歩道まで探し、無ければ向きを変えない', () => {
     const near = pedestrian({ angle: 1 });
     decidePedestrianRoadWalk(
       near,
       network(),
-      surfaces(always, (_x, y) => y > 9.99),
+      surfaces(always, (_x, y) => y > 21.99),
       tileMap(1, 1),
       0,
     );
@@ -543,7 +543,7 @@ describe('車道に出た歩行者', () => {
     decidePedestrianRoadWalk(
       far,
       network(),
-      surfaces(always, (_x, y) => y > 10.01),
+      surfaces(always, (_x, y) => y > 22.01),
       tileMap(1, 1),
       0,
     );
