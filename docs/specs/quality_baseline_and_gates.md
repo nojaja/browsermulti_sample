@@ -98,3 +98,19 @@
 - **ドキュメント生成**: `typedoc` / `typedoc-plugin-markdown`（`typedoc.js`・`scripts/typedoc-filter-external-warnings.mjs`）を廃止し、`tsdoc-markdown`（[scripts/generate_docs.mjs](../../scripts/generate_docs.mjs) → `docs/tsdoc-md/README.md`）へ移行した。これにより `minimatch` の互換シムおよび `package.json` の `overrides.minimatch` が不要になった。
 - **フォーマッター**: `@biomejs/biome`（`biome.json`）を廃止し、`oxfmt`（[oxfmt.config.ts](../../oxfmt.config.ts)、`npm run format` / `npm run format:check`）へ移行した。改行コードは OS 差異（Windows `core.autocrlf=true` / Linux CI LF）を吸収するため `process.platform === 'win32' ? 'crlf' : 'lf'` を指定している。
 - **リンター**: `npm run lint` を `eslint . --cache` から `oxlint .`（[.oxlintrc.json](../../.oxlintrc.json)）へ移行した。`jsPlugins` 経由で `eslint-plugin-sonarjs` および `eslint-plugin-jsdoc`（エイリアス `jsdoc-js`）をそのまま利用し、ルール互換性を維持したまま並列実行・キャッシュレス化した。
+
+---
+
+## 6. CI（`qa:ci`）の抜粋化（2026-12-25）
+
+全テストはローカルの `npm run qa` で実行し、GitHub Actions の `npm run qa:ci` は重要箇所の抜粋とする。
+
+| ゲート | `qa` | `qa:ci` |
+|---|---|---|
+| assets:check / v4 マップ生成 / type-check / format:check / lint / depcruise / cpd / build | ○ | ○ |
+| 全テスト＋カバレッジ（`test:ci`） | ○ | － |
+| 重要テスト（`test:ci:core`） | －（`test:ci` に含まれる） | ○ |
+| test:dedup / audit:deps / docs | ○ | － |
+
+- 重要テストは [ciCoreTests.ts](../../tests/setup/ciCoreTests.ts) の一覧で決める。クリーンな環境でだけ壊れやすいもの（生成アセット・マップ配信・台帳）と、壊れると遊べなくなるもの（ワールド・通信・試合開始・描画の組み立て）を選ぶ。
+- CI は全テストを通していないため、マージ・デプロイの前にローカルで `npm run qa` を通す。

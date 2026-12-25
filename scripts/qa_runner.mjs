@@ -5,31 +5,36 @@ import path from 'node:path';
 const LOG_DIR = path.resolve('.cache');
 const LOG_FILE = path.join(LOG_DIR, 'qa-last.log');
 
+/** 全 QA ステップ。ci: true は CI（qa:ci）でも実行し、ci: false はローカル（qa）だけで実行する */
+const STEPS = [
+  { name: 'assets:check', command: 'npm run assets:check', ci: true },
+  { name: 'maps:v4', command: 'node scripts/build_v4_maps.mjs', ci: true },
+  { name: 'type-check', command: 'npm run type-check', ci: true },
+  { name: 'format:check', command: 'npm run format:check', ci: true },
+  { name: 'lint', command: 'npm run lint', ci: true },
+  { name: 'depcruise', command: 'npm run depcruise', ci: true },
+  { name: 'cpd', command: 'npm run cpd', ci: true },
+  { name: 'test:dedup', command: 'npm run test:dedup', ci: false },
+  { name: 'test:ci', command: 'npm run test:ci', ci: false },
+  { name: 'audit:deps', command: 'npm run audit:deps', ci: false },
+  { name: 'build', command: 'npm run build', ci: true },
+  { name: 'docs', command: 'npm run docs', ci: false },
+];
+
+/** CI で全テスト（test:ci）の代わりに実行する重要テスト */
+const CI_TEST_STEP = { name: 'test:ci:core', command: 'npm run test:ci:core' };
+
 /**
  * 実行する QA ステップ定義を生成する
- * @param {boolean} isCi CI モードかどうか（audit:deps を除外）
+ * @param {boolean} isCi CI モードかどうか（重要箇所の抜粋だけを実行する）
  * @returns {Array<{ name: string; command: string }>} ステップ一覧
  */
 function buildSteps(isCi) {
-  const steps = [
-    { name: 'assets:check', command: 'npm run assets:check' },
-    { name: 'maps:v4', command: 'node scripts/build_v4_maps.mjs' },
-    { name: 'type-check', command: 'npm run type-check' },
-    { name: 'format:check', command: 'npm run format:check' },
-    { name: 'lint', command: 'npm run lint' },
-    { name: 'depcruise', command: 'npm run depcruise' },
-    { name: 'cpd', command: 'npm run cpd' },
-    { name: 'test:dedup', command: 'npm run test:dedup' },
-    { name: 'test:ci', command: 'npm run test:ci' },
-  ];
-  if (!isCi) {
-    steps.push({ name: 'audit:deps', command: 'npm run audit:deps' });
-  }
-  steps.push(
-    { name: 'build', command: 'npm run build' },
-    { name: 'docs', command: 'npm run docs' },
-  );
-  return steps;
+  if (!isCi) return STEPS;
+  return STEPS.flatMap((step) => {
+    if (step.name === 'test:ci') return [CI_TEST_STEP];
+    return step.ci ? [step] : [];
+  });
 }
 
 const ANSI_PATTERN = new RegExp(`${String.fromCharCode(0x1b)}\\[[0-9;]*[A-Za-z]`, 'g');
@@ -55,7 +60,7 @@ function extractSummaryLines(stepName, output) {
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
 
-  if (stepName === 'test:ci') {
+  if (stepName.startsWith('test:ci')) {
     return cleanLines.filter(
       (line) =>
         line.startsWith('Test Files ') ||
@@ -137,7 +142,9 @@ async function main() {
         process.stderr.write(result.output);
       }
       console.error(`Full log: ${path.relative(process.cwd(), LOG_FILE)}`);
-      process.exit(result.code);
+      // process.exit は書き込み途中の出力を捨てる（Linux のパイプでは 64KB で切れる）ため、終了コードだけを設定する
+      process.exitCode = result.code;
+      return;
     }
 
     if (!verbose) {
