@@ -209,7 +209,13 @@ Sprite Stacking による3D視覚表現と、Rapier2D によるアーケード�
    * 車道以外の目的地では枠のすぐ外で待つ。そこが車道なら、上の規則で選び直す。
 5. **同期**: 枠はホストが決め、ゲストへ `marker` として送る。`marker` が無い古いリプレイでは、目的地を中心とした `7m` の枠を使う。
 6. 坂道では、枠と光を路面の傾きに合わせる（[terrain_elevation_and_road_draping.md](./terrain_elevation_and_road_draping.md) §8.2）。
-7. 受け入れ条件: `tests/mission_marker_frame.test.ts`・`tests/mission_waiting_spot.test.ts`。
+7. **色**: マーカーと、目的地を指す画面上の矢印は、目的地の種類ごとに同じ色を使う（`missionMarkerKindOf`・`DESTINATION_MARKER_COLORS`）。
+   | 種類 | 対象 | 色 |
+   | :--- | :--- | :--- |
+   | 車を売る（`sell`） | タクシー・バス以外の車両 | ゴールデンイエロー `#FFD447` |
+   | NPC を乗せる（`pickup`） | タクシーの乗車地点、乗客のいないバスの次の停留所 | スカイブルー `#38BDF8` |
+   | NPC を降ろす（`dropoff`） | タクシーの降車地点、乗客のいるバスの次の停留所 | マゼンタ `#FF5CB8` |
+8. 受け入れ条件: `tests/mission_marker_frame.test.ts`・`tests/mission_waiting_spot.test.ts`・`tests/destination_marker_vfx.test.ts`。
 
 ---
 

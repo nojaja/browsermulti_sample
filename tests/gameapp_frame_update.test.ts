@@ -71,9 +71,9 @@ interface FrameAccess {
   chunkRenderer: { updateSeeThrough: Fn } | null;
   v3WorldGroup: THREE.Group | null;
   v3SeeThrough: unknown;
-  v4ChunkStreamer: { update: Fn } | null;
+  v4ChunkStreamer: { dispose?: () => void; update: Fn } | null;
   worldHudRenderer: { sync: Fn } | null;
-  destinationMarkerVfx: { show: Fn; setTransform: Fn; hide: Fn; update: Fn } | null;
+  destinationMarkerVfx: { show: Fn; setTransform: Fn; setKind: Fn; hide: Fn; update: Fn } | null;
   postFx: { update: Fn; render: Fn } | null;
   crowRenderer: { update: Fn } | null;
   pigeonRenderer: { update: Fn } | null;
@@ -214,7 +214,7 @@ describe('GameApp.startGameLoop', () => {
     };
   }
 
-  it('前の FPS 表示を片付け、拍手を鳴らし、隠れた FPS 表示を右上に置いて F3 で切り替える', () => {
+  it('前の FPS 表示を片付け、拍手はまだ鳴らさず、隠れた FPS 表示を右上に置いて F3 で切り替える', () => {
     const app = createApp();
     const cleanup = vi.spyOn(app, 'cleanupFpsOverlay');
     const reset = vi.spyOn(app.audioDirector, 'reset');
@@ -225,7 +225,7 @@ describe('GameApp.startGameLoop', () => {
 
     expect(cleanup).toHaveBeenCalledTimes(1);
     expect(reset).toHaveBeenCalledTimes(1);
-    expect(applause).toHaveBeenCalledTimes(1);
+    expect(applause).not.toHaveBeenCalled();
     const fps = document.querySelector<HTMLElement>('[data-fps-overlay]')!;
     expect(fps.style.display).toBe('none');
     expect(fps.style.top).toBe('8px');
@@ -238,6 +238,27 @@ describe('GameApp.startGameLoop', () => {
     window.dispatchEvent(f3);
     expect(f3.defaultPrevented).toBe(true);
     expect(fps.style.display).toBe('block');
+  });
+
+  it('試合開始の拍手は、開始時の寄りが終わったフレームで 1 回だけ鳴らす', () => {
+    const app = createApp();
+    app.world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    installRenderStubs(app);
+    const loop = manualRaf(app);
+    const applause = vi.spyOn(app.audio, 'playMatchStartApplause');
+    const zooming = vi.spyOn(app.cameraCtrl!, 'isSpawnZooming').mockReturnValue(true);
+    app.startGameLoop();
+    const start = performance.now();
+    loop.frame(start + 20);
+    loop.frame(start + 40);
+    expect(applause).not.toHaveBeenCalled();
+    zooming.mockReturnValue(false);
+    loop.frame(start + 60);
+    zooming.mockReturnValue(true);
+    loop.frame(start + 80);
+    zooming.mockReturnValue(false);
+    loop.frame(start + 100);
+    expect(applause).toHaveBeenCalledTimes(1);
   });
 
   it('ちょうど 1 ティック分の経過で 1 回、ティック番号を 1 から数えて進め、リプレイも同じだけ進める', () => {
@@ -491,7 +512,7 @@ describe('GameApp のカメラ追従と透かし', () => {
 
     app.freeCamera.toggle(50, 60);
     const center = app.freeCamera.getCenter();
-    const streamer = { update: vi.fn() };
+    const streamer = { dispose: vi.fn(), update: vi.fn() };
     app.v4ChunkStreamer = streamer;
     app.updateV3SeeThrough(head, screen, 0.01);
     expect(streamer.update).toHaveBeenCalledWith(center, app.world.elapsedSec, { cullCenter: center, extraArea: null });
@@ -505,7 +526,7 @@ describe('GameApp のカメラ追従と透かし', () => {
     installRenderStubs(app);
     app.v3WorldGroup = new THREE.Group();
     app.v3SeeThrough = {};
-    const streamer = { update: vi.fn() };
+    const streamer = { dispose: vi.fn(), update: vi.fn() };
     app.v4ChunkStreamer = streamer;
     const screen = { screenU: 0.5, screenV: 0.5, fragZ: 0.1, resW: 800, resH: 600, radiusPx: 30, headWorldY: 1 };
     const area = { x: 200, y: 200, radius: 200 };
@@ -528,7 +549,7 @@ describe('GameApp のカメラ追従と透かし', () => {
     installRenderStubs(app);
     app.v3WorldGroup = new THREE.Group();
     app.v3SeeThrough = {};
-    const streamer = { update: vi.fn() };
+    const streamer = { dispose: vi.fn(), update: vi.fn() };
     app.v4ChunkStreamer = streamer;
     p.alive = false;
     app.updateViewCamera(p, null, 0.02, 0, 0);
@@ -548,7 +569,7 @@ describe('GameApp の目的地マーカー同期', () => {
    * @returns 代役
    */
   function installMarker(app: FrameAccess) {
-    const marker = { show: vi.fn(), setTransform: vi.fn(), hide: vi.fn(), update: vi.fn() };
+    const marker = { show: vi.fn(), setTransform: vi.fn(), setKind: vi.fn(), hide: vi.fn(), update: vi.fn() };
     app.destinationMarkerVfx = marker;
     return marker;
   }
@@ -571,6 +592,14 @@ describe('GameApp の目的地マーカー同期', () => {
     app.syncDestinationMarkerVfx(null, 'p1', 0.3);
     expect(marker.hide).not.toHaveBeenCalled();
     expect(marker.update).toHaveBeenLastCalledWith(0.3);
+  });
+
+  it('同じミッションのまま乗車地点から降車地点へ変わったら、マーカーの種類も変える', () => {
+    const app = createApp();
+    const marker = installMarker(app);
+    app.syncDestinationMarkerVfx({ ...mission, mode: 'taxi', phase: 'pickup' }, 'p1', 0.1);
+    app.syncDestinationMarkerVfx({ ...mission, mode: 'taxi', phase: 'driving' }, 'p1', 0.1);
+    expect(marker.setKind.mock.calls).toEqual([['pickup'], ['dropoff']]);
   });
 
   it.each([

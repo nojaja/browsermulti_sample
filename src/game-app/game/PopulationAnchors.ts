@@ -8,7 +8,7 @@ export interface WorldObserver {
 }
 
 /** 補充の基準を持つワールド */
-interface PopulationWorld {
+export interface PopulationWorld {
   readonly players: ReadonlyMap<string, WorldObserver & { alive: boolean }>;
   readonly observer?: WorldObserver | null;
 }

@@ -31,6 +31,8 @@ export abstract class VehicleActor extends WorldActor {
   category: VehicleCategory;
   omega = 0;
   turretAngle: number;
+  /** 砲塔が最後に追従した車体の向き [rad]（followHullWithTurret が使う） */
+  turretHullAngle: number;
   gear: 1 | 2 | 3 = 1;
   driverId: string | null = null;
   sirenActive = false;
@@ -113,6 +115,7 @@ export abstract class VehicleActor extends WorldActor {
     });
     this.category = category;
     this.turretAngle = angle;
+    this.turretHullAngle = angle;
   }
 
   /**
@@ -165,6 +168,7 @@ export abstract class VehicleActor extends WorldActor {
     this.angle = angle;
     this.omega = 0;
     this.turretAngle = angle;
+    this.turretHullAngle = angle;
     this.gear = 1;
     this.hp = maxHp;
     this.maxHp = maxHp;

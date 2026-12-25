@@ -812,3 +812,25 @@ describe('TouchOverlay: 方式・乗車状態ごとのレイアウト', () => {
     expect(kit.reverseBtn.textContent).toBe('↩️ 後進');
   });
 });
+
+describe('TouchOverlay: ゲームパッド操作中の非表示', () => {
+  const HIDDEN = 'is-gamepad-hidden';
+
+  it('ゲームパッドで操作中は隠し、解けたら戻す', () => {
+    const { overlay } = setup('plan_f');
+    overlay.setGamepadInUse(true);
+    expect(overlay.root.classList.contains(HIDDEN)).toBe(true);
+    overlay.setGamepadInUse(false);
+    expect(overlay.root.classList.contains(HIDDEN)).toBe(false);
+  });
+
+  it('攻撃ボタンを押さえている間は隠さず、離した後に隠す', () => {
+    const { overlay, fireBtn } = setup('plan_f');
+    dispatchPointer(fireBtn, 'pointerdown', 1, FIRE_CX, FIRE_CY);
+    overlay.setGamepadInUse(true);
+    expect(overlay.root.classList.contains(HIDDEN)).toBe(false);
+    dispatchPointer(fireBtn, 'pointerup', 1, FIRE_CX, FIRE_CY);
+    overlay.setGamepadInUse(true);
+    expect(overlay.root.classList.contains(HIDDEN)).toBe(true);
+  });
+});

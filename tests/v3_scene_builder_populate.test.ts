@@ -7,6 +7,7 @@ import { elevatedTriangleCasters } from '../src/domain/placement/sunShadowField'
 import { viaductPillarShadowCasters } from '../src/domain/road/viaductShade';
 import { getProjectRoadSurfaces } from '../src/domain/road/walkSurface';
 import { type MapProject, projectPlayableBounds } from '../src/domain/schema/mapSchema';
+import { compactStaticGeometry } from '../src/map/CompactGeometry';
 import { buildProceduralBuildingsMesh } from '../src/map/ProceduralMeshBuilder';
 import { getRoadDecalMaterial, getRoadLineMaterial } from '../src/map/RoadMarkingMaterial';
 import { buildPreviewSceneDescriptor } from '../src/map/V3RuntimeBridge';
@@ -227,6 +228,13 @@ describe('populateV3SceneGroup の構築', () => {
     const project = createTestMapProject({ chunksX: 1, chunksY: 1 });
     const buildings = buildPreviewSceneDescriptor(project).proceduralEnv.buildings;
     /**
+     * メッシュの頂点色
+     * @param mesh メッシュ
+     * @returns 頂点色
+     */
+    const colorsOf = (mesh: THREE.Mesh): number[] =>
+      Array.from((mesh.geometry.getAttribute('color') as THREE.InterleavedBufferAttribute).data.array);
+    /**
      * 建物メッシュと同じ頂点数のメッシュの頂点色
      * @param rooftop 屋上設備を描くか
      * @returns 頂点色
@@ -239,18 +247,20 @@ describe('populateV3SceneGroup の構築', () => {
         rooftop ? { rooftop: { equipment: true, triangleBudget: 6000, parapets: true, aviationLights: false } } : {},
       );
       const expected = buildProceduralBuildingsMesh(buildings, null, null, { roofFinish: rooftop }) as THREE.Mesh;
+      compactStaticGeometry(expected);
       const count = expected.geometry.getAttribute('position').count;
       const found = collect(
         world,
         (o) => o instanceof THREE.Mesh && o.geometry.getAttribute('position')?.count === count,
       ) as THREE.Mesh[];
       expect(found.length).toBeGreaterThan(0);
-      return Array.from(found[0].geometry.getAttribute('color').array);
+      return colorsOf(found[0]);
     };
     const finished = await buildingColors(true);
     expect(finished).not.toEqual(await buildingColors(false));
     const expected = buildProceduralBuildingsMesh(buildings, null, null, { roofFinish: true }) as THREE.Mesh;
-    expect(finished).toEqual(Array.from(expected.geometry.getAttribute('color').array));
+    compactStaticGeometry(expected);
+    expect(finished).toEqual(colorsOf(expected));
   });
 
   it('公園の木は指定したときだけ描く', async () => {
@@ -375,7 +385,7 @@ describe('チャンクの絞り込みとストリーミング', () => {
     expect(cache.standbyRoadObjects.has('1,1')).toBe(false);
   });
 
-  it('キャッシュが無ければ対象外チャンクの道路メッシュも待機させずに解放する', async () => {
+  it('キャッシュの有無によらず、対象外チャンクの道路メッシュも GPU から解放する', async () => {
     const project = parkProject(2, crossRoads(false));
     const dispose = vi.spyOn(THREE.BufferGeometry.prototype, 'dispose');
     await populateV3SceneGroup(new THREE.Group(), project, { chunkKeysFilter: new Set(['0,0']) });
@@ -385,7 +395,8 @@ describe('チャンクの絞り込みとストリーミング', () => {
       chunkKeysFilter: new Set(['0,0']),
       enableStreamCache: true,
     });
-    expect(plain).toBeGreaterThan(dispose.mock.calls.length);
+    expect(plain).toBeGreaterThan(0);
+    expect(dispose).toHaveBeenCalledTimes(plain);
   });
 
   it('キャッシュ経由の追加では対象チャンクの公園の草を描き、地形セルの無いマップには地形を描かない', async () => {
@@ -686,7 +697,7 @@ describe('範囲を絞った信号機・夜の光・環境', () => {
         projectingSigns: [],
       },
     ];
-    const front = { awnings: [], flags: [], entrances: [], signs: [] };
+    const front = { awnings: [], flags: [], entrances: [], signs: [], kickboards: [] };
     const options = { nightLights: true, chunkKeysFilter: new Set(['0,0', '1,0']), preview: previewOptions() };
     addSceneLights(world, project, buildings, flatGround, options, [], entries, front);
     expect(lit.nightGlow?.quads.length).toBeGreaterThan(0);

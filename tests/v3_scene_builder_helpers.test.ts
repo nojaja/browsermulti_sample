@@ -496,23 +496,27 @@ describe('disposeV3ChunkEntry', () => {
     vi.useRealTimers();
   });
 
-  it('道路系（地形・環境でない）オブジェクトを退避し、残りのジオメトリを解放する', () => {
+  it('道路系（地形・環境でない）オブジェクトを退避し、退避する物も含めて GPU の頂点データを解放する', () => {
     const group = new THREE.Group();
     const envMesh = new THREE.Mesh(new THREE.BufferGeometry());
     envMesh.userData.v3TerrainOrEnv = true;
     const roadMesh = new THREE.Mesh(new THREE.BufferGeometry());
     const flagged = new THREE.Mesh(new THREE.BufferGeometry());
     flagged.userData.v3TerrainOrEnv = 'yes';
-    group.add(envMesh, roadMesh, flagged);
+    const trees = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), 1);
+    trees.userData.v3TerrainOrEnv = true;
+    group.add(envMesh, trees, roadMesh, flagged);
+    const instancesDispose = vi.spyOn(trees, 'dispose');
     const envDispose = vi.spyOn(envMesh.geometry, 'dispose');
     const roadDispose = vi.spyOn(roadMesh.geometry, 'dispose');
     const entry: V3ChunkRenderEntry = { cx: 3, cy: 4, centerX: 0, centerY: 0, group, grassGroup: null };
     const standby = new Map<string, THREE.Object3D[]>();
     disposeV3ChunkEntry(entry, standby);
     expect(standby.get('3,4')).toEqual([roadMesh, flagged]);
-    expect(group.children).toEqual([envMesh]);
+    expect(group.children).toEqual([envMesh, trees]);
+    expect(instancesDispose).toHaveBeenCalledTimes(1);
     expect(envDispose).toHaveBeenCalled();
-    expect(roadDispose).not.toHaveBeenCalled();
+    expect(roadDispose).toHaveBeenCalledTimes(1);
   });
 
   it('退避先が無ければ全て解放し、退避する物が無ければ退避先に鍵を作らない', () => {

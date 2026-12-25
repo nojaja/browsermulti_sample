@@ -151,7 +151,7 @@ describe('GameApp のポインタNDC更新とシェーダーウォームアッ�
 });
 
 describe('GameApp の Three.js リソース解放', () => {
-  it('保持している全リソースを解放し、最後に WebGLRenderer を解放する', () => {
+  it('シーンの頂点データと保持している全リソースを解放し、最後に WebGLRenderer と描画コンテキストを手放す', () => {
     const dispose = vi.fn();
     const resources = {
       spriteRenderer: { dispose: dispose.bind(null, 'spriteRenderer') },
@@ -162,11 +162,16 @@ describe('GameApp の Three.js リソース解放', () => {
       searchlight: { dispose: dispose.bind(null, 'searchlight') },
       envRenderTarget: { dispose: dispose.bind(null, 'envRenderTarget') },
       postFx: { dispose: dispose.bind(null, 'postFx') },
-      renderer: { dispose: dispose.bind(null, 'renderer') },
+      renderer: { dispose: dispose.bind(null, 'renderer'), forceContextLoss: dispose.bind(null, 'context') },
     };
+    const mesh = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), 1);
+    mesh.geometry.addEventListener('dispose', () => dispose('geometry'));
+    mesh.addEventListener('dispose', () => dispose('instances'));
+    const scene = new THREE.Scene();
+    scene.add(new THREE.Group().add(mesh));
     const holder: ThreeResourceHolder = {
       ...resources,
-      scene: new THREE.Scene(),
+      scene,
       v3WorldGroup: new THREE.Group(),
       chunkRenderer: new ChunkRenderer(gridMap(['.'])),
     };
@@ -174,7 +179,7 @@ describe('GameApp の Three.js リソース解放', () => {
     disposeThreeResources(holder);
     disposeThreeResources(holder);
 
-    expect(dispose.mock.calls.flat()).toEqual(Object.keys(resources));
+    expect(dispose.mock.calls.flat()).toEqual(['geometry', 'instances', ...Object.keys(resources), 'context']);
     for (const key of [...Object.keys(resources), 'scene', 'v3WorldGroup', 'chunkRenderer']) {
       expect(holder).toHaveProperty(key, null);
     }

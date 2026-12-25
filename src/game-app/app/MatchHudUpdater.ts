@@ -3,6 +3,7 @@ import type { AudioEngine } from '../engine/audio/AudioEngine';
 import { isVehicleRadioAllowed } from '../engine/audio/VehicleMusic';
 import { DESTINATION_MARKER_COLORS } from '../engine/vfx/DestinationMarkerVfx';
 import { PLAYER_CONFIG, VEHICLES } from '../game/constants';
+import { missionMarkerKindOf } from '../game/systems/MissionMarkerFrame';
 import type { VehicleMissionState } from '../game/systems/VehicleMissionSystem';
 import type { VehicleActor, WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
@@ -301,11 +302,12 @@ export class MatchHudUpdater {
     const dy = mission.destY - local.y;
     const angleRad = Math.atan2(dy, dx);
     const dist = Math.hypot(dx, dy);
+    const colorHex = DESTINATION_MARKER_COLORS[missionMarkerKindOf(mission)].primary;
     const ind: RadarIndicator = {
       id: mission.id,
       angleRad,
       distanceMeters: dist,
-      colorHex: DESTINATION_MARKER_COLORS.primary,
+      colorHex,
       isTagTarget: false,
     };
 
@@ -313,7 +315,7 @@ export class MatchHudUpdater {
       const v = this.pointerProjectTmp.set(mission.destX, mission.destZ + 3.2, mission.destY).project(camera);
       const p = computeScreenPointer(v.x, v.y, v.z > 1, w, h, this.pointerTmp);
       if (p.mode === 'onscreen' || p.mode === 'edge') {
-        overlay.pushOutline(DESTINATION_MARKER_COLORS.primary, p);
+        overlay.pushOutline(colorHex, p);
         overlay.end();
         return null;
       }
