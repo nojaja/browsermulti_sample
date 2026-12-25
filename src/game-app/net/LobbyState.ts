@@ -59,27 +59,13 @@ export function applyGuestProfileUpdate(
       ? incoming.name.trim().slice(0, 16)
       : (current.guestName ?? `Guest-${current.peerId}`);
 
+  let systemMessage: string | null = null;
   if (!current.announcedJoin) {
-    return {
-      guestName: nextName,
-      announcedJoin: true,
-      systemMessage: `${nextName} がルームに参加しました。`,
-    };
+    systemMessage = `${nextName} がルームに参加しました。`;
+  } else if (current.guestName && current.guestName !== nextName) {
+    systemMessage = `${current.guestName} が名前を ${nextName} に変更しました。`;
   }
-
-  if (current.guestName && current.guestName !== nextName) {
-    return {
-      guestName: nextName,
-      announcedJoin: true,
-      systemMessage: `${current.guestName} が名前を ${nextName} に変更しました。`,
-    };
-  }
-
-  return {
-    guestName: nextName,
-    announcedJoin: true,
-    systemMessage: null,
-  };
+  return { guestName: nextName, announcedJoin: true, systemMessage };
 }
 
 /**
@@ -106,10 +92,7 @@ export function canAcceptGuestJoin(
   allowMidGameJoin = false,
 ): GuestJoinCheck {
   if (matchInProgress) {
-    if (allowMidGameJoin && activePlayerGuestCount < maxGuests) {
-      return { allowed: true, asSpectator: false };
-    }
-    return { allowed: true, asSpectator: true };
+    return { allowed: true, asSpectator: !allowMidGameJoin || activePlayerGuestCount >= maxGuests };
   }
   if (activePlayerGuestCount >= maxGuests) {
     return {
@@ -176,7 +159,7 @@ export function nextSpectateTargetId(
   direction: 1 | -1,
 ): string | null {
   if (playerIds.length === 0) return null;
-  const idx = currentTargetId ? playerIds.indexOf(currentTargetId) : -1;
+  const idx = playerIds.findIndex((id) => id === currentTargetId);
   if (idx < 0) return playerIds[0];
   const nextIdx = (idx + direction + playerIds.length) % playerIds.length;
   return playerIds[nextIdx];

@@ -6,6 +6,7 @@
  * 各端末ローカルの演出なので、同期はしない。毎フレームの更新は割り当てを行わない。
  */
 
+import { evenPositions } from '../math/cellGrid';
 import { mulberry32 } from '../math/prng';
 import { SHADOW_DIR, SHADOW_LENGTH_PER_METER, type ShadowSunLike } from '../placement/projectedShadow';
 import { BIRD_APPEAR_STAGGER } from './birdSchedule';
@@ -129,7 +130,7 @@ export function selectSpacedRoosts(
   rand: () => number,
 ): CrowRoost[] {
   const order = candidates.map((_, i) => i);
-  for (let i = order.length - 1; i > 0; i--) {
+  for (const i of evenPositions(order.length - 1, 1, -1)) {
     const j = Math.floor(rand() * (i + 1));
     [order[i], order[j]] = [order[j], order[i]];
   }
@@ -183,8 +184,7 @@ export function createCrowFlocks(roosts: readonly CrowRoost[], seed: number): Cr
   const rand = mulberry32(seed ^ 0xc407);
   return roosts.map((_, roost) => {
     const n = CROW_FLOCK_MIN + Math.floor(rand() * (CROW_FLOCK_MAX - CROW_FLOCK_MIN + 1));
-    const birds: CrowBird[] = [];
-    for (let i = 0; i < n; i++) birds.push(createBird(rand));
+    const birds = Array.from({ length: n }, () => createBird(rand));
     return { state: 'perched', roost, birds, dirX: 1, dirY: 0, flightTime: 0, respawnTimer: 0 };
   });
 }
@@ -222,15 +222,6 @@ function takeOff(flock: CrowFlock, roost: CrowRoost, threat: CrowThreat): void {
 }
 
 /**
- * 再出現する止まり場を選ぶ（今の止まり場以外で、周りに車両・人物がいない所）
- * @param flock 群れ
- * @param roosts 止まり場
- * @param findThreat 車両・人物の探索
- * @param rand 乱数
- * @param scratch 探索結果の作業領域
- * @returns 止まり場の番号（無ければ -1）
- */
-/**
  * 別の止まり場から脅威の無い場所をランダムに選ぶ
  * @param currentRoost 現在の止まり場番号
  * @param roosts 止まり場配列
@@ -250,7 +241,7 @@ export function pickClearRespawnRoost(
 ): number {
   const n = roosts.length;
   const start = Math.floor(rand() * n);
-  for (let k = 0; k < n; k++) {
+  for (const k of roosts.keys()) {
     const i = (start + k) % n;
     if (n > 1 && i === currentRoost) continue;
     const r = roosts[i];

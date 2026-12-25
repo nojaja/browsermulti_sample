@@ -9,6 +9,7 @@ import {
 import { VEHICLES, type VehicleCategory } from '../src/game-app/game/constants';
 import type { TrafficFrameCaches } from '../src/game-app/game/npc/traffic/TrafficSteering';
 import type { VehicleActor, WorldState } from '../src/game-app/game/WorldState';
+import { doorExitPoint, runBoarding } from './helpers/boarding';
 import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
@@ -240,9 +241,13 @@ describe('TrafficDriving: 交通の状態処理', () => {
         expect(p.role).toBe('firefighter');
         expect(p.state).toBe('firefighting');
         expect(p.timer).toBe(FIREFIGHTER_SCENE_STAY_SEC);
-        expect(Math.abs(p.x - v.x)).toBeLessThan(1e-6);
       }
-      expect(crew.map((p) => Math.round(p.y - v.y)).sort()).toEqual([-2, 2]);
+      expect(crew.map((p) => p.boarding?.side)).toEqual([1, -1]);
+      for (const [i, p] of crew.entries()) {
+        runBoarding(world, p);
+        const stand = doorExitPoint(v, i === 0 ? 1 : -1);
+        expect(Math.hypot(p.x - stand.x, p.y - stand.y)).toBeLessThan(1e-6);
+      }
     });
 
     it('救急車は停止距離内で救命士 2 名を現場へ向けて降ろす', () => {

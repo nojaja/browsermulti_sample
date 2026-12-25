@@ -1,4 +1,5 @@
 import { VEHICLES } from '../../constants';
+import { angleDiff } from '../../npc/RoadNavigation';
 import type { VehicleActor } from '../../WorldTypes';
 
 /** カプラ（第5輪）とキングピンが接触して再接続する距離 [m]（連結時は車体端が 2.1m 重なるため、OBB接触位置でも届く値にする） */
@@ -8,24 +9,12 @@ export const TRAILER_REATTACH_DISTANCE_METERS = 2.65;
 export const TRAILER_MAX_ARTICULATION_RAD = (82 * Math.PI) / 180;
 
 /**
- * 角度差を [-π, π] 範囲へ正規化する。
- * @param rad 角度 [rad]
- * @returns 正規化された角度 [rad]
- */
-export function normalizeAngleRad(rad: number): number {
-  let a = rad;
-  while (a > Math.PI) a -= Math.PI * 2;
-  while (a < -Math.PI) a += Math.PI * 2;
-  return a;
-}
-
-/**
  * トラクタヘッドのカプラ（第5輪）のワールド座標を算出する。
  * @param tractor トラクタヘッド車両
  * @returns カプラのワールド座標（未対応車両は null）
  */
 export function getTractorCouplerWorldPos(tractor: VehicleActor): { x: number; y: number } | null {
-  const trailerSpec = VEHICLES[tractor.category]?.trailer;
+  const trailerSpec = VEHICLES[tractor.category].trailer;
   if (!trailerSpec) return null;
   const off = trailerSpec.couplerOffsetMeters;
   return {
@@ -41,7 +30,7 @@ export function getTractorCouplerWorldPos(tractor: VehicleActor): { x: number; y
  */
 export function getTrailerKingpinWorldPos(trailer: VehicleActor): { x: number; y: number } | null {
   const spec = VEHICLES[trailer.category];
-  if (!spec?.isTrailer || spec.kingpinOffsetMeters === undefined) return null;
+  if (!spec.isTrailer || spec.kingpinOffsetMeters === undefined) return null;
   const off = spec.kingpinOffsetMeters;
   return {
     x: trailer.x + Math.cos(trailer.angle) * off,
@@ -61,7 +50,7 @@ export function computeInitialTrailerPose(
 ): { x: number; y: number; angle: number } | null {
   const coupler = getTractorCouplerWorldPos(tractor);
   const trailerSpec = VEHICLES[trailerCategory];
-  if (!coupler || trailerSpec?.kingpinOffsetMeters === undefined) return null;
+  if (!coupler || trailerSpec.kingpinOffsetMeters === undefined) return null;
   const kingpinOff = trailerSpec.kingpinOffsetMeters;
   return {
     x: coupler.x - Math.cos(tractor.angle) * kingpinOff,
@@ -108,7 +97,7 @@ export function stepAttachedTrailer(
 ): void {
   const coupler = getTractorCouplerWorldPos(tractor);
   const spec = VEHICLES[trailer.category];
-  if (!coupler || spec?.kingpinOffsetMeters === undefined || spec.axleOffsetMeters === undefined) return;
+  if (!coupler || spec.kingpinOffsetMeters === undefined || spec.axleOffsetMeters === undefined) return;
 
   const kingpinOff = spec.kingpinOffsetMeters;
   const axleOff = spec.axleOffsetMeters;
@@ -118,7 +107,7 @@ export function stepAttachedTrailer(
   const dx = coupler.x - axleX;
   const dy = coupler.y - axleY;
   const rawAngle = Math.hypot(dx, dy) > 1e-5 ? Math.atan2(dy, dx) : trailer.angle;
-  const relAngle = normalizeAngleRad(rawAngle - tractor.angle);
+  const relAngle = angleDiff(rawAngle, tractor.angle);
   const clampedRel = Math.max(-TRAILER_MAX_ARTICULATION_RAD, Math.min(TRAILER_MAX_ARTICULATION_RAD, relAngle));
   const nextAngle = tractor.angle + clampedRel;
 
@@ -152,12 +141,12 @@ export function resolveCouplingPair(
   b: VehicleActor,
 ): { tractor: VehicleActor; trailer: VehicleActor } | null {
   if (a.exploded || b.exploded) return null;
-  const aIsTractor = Boolean(VEHICLES[a.category]?.trailer);
-  const bIsTrailer = Boolean(VEHICLES[b.category]?.isTrailer);
+  const aIsTractor = Boolean(VEHICLES[a.category].trailer);
+  const bIsTrailer = Boolean(VEHICLES[b.category].isTrailer);
   if (aIsTractor && bIsTrailer) return { tractor: a, trailer: b };
 
-  const bIsTractor = Boolean(VEHICLES[b.category]?.trailer);
-  const aIsTrailer = Boolean(VEHICLES[a.category]?.isTrailer);
+  const bIsTractor = Boolean(VEHICLES[b.category].trailer);
+  const aIsTrailer = Boolean(VEHICLES[a.category].isTrailer);
   if (bIsTractor && aIsTrailer) return { tractor: b, trailer: a };
 
   return null;
@@ -209,9 +198,7 @@ export function findReattachableTrailer(
   let best: VehicleActor | null = null;
   let bestDistSq = maxDist * maxDist;
   for (const cand of vehicles) {
-    if (cand.id === tractor.id || cand.exploded || !VEHICLES[cand.category]?.isTrailer || cand.towingTractorId) {
-      continue;
-    }
+    if (cand.exploded || cand.towingTractorId) continue;
     const kingpin = getTrailerKingpinWorldPos(cand);
     if (!kingpin) continue;
     const dx = kingpin.x - coupler.x;

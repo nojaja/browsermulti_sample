@@ -5,6 +5,7 @@ import {
   resolveGraphicsFeatures,
   toPostFxOptions,
   toSceneFeatureOptions,
+  toSpriteRendererOptions,
   toWorldLightOptions,
 } from '../shared/GraphicsFeatures';
 import { createPostFxPipeline } from '../shared/PostFxPipeline';
@@ -17,6 +18,8 @@ import {
   parsePreviewCameraPose,
 } from '../shared/PreviewCameraRig';
 import { GameApp } from './app/GameApp';
+import { createPreviewAudio } from './app/PreviewAudio';
+import { PreviewMobs } from './app/PreviewMobs';
 import { startV3PreviewMode } from './app/V3PreviewRunner';
 import { FpsGraphOverlay } from './ui/FpsMonitor';
 
@@ -34,6 +37,7 @@ if (root) {
     // 描画機能はレビュー用に High 相当を既定とし、?quality=low|medium|high で品質を、?gfx= で個別の機能を切り替える（visual_update_daytime_tokyo_spec §2.3）
     const previewQuality = params.get('quality') ?? 'high';
     const previewFeatures = resolveGraphicsFeatures(previewQuality, parseGfxOverrides(window.location.search));
+    const previewAudio = createPreviewAudio();
     startV3PreviewMode(root, {
       /**
        * カメラリグ生成（アスペクト比を反映して共有インスタンスを返す）
@@ -79,6 +83,20 @@ if (root) {
        * @returns パイプライン（無効・非対応なら null）
        */
       createPostFx: (renderer) => createPostFxPipeline(renderer, toPostFxOptions(previewFeatures), 'noon'),
+      /**
+       * プレイヤー以外の Mob（NPC 車両・歩行者・列車・カラス・ハト）の生成
+       * @param project プレビュー中のマップ
+       * @returns Mob
+       */
+      createMobs: (project) =>
+        new PreviewMobs(project, {
+          sprite: toSpriteRendererOptions(previewFeatures),
+          crowdWave: previewFeatures.crowdWave,
+          cloudShadows: toWorldLightOptions(previewFeatures).cloudShadows,
+          crows: previewFeatures.crows,
+          pigeons: previewFeatures.pigeons,
+          audio: previewAudio,
+        }),
     }).catch((err) => {
       root.innerHTML = `<pre style="color:#ef4444;padding:24px;">Preview Error: ${String(err)}</pre>`;
       console.error(err);

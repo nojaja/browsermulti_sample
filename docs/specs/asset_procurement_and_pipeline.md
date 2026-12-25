@@ -67,7 +67,8 @@
 | :--- | :--- |
 | `assets_src/<category>/<id>/<id>_4view.png` | 2×2 正投影 4 面図（`category` は `vehicles` / `characters` / `props` / `items`）。 |
 | `assets_src/<category>/<id>/<id>.json` | 任意。`sprite`（スライサー・描画枠・差分生成）・`display`（表示サイズの上書き）・`credit`（クレジット）・`spec`（車両のゲームパラメータ）。 |
-| `assets_src/vehicles/<id>/<id>_lights.png` | 任意。車両の灯火マスク（下記）。 |
+| `assets_src/<category>/<id>/<id>_palette.png` | 任意。色違いを定義するカラーパレット（下記）。 |
+| `assets_src/vehicles/<id>/<id>_lights.png` | 任意。車両の灯火と扉の位置のマスク（下記）。 |
 | `assets_src/weapons/<id>.json` | 武器の `spec`。 |
 | `assets_src/config/game.json` / `npc.json` | 爆発・プレイヤー・手配度・NPC などの全体設定（定数名をキーにした JSON）。 |
 
@@ -78,10 +79,23 @@
 | `sprite.slicer` | `cook` | `cook`：SpriteCook 準拠（背景除去 → `TOP` 基準の寸法合わせ → 外周 1px 暗色輪郭を内側の色へ置換 → `TOP ∧ SIDE ∧ (FRONT ∨ 左右反転した BACK)` の Visual-Hull と面別着色・高さ陰影 `shade`）。`legacy`：blueprint から書き出したソース用（従来の `viewsToSlices` ＋ 基準パレット量子化。現行スライスとバイト一致）。 |
 | `sprite.frame` | なし（立体の外接範囲） | 描画枠 `{ sliceW, sliceH, sliceCount, zOffset }`。立体を XY 中央・Z の `zOffset` 層目から配置する。 |
 | `sprite.bakeUiIcon` / `hasOutline` | `false` | UI アイコンの事前ベイク・外周輪郭の除去（車両の黒焦げ差分は全車両で生成。破損差分は廃止）。 |
+| `sprite.palette` | なし（自分の `<id>_palette.png`） | 同じカテゴリの別の ID のパレットを共用する（倒れ姿 `ped_casual_downed` が立ち姿 `ped_casual` のパレットを使うなど）。 |
 | `display` | なし（絵のピクセル数） | 表示サイズの上書き `{ widthMeters?, lengthMeters?, heightMeters? }`。省略時は `1px = 0.1m`・1 スライス = 高さ 1px（人物・プロップ・アイテムはカテゴリ固有の表示幅）。 |
 | `credit` | Project Team / Original | 台帳 `assets_manifest.csv` と `credits.json` へ出力する作者・ライセンス・帰属表示要否・出典 URL。 |
 | `spec` | — | 車両のゲームパラメータ（`VehicleSpec`。色は `"#rrggbb"`、無限大は `null`）。物理判定の寸法はここの `widthMeters` 等を使う。 |
 | `spec.music` | なし（流さない） | 車両の周囲に流す BGM（宣伝トラックの宣伝曲など。下記）。 |
+
+カラーパレット `<id>_palette.png`（色違い）:
+
+* 1 画素 = 1 色。**縦方向に色（行）を並べ、左端の列に 4 面図で使っている元の色**、2 列目以降に色違いの色を置く。
+* **列を足すと、その分だけ色違いが増える**。コード・JSON の変更は要らない（`npm run assets:generate` で反映する）。
+* 色違いの列の透明画素は「元の色のまま」。パレットの行に無い色も元の色のまま。左端の列に透明・同じ色があるとエラーにする。
+* 塗り替えは `legacy` では減色の後（基準パレットに無い色も使える）、`cook` では輪郭の除去の後・陰影の前に行う。立体の形・灯火・扉の位置は変わらない。
+* 列 n（左端が 0）を `<id>_c<n>` として出力し（車両は黒焦げ差分も）、元のスプライトの atlas メタに列数 `paletteColumns` を書く。
+* 人物の歩行の脚は全員共通の絵のため、atlas メタの `partColors` に従って合成時に塗り替える。脚の色 `#1e293b`（明）・`#0f172a`（暗）もパレットの行に入れる。手・武器は共通の絵のまま塗り替えないため、肌の色はパレットに入れない。
+* 色は同期される数値 ID から決定論的に選び、全端末で同じ色にする（`src/game-app/game/ActorLook.ts`）。どの列も同じ割合で出る。
+* 現在の色数: 一般市民は `ped_casual`・`ped_suit` とも 10 色（救急隊員・消防士・反社勢などは左端の列だけを使う）、軽トラ `kei_truck` は黒・白の 2 色、タクシー `taxi` は橙・黄・緑の 3 色。
+* タクシーの 4 面図は、使う色がいちばん多い橙（市松模様の帯）を元にする。側面の小さな点（4 画素）は、緑の車体だけ帯と違う色になるため、帯の白 `#f2f2ee` とは 1 段階違う `#f2f2ef` で描く。描き直すときも同じ色にまとめない。
 
 車両の周囲 BGM `spec.music`:
 
@@ -121,11 +135,31 @@
   * 回転灯には点灯パターン `pattern: 'flash' | 'rotate'` が付く。
   * ゲームはこれに表示サイズを掛けて置く（`src/game-app/engine/lighting/VehicleLights.ts`）。
 
+車両の扉の位置（同じ `<id>_lights.png` に塗る）:
+
+* 色は次の 2 種類。灯火の色と同じく、半透明の画素は無視する。
+  * 緑（G ≥ 200、R・B ≤ 80）: 乗員用の扉（運転席・助手席・後席など）
+  * シアン（G・B ≥ 200、R ≤ 80）: 乗客専用の扉（バスなど）
+* 塗る面で、扉の付く側が決まる。`FRONT` は `TOP` に塗った扉の高さだけに使い、`BACK` の塗りは使わない。
+  * `SIDE`: 左右両側に同じ位置の扉を置く（ふつうの車はこちら）。
+  * `TOP`: 塗った側だけに置く（片側にしか無い扉）。灯火と同じく前方が下・**左が車体の右側**で、車体の端に寄せて塗る。
+* 塗りの前端がヒンジ、前後の長さが扉の長さになる。
+* **高さ**は、絵に描かれた扉の下端から上端までを塗って決める。
+  * `SIDE` に塗った扉: 1 枚ごとの塗りの縦の範囲が、そのまま扉の下端・上端になる。
+  * `TOP` に塗った扉: `TOP` には高さが無いため、`FRONT` の同じ側（**左が車体の右側**）の端へ、同じ色で縦の範囲を塗る。同じ側・同じ色の扉は同じ高さになる。
+  * `TOP` に塗って `FRONT` に塗らなかった扉は、下端 0.25m・上端 0.67m とする。
+* 前後に連続する塗りを 1 枚とする。**前後に並ぶ扉は 1px 以上空けて塗る**。
+* 1 台につき 2〜6 枚。右側でいちばん前の緑が運転席の扉になる。枚数が範囲外、または右側に緑が無いときは `assets:data` がエラーにする。
+* 結果は `assets:data` が `vehicles.json` の `doors`（先頭が運転席。1 枚ずつ `"right 2.1 0.8 0.9 2 crew"` ＝ 側・前端の前後位置 [m]・長さ [m]・下端 [m]・上端 [m]・種類。高さを塗っていない扉は下端・上端を省く）へ出力する。
+* 塗りが無い車両（戦車・装甲車など、絵に扉の無いもの）は、全長から決めた左右 1 枚ずつ（高さは下端 0.25m・上端 0.67m）とする。
+* 使い方（どの扉から乗り降りするか）は [player_controls.md](./player_controls.md) §5.5 を参照。
+
 npm スクリプト:
 
 | スクリプト | 処理 |
 | :--- | :--- |
 | `assets:generate` | スプライト（`assets_src/<category>/<id>/`）・人物パーツ差分・効果音・地形テクスチャ・VFX・アトラスメタ・台帳を生成（旧名 `assets:build`）。 |
+| `assets:check` | `public/assets/` が現在のソースから `assets:generate` で作られたものかを確かめ、違えば変わった入力を表示して失敗する（`npm run qa` の最初に実行）。`public/assets/` は Git 管理外で、ブランチを切り替えても前の生成物が残るため。比較用のハッシュは `assets:generate` が `.cache/assets-fingerprint.json` に記録する。 |
 | `assets:bgm` | `assets_src/bgm/*.mp3` を基準曲のラウドネスへ揃えて `.ogg` 化（旧名 `build:bgm`）。 |
 | `assets:models` | Kenney ZIP の GLB をキット別サブディレクトリ `models/<kit>/` とテクスチャ `models/<kit>/Textures/` へ出力し `asset-manifest.json` を生成。参照されない古いモデルは削除する（旧名 `build:assets`）。 |
 | `assets:data` | ゲームパラメータを `src/game-app/game/data/*.json` へ集約（`dev` / `build` / `type-check` の前とテスト開始時に自動実行）。ゲームはビルド時に import する。 |

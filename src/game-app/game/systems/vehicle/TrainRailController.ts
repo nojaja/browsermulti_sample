@@ -1,6 +1,8 @@
+import type { StationZones } from '../../../../domain/rail/trainStations';
 import {
   findRailTrackById,
   isOutsideSafeArea,
+  type RailSpawnState,
   type RailTrack,
   resolveRailSpawn,
 } from '../../../../domain/rail/trainTracks';
@@ -12,6 +14,9 @@ import type { IWorldState as WorldState } from '../../WorldTypes';
 const STATION_STOP_SEC = 3.0;
 /** 開放線のセーフエリア内終点へ接近した際に ATOS チャイムを鳴らす手前距離（m） */
 const TERMINAL_APPROACH_DIST = 45;
+
+/** 駅の入口・出口の区画 */
+type StationGates = Pick<StationZones, 'entry' | 'exit'>;
 
 /**
  * 列車位置が矩形領域の内側に含まれるか判定する。
@@ -25,6 +30,32 @@ const TERMINAL_APPROACH_DIST = 45;
  */
 function isTrainInRect(train: RailVehicle, r: { x: number; y: number; w: number; h: number }): boolean {
   return train.x >= r.x && train.x <= r.x + r.w && train.y >= r.y && train.y <= r.y + r.h;
+}
+
+/**
+ * 列車の向きに合わせた駅の入口・出口を返す（区画の並びと逆向きに走る列車では入れ替わる）。
+ * @param train 列車エンティティ
+ * @param station 駅の区画
+ * @returns 入口と出口
+ */
+function gatesForTrain(train: RailVehicle, station: StationGates): StationGates {
+  const { entry, exit } = station;
+  const along = (exit.x - entry.x) * Math.cos(train.angle) + (exit.y - entry.y) * Math.sin(train.angle);
+  return along < 0 ? { entry: exit, exit: entry } : { entry, exit };
+}
+
+/** 駅に停まる列車とみなす、線路との向きのずれの余弦の下限（約 45 度） */
+const STATION_HEADING_MIN_COS = 0.7;
+
+/**
+ * 列車が駅のある線路を走っているか（交差する別の路線の列車を停めない。rail_station §5）
+ * @param train 列車エンティティ
+ * @param station 駅の区画
+ * @returns 駅に停まる列車なら true
+ */
+function runsAlongStation(train: RailVehicle, station: Pick<StationZones, 'heading'>): boolean {
+  if (station.heading === undefined) return true;
+  return Math.abs(Math.cos(train.angle - station.heading)) >= STATION_HEADING_MIN_COS;
 }
 
 /**
@@ -153,16 +184,18 @@ export class TrainRailController {
    */
   private updateTrainStationPhase(train: RailVehicle): void {
     for (const st of this.world.map.trainStations) {
+      if (!runsAlongStation(train, st)) continue;
+      const { entry, exit } = gatesForTrain(train, st);
       if (isTrainInRect(train, st.stop) && train.stationPhase === 'entry') {
         train.stationPhase = 'platform';
         train.stationTimer = STATION_STOP_SEC;
         train.speed = 0;
         train.currentStationId = st.id;
-      } else if (isTrainInRect(train, st.entry) && train.stationPhase === 'cruise') {
+      } else if (isTrainInRect(train, entry) && train.stationPhase === 'cruise') {
         train.stationPhase = 'entry';
         train.currentStationId = st.id;
         train.approachChimeSeq++;
-      } else if (isTrainInRect(train, st.exit) && (train.stationPhase === 'exit' || train.stationPhase === 'entry')) {
+      } else if (isTrainInRect(train, exit) && (train.stationPhase === 'exit' || train.stationPhase === 'entry')) {
         train.stationPhase = 'cruise';
         train.currentStationId = null;
       }
@@ -193,11 +226,35 @@ export class TrainRailController {
       return;
     }
 
-    if (isOutsideSafeArea(wp.x, wp.y, this.world.map.playableBounds)) {
+    const outside = isOutsideSafeArea(wp.x, wp.y, this.world.map.playableBounds);
+    const paired = this.world.map.railTracks?.find((t) => t.id === track.pairedTrackId);
+    if (paired) {
+      this.finishPairedTrack(train, track, paired, outside);
+    } else if (outside) {
       this.respawnOpenLineTrain(train, track);
     } else {
       this.turnAroundAtTerminal(train, track);
     }
+  }
+
+  /**
+   * 上り・下りの組になる線路の終点に着いた列車を、次に走る線路の始点へ移す。
+   * セーフエリア内の終点では相手の線路へ移って折り返し、エリア外では、始点もエリア外なら同じ線路を走り直す。
+   * @param train 列車エンティティ
+   * @param track 走り終えた線路
+   * @param paired 組になる相手の線路
+   * @param outside 終点がセーフエリアの外か
+   */
+  private finishPairedTrack(train: RailVehicle, track: RailTrack, paired: RailTrack, outside: boolean): void {
+    const [start] = track.points;
+    const loops = outside && isOutsideSafeArea(start.x, start.y, this.world.map.playableBounds);
+    const next = loops ? track : paired;
+    train.trackId = next.id;
+    this.placeTrainAtSpawn(train, next, { startIndex: 0, nextWaypointIndex: 1, direction: 1 });
+    if (outside) return;
+    const [from, to] = next.points;
+    train.angle = Math.atan2(to.y - from.y, to.x - from.x);
+    this.stopAtTerminal(train, `${next.id}_terminal_1`);
   }
 
   /**
@@ -249,7 +306,17 @@ export class TrainRailController {
         ? { startIndex: 0, nextWaypointIndex: 1, direction: 1 as const }
         : { startIndex: n - 1, nextWaypointIndex: n - 2, direction: -1 as const }
       : resolveRailSpawn(track, bounds);
-    const pt = wps[spawn.startIndex];
+    this.placeTrainAtSpawn(train, track, spawn);
+  }
+
+  /**
+   * 列車を線路の出発位置へ置き、走り始めの状態にする。
+   * @param train 列車エンティティ
+   * @param track 路線定義
+   * @param spawn 出発位置と進行方向
+   */
+  private placeTrainAtSpawn(train: RailVehicle, track: RailTrack, spawn: RailSpawnState): void {
+    const pt = track.points[spawn.startIndex];
     train.x = pt.x;
     train.y = pt.y;
     train.elevationZ = pt.z;
@@ -269,10 +336,19 @@ export class TrainRailController {
     train.direction = (train.direction * -1) as 1 | -1;
     train.waypointIndex += train.direction;
     train.angle += Math.PI;
+    this.stopAtTerminal(train, `${track.id}_terminal_${train.waypointIndex}`);
+  }
+
+  /**
+   * 折り返した列車を終点で停車させる。
+   * @param train 列車エンティティ
+   * @param stationId 終点の駅 ID
+   */
+  private stopAtTerminal(train: RailVehicle, stationId: string): void {
     train.stationPhase = 'platform';
     train.stationTimer = STATION_STOP_SEC;
     train.speed = 0;
-    train.currentStationId = `${track.id}_terminal_${train.waypointIndex}`;
+    train.currentStationId = stationId;
     train.terminalApproachNotified = false;
   }
 

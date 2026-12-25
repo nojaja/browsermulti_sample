@@ -35,6 +35,18 @@ export interface V4MapFsAdapter {
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
+/** 同時に書き込むチャンクの数 */
+const WRITE_BATCH_SIZE = 16;
+
+/**
+ * フォルダの中のパスに付く接頭辞
+ * @param relDir フォルダ
+ * @returns 末尾が / のパス
+ */
+function dirPrefix(relDir: string): string {
+  return relDir.endsWith('/') ? relDir : `${relDir}/`;
+}
+
 /**
  * テスト環境および OPFS 非対応環境向けのインメモリ FS アダプタ
  */
@@ -54,27 +66,17 @@ export class InMemoryMapFsAdapter implements V4MapFsAdapter {
 
   /** @inheritdoc */
   async listSubDirs(relDir: string): Promise<string[]> {
-    const prefix = relDir.endsWith('/') ? relDir : `${relDir}/`;
-    const dirs = new Set<string>();
-    for (const key of this.files.keys()) {
-      if (!key.startsWith(prefix)) continue;
-      const rest = key.slice(prefix.length);
-      const slashAt = rest.indexOf('/');
-      if (slashAt > 0) {
-        dirs.add(rest.slice(0, slashAt));
-      }
-    }
-    return Array.from(dirs).sort();
+    const prefix = dirPrefix(relDir);
+    const inside = [...this.files.keys()].filter((key) => key.startsWith(prefix));
+    // 直下のファイル（区切りが無いもの）は含めない
+    const dirs = inside.map((key) => key.slice(prefix.length).split('/')).filter((parts) => parts.length > 1);
+    return [...new Set(dirs.map(([name]) => name))].sort();
   }
 
   /** @inheritdoc */
   async deleteDir(relDir: string): Promise<void> {
-    const prefix = relDir.endsWith('/') ? relDir : `${relDir}/`;
-    for (const key of Array.from(this.files.keys())) {
-      if (key.startsWith(prefix)) {
-        this.files.delete(key);
-      }
-    }
+    const prefix = dirPrefix(relDir);
+    for (const key of [...this.files.keys()].filter((path) => path.startsWith(prefix))) this.files.delete(key);
   }
 }
 
@@ -96,6 +98,15 @@ interface OpfsDirectoryHandleLike extends OpfsHandleLike {
 }
 
 /**
+ * ブラウザの保存領域を返す
+ * @returns 保存領域（無い環境では undefined）
+ */
+function browserStorage(): { getDirectory?: () => Promise<OpfsDirectoryHandleLike> } | undefined {
+  const nav = globalThis.navigator as unknown as { storage?: ReturnType<typeof browserStorage> } | undefined;
+  return nav?.storage;
+}
+
+/**
  * ブラウザ標準の OPFS (`navigator.storage.getDirectory()`) を利用するアダプタ
  */
 class BrowserOpfsMapFsAdapter implements V4MapFsAdapter {
@@ -106,18 +117,8 @@ class BrowserOpfsMapFsAdapter implements V4MapFsAdapter {
    * @returns ルートディレクトリハンドル
    */
   private getRoot(): Promise<OpfsDirectoryHandleLike> {
-    if (!this.rootPromise) {
-      const storage = (
-        globalThis.navigator as unknown as {
-          storage?: { getDirectory?: () => Promise<OpfsDirectoryHandleLike> };
-        }
-      )?.storage;
-      if (!storage?.getDirectory) {
-        return Promise.reject(new Error('OPFS is not supported in this environment'));
-      }
-      this.rootPromise = storage.getDirectory();
-    }
-    return this.rootPromise;
+    this.rootPromise ??= browserStorage()?.getDirectory?.() ?? null;
+    return this.rootPromise ?? Promise.reject(new Error('OPFS is not supported in this environment'));
   }
 
   /**
@@ -201,21 +202,12 @@ const fallbackMemoryAdapter = new InMemoryMapFsAdapter();
 const browserAdapter = new BrowserOpfsMapFsAdapter();
 
 /**
- * ブラウザの OPFS API が利用可能か判定する
- * @returns 利用可能な場合 true
- */
-function hasBrowserOpfs(): boolean {
-  const nav = globalThis.navigator as { storage?: { getDirectory?: unknown } } | undefined;
-  return typeof nav?.storage?.getDirectory === 'function';
-}
-
-/**
  * 現在の実行環境に応じた OPFS ストレージアダプタを返す
  * @returns V4MapFsAdapter インスタンス
  */
 export function getV4MapStorageAdapter(): V4MapFsAdapter {
   if (customAdapter) return customAdapter;
-  return hasBrowserOpfs() ? browserAdapter : fallbackMemoryAdapter;
+  return browserStorage()?.getDirectory ? browserAdapter : fallbackMemoryAdapter;
 }
 
 /**
@@ -271,9 +263,11 @@ async function writeV4PartsToOpfs(
   const fs = getV4MapStorageAdapter();
   const base = mapBaseDir(mapId, scope);
   await fs.writeFile(`${base}/meta.json`, textEncoder.encode(JSON.stringify(meta)));
-  const batchSize = 16;
-  for (let i = 0; i < chunks.length; i += batchSize) {
-    const batch = chunks.slice(i, i + batchSize);
+  const batches = Array.from({ length: Math.ceil(chunks.length / WRITE_BATCH_SIZE) }, (_, i) =>
+    chunks.slice(i * WRITE_BATCH_SIZE, (i + 1) * WRITE_BATCH_SIZE),
+  );
+  let done = 0;
+  for (const batch of batches) {
     await Promise.all(
       batch.map((chunk) =>
         fs.writeFile(
@@ -282,7 +276,8 @@ async function writeV4PartsToOpfs(
         ),
       ),
     );
-    onProgress?.(Math.min(chunks.length, i + batch.length), chunks.length);
+    done += batch.length;
+    onProgress?.(done, chunks.length);
   }
   return meta;
 }
@@ -321,9 +316,18 @@ export async function extractTarGzToOpfs(
  * @returns 保存されたメタデータ
  */
 export async function saveProjectToOpfs(project: MapProject, scope: OpfsMapScope = 'custom'): Promise<V4MapMeta> {
-  const mapId = project.spec.id || project.id || 'untitled';
   const { meta, chunks } = splitMapProjectToV4(project);
-  return writeV4PartsToOpfs(mapId, meta, chunks, scope);
+  return writeV4PartsToOpfs(meta.id, meta, chunks, scope);
+}
+
+/**
+ * 保存した JSON を読み込む
+ * @param path ファイルのパス
+ * @returns 内容（ファイルが無ければ null）
+ */
+async function readJson<T>(path: string): Promise<T | null> {
+  const bytes = await getV4MapStorageAdapter().readFile(path);
+  return bytes ? (JSON.parse(textDecoder.decode(bytes)) as T) : null;
 }
 
 /**
@@ -333,9 +337,7 @@ export async function saveProjectToOpfs(project: MapProject, scope: OpfsMapScope
  * @returns メタデータ（存在しない場合は null）
  */
 export async function loadV4MetaFromOpfs(mapId: string, scope: OpfsMapScope = 'cache'): Promise<V4MapMeta | null> {
-  const bytes = await getV4MapStorageAdapter().readFile(`${mapBaseDir(mapId, scope)}/meta.json`);
-  if (!bytes) return null;
-  return JSON.parse(textDecoder.decode(bytes)) as V4MapMeta;
+  return readJson<V4MapMeta>(`${mapBaseDir(mapId, scope)}/meta.json`);
 }
 
 /**
@@ -352,11 +354,40 @@ export async function loadV4ChunkFromOpfs(
   cy: number,
   scope: OpfsMapScope = 'cache',
 ): Promise<V4MapChunkData | null> {
-  const bytes = await getV4MapStorageAdapter().readFile(
-    `${mapBaseDir(mapId, scope)}/chunks/${formatV4ChunkKey(cx, cy)}.json`,
+  return readJson<V4MapChunkData>(`${mapBaseDir(mapId, scope)}/chunks/${formatV4ChunkKey(cx, cy)}.json`);
+}
+
+/**
+ * マップの 1 軸で、中心から半径までに掛かるチャンクの番号
+ * @param count その軸のチャンク数
+ * @param center 中心 [m]
+ * @param radius 半径 [m]
+ * @returns チャンクの番号
+ */
+function chunkIndicesInRange(count: number, center: number, radius: number): number[] {
+  const first = Math.floor((center - radius) / CHUNK_METERS);
+  const last = Math.floor((center + radius) / CHUNK_METERS);
+  return Array.from({ length: count }, (_, i) => i).filter((i) => i >= first && i <= last);
+}
+
+/**
+ * 列と行の組み合わせのチャンクを OPFS から読み込む（行ごと。保存されていないチャンクは除く）
+ * @param mapId マップ ID
+ * @param columns チャンク X の番号
+ * @param rows チャンク Y の番号
+ * @param scope 参照先スコープ
+ * @returns チャンクデータ配列
+ */
+async function loadChunkGrid(
+  mapId: string,
+  columns: readonly number[],
+  rows: readonly number[],
+  scope: OpfsMapScope,
+): Promise<V4MapChunkData[]> {
+  const loaded = await Promise.all(
+    rows.flatMap((cy) => columns.map((cx) => loadV4ChunkFromOpfs(mapId, cx, cy, scope))),
   );
-  if (!bytes) return null;
-  return JSON.parse(textDecoder.decode(bytes)) as V4MapChunkData;
+  return loaded.filter((chunk): chunk is V4MapChunkData => chunk !== null);
 }
 
 /**
@@ -378,22 +409,10 @@ export async function loadV4ChunksInRangeFromOpfs(
   const meta = await loadV4MetaFromOpfs(mapId, scope);
   if (!meta) return null;
 
-  const minCx = Math.max(0, Math.floor((centerX - radiusMeters) / CHUNK_METERS));
-  const maxCx = Math.min(meta.spec.chunksX - 1, Math.floor((centerX + radiusMeters) / CHUNK_METERS));
-  const minCy = Math.max(0, Math.floor((centerY - radiusMeters) / CHUNK_METERS));
-  const maxCy = Math.min(meta.spec.chunksY - 1, Math.floor((centerY + radiusMeters) / CHUNK_METERS));
-
-  const tasks: Promise<V4MapChunkData | null>[] = [];
-  for (let cy = minCy; cy <= maxCy; cy++) {
-    for (let cx = minCx; cx <= maxCx; cx++) {
-      tasks.push(loadV4ChunkFromOpfs(mapId, cx, cy, scope));
-    }
-  }
-  const loaded = await Promise.all(tasks);
-  return {
-    meta,
-    chunks: loaded.filter((c): c is V4MapChunkData => c !== null),
-  };
+  const { chunksX, chunksY } = meta.spec;
+  const columns = chunkIndicesInRange(chunksX, centerX, radiusMeters);
+  const rows = chunkIndicesInRange(chunksY, centerY, radiusMeters);
+  return { meta, chunks: await loadChunkGrid(mapId, columns, rows, scope) };
 }
 
 /**
@@ -403,15 +422,9 @@ export async function loadV4ChunksInRangeFromOpfs(
  * @param scope 参照先スコープ
  * @returns チャンクデータ配列
  */
-async function loadAllChunksFromOpfs(mapId: string, meta: V4MapMeta, scope: OpfsMapScope): Promise<V4MapChunkData[]> {
-  const tasks: Promise<V4MapChunkData | null>[] = [];
-  for (let cy = 0; cy < meta.spec.chunksY; cy++) {
-    for (let cx = 0; cx < meta.spec.chunksX; cx++) {
-      tasks.push(loadV4ChunkFromOpfs(mapId, cx, cy, scope));
-    }
-  }
-  const loaded = await Promise.all(tasks);
-  return loaded.filter((c): c is V4MapChunkData => c !== null);
+function loadAllChunksFromOpfs(mapId: string, meta: V4MapMeta, scope: OpfsMapScope): Promise<V4MapChunkData[]> {
+  const [columns, rows] = [meta.spec.chunksX, meta.spec.chunksY].map((n) => Array.from({ length: n }, (_, i) => i));
+  return loadChunkGrid(mapId, columns, rows, scope);
 }
 
 /**

@@ -109,7 +109,7 @@ describe('applyHeightHaze（霧へ高さのかすみを反映）', () => {
 });
 
 const PREVIEW_RUNNER_SRC = 'src/game-app/app/V3PreviewRunner.ts';
-const GAME_APP_SRC = 'src/game-app/app/GameApp.ts';
+const GAME_APP_SRC = 'src/game-app/app/GameSceneRuntime.ts';
 
 describe('ゲーム本体・プレビューへの配線（ソース検査）', () => {
   it('太陽光の位置は computeSunLightPosition で決め、固定値を使わない', async () => {

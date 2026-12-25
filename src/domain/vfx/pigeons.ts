@@ -188,8 +188,7 @@ export function createPigeonFlocks(roosts: readonly CrowRoost[], seed: number): 
   const rand = mulberry32(seed ^ 0x51ce);
   return roosts.map((roost, i) => {
     const n = PIGEON_FLOCK_MIN + Math.floor(rand() * (PIGEON_FLOCK_MAX - PIGEON_FLOCK_MIN + 1));
-    const birds: PigeonBird[] = [];
-    for (let k = 0; k < n; k++) {
+    const birds = Array.from({ length: n }, () => {
       const b: PigeonBird = {
         x: 0,
         y: 0,
@@ -206,8 +205,8 @@ export function createPigeonFlocks(roosts: readonly CrowRoost[], seed: number): 
         phase: rand(),
       };
       placeBird(b, roost, rand);
-      birds.push(b);
-    }
+      return b;
+    });
     return { state: 'present', roost: i, birds, respawnTimer: 0 };
   });
 }

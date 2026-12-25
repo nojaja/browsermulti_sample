@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PLAYER_COLORS } from '../src/game-app/game/config/gameConfig';
 import { InputAction } from '../src/game-app/input/InputManager';
+import { stepUntilAlighted, stepUntilSeated } from './helpers/boarding';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 describe('WorldState (車両乗降・戦闘・手配度・Bot)', () => {
@@ -21,8 +22,7 @@ describe('WorldState (車両乗降・戦闘・手配度・Bot)', () => {
 
     // 乗車アクション
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
-    world.step(1 / 60);
-    expect(p1.vehicleId).toBe(car.id);
+    stepUntilSeated(world, p1, car);
     expect(car.driverId).toBe('p1');
 
     // 一度キーを離してから降車アクション
@@ -30,7 +30,7 @@ describe('WorldState (車両乗降・戦闘・手配度・Bot)', () => {
     world.step(1 / 60);
     world.applyInput('p1', { seq: 3, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
     world.step(1 / 60);
-    expect(p1.vehicleId).toBeNull();
+    stepUntilAlighted(world, p1);
     expect(car.driverId).toBeNull();
   });
 

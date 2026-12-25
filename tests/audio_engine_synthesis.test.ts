@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AudioEngine, computeEnginePitchAndCutoff, computeSpatialAttenuationAndPan } from '../src/game-app/engine/audio/AudioEngine';
+import {
+  AudioEngine,
+  computeEnginePitchAndCutoff,
+  computeSpatialAttenuationAndPan,
+} from '../src/game-app/engine/audio/AudioEngine';
 import { flushPromises } from './helpers/fakeAudio';
 import { installObservedAudio } from './helpers/observedAudio';
 
@@ -27,9 +31,6 @@ describe('AudioEngine の合成音と車両の音響応答', () => {
       inVehicle: false,
       sirenType: 'none',
       sirenDistance: Infinity,
-      trainActive: false,
-      trainSpeed: 0,
-      trainDistance: Infinity,
       hornActive: true,
       hornDistance: 0,
       hornProfile: profile,

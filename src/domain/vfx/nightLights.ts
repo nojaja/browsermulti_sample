@@ -8,10 +8,13 @@
  * 描画側はこの結果を板・uniform へ写すだけにする。毎フレームの計算は割り当てを行わない。
  */
 
+import { signedArea } from '../math/bounds';
+import { evenPositions } from '../math/cellGrid';
 import { smoothstep } from '../math/scalar';
 import { billboardSpan } from '../placement/rooftopMesh';
 import type { DayBlend } from './dayCycle';
 import { dayBlendWeight } from './dayCycle';
+import { glslFloat } from './glsl';
 
 /** 時間帯ごとの灯りの強さ */
 export const NIGHT_LIGHT_WEIGHTS = { noon: 0, dusk: 0.8, night: 1 } as const;
@@ -85,15 +88,6 @@ export function isWindowLit(x: number, y: number, z: number): boolean {
 }
 
 /**
- * 小数を GLSL の float リテラルにする
- * @param v 値
- * @returns リテラル
- */
-function glslFloat(v: number): string {
-  return Number.isInteger(v) ? `${v}.0` : `${v}`;
-}
-
-/**
  * 窓の点灯の GLSL（Three.js の座標: wp.x = ワールド X、wp.z = ワールド Y、wp.y = 高さ。結果は float windowLit）
  */
 export const WINDOW_LIT_GLSL = `
@@ -150,14 +144,8 @@ interface FootprintEdge {
 function footprintEdges(footprint: ReadonlyArray<readonly [number, number]>): FootprintEdge[] {
   const n = footprint.length;
   if (n < 3) return [];
-  let area = 0;
-  for (let i = 0; i < n; i++) {
-    const a = footprint[i];
-    const b = footprint[(i + 1) % n];
-    area += a[0] * b[1] - b[0] * a[1];
-  }
   // 反時計回り（面積が正）なら右手側が外
-  const out = area > 0 ? 1 : -1;
+  const out = signedArea(footprint) > 0 ? 1 : -1;
   return footprint.map((a, i) => {
     const b = footprint[(i + 1) % n];
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -191,8 +179,8 @@ function pushWallPools(
 ): void {
   if (e.len <= 0) return;
   const count = Math.max(1, Math.round(e.len / spec.spacing));
-  for (let i = 0; i < count; i++) {
-    const t = ((i + 0.5) / count) * e.len;
+  const step = e.len / count;
+  for (const t of evenPositions(step / 2, e.len, step)) {
     const x = e.ax + e.dx * t + e.nx * spec.offset;
     const y = e.ay + e.dy * t + e.ny * spec.offset;
     out.push({ ...poolQuad(x, y, groundAt(x, y) + WALL_POOL_LIFT, spec.radius, spec.rgb), group: spec.group });

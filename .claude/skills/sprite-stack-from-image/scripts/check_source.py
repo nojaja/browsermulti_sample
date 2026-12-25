@@ -146,6 +146,10 @@ def main() -> int:
                         if p[3] < 128:
                             continue
                         kind = core.classify_light_color(p)
+                        if (p[1] >= core.LIGHT_HI and p[0] <= core.LIGHT_LO
+                                and (p[2] <= core.LIGHT_LO or p[2] >= core.LIGHT_HI)):
+                            core.set_pixel(overlay, x, y, p)  # 扉の塗り
+                            continue
                         if not kind:
                             ignored += 1
                             continue
@@ -154,7 +158,7 @@ def main() -> int:
                             off_body += 1
                         core.set_pixel(overlay, x, y, p)
                 if ignored:
-                    warnings.append(f'灯火マスクに対象外の色の画素が {ignored} 個あります（黄・赤・青・マゼンタ以外は無視される。下絵を残していないか確認）')
+                    warnings.append(f'灯火マスクに対象外の色の画素が {ignored} 個あります（黄・赤・青・マゼンタと扉の緑・シアン以外は無視される。下絵を残していないか確認）')
                 if off_body:
                     warnings.append(f'灯火マスクの塗りのうち {off_body} 個が 4面図の透明部分にあります（立体に当たらず無視される）')
                 for k in ('head', 'tail'):

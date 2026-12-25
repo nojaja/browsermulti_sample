@@ -767,10 +767,10 @@ describe('GameApp のシェーダの事前コンパイル・照準十字', () =>
 
   it('照準十字は自機の前方 4m に置く', () => {
     const app = createApp() as UiAccess & {
-      input: { getTouchAimPreview: () => { active: boolean; angleRad: number | null } };
+      input: { getAimPreview: () => { active: boolean; angleRad: number | null } };
       buildAimCrosshair: (p: unknown) => { worldX: number; worldY: number } | null;
     };
-    vi.spyOn(app.input, 'getTouchAimPreview').mockReturnValue({ active: true, angleRad: 0 });
+    vi.spyOn(app.input, 'getAimPreview').mockReturnValue({ active: true, angleRad: 0 });
     const ch = app.buildAimCrosshair({ x: 10, y: 20, z: 0, angle: 1, alive: true, vehicleId: null });
     expect(ch!.worldX).toBeCloseTo(14);
     expect(ch!.worldY).toBeCloseTo(20);

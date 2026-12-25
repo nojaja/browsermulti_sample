@@ -10,7 +10,6 @@ import {
 import { createSunShadowField } from '../src/domain/placement/sunShadowField';
 import { crowShadowOffset } from '../src/domain/vfx/crows';
 import { FIXED_SUN, MAX_SHADOW_LENGTH_PER_METER, type SunState, sunStateAt } from '../src/domain/vfx/sunPath';
-import { computeDropShadowOffset } from '../src/shared/LightingShadowSystem';
 import { getLiveSun, getSunShadowUniforms, setShadowSun } from '../src/map/SunShadow';
 import {
   buildGrassShadowMesh,
@@ -21,6 +20,7 @@ import {
   VEGETATION_SHADOW_ALPHA_TEST,
   WORLD_SHADOW_OPACITY,
 } from '../src/map/WorldShadowBuilder';
+import { computeDropShadowOffset } from '../src/shared/LightingShadowSystem';
 
 const square: Array<[number, number]> = [
   [0, 0],

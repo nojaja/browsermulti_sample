@@ -201,6 +201,29 @@ describe('VehicleDriveController.tryEnterNearestVehicle: 乗車対象の選択',
     expect(enteredId([car(Math.PI / 2)], 5 + along, 7)).toBeNull();
   });
 
+  it('斜め向きの車両でも、四隅の横 2.2m 未満なら乗れて、それより離れると乗れない', () => {
+    const angle = 0.6;
+    const half = VEHICLES.taxi.lengthMeters * 0.5;
+    const halfW = VEHICLES.taxi.widthMeters * 0.5;
+    /**
+     * 車両ローカル座標の位置から乗車を試みる。
+     * @param fwd 車両前方向の位置
+     * @param right 車両右方向の位置
+     * @returns 乗車した車両ID（乗れなければ null）
+     */
+    function enterFromLocal(fwd: number, right: number): string | null {
+      const x = 5 + Math.cos(angle) * fwd - Math.sin(angle) * right;
+      const y = 7 + Math.sin(angle) * fwd + Math.cos(angle) * right;
+      return enteredId([makeDriveVehicle({ x: 5, y: 7, angle })], x, y);
+    }
+    for (const fwd of [-half, half]) {
+      for (const side of [-1, 1]) {
+        expect(enterFromLocal(fwd, side * (halfW + 2.1))).toBe('car');
+        expect(enterFromLocal(fwd, side * (halfW + 2.3))).toBeNull();
+      }
+    }
+  });
+
   it('最も近い車両を選び、同距離なら先に見つかった車両を選ぶ', () => {
     const far = makeDriveVehicle({ id: 'far', x: 4.15 });
     const near = makeDriveVehicle({ id: 'near', x: -2.65 });
@@ -264,6 +287,8 @@ describe('VehicleDriveController.tryEnterNearestVehicle: 乗車後の状態', ()
     expect(stealNpcCar({ aiDriver: { role: 'police' } as VehicleActor['aiDriver'] }).crimes).toHaveLength(1);
     expect(stealNpcCar({ aiDriver: { role: 'thief' } as unknown as VehicleActor['aiDriver'] }).crimes).toEqual([]);
     expect(stealNpcCar({ category: 'taxi', isPoliceNpc: true }).crimes).toEqual([]);
+    // 警官が降りた後の無人パトカーは、目撃者がいなければ手配がかからない
+    expect(stealNpcCar({ isPoliceNpc: true, driverId: null }).crimes).toEqual([]);
   });
 
   it('NPC ドライバーはカージャック処理に回し、プレイヤーを降ろさない', () => {

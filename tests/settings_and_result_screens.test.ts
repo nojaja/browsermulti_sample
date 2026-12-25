@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_NIGHT_TUNING, type NightTuning } from '../src/domain/vfx/nightTuning';
-import type { GameSettings } from '../src/game-app/app/StorageService';
 import {
   buildKeyControlsHelpHtml,
   buildMaxGuestOptionsHtml,
@@ -15,6 +14,7 @@ import {
   type SettingsScreenContext,
   selectedAttr,
 } from '../src/game-app/app/screens/SettingsAndResultScreens';
+import type { GameSettings } from '../src/game-app/app/StorageService';
 import { START_TIME_LABELS, START_TIME_OPTIONS } from '../src/game-app/net/LobbyState';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
@@ -415,6 +415,42 @@ describe('SettingsAndResultScreens 単体テスト', () => {
       expect(overlay.innerHTML).not.toContain(MUTANT_MARKER);
       (overlay.querySelector('#btn-back') as HTMLButtonElement).click();
       expect(onBack).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('マップデータのクレジット', () => {
+    it('マップの見出しに出典とダウンロードのリンクを表示し、マップ以外の項目には付けない', async () => {
+      const entry = {
+        assetPath: 'maps/v4/fixture.tar.gz',
+        category: 'map',
+        sourceName: 'OpenStreetMap',
+        sourceUrl: 'https://www.openstreetmap.org/copyright',
+        author: 'OSM contributors',
+        licenseType: 'ODbL 1.0',
+        attributionRequired: true,
+        notes: 'fixture',
+      };
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: true,
+          /**
+           * クレジットの一覧を返す
+           * @returns 一覧
+           */
+          json: () =>
+            Promise.resolve([entry, { ...entry, category: 'vehicle' }, { ...entry, assetPath: 'javascript:1' }]),
+        }),
+      );
+      const overlay = document.createElement('div');
+      await renderCreditsScreen((html) => {
+        overlay.innerHTML = html;
+        return overlay;
+      }, vi.fn());
+      expect(overlay.querySelector('h3')?.textContent).toBe('🗺️ マップデータ');
+      const links = [...overlay.querySelectorAll('a[download]')];
+      expect(links.map((a) => a.getAttribute('href'))).toEqual(['./maps/v4/fixture.tar.gz']);
+      expect(links[0].textContent).toContain('ダウンロード');
     });
   });
 

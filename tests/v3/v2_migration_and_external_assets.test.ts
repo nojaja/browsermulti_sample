@@ -2,11 +2,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { convertV2MapToV3Project, runBuildAssets, runLintMap } from '../../scripts/cli_pipeline';
 import type { MapProject } from '../../src/domain/schema/mapSchema';
 import { MapEditorStore } from '../../src/editor/MapEditorStore';
-import { convertV2MapToV3Project, runBuildAssets, runLintMap } from '../../scripts/cli_pipeline';
 import { WorldState } from '../../src/game-app/game/WorldState';
 import { compileV3ProjectToCityMap, loadV3MapProject } from '../../src/map/V3RuntimeBridge';
+import { readGameAppSource } from '../helpers/gameAppSource';
 
 const V2_SHIBUYA_PATH = 'assets/map/shibuya.json';
 const ROAD_ZIP_PATH = path.resolve('assets_src/kenney_city-kit-roads.zip');
@@ -118,7 +119,7 @@ describe('v2->v3 マップ変換・アセット外部ファイル化・本体v3�
     const mapDataSrc = fs.readFileSync(path.resolve('src/map/MapData.ts'), 'utf8');
     expect(mapDataSrc).not.toMatch(/from\s+['"]\.\.\/\.\.\/assets\/map\//);
 
-    const gameAppSrc = fs.readFileSync(path.resolve('src/game-app/app/GameApp.ts'), 'utf8');
+    const gameAppSrc = readGameAppSource();
     expect(gameAppSrc).not.toMatch(/assets_manifest\.csv\?raw/);
 
     const chunkRendererSrc = fs.readFileSync(path.resolve('src/game-app/engine/world/ChunkRenderer.ts'), 'utf8');

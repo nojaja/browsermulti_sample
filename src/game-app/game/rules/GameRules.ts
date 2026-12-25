@@ -64,7 +64,7 @@ export function isSelfInflictedDeath(killerId: string | null, victimId: string, 
  * @returns 半分のポイント
  */
 function halfOfScore(score: number): number {
-  return score > 0 ? Math.floor(score / 2) : 0;
+  return Math.max(0, Math.floor(score / 2));
 }
 
 export interface KillFeedEntry {
@@ -195,10 +195,7 @@ export class MatchRulesEngine {
   ): void {
     victim.kills -= 1;
     if (isSelfInflictedDeath(killerId, victim.id, detail)) victim.score -= halfOfScore(victim.score);
-    const combatantName = killerId ? (this.combatants.find((c) => c.id === killerId)?.name ?? null) : null;
-    const isCopKill =
-      cause === KillCause.SUICIDE_OR_COP && killerId !== victim.id && detail !== 'water' && detail !== 'suicide';
-    const attackerName = combatantName ?? (isCopKill ? '警察' : null);
+    const attackerName = this.combatants.find((c) => c.id === killerId)?.name ?? null;
 
     this.pushFeed(
       formatKillMessage({

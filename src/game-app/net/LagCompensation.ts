@@ -36,17 +36,7 @@ export class LagCompensationBuffer {
       positions.set(e.id, { x: e.x, y: e.y });
     }
     const cutoff = timeSec - this.maxHistorySec;
-    let expiredCount = 0;
-    for (const frame of this.frames) {
-      if (frame.timeSec < cutoff) {
-        expiredCount++;
-      } else {
-        break;
-      }
-    }
-    if (expiredCount > 0) {
-      this.frames.splice(0, expiredCount);
-    }
+    this.frames = this.frames.filter((frame) => frame.timeSec >= cutoff);
     this.frames.push({ timeSec, positions });
   }
 
@@ -68,14 +58,8 @@ export class LagCompensationBuffer {
       return last.positions.get(entityId) ?? null;
     }
 
-    for (let i = 0; i < this.frames.length - 1; i++) {
-      const a = this.frames[i];
-      const b = this.frames[i + 1];
-      if (targetTimeSec >= a.timeSec && targetTimeSec <= b.timeSec) {
-        return this.interpolateFrames(a, b, entityId, targetTimeSec);
-      }
-    }
-    return null;
+    const next = this.frames.findIndex((frame) => frame.timeSec >= targetTimeSec);
+    return this.interpolateFrames(this.frames[next - 1], this.frames[next], entityId, targetTimeSec);
   }
 
   /**
@@ -83,7 +67,7 @@ export class LagCompensationBuffer {
    * 指定時刻に対応する2つの履歴フレームからエンティティ座標を線形補間する。
    * getPositionAtの認知的複雑度を下げ、補間計算を独立させるために実装。
    * @param a 開始フレーム
-   * @param b 終了フレーム
+   * @param b 終了フレーム（開始フレームより後の時刻）
    * @param entityId 対象エンティティID
    * @param targetTimeSec 補間対象時刻（秒）
    * @returns 補間された座標、または存在しない場合は null
@@ -98,8 +82,7 @@ export class LagCompensationBuffer {
     const pb = b.positions.get(entityId);
     if (!pa) return pb ?? null;
     if (!pb) return pa;
-    const span = Math.max(1e-6, b.timeSec - a.timeSec);
-    const t = (targetTimeSec - a.timeSec) / span;
+    const t = (targetTimeSec - a.timeSec) / (b.timeSec - a.timeSec);
     return {
       x: pa.x + (pb.x - pa.x) * t,
       y: pa.y + (pb.y - pa.y) * t,

@@ -19,6 +19,7 @@ import {
   VEHICLE_LAMP_SPACING,
 } from '../src/map/TrafficSignalMesh';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
+import { readGameAppSource } from './helpers/gameAppSource';
 import { sliceProjectToChunks } from './helpers/testMapProject';
 import { readTestMapProject } from './helpers/testMaps';
 
@@ -249,9 +250,9 @@ describe('信号機の灯火（Phase 7 フィードバック）', () => {
 
 describe('信号機の灯りの光・店先の明かりの配線（visual_update_daytime_tokyo_spec §10.11・§10.12）', () => {
   it('ゲーム本体は灯りの強さを信号機の光へ渡し、シーン構築は通り沿いの配置を店先の明かりへ渡す', () => {
-    const game = fs.readFileSync('src/game-app/app/GameApp.ts', 'utf8');
+    const game = readGameAppSource();
     expect(game).toContain('this.signalLights?.setGlowStrength(this.nightStrength)');
-    const builder = fs.readFileSync('src/map/V3SceneBuilder.ts', 'utf8');
+    const builder = fs.readFileSync('src/map/scene/SceneLights.ts', 'utf8');
     expect(builder).toMatch(/shopFront: \{ awnings: front\.awnings, entrances: front\.entrances, underAwnings: /);
   });
 });

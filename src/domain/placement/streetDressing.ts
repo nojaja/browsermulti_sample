@@ -6,6 +6,7 @@
  * （描画と同じ歩道の範囲）で見る。配置は建物の位置から決まる（決定論的）。
  */
 
+import { evenPositions } from '../math/cellGrid';
 import { centeredRectPolygon, hash2i } from '../math/scalar';
 import type { ProceduralBuildingDescriptor } from './proceduralStructures';
 import type { ShadowCaster } from './projectedShadow';
@@ -120,6 +121,8 @@ export const FLAG_WALL_OFFSET = 0.7;
 export const FACADE_MAX_SETBACK = 12;
 /** 歩道を探す刻み [m] */
 export const FACADE_PROBE_STEP = 0.5;
+/** 壁から外へ進んで調べる距離の一覧 [m] */
+const FACADE_PROBES = evenPositions(FACADE_PROBE_STEP, FACADE_MAX_SETBACK, FACADE_PROBE_STEP);
 
 /**
  * 決定論的な 0..1 の乱数
@@ -147,7 +150,7 @@ export interface FacadeWall {
  * @param ring 多角形
  * @returns 壁
  */
-function ringWalls(ring: readonly Vec2[]): FacadeWall[] {
+export function ringWalls(ring: readonly Vec2[]): FacadeWall[] {
   const cx = ring.reduce((s, p) => s + p[0], 0) / ring.length;
   const cy = ring.reduce((s, p) => s + p[1], 0) / ring.length;
   const out: FacadeWall[] = [];
@@ -196,7 +199,7 @@ function wallPoint(w: FacadeWall, t: number, d: number): Vec2 {
  * @returns 歩道までの距離 [m]（敷地の幅。当たらなければ null）
  */
 export function setbackToSidewalk(w: FacadeWall, t: number, surfaces: StreetDressingSurfaces): number | null {
-  for (let d = FACADE_PROBE_STEP; d <= FACADE_MAX_SETBACK; d += FACADE_PROBE_STEP) {
+  for (const d of FACADE_PROBES) {
     const [x, y] = wallPoint(w, t, d);
     if (surfaces.isSidewalk(x, y)) return d;
     if (surfaces.isRoad(x, y)) return null;

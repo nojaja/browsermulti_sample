@@ -38,7 +38,7 @@ export const KOITO_1015_DEFAULT_PARAMS: Koito1015Params = {
 };
 
 /** 歩行者信号音の最大ゲインと可聴距離 [m] */
-const PED_SIGNAL_MAX_GAIN = 0.28;
+const PED_SIGNAL_MAX_GAIN = 0.12;
 const PED_SIGNAL_MAX_DISTANCE = 55;
 
 /** 屋外レフレックスホーンの非整数倍共振モード比率 */

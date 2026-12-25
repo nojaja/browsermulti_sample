@@ -14,6 +14,8 @@ const SPLINE_MAX_POINTS = 257;
 const FILLET_MIN_RADIUS = 7;
 /** 角丸め曲線 1 分割あたりの最大折れ角（rad） */
 const FILLET_STEP_TURN = (5 * Math.PI) / 180;
+/** 細分化で 1 本のポリラインへ足す点の目安の上限。極端に長い線は、この数に収まるように間隔を広げる */
+const DENSIFY_MAX_STEPS = 512;
 /** マイター結合の最大倍率 */
 const MITER_LIMIT = 2;
 
@@ -73,7 +75,7 @@ function quadraticBezierAngle(a: Vec2, c: Vec2, b: Vec2, t: number): number {
  */
 function angleGap(a: number, b: number): number {
   const d = Math.abs(a - b) % (Math.PI * 2);
-  return d > Math.PI ? Math.PI * 2 - d : d;
+  return Math.min(d, Math.PI * 2 - d);
 }
 
 /**
@@ -126,24 +128,28 @@ function midpoint(p: Vec2, q: Vec2): Vec2 {
   return [(p[0] + q[0]) * 0.5, (p[1] + q[1]) * 0.5];
 }
 
+/** 線上のパラメータ付きの点 */
+export interface ParamPoint {
+  p: Vec2;
+  param: number;
+}
+
 /**
- * 複数制御点を持つ 2 次 B-スプラインの区間列を評価する
+ * 2 次 B-スプラインの区間列を評価する（制御点 1 点なら 2 次ベジェ）。描画と当たり判定・交差検出の単一ソース
  * @param a 始点
- * @param controls 制御点列（2 点以上）
+ * @param controls 制御点列（1 点以上）
  * @param b 終点
- * @returns 適応分割された中心線
+ * @returns 適応分割された中心線（param は「区間番号 + 区間内のベジェパラメータ」、区間数は制御点の数）
  */
-function evaluateMultiSpline(a: Vec2, controls: Array<[number, number]>, b: Vec2): Vec2[] {
-  const pts: Vec2[] = [a];
+export function sampleSpline(a: Vec2, controls: Array<[number, number]>, b: Vec2): ParamPoint[] {
+  const pts: ParamPoint[] = [{ p: a, param: 0 }];
   for (let i = 0; i < controls.length; i++) {
     const c: Vec2 = [controls[i][0], controls[i][1]];
     const segStart = i === 0 ? a : midpoint([controls[i - 1][0], controls[i - 1][1]], c);
     const segEnd = i === controls.length - 1 ? b : midpoint(c, [controls[i + 1][0], controls[i + 1][1]]);
-    const segPts = adaptiveBezierParams(segStart, c, segEnd).map((t) => quadraticBezierPoint(segStart, c, segEnd, t));
-    for (let k = 1; k < segPts.length; k++) pts.push(segPts[k]);
+    const ts = adaptiveBezierParams(segStart, c, segEnd).slice(1);
+    pts.push(...ts.map((t) => ({ p: quadraticBezierPoint(segStart, c, segEnd, t), param: i + t })));
   }
-  pts[0] = a;
-  pts[pts.length - 1] = b;
   return pts;
 }
 
@@ -159,15 +165,8 @@ function evaluateMultiSpline(a: Vec2, controls: Array<[number, number]>, b: Vec2
 export function evaluateEdgeCenterline(edge: MapEdge, from: MapNode, to: MapNode): Vec2[] {
   const a: Vec2 = [from.x, from.y];
   const b: Vec2 = [to.x, to.y];
-  if (edge.geometryType === 'spline' && edge.controlPoints.length === 1) {
-    const c: Vec2 = [edge.controlPoints[0][0], edge.controlPoints[0][1]];
-    const pts = adaptiveBezierParams(a, c, b).map((t) => quadraticBezierPoint(a, c, b, t));
-    pts[0] = a;
-    pts[pts.length - 1] = b;
-    return pts;
-  }
-  if (edge.geometryType === 'spline' && edge.controlPoints.length >= 2) {
-    return evaluateMultiSpline(a, edge.controlPoints, b);
+  if (edge.geometryType === 'spline' && edge.controlPoints.length > 0) {
+    return sampleSpline(a, edge.controlPoints, b).map((q) => q.p);
   }
   const raw: Vec2[] = [a, ...edge.controlPoints.map((p): Vec2 => [p[0], p[1]]), b];
   if (raw.length <= 2) return raw;
@@ -183,6 +182,20 @@ export function polylineLength(pts: Vec2[]): number {
   let total = 0;
   for (let i = 1; i < pts.length; i++) total += dist(pts[i - 1], pts[i]);
   return total;
+}
+
+/**
+ * 線に沿う向きと横の向きにずらした位置
+ * @param at 線の上の位置と単位接線
+ * @param at.point 位置
+ * @param at.tangent 単位接線
+ * @param along 線に沿う向きの距離 [m]
+ * @param side 横（左が正）の距離 [m]
+ * @returns ずらした位置
+ */
+export function shiftAlongTangent(at: { point: Vec2; tangent: Vec2 }, along: number, side: number): Vec2 {
+  const { point, tangent } = at;
+  return [point[0] + tangent[0] * along - tangent[1] * side, point[1] + tangent[1] * along + tangent[0] * side];
 }
 
 /**
@@ -219,17 +232,28 @@ export function trimPolyline(pts: Vec2[], startDist: number, endDist: number): V
   let t0 = Math.max(0, startDist);
   let t1 = Math.max(0, endDist);
   if (t0 + t1 > len * 0.98) {
-    const k = (len * 0.98) / (t0 + t1 || 1);
+    const k = (len * 0.98) / (t0 + t1);
     t0 *= k;
     t1 *= k;
   }
-  const out: Vec2[] = [pointAtDistance(pts, t0).point];
+  return slicePolyline(pts, t0, len - t1);
+}
+
+/**
+ * 弧長 from から to までを取り出す
+ * @param pts ポリライン
+ * @param from 取り出す範囲の始まり（m）
+ * @param to 取り出す範囲の終わり（m）
+ * @returns 取り出したポリライン
+ */
+export function slicePolyline(pts: Vec2[], from: number, to: number): Vec2[] {
+  const out: Vec2[] = [pointAtDistance(pts, from).point];
   let acc = 0;
   for (let i = 1; i < pts.length - 1; i++) {
     acc += dist(pts[i - 1], pts[i]);
-    if (acc > t0 + 1e-6 && acc < len - t1 - 1e-6) out.push([pts[i][0], pts[i][1]]);
+    if (acc > from + 1e-6 && acc < to - 1e-6) out.push([pts[i][0], pts[i][1]]);
   }
-  out.push(pointAtDistance(pts, len - t1).point);
+  out.push(pointAtDistance(pts, to).point);
   return out;
 }
 
@@ -292,6 +316,7 @@ export function filletPolyline(pts: Vec2[], radius: number): Vec2[] {
 
 /**
  * 区間長が maxStep 以下になるよう細分化する
+ * （全長が maxStep の DENSIFY_MAX_STEPS 倍を超える線では、点が増えすぎないように間隔を広げる）
  * @param pts ポリライン
  * @param maxStep 最大区間長（m）
  * @returns 細分化後のポリライン
@@ -299,8 +324,9 @@ export function filletPolyline(pts: Vec2[], radius: number): Vec2[] {
 export function densifyPolyline(pts: Vec2[], maxStep: number): Vec2[] {
   if (pts.length < 2) return pts.map((p): Vec2 => [p[0], p[1]]);
   const out: Vec2[] = [[pts[0][0], pts[0][1]]];
+  const step = Math.max(maxStep, polylineLength(pts) / DENSIFY_MAX_STEPS);
   for (let i = 1; i < pts.length; i++) {
-    const steps = Math.max(1, Math.ceil(dist(pts[i - 1], pts[i]) / maxStep));
+    const steps = Math.max(1, Math.ceil(dist(pts[i - 1], pts[i]) / step));
     for (let k = 1; k <= steps; k++) out.push(lerp(pts[i - 1], pts[i], k / steps));
   }
   return out;

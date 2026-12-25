@@ -18,6 +18,8 @@ export enum InputAction {
   TURRET_RIGHT = 1 << 12,
   TOUCH_DIRECT_STEER = 1 << 13,
   TOUCH_REVERSE = 1 << 14,
+  /** 後進のボタンを押している（スティックを倒さなくても、徒歩でも車でも後ろへ進む。TOUCH_REVERSE と併用） */
+  BACK_PEDAL = 1 << 15,
 }
 
 /** 操作プリセット: type1 = 矢印タンク、casual = キーボード＋マウス（shadow_sfx_and_casual_controls_spec §3） */
@@ -62,11 +64,36 @@ export const DIRECT_WEAPON_SLOTS = WEAPON_SLOT_KEYS.length;
  * @returns テキスト入力対象要素であれば true
  */
 export function isTextInputElement(target: EventTarget | null): boolean {
-  if (!target || typeof target !== 'object') return false;
+  if (!target) return false;
   const el = target as { tagName?: unknown; isContentEditable?: unknown };
   if (el.isContentEditable === true) return true;
-  const tag = typeof el.tagName === 'string' ? el.tagName.toUpperCase() : '';
+  const tag = String(el.tagName).toUpperCase();
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+}
+
+/** ゲームパッドの右スティックの遊び（指を添えただけで向きが変わらないようにする） */
+const GAMEPAD_AIM_DEADZONE = 0.3;
+
+/** ゲームパッド（標準配置）のボタンの割り当て（multiplayer_and_ui_controls） */
+const GAMEPAD_BUTTON_ACTIONS: ReadonlyArray<readonly [button: number, actions: number]> = [
+  [0, InputAction.JUMP_HANDBRAKE], // A
+  [1, InputAction.BACK_PEDAL | InputAction.TOUCH_DIRECT_STEER | InputAction.TOUCH_REVERSE], // B（後進。X は割り当てなし）
+  [3, InputAction.ENTER_EXIT], // Y
+  [4, InputAction.PREV_WEAPON], // LB
+  [5, InputAction.NEXT_WEAPON], // RB
+  [6, InputAction.SPECIAL], // LT
+  [7, InputAction.FIRE], // RT
+];
+
+/** ゲームパッドの 1 ティック分の入力 */
+interface GamepadSample {
+  /** 左スティック（遊びの内側なら 0） */
+  gx: number;
+  gy: number;
+  /** 右スティックの向き [rad]（倒していなければ null） */
+  aimAngle: number | null;
+  /** 押しているボタンのアクション */
+  gActions: number;
 }
 
 export interface PlayerInputState {
@@ -163,6 +190,8 @@ export class InputManager {
   private touchAimPreviewAngle: number | null = null;
   private oneShotTouchAimAngle = 0;
   private hasOneShotTouchAim = false;
+  /** ゲームパッドの右スティックの向き [rad]（倒していなければ null） */
+  private gamepadAimAngle: number | null = null;
   private seq = 0;
   private mouseActions = 0;
   private oneShotWeaponSlot = 0;
@@ -207,6 +236,16 @@ export class InputManager {
    */
   handleKeyUp(code: string): void {
     this.pressedKeys.delete(code);
+  }
+
+  /**
+   * 処理名: 押したままの操作の解除
+   * 処理概要: 押されているキーとマウスボタンをすべて離した状態にする。
+   * 実装理由: 画面が操作の対象から外れると、離したことが届かず押したままになるため。
+   */
+  releaseAll(): void {
+    this.pressedKeys.clear();
+    this.mouseActions = 0;
   }
 
   /**
@@ -264,6 +303,16 @@ export class InputManager {
       active: this.touchAimPreviewActive,
       angleRad: this.touchAimPreviewAngle,
     };
+  }
+
+  /**
+   * 処理名: 照準プレビュー取得
+   * 処理概要: タッチ照準とゲームパッドの右スティックを合わせた、エイム用十字の表示有無と角度を返す。
+   * @returns プレビュー状態と角度
+   */
+  getAimPreview(): { active: boolean; angleRad: number | null } {
+    if (this.gamepadAimAngle !== null) return { active: true, angleRad: this.gamepadAimAngle };
+    return this.getTouchAimPreview();
   }
 
   /**
@@ -403,6 +452,7 @@ export class InputManager {
     this.touchAimPreviewActive = false;
     this.touchAimPreviewAngle = null;
     this.hasOneShotTouchAim = false;
+    this.gamepadAimAngle = null;
   }
 
   /**
@@ -425,9 +475,13 @@ export class InputManager {
   sampleState(): PlayerInputState {
     const map = PRESETS[this.preset];
     const [kx, ky] = this.sampleKeyboardMove(map);
-    const { gx, gy, gActions } = this.pollGamepad();
+    const pad = this.pollGamepad();
+    const { gx, gy, gActions } = pad;
+    this.gamepadAimAngle = pad.aimAngle;
 
-    const usingTouch = Math.abs(this.touchMoveX) > 0 || Math.abs(this.touchMoveY) > 0;
+    const usingTouch = this.touchMoveX !== 0 || this.touchMoveY !== 0;
+    // スティックは画面の方向へ直接動かす（矢印タンク操作のプリセットでも同じ）
+    const usingStick = usingTouch || gx !== 0 || gy !== 0;
     const moveX = Math.max(-1, Math.min(1, kx + this.touchMoveX + gx));
     const moveY = Math.max(-1, Math.min(1, ky + this.touchMoveY + gy));
 
@@ -439,57 +493,63 @@ export class InputManager {
       queuedWeaponAction |
       gActions |
       this.collectKeyActions(map);
-    const isAttacking = (actions & (InputAction.FIRE | InputAction.SPECIAL)) !== 0;
+    // マウス照準はパッドのボタンでの攻撃には使わない（最後のマウス位置へ撃ってしまうため）
+    const isAttacking = (actions & ~gActions & (InputAction.FIRE | InputAction.SPECIAL)) !== 0;
     if (this.pressedKeys.has('KeyZ')) actions |= InputAction.TURRET_LEFT;
     if (this.pressedKeys.has('KeyX')) actions |= InputAction.TURRET_RIGHT;
-    this.updateMoveAimAngle(map.isTank, usingTouch, moveX, moveY);
-    if (map.isTank && !usingTouch) {
-      actions |= InputAction.TANK_MODE;
-    }
-    const useOneShotTouchAim = this.hasOneShotTouchAim;
-    const useTouchAim = !useOneShotTouchAim && this.hasTouchAim;
-    const useMouseAim = !useOneShotTouchAim && !useTouchAim && map.mouse && this.hasExplicitAim && isAttacking;
-    if (useOneShotTouchAim || useTouchAim || useMouseAim) {
-      actions |= InputAction.MOUSE_AIM;
-    }
+    const isTankMove = map.isTank && !usingStick;
+    const isReverse = usingTouch ? this.touchReverse : (gActions & InputAction.TOUCH_REVERSE) !== 0;
+    this.updateMoveAimAngle(isTankMove, isReverse, moveX, moveY);
+    if (isTankMove && pad.aimAngle === null) actions |= InputAction.TANK_MODE;
+    const explicitAim = this.resolveExplicitAim(pad.aimAngle, map.mouse && isAttacking);
+    if (explicitAim !== null) actions |= InputAction.MOUSE_AIM;
     const weaponSlot = this.oneShotWeaponSlot || this.sampleWeaponSlotKey();
     this.oneShotWeaponSlot = 0;
-    actions |= this.collectDirectSteerActions(map, usingTouch);
+    actions |= this.collectDirectSteerActions(map, usingTouch, usingStick);
 
     this.oneShotActions = 0;
     this.hasOneShotTouchAim = false;
     this.seq += 1;
 
-    let resolvedAimAngle = this.aimAngle;
-    if (useOneShotTouchAim) {
-      resolvedAimAngle = this.oneShotTouchAimAngle;
-    } else if (useTouchAim) {
-      resolvedAimAngle = this.touchAimAngle;
-    } else if (useMouseAim) {
-      resolvedAimAngle = this.mouseAimAngle;
-    }
     return {
       seq: this.seq,
       moveX,
       moveY,
-      aimAngle: resolvedAimAngle,
+      aimAngle: explicitAim ?? this.aimAngle,
       actions,
       weaponSlot,
     };
   }
 
   /**
+   * 移動方向とは別に狙っている向きを、タッチ・右スティック・マウスの優先順で求める
+   * @param padAim 右スティックの向き（倒していなければ null）
+   * @param mouseAttacking マウス照準の操作方式で攻撃中か
+   * @returns 狙っている向き [rad]（狙っていなければ null）
+   */
+  private resolveExplicitAim(padAim: number | null, mouseAttacking: boolean): number | null {
+    if (this.hasOneShotTouchAim) return this.oneShotTouchAimAngle;
+    if (this.hasTouchAim) return this.touchAimAngle;
+    if (padAim !== null) {
+      // 右スティックを離した後も、狙っていた向きを保つ
+      this.aimAngle = padAim;
+      return padAim;
+    }
+    return mouseAttacking && this.hasExplicitAim ? this.mouseAimAngle : null;
+  }
+
+  /**
    * 移動方向に基づく照準角の更新
-   * タンク操作以外の場合に、移動ベクトルから移動向きを算出して保持する。
-   * @param isTank タンク操作プリセットかどうか
-   * @param usingTouch タッチ移動入力中かどうか
+   * タンク操作以外の場合に、移動ベクトルから移動向きを算出して保持する（後進中は進む方向へ背中を向ける）。
+   * @param isTank タンク操作中かどうか
+   * @param isReverse 後進中かどうか
    * @param moveX X方向移動入力
    * @param moveY Y方向移動入力
    */
-  private updateMoveAimAngle(isTank: boolean, usingTouch: boolean, moveX: number, moveY: number): void {
-    if (isTank && !usingTouch) return;
+  private updateMoveAimAngle(isTank: boolean, isReverse: boolean, moveX: number, moveY: number): void {
+    if (isTank) return;
     if (Math.abs(moveX) <= 0.05 && Math.abs(moveY) <= 0.05) return;
-    this.aimAngle = usingTouch && this.touchReverse ? Math.atan2(-moveY, -moveX) : Math.atan2(moveY, moveX);
+    this.aimAngle = isReverse ? Math.atan2(-moveY, -moveX) : Math.atan2(moveY, moveX);
   }
 
   /**
@@ -498,13 +558,14 @@ export class InputManager {
    * 実装理由: 車両乗車時にモバイル仮想スティックと同等の8方向ステアリングとShiftバックを実現するため。
    * @param map 使用中のキーマップ定義
    * @param usingTouch タッチ移動入力中かどうか
+   * @param usingStick タッチまたはゲームパッドのスティックで移動中かどうか
    * @returns 直接操舵関連のアクションビットマスク
    */
-  private collectDirectSteerActions(map: KeyBindingMap, usingTouch: boolean): number {
+  private collectDirectSteerActions(map: KeyBindingMap, usingTouch: boolean, usingStick: boolean): number {
     if (usingTouch) {
       return InputAction.TOUCH_DIRECT_STEER | (this.touchReverse ? InputAction.TOUCH_REVERSE : 0);
     }
-    if (!map.mouse) return 0;
+    if (!map.mouse) return usingStick ? InputAction.TOUCH_DIRECT_STEER : 0;
     return InputAction.TOUCH_DIRECT_STEER | (this.anyPressed(map.sprint) ? InputAction.TOUCH_REVERSE : 0);
   }
 
@@ -542,32 +603,28 @@ export class InputManager {
 
   /**
    * ゲームパッド入力のポーリング
-   * 接続中の先頭ゲームパッドからアナログスティックと各ボタンのアクションを取得する。
+   * 接続中の先頭のゲームパッドから、左スティック（移動）・右スティック（照準）・ボタンのアクションを取得する。
    * sampleStateの分岐ネストを解消し、ブラウザ非対応環境での安全性を分離するために実装。
-   * @returns スティック座標(gx, gy)とボタンアクションビット(gActions)
+   * @returns 1 ティック分の入力
    */
-  private pollGamepad(): { gx: number; gy: number; gActions: number } {
-    let gx = 0;
-    let gy = 0;
-    let gActions = 0;
-    if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') {
-      return { gx, gy, gActions };
-    }
-    const pad = navigator.getGamepads()[0];
-    if (!pad) return { gx, gy, gActions };
+  private pollGamepad(): GamepadSample {
+    // 非対応ブラウザと Node.js では navigator または getGamepads が無い
+    const pads = (globalThis.navigator as Partial<Navigator> | undefined)?.getGamepads?.();
+    // 切断したパッドの番号は null のまま残るため、最初に見つかったものを使う
+    const pad = pads && Array.from(pads).find((p) => p !== null);
+    if (!pad) return { gx: 0, gy: 0, aimAngle: null, gActions: 0 };
 
     const ax = pad.axes[0] ?? 0;
     const ay = pad.axes[1] ?? 0;
-    if (Math.hypot(ax, ay) > TOUCH_DEADZONE) {
-      gx = ax;
-      gy = ay;
+    const moving = Math.hypot(ax, ay) > TOUCH_DEADZONE;
+    const rx = pad.axes[2] ?? 0;
+    const ry = pad.axes[3] ?? 0;
+    const aiming = Math.hypot(rx, ry) > GAMEPAD_AIM_DEADZONE;
+    let gActions = 0;
+    for (const [button, action] of GAMEPAD_BUTTON_ACTIONS) {
+      if (pad.buttons[button]?.pressed) gActions |= action;
     }
-    if (pad.buttons[0]?.pressed || pad.buttons[7]?.pressed) gActions |= InputAction.FIRE;
-    if (pad.buttons[3]?.pressed) gActions |= InputAction.ENTER_EXIT;
-    if (pad.buttons[2]?.pressed) gActions |= InputAction.SPECIAL;
-    if (pad.buttons[1]?.pressed || pad.buttons[5]?.pressed) gActions |= InputAction.JUMP_HANDBRAKE;
-    if (pad.buttons[4]?.pressed) gActions |= InputAction.NEXT_WEAPON;
-    return { gx, gy, gActions };
+    return { gx: moving ? ax : 0, gy: moving ? ay : 0, aimAngle: aiming ? Math.atan2(ry, rx) : null, gActions };
   }
 
   /**

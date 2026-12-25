@@ -1,4 +1,6 @@
 import { type MapProject, TERRAIN_CELL_METERS, TERRAIN_CELLS_PER_CHUNK, type TerrainCell } from '../schema/mapSchema';
+import { cutRivers } from '../water/riverCutout';
+import { getRiverNetwork } from '../water/riverNetwork';
 import { buildTerrainSurface, SUB_CELL_METERS, TERRAIN_SUBDIVISIONS, type TerrainSurface } from './terrainSurface';
 
 /** 擁壁スカートを立てる標高の食い違い（m, terrain_elevation_and_road_draping_spec §4.2） */
@@ -21,9 +23,8 @@ function cliffBatterRun(dz: number): number {
 function defaultSurface(project: MapProject): TerrainSurface {
   const { chunksX, chunksY } = project.spec;
   if (project.terrainCells.length > 0) return buildTerrainSurface({ cells: project.terrainCells, chunksX });
-  const cells: TerrainCell[] = [];
   const total = chunksX * chunksY * TERRAIN_CELLS_PER_CHUNK * TERRAIN_CELLS_PER_CHUNK;
-  for (let i = 0; i < total; i++) cells.push({ z: 0, slopeEast: true, slopeSouth: true });
+  const cells = Array.from({ length: total }, (): TerrainCell => ({ z: 0, slopeEast: true, slopeSouth: true }));
   return buildTerrainSurface({ cells, chunksX });
 }
 
@@ -155,6 +156,7 @@ function pushSubdividedCell(surface: TerrainSurface, rx: number, ry: number, ver
  * 指定チャンクの地形メッシュの 3D 頂点配列（[x, 高さ, y] の三角形列）を生成する
  * （terrain_elevation_and_road_draping_spec §4）。
  * セルを 6.25m のサブ格子に分け、各サブ区画の四隅に双線形の標高を与えて北西-南東の対角線で 2 三角形にする（平面のセルは 2 三角形にまとめる）。
+ * 川の帯は切り抜く（river_and_bridge §4）。
  * 隣り合うサブ区画の共有辺で標高が食い違う箇所（崖・フラグ混在のコーナー・崖のスロープ化の境目）には垂直のスカートを立てる。
  * @param project マッププロジェクト
  * @param cx チャンク X
@@ -177,7 +179,7 @@ export function buildTerrainChunkMeshVertices(
       else pushSubdividedCell(surface, rx, ry, verts);
     }
   }
-  return new Float32Array(verts);
+  return new Float32Array(cutRivers(verts, getRiverNetwork(project.nodes, project.edges)));
 }
 
 /**

@@ -12,14 +12,14 @@ import { describe, expect, it } from 'vitest';
 import { planBuildingSignage, SIGNAGE_WALL_OFFSET } from '../src/domain/placement/buildingSignage';
 import { FOOTPRINT_AO_INNER_ALPHA, FOOTPRINT_AO_WIDTH } from '../src/domain/placement/footprintAo';
 import type { ProceduralBuildingDescriptor } from '../src/domain/placement/proceduralStructures';
+import { emitRooftopItem, type RoofTriangles } from '../src/domain/placement/rooftopMesh';
+import type { RooftopPlan } from '../src/domain/placement/rooftopPlan';
 import { planGuardrails } from '../src/domain/placement/streetFurniture';
 import type { StreetLightPlacement } from '../src/domain/placement/streetLights';
 import { buildViaductCatenaryVertices } from '../src/domain/road/viaductCatenary';
 import { UNDER_VIADUCT_BRIGHTNESS } from '../src/domain/road/viaductShade';
-import { buildProceduralBuildingsMesh, buildProceduralRoofsMesh } from '../src/map/ProceduralMeshBuilder';
 import { buildBuildingSignageMesh } from '../src/map/BuildingSignageMesh';
-import { emitRooftopItem, type RoofTriangles } from '../src/domain/placement/rooftopMesh';
-import type { RooftopPlan } from '../src/domain/placement/rooftopPlan';
+import { buildProceduralBuildingsMesh, buildProceduralRoofsMesh } from '../src/map/ProceduralMeshBuilder';
 import { applyRoadDetail } from '../src/map/RoadDetailShader';
 import { WORLD_SHADOW_OPACITY } from '../src/map/WorldShadowBuilder';
 
@@ -226,7 +226,13 @@ describe('Shibuya visual upgrades', () => {
 
   it('屋上広告看板は RoofDetail kind=15 として記録される', () => {
     const out: RoofTriangles = { positions: [], colors: [], details: [] };
-    const dummyPlan = { rings: [], items: [], z: 20, surface: 'concrete', surfaceColorHex: 0xbdbbb4 } as unknown as RooftopPlan;
+    const dummyPlan = {
+      rings: [],
+      items: [],
+      z: 20,
+      surface: 'concrete',
+      surfaceColorHex: 0xbdbbb4,
+    } as unknown as RooftopPlan;
     emitRooftopItem(
       { kind: 'billboard', x: 0, y: 0, w: 6, d: 2, z: 20, h: 5, ring: 0, facing: [0, 1], colorHex: 0x3b82f6 },
       dummyPlan,

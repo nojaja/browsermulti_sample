@@ -462,7 +462,8 @@ export class SkidMarkSystem {
     }
 
     // 滞空判定（Grounded チェック）または爆発済みなら全輪切断
-    const groundZ = world.getGroundElevationAt(v.x, v.y);
+    // 車両の高さを渡し、高架・取付道路の上でもその路面を接地面とする
+    const groundZ = world.getGroundElevationAt(v.x, v.y, v.z);
     if (v.exploded || v.z > groundZ + 0.05) {
       this.clearWheelEmitting(states);
       return;
@@ -603,7 +604,7 @@ export class SkidMarkSystem {
       coatIntensity,
     );
 
-    const wheelGroundZ = world.getGroundElevationAt(wpX, wpY);
+    const wheelGroundZ = world.getGroundElevationAt(wpX, wpY, v.z);
     const decalY = wheelGroundZ + SKID_MARK_LIFT;
 
     if (slipIntensity <= 0.02) {
@@ -624,11 +625,12 @@ export class SkidMarkSystem {
     const currPos: Vec3 = { x: wpX, y: decalY, z: wpY };
     if (!w.isEmitting) {
       this.beginWheelRibbon(w, currPos, rightX, rightY, atlas.halfWidth);
+      this.drapeRibbonEdges(world, v.z, w.lastLeftEdge, w.lastRightEdge);
       return;
     }
     if (dist < 0.25) return;
 
-    this.emitWheelSegment(w, currPos, dx, dy, dist, tile, slipIntensity, nowSec, atlas);
+    this.emitWheelSegment(v.z, world, w, currPos, dx, dy, dist, tile, slipIntensity, nowSec, atlas);
   }
 
   /**
@@ -712,7 +714,22 @@ export class SkidMarkSystem {
   }
 
   /**
+   * タイヤ痕の左右の端を、それぞれの地点の路面の高さに合わせる
+   * 横に傾いた路面（坂を横切る・斜めに走る）で片側だけ浮いたり埋まったりするのを防ぐ。
+   * @param world ワールド状態
+   * @param vehicleZ 車両の高さ（高架の上と下を区別する）
+   * @param left 左端（書き換える）
+   * @param right 右端（書き換える）
+   */
+  private drapeRibbonEdges(world: WorldState, vehicleZ: number, left: Vec3, right: Vec3): void {
+    left.y = world.getGroundElevationAt(left.x, left.z, vehicleZ) + SKID_MARK_LIFT;
+    right.y = world.getGroundElevationAt(right.x, right.z, vehicleZ) + SKID_MARK_LIFT;
+  }
+
+  /**
    * タイヤ痕リボンセグメント発行
+   * @param vehicleZ 車両の高さ（高架の上と下を区別する）
+   * @param world ワールド状態
    * @param w ホイール状態
    * @param currPos 現在ワールド座標
    * @param dx 前回位置からのX差分
@@ -728,6 +745,8 @@ export class SkidMarkSystem {
    * @remarks 進行方向反転（Bowtie）を防止しつつ、色・透明度を算出してスキッドマークメッシュへセグメントを追加する。
    */
   private emitWheelSegment(
+    vehicleZ: number,
+    world: WorldState,
     w: WheelTrailState,
     currPos: Vec3,
     dx: number,
@@ -759,6 +778,8 @@ export class SkidMarkSystem {
       y: currPos.y,
       z: currPos.z + segRightY * atlas.halfWidth,
     };
+
+    this.drapeRibbonEdges(world, vehicleZ, p1L, p1R);
 
     const colorType: SkidColorType = w.coatType ?? (tile === TileType.PARK ? 'BROWN' : 'GREY');
     const colorSpec = COLOR_SPECS[colorType];

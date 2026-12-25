@@ -580,6 +580,9 @@ describe('GameApp.initThreeScene（v3 マップ）', () => {
   });
 });
 
+/** 1 チャンク = 200m 四方のマップの中心（m）から読み込むときの引数 */
+const CENTER_AREA = [100, 100, { x: 100, y: 100, radius: 200 }] as const;
+
 describe('GameApp.buildV3InitialScene', () => {
   it('OPFS にあれば自機の位置からチャンクを逐次読み込み、追加チャンクへシェーダを差し込む', async () => {
     fakes.hasOpfs = true;
@@ -599,7 +602,8 @@ describe('GameApp.buildV3InitialScene', () => {
       return Promise.resolve();
     });
 
-    await app.buildV3InitialScene(group, world, {}, seeThrough, worldLight, sceneOptions);
+    const v3Project = { terrainCells: [], tileRoles: {}, objects: [] };
+    await app.buildV3InitialScene(group, world, v3Project, seeThrough, worldLight, sceneOptions);
     const s = fakes.streamers[0]!;
     expect(s.args[0]).toBe(group);
     expect(s.args[1]).toBe(world.map.id);
@@ -608,12 +612,16 @@ describe('GameApp.buildV3InitialScene', () => {
       loadRadiusMeters: number;
       unloadRadiusMeters: number;
       sceneOptions: unknown;
+      wholeMap: unknown;
       onChunksAdded: (added: Array<{ group: THREE.Group }>) => void;
     };
+    // 読み込み済みチャンクの分だけでなく、全域のデータを渡す
+    expect(opts.wholeMap).toBe(v3Project);
     expect(opts.loadRadiusMeters).toBe(520);
     expect(opts.unloadRadiusMeters).toBe(800);
     expect(opts.sceneOptions).toBe(sceneOptions);
-    expect(s.initAt).toHaveBeenCalledWith(12, 34);
+    // スポーンの寄りはマップの中心から始めるため、中心の周りも最初に読み込む
+    expect(s.initAt).toHaveBeenCalledWith(12, 34, CENTER_AREA[2]);
     expect(app.v4ChunkStreamer).toBe(s);
     expect(populated).toBe(false);
     const a = new THREE.Group();
@@ -653,17 +661,17 @@ describe('GameApp.buildV3InitialScene', () => {
     app.world = world;
     app.localPlayerId = 'nobody';
     await app.buildV3InitialScene(new THREE.Group(), world, {}, {}, {}, {});
-    expect(fakes.streamers[0]!.initAt).toHaveBeenCalledWith(world.map.width * 0.5, world.map.height * 0.5);
+    expect(fakes.streamers[0]!.initAt).toHaveBeenCalledWith(...CENTER_AREA);
 
     const other = world.addPlayer('b1', 'Bot', true);
     other.x = 5;
     other.y = 6;
     await app.buildV3InitialScene(new THREE.Group(), world, {}, {}, {}, {});
-    expect(fakes.streamers[1]!.initAt).toHaveBeenCalledWith(5, 6);
+    expect(fakes.streamers[1]!.initAt).toHaveBeenCalledWith(5, 6, CENTER_AREA[2]);
 
     app.world = null;
     await app.buildV3InitialScene(new THREE.Group(), world, {}, {}, {}, {});
-    expect(fakes.streamers[2]!.initAt).toHaveBeenCalledWith(world.map.width * 0.5, world.map.height * 0.5);
+    expect(fakes.streamers[2]!.initAt).toHaveBeenCalledWith(...CENTER_AREA);
   });
 
   it('OPFS に無ければ一括構築を待つ', async () => {

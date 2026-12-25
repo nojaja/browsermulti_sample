@@ -21,7 +21,8 @@
     "engineSound": "sedan",
     "hornSound": "car",
     "trafficBucket": "bad_car",
-    "syncOrder": 0
+    "syncOrder": 0,
+    "doors": ["right 0.741 1.059 0.2 1.1 crew", "left 0.741 1.059 0.2 1.1 crew"]
   },
   "sports": {
     "name": "スーパーカー（オレンジ）",
@@ -45,7 +46,8 @@
     "engineSound": "sports",
     "hornSound": "car",
     "trafficBucket": "good_car",
-    "syncOrder": 2
+    "syncOrder": 2,
+    "doors": ["right 0.9 1.1 0.3 1 crew", "left 0.9 1.1 0.3 1 crew"]
   },
   "truck": {
     "name": "コンテナトラクタヘッド",
@@ -68,12 +70,14 @@
     "skidSize": "huge",
     "engineSound": "truck",
     "hornSound": "truck",
+    "airBrake": true,
     "trafficBucket": "bad_car",
     "syncOrder": 3,
     "trailer": {
       "category": "truck_trailer",
       "couplerOffsetMeters": -1.45
-    }
+    },
+    "doors": ["right 2.4 1 1.1 2.4 crew", "left 2.4 1 1.1 2.4 crew"]
   },
   "police": {
     "name": "警視庁パトカー",
@@ -98,7 +102,13 @@
     "engineSound": "emergency",
     "hornSound": "car",
     "trafficBucket": "police",
-    "syncOrder": 4
+    "syncOrder": 4,
+    "doors": [
+      "right 0.665 1.228 0.3 1.2 crew",
+      "left 0.665 1.228 0.3 1.2 crew",
+      "right -0.665 0.716 0.3 1.2 crew",
+      "left -0.665 0.716 0.3 1.2 crew"
+    ]
   },
   "ambulance": {
     "name": "救急車",
@@ -123,7 +133,13 @@
     "engineSound": "emergency",
     "hornSound": "car",
     "trafficBucket": "none",
-    "syncOrder": 5
+    "syncOrder": 5,
+    "doors": [
+      "right 1.95 0.8 0.3 1.7 crew",
+      "left 1.95 0.8 0.3 1.7 crew",
+      "right 1.05 1.5 0.3 1.7 crew",
+      "left 1.05 1.5 0.3 1.7 crew"
+    ]
   },
   "firetruck": {
     "name": "消防ポンプ車",
@@ -146,8 +162,15 @@
     "skidSize": "huge",
     "engineSound": "emergency",
     "hornSound": "car",
+    "airBrake": true,
     "trafficBucket": "none",
-    "syncOrder": 6
+    "syncOrder": 6,
+    "doors": [
+      "right 2.4 1.1 0.7 2 crew",
+      "left 2.4 1.1 0.7 2 crew",
+      "right 1.2 0.9 0.7 2 crew",
+      "left 1.2 0.9 0.7 2 crew"
+    ]
   },
   "swat": {
     "name": "SWAT 装甲車",
@@ -173,7 +196,13 @@
     "engineSound": "emergency",
     "hornSound": "truck",
     "trafficBucket": "none",
-    "syncOrder": 7
+    "syncOrder": 7,
+    "doors": [
+      "right 2.1 0.8 0.8 2 crew",
+      "left 2.1 0.8 0.8 2 crew",
+      "right 0 0.7 0.8 2.1 crew",
+      "left 0 0.7 0.8 2.1 crew"
+    ]
   },
   "train": {
     "name": "E235系 山手線",
@@ -220,8 +249,10 @@
     "skidSize": "huge",
     "engineSound": "truck",
     "hornSound": "truck",
+    "airBrake": true,
     "trafficBucket": "none",
-    "syncOrder": 9
+    "syncOrder": 9,
+    "doors": ["right 4.9 0.9 0.4 2.5 crew", "left 4.5 0.9 0.4 2.5 passenger", "left 0.3 0.9 0.4 2.5 passenger"]
   },
   "taxi": {
     "name": "タクシー",
@@ -245,7 +276,13 @@
     "engineSound": "sedan",
     "hornSound": "car",
     "trafficBucket": "good_car",
-    "syncOrder": 10
+    "syncOrder": 10,
+    "doors": [
+      "right 0.65 1 0.3 1.3 crew",
+      "left 0.65 1 0.3 1.3 crew",
+      "right -0.45 0.7 0.3 1.3 crew",
+      "left -0.45 0.7 0.3 1.3 crew"
+    ]
   },
   "tv_van": {
     "name": "TV中継車",
@@ -269,7 +306,13 @@
     "engineSound": "sedan",
     "hornSound": "car",
     "trafficBucket": "bad_car",
-    "syncOrder": 11
+    "syncOrder": 11,
+    "doors": [
+      "right 2.5 1.1 0.8 2.1 crew",
+      "left 2.5 1.1 0.8 2.1 crew",
+      "right 0.8 0.6 1.1 2.4 crew",
+      "left 0.8 0.6 1.1 2.4 crew"
+    ]
   },
   "agent_car": {
     "name": "特型警備車",
@@ -294,7 +337,13 @@
     "engineSound": "emergency",
     "hornSound": "car",
     "trafficBucket": "none",
-    "syncOrder": 12
+    "syncOrder": 12,
+    "doors": [
+      "right 2.1 0.8 0.8 2 crew",
+      "left 2.1 0.8 0.8 2 crew",
+      "right 0 0.7 0.8 2.1 crew",
+      "left 0 0.7 0.8 2.1 crew"
+    ]
   },
   "tank": {
     "name": "10式戦車",
@@ -387,7 +436,13 @@
     "engineSound": "truck",
     "hornSound": "truck",
     "trafficBucket": "none",
-    "syncOrder": 15
+    "syncOrder": 15,
+    "doors": [
+      "right 0.971 1.124 0.3 1.4 crew",
+      "left 0.971 1.124 0.3 1.4 crew",
+      "right -0.256 0.716 0.3 1.4 crew",
+      "left -0.256 0.716 0.3 1.4 crew"
+    ]
   },
   "armed_land_roamer": {
     "name": "武装ランドローマー",
@@ -412,7 +467,8 @@
     "engineSound": "truck",
     "hornSound": "truck",
     "trafficBucket": "none",
-    "syncOrder": 16
+    "syncOrder": 16,
+    "doors": ["right 1.495 1.175 0.2 1.6 crew", "left 1.495 1.175 0.2 1.6 crew"]
   },
   "hansya_car": {
     "name": "黒塗り高級セダン",
@@ -436,7 +492,13 @@
     "engineSound": "sedan",
     "hornSound": "car",
     "trafficBucket": "hansya_car",
-    "syncOrder": 17
+    "syncOrder": 17,
+    "doors": [
+      "right 0.8 1 0.3 1.2 crew",
+      "left 0.8 1 0.3 1.2 crew",
+      "right -0.3 0.9 0.3 1.2 crew",
+      "left -0.3 0.9 0.3 1.2 crew"
+    ]
   },
   "adtruck": {
     "name": "宣伝トラック",
@@ -468,8 +530,10 @@
     "skidSize": "huge",
     "engineSound": "truck",
     "hornSound": "truck",
+    "airBrake": true,
     "trafficBucket": "bad_car",
-    "syncOrder": 18
+    "syncOrder": 18,
+    "doors": ["right 3.65 1 1.1 2.7 crew", "left 3.65 1 1.1 2.7 crew"]
   },
   "kei_truck": {
     "name": "軽トラック",
@@ -493,7 +557,8 @@
     "engineSound": "sedan",
     "hornSound": "car",
     "trafficBucket": "bad_car",
-    "syncOrder": 19
+    "syncOrder": 19,
+    "doors": ["right 1.3 0.7 0.4 1.5 crew", "left 1.3 0.7 0.4 1.5 crew"]
   },
   "postvan": {
     "name": "郵便配達バン",
@@ -517,7 +582,13 @@
     "engineSound": "sedan",
     "hornSound": "car",
     "trafficBucket": "bad_car",
-    "syncOrder": 20
+    "syncOrder": 20,
+    "doors": [
+      "right 1.2 0.8 0.4 1.6 crew",
+      "left 1.2 0.8 0.4 1.6 crew",
+      "right 0.3 0.9 0.4 1.6 crew",
+      "left 0.3 0.9 0.4 1.6 crew"
+    ]
   },
   "ae86": {
     "name": "ハチロク",
@@ -541,7 +612,8 @@
     "engineSound": "sports",
     "hornSound": "car",
     "trafficBucket": "good_car",
-    "syncOrder": 21
+    "syncOrder": 21,
+    "doors": ["right 0.7 1 0.2 1.2 crew", "left 0.7 1 0.2 1.2 crew"]
   },
   "ev_delivery_truck": {
     "name": "EV宅配トラック",
@@ -565,7 +637,8 @@
     "engineSound": "sedan",
     "hornSound": "car",
     "trafficBucket": "bad_car",
-    "syncOrder": 22
+    "syncOrder": 22,
+    "doors": ["right 2.1 1 0.7 2.3 crew", "left 2.1 1 0.7 2.3 crew"]
   },
   "luxury_minivan": {
     "name": "高級ミニバン",
@@ -589,7 +662,13 @@
     "engineSound": "sedan",
     "hornSound": "car",
     "trafficBucket": "bad_car",
-    "syncOrder": 23
+    "syncOrder": 23,
+    "doors": [
+      "right 1.4 1 0.3 1.6 crew",
+      "left 1.4 1 0.3 1.6 crew",
+      "right 0.3 1.3 0.3 1.6 crew",
+      "left 0.3 1.3 0.3 1.6 crew"
+    ]
   },
   "train_middle": {
     "name": "E235系 山手線（中間車）",
@@ -641,5 +720,38 @@
     "isTrailer": true,
     "kingpinOffsetMeters": 5.5,
     "axleOffsetMeters": -3.8
+  },
+  "kickboard": {
+    "name": "電動キックボード",
+    "maxSpeed": 10,
+    "aiMaxSpeed": 5.6,
+    "accel": 12,
+    "turnRate": 4.2,
+    "maxHp": 60,
+    "massRatio": 0.15,
+    "rearEndStability": 1.4,
+    "brakeFriction": 2.6,
+    "handbrakeSlide": 0.6,
+    "skidThreshold": 0.45,
+    "antiStrength": 1.6,
+    "colorHex": "#f0642d",
+    "widthMeters": 0.6,
+    "lengthMeters": 1.2,
+    "heightMeters": 1.2,
+    "specialAction": "none",
+    "classKey": "standard",
+    "skidSize": "small",
+    "engineSound": "sedan",
+    "hornSound": "car",
+    "silentEngine": true,
+    "trafficBucket": "bad_car",
+    "syncOrder": 26,
+    "openRider": true,
+    "riderOffset": {
+      "forward": -0.12,
+      "up": 0.17
+    },
+    "hasDoors": false,
+    "keepLeftEdge": true
   }
 }

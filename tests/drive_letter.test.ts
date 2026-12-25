@@ -34,7 +34,12 @@ describe('planUpperDriveRelaunch（小文字ドライブから直接起動され
   it.each([
     { name: '大文字ドライブで起動済み', platform: 'win32', script: UPPER_VITEST, env: {} },
     { name: 'Windows 以外', platform: 'linux', script: '/home/u/node_modules/vitest/vitest.mjs', env: {} },
-    { name: '再起動済み（無限再起動の防止）', platform: 'win32', script: LOWER_VITEST, env: { [DRIVE_RELAUNCH_ENV]: '1' } },
+    {
+      name: '再起動済み（無限再起動の防止）',
+      platform: 'win32',
+      script: LOWER_VITEST,
+      env: { [DRIVE_RELAUNCH_ENV]: '1' },
+    },
     { name: 'Vitest CLI 以外からの読み込み', platform: 'win32', script: 'd:\\devs\\project\\tool.mjs', env: {} },
   ])('$name なら再起動しない', ({ platform, script, env }) => {
     const plan = planUpperDriveRelaunch({ platform, execArgv: [], argv: [NODE, script, 'run'], cwd: 'd:\\devs', env });

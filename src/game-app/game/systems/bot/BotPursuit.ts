@@ -130,7 +130,7 @@ function pursuitStartPoint(px: number, py: number, waypoints: PathPoint[], index
  * @param py 自車 Y
  * @param waypoints ウェイポイント列（1 点以上）
  * @param index 現在のウェイポイント番号
- * @param lookahead 先読み距離（m）
+ * @param lookahead 先読み距離（m。正の値）
  * @returns 目標点
  */
 export function pickPursuitPoint(
@@ -146,7 +146,7 @@ export function pickPursuitPoint(
     const wp = waypoints[j];
     const leg = Math.hypot(wp.x - prev.x, wp.y - prev.y);
     if (leg >= budget) {
-      const r = leg > 1e-9 ? budget / leg : 0;
+      const r = budget / leg;
       return { x: prev.x + (wp.x - prev.x) * r, y: prev.y + (wp.y - prev.y) * r };
     }
     budget -= leg;

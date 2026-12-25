@@ -1,8 +1,9 @@
 import { selectBlueprintRendezvous } from '../math/prng';
-import { pointInPolygon } from '../math/scalar';
+import { pointInPolygon, segmentProjectionT } from '../math/scalar';
+import { isRailEdge } from '../rail/railEdge';
 import { evaluateEdgeCenterline } from '../road/centerline';
 import { getProjectTerrainSurface } from '../road/roadCorridor';
-import { getCachedRoadLayout } from '../road/roadLayout';
+import { getCachedRoadLayout, type RoadLayout } from '../road/roadLayout';
 import {
   type BlueprintSlot,
   CHUNK_METERS,
@@ -14,6 +15,7 @@ import {
   type RoadProfileId,
   type ZoningArea,
 } from '../schema/mapSchema';
+import { getRiverNetwork, isRiverEdge } from '../water/riverNetwork';
 
 export interface BlockPlacementResult {
   bx: number;
@@ -62,6 +64,58 @@ function getCenterlineBounds(pts: Polyline): Float64Array {
   return b;
 }
 
+/** エッジ 1 本あたりの外接矩形の数値の数（minX, minY, maxX, maxY） */
+const EDGE_BOUNDS_STRIDE = 4;
+
+/** 占有判定の絞り込みに使う、レイアウトごとの作業データ */
+interface EdgeScan {
+  edges: MapEdge[];
+  /** エッジごとの [minX, minY, maxX, maxY] */
+  bounds: Float64Array;
+  /** 直前の問い合わせで最寄りだったエッジの番号（次の問い合わせの距離の上限を決めるためだけに使い、結果には影響しない） */
+  lastNearest: number;
+}
+
+const edgeScans = new WeakMap<RoadLayout, EdgeScan>();
+
+/** 直前の最寄りエッジから決めた上限に足す余裕 [m]（同じ距離のエッジを丸め誤差で落とさないため） */
+const SEED_LIMIT_SLACK = 1e-6;
+
+/**
+ * エッジごとの中心線の外接矩形を、エッジの並び順に詰めた作業データを返す（レイアウトごとに 1 度だけ作る）。
+ * 占有判定は全ブロック × 全エッジで呼ばれるため、ノードやレイアウトの Map を引く前に遠いエッジを除くために使う。
+ * レイアウトに中心線の無いエッジは無限に広い矩形にし、ここでは除外しない。
+ * @param edges エッジ配列
+ * @param layout 道路レイアウト
+ * @returns 絞り込み用の作業データ
+ */
+function getEdgeScan(edges: MapEdge[], layout: RoadLayout): EdgeScan {
+  const cached = edgeScans.get(layout);
+  if (cached && cached.edges === edges && cached.bounds.length === edges.length * EDGE_BOUNDS_STRIDE) return cached;
+  const everywhere = [-Infinity, -Infinity, Infinity, Infinity];
+  const bounds = new Float64Array(edges.length * EDGE_BOUNDS_STRIDE);
+  edges.forEach((edge, i) => {
+    const line = layout.edges.get(edge.id)?.centerline;
+    bounds.set(line ? getCenterlineBounds(line) : everywhere, i * EDGE_BOUNDS_STRIDE);
+  });
+  const scan: EdgeScan = { edges, bounds, lastNearest: 0 };
+  edgeScans.set(layout, scan);
+  return scan;
+}
+
+/**
+ * 点が、詰めた配列の o 番目からの外接矩形を limit だけ広げた範囲の外にあるか
+ * @param b 外接矩形の配列
+ * @param o 先頭オフセット
+ * @param wx ワールド X (m)
+ * @param wy ワールド Y (m)
+ * @param limit 広げる距離 (m)
+ * @returns 範囲の外なら true
+ */
+function isOutsideBounds(b: Float64Array, o: number, wx: number, wy: number, limit: number): boolean {
+  return wx < b[o] - limit || wy < b[o + 1] - limit || wx > b[o + 2] + limit || wy > b[o + 3] + limit;
+}
+
 /**
  * 処理名: 地下化したカスタム高エッジの判定
  *
@@ -102,8 +156,7 @@ function closestPointOnPolyline(
   wy: number,
   limit: number,
 ): ({ dist: number } & RoadNormal) | null {
-  const bounds = getCenterlineBounds(pts);
-  if (wx < bounds[0] - limit || wy < bounds[1] - limit || wx > bounds[2] + limit || wy > bounds[3] + limit) return null;
+  if (isOutsideBounds(getCenterlineBounds(pts), 0, wx, wy, limit)) return null;
   let best = null;
   for (let i = 0; i < pts.length - 1; i++) {
     const hit = closestPointOnSegment(wx, wy, pts[i], pts[i + 1], limit);
@@ -143,7 +196,95 @@ function isLineEdgeOutsideBound(
 }
 
 /**
- * 指定ワールド座標 (wx, wy) が道路グラフ占有領域と衝突するか判定する（スプライン曲線対応）
+ * エッジ 1 本の中心線への最近接点を、占有判定の対象になる場合だけ求める
+ * @param project 対象マップ
+ * @param nodeMap ノード ID からノードへの対応
+ * @param layout 道路レイアウト
+ * @param edge 対象エッジ
+ * @param wx ワールド X (m)
+ * @param wy ワールド Y (m)
+ * @param limit 距離の上限
+ * @returns 上限未満の最短距離と法線。端点の無いエッジ・地下のエッジ・上限以上なら null
+ */
+function closestPointOnEdge(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  layout: RoadLayout,
+  edge: MapEdge,
+  wx: number,
+  wy: number,
+  limit: number,
+): ({ dist: number } & RoadNormal) | null {
+  const nA = nodeMap.get(edge.from);
+  const nB = nodeMap.get(edge.to);
+  if (
+    !nA ||
+    !nB ||
+    isUndergroundCustomEdge(project, edge, wx, wy) ||
+    isLineEdgeOutsideBound(edge, nA, nB, wx, wy, limit + 25)
+  )
+    return null;
+  const pts = layout.edges.get(edge.id)?.centerline ?? evaluateEdgeCenterline(edge, nA, nB);
+  return closestPointOnPolyline(pts, wx, wy, limit);
+}
+
+/**
+ * 最寄り道路を探す距離の最初の上限。
+ * 近い地点が続けて問い合わされるので、直前の最寄りエッジまでの距離を使って遠いエッジを除く。
+ * @param project 対象マップ
+ * @param nodeMap ノード ID からノードへの対応
+ * @param layout 道路レイアウト
+ * @param scan 絞り込み用の作業データ
+ * @param wx ワールド X (m)
+ * @param wy ワールド Y (m)
+ * @returns 距離の上限（直前のエッジが判定の対象外なら無限大）
+ */
+function seedNearestLimit(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  layout: RoadLayout,
+  scan: EdgeScan,
+  wx: number,
+  wy: number,
+): number {
+  const edge = scan.edges.at(scan.lastNearest);
+  const hit = edge ? closestPointOnEdge(project, nodeMap, layout, edge, wx, wy, Infinity) : null;
+  return hit ? hit.dist + SEED_LIMIT_SLACK : Infinity;
+}
+
+/** 川の帯から、建物などを置かない距離 [m]（10m ブロックの中心から角まで＋余裕。river_and_bridge §3） */
+const RIVER_CLEARANCE = 8;
+
+const roadEdges = new WeakMap<MapEdge[], MapEdge[]>();
+
+/**
+ * 川を除いたエッジ（川が無ければ元の配列。同じ配列には同じ結果を返す）
+ * @param project 対象マップ
+ * @returns 道路・線路のエッジ
+ */
+function roadEdgesOf(project: MapProject): MapEdge[] {
+  if (!getRiverNetwork(project.nodes, project.edges)) return project.edges;
+  const hit = roadEdges.get(project.edges);
+  if (hit) return hit;
+  const edges = project.edges.filter((e) => !isRiverEdge(e));
+  roadEdges.set(project.edges, edges);
+  return edges;
+}
+
+/**
+ * 川の帯と、その近くか
+ * @param project 対象マップ
+ * @param wx ワールド X (m)
+ * @param wy ワールド Y (m)
+ * @returns 建物などを置かない範囲なら true
+ */
+function isNearRiver(project: MapProject, wx: number, wy: number): boolean {
+  const reaches = getRiverNetwork(project.nodes, project.edges)?.reaches ?? [];
+  return reaches.some((r) => closestPointOnPolyline(r.line, wx, wy, r.halfWidth + RIVER_CLEARANCE) !== null);
+}
+
+/**
+ * 指定ワールド座標 (wx, wy) が道路グラフ占有領域・川と衝突するか判定する（スプライン曲線対応）
  * @param project 対象マップ
  * @param nodeMap ノード ID からノードへの対応
  * @param wx ワールド X (m)
@@ -156,36 +297,55 @@ export function isWorldPointBlockedByGraph(
   wx: number,
   wy: number,
 ): { blocked: boolean; minRoadDist: number; minClearance: number; bestNormal: RoadNormal } {
-  let blocked = false;
+  let blocked = isNearRiver(project, wx, wy);
   let minRoadDist = Infinity;
   let minClearance = 0;
   let bestNormal: RoadNormal = { nx: 0, ny: 1 };
+  const edges = roadEdgesOf(project);
   // 見た目の道路と同じ中心線（角丸め・浅角度の L 字曲げ適用後）で占有を判定する
   const layout = getCachedRoadLayout(project.nodes, project.edges);
+  const scan = getEdgeScan(edges, layout);
+  let nearestLimit = seedNearestLimit(project, nodeMap, layout, scan, wx, wy);
 
-  for (const edge of project.edges) {
-    const nA = nodeMap.get(edge.from);
-    const nB = nodeMap.get(edge.to);
-    const clearance = ROAD_CLEARANCE_HALF_METERS[edge.roadProfile];
-    const limit = Math.max(clearance, minRoadDist);
-    if (
-      !nA ||
-      !nB ||
-      isUndergroundCustomEdge(project, edge, wx, wy) ||
-      isLineEdgeOutsideBound(edge, nA, nB, wx, wy, limit + 25)
-    )
-      continue;
-    const pts = layout.edges.get(edge.id)?.centerline ?? evaluateEdgeCenterline(edge, nA, nB);
-    const hit = closestPointOnPolyline(pts, wx, wy, limit);
+  for (let i = 0; i < edges.length; i++) {
+    const clearance = ROAD_CLEARANCE_HALF_METERS[edges[i].roadProfile];
+    const limit = Math.max(clearance, nearestLimit);
+    if (isOutsideBounds(scan.bounds, i * EDGE_BOUNDS_STRIDE, wx, wy, limit)) continue;
+    const hit = closestPointOnEdge(project, nodeMap, layout, edges[i], wx, wy, limit);
     if (!hit) continue;
     if (hit.dist < clearance) blocked = true;
     if (hit.dist < minRoadDist) {
       minRoadDist = hit.dist;
+      nearestLimit = Math.min(nearestLimit, hit.dist);
       minClearance = clearance;
       bestNormal = { nx: hit.nx, ny: hit.ny };
+      scan.lastNearest = i;
     }
   }
   return { blocked, minRoadDist, minClearance, bestNormal };
+}
+
+/**
+ * 指定ワールド座標が道路（線路を除く）の占有領域か川と重なるか
+ * @param project 対象マップ
+ * @param nodeMap ノード ID からノードへの対応
+ * @param wx ワールド X (m)
+ * @param wy ワールド Y (m)
+ * @returns 重なるなら true
+ */
+export function isWorldPointBlockedByRoad(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  wx: number,
+  wy: number,
+): boolean {
+  if (isNearRiver(project, wx, wy)) return true;
+  const layout = getCachedRoadLayout(project.nodes, project.edges);
+  return roadEdgesOf(project).some(
+    (e) =>
+      !isRailEdge(e) &&
+      closestPointOnEdge(project, nodeMap, layout, e, wx, wy, ROAD_CLEARANCE_HALF_METERS[e.roadProfile]) !== null,
+  );
 }
 
 /**
@@ -210,16 +370,9 @@ function closestPointOnSegment(
   b: [number, number],
   limit: number,
 ): ({ dist: number } & RoadNormal) | null {
-  const ax = a[0];
-  const ay = a[1];
-  const vx = b[0] - ax;
-  const vy = b[1] - ay;
-  const lenSq = vx * vx + vy * vy;
-  const t = lenSq > 1e-9 ? Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / lenSq)) : 0;
-  const cx = ax + vx * t;
-  const cy = ay + vy * t;
-  const dx = px - cx;
-  const dy = py - cy;
+  const t = segmentProjectionT(px, py, a[0], a[1], b[0], b[1], 1e-9);
+  const dx = px - (a[0] + (b[0] - a[0]) * t);
+  const dy = py - (a[1] + (b[1] - a[1]) * t);
   if (Math.abs(dx) > limit || Math.abs(dy) > limit) return null;
   const dist = Math.hypot(dx, dy);
   if (dist < limit) {
@@ -310,11 +463,11 @@ function isNonBuildingRole(project: MapProject, globalBx: number, globalBy: numb
 /**
  * 処理名: 正方グリッド生成
  * @param n 一辺のブロック数
- * @param init 各セルの初期値生成関数
+ * @param init 列・行の番号から、そのマスの値を作る関数
  * @returns n×n グリッド
  */
-function makeGrid<T>(n: number, init: () => T): Grid<T> {
-  return Array.from({ length: n }, () => Array.from({ length: n }, init));
+function makeGrid<T>(n: number, init: (bx: number, by: number) => T): Grid<T> {
+  return Array.from({ length: n }, (_row, by) => Array.from({ length: n }, (_cell, bx) => init(bx, by)));
 }
 
 /**
@@ -337,19 +490,16 @@ function buildBlockMasks(
 ): { blocked: Grid<boolean>; nearRoad: Grid<boolean>; roadDir: Grid<RoadNormal> } {
   const N = PLACEMENT_BLOCKS_PER_CHUNK;
   const nodeMap = new Map<string, MapNode>(project.nodes.map((n) => [n.id, n]));
-  const blocked = makeGrid(N, () => false);
-  const nearRoad = makeGrid(N, () => false);
-  const roadDir = makeGrid<RoadNormal>(N, () => ({ nx: 0, ny: 1 }));
-  for (let by = 0; by < N; by++) {
-    for (let bx = 0; bx < N; bx++) {
-      const [wx, wy] = blockCenter(cx, cy, bx, by);
-      const res = isWorldPointBlockedByGraph(project, nodeMap, wx, wy);
-      blocked[by][bx] = res.blocked || isNonBuildingRole(project, cx * N + bx, cy * N + by);
-      nearRoad[by][bx] = !blocked[by][bx] && res.minRoadDist < res.minClearance + PLACEMENT_BLOCK_METERS * 1.5;
-      roadDir[by][bx] = res.bestNormal;
-    }
-  }
-  return { blocked, nearRoad, roadDir };
+  const roads = makeGrid(N, (bx, by) => isWorldPointBlockedByGraph(project, nodeMap, ...blockCenter(cx, cy, bx, by)));
+  const blocked = makeGrid(
+    N,
+    (bx, by) => roads[by][bx].blocked || isNonBuildingRole(project, cx * N + bx, cy * N + by),
+  );
+  const nearRoad = makeGrid(N, (bx, by) => {
+    const { minRoadDist, minClearance } = roads[by][bx];
+    return !blocked[by][bx] && minRoadDist < minClearance + PLACEMENT_BLOCK_METERS * 1.5;
+  });
+  return { blocked, nearRoad, roadDir: roads.map((row) => row.map((road) => road.bestNormal)) };
 }
 
 /**
@@ -420,12 +570,9 @@ function canFitSpan(
   const N = PLACEMENT_BLOCKS_PER_CHUNK;
   const [sw, sh] = span;
   if (bx + sw > N || by + sh > N) return false;
-  for (let dy = 0; dy < sh; dy++) {
-    for (let dx = 0; dx < sw; dx++) {
-      if (blocked[by + dy][bx + dx] || occupied[by + dy][bx + dx]) return false;
-    }
-  }
-  return true;
+  return [blocked, occupied].every((grid) =>
+    grid.slice(by, by + sh).every((row) => !row.slice(bx, bx + sw).includes(true)),
+  );
 }
 
 /**
@@ -436,11 +583,7 @@ function canFitSpan(
  * @param span ブループリントの [幅, 高さ]（ブロック数）
  */
 function markSpanOccupied(occupied: Grid<boolean>, bx: number, by: number, span: [number, number]): void {
-  for (let dy = 0; dy < span[1]; dy++) {
-    for (let dx = 0; dx < span[0]; dx++) {
-      occupied[by + dy][bx + dx] = true;
-    }
-  }
+  for (const row of occupied.slice(by, by + span[1])) row.fill(true, bx, bx + span[0]);
 }
 
 /**

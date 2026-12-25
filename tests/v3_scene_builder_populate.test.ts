@@ -12,10 +12,15 @@ import { getRoadDecalMaterial, getRoadLineMaterial } from '../src/map/RoadMarkin
 import { buildPreviewSceneDescriptor } from '../src/map/V3RuntimeBridge';
 import {
   addElevatedShadows,
+  addProceduralEnvironment,
   addRoadLayers,
+  addSceneLights,
   addWorldBorderWalls,
   appendV3SceneChunks,
+  buildSceneShadowField,
   collectSceneCrowRoosts,
+  ensureChunkEntry,
+  type PopulateV3SceneOptions,
   populateV3SceneGroup,
   proceduralEnvExtra,
   type V3ChunkRenderEntry,
@@ -398,7 +403,8 @@ describe('チャンクの絞り込みとストリーミング', () => {
   });
 
   it('キャッシュが無い追加では、既にあるチャンクの作り直しを解放し、境界壁を作らない', async () => {
-    const project = parkProject(2);
+    // 外周 1 チャンクの内側に境界壁を置くため、3×3 以上で確かめる
+    const project = parkProject(3);
     project.spec.hasBorderPadding = true;
     const world = new THREE.Group();
     await populateV3SceneGroup(world, project, { chunkKeysFilter: new Set(['0,0']) });
@@ -589,6 +595,146 @@ describe('信号機', () => {
   });
 });
 
+describe('範囲を絞った信号機・夜の光・環境', () => {
+  /**
+   * 指定チャンクだけを構築したワールドと、チャンクのキーごとのエントリ
+   * @param project マップ
+   * @param key 対象チャンク
+   * @param options 追加の指定
+   * @returns ワールドと対象チャンクのエントリ
+   */
+  async function onlyChunk(project: MapProject, key: string, options: PopulateV3SceneOptions = {}) {
+    const world = new THREE.Group();
+    await populateV3SceneGroup(world, project, { ...options, chunkKeysFilter: new Set([key]) });
+    const [entry] = world.userData.v3ChunkEntries as V3ChunkRenderEntry[];
+    return { world, entry };
+  }
+
+  /**
+   * 編集プレビューの指定
+   * @returns 空のキャッシュを持つ指定
+   */
+  function previewOptions(): NonNullable<PopulateV3SceneOptions['preview']> {
+    return { cache: {}, append: false, signal: new AbortController().signal };
+  }
+
+  /**
+   * 灯火の数
+   * @param world ワールド
+   * @returns 灯火のインスタンス数の合計
+   */
+  function lampCount(world: THREE.Object3D): number {
+    const lamps = collect(world, (o) => o.name === 'trafficSignalLamps') as THREE.InstancedMesh[];
+    return lamps.reduce((sum, mesh) => sum + mesh.count, 0);
+  }
+
+  it('信号の灯は対象チャンクの柱の分だけ置き、信号の無いチャンクだけなら置かない', async () => {
+    const project = parkProject(3, crossRoads(true));
+    const full = new THREE.Group();
+    await populateV3SceneGroup(full, project);
+    const parts = await Promise.all(['0,0', '1,0', '0,1', '1,1'].map((key) => onlyChunk(project, key)));
+    for (const { world } of parts) expect(lampCount(world)).toBeGreaterThan(0);
+    expect(parts.reduce((sum, { world }) => sum + lampCount(world), 0)).toBe(lampCount(full));
+
+    const { world: far } = await onlyChunk(project, '2,2');
+    expect(far.userData.trafficSignalLights).toBeUndefined();
+    expect(lampCount(far)).toBe(0);
+  });
+
+  it('編集プレビューの信号の灯はチャンクの中に置き、ワールドには置かない', async () => {
+    const { world, entry } = await onlyChunk(parkProject(2, crossRoads(true)), '1,1', { preview: previewOptions() });
+    expect(world.userData.trafficSignalLights).toBeUndefined();
+    const lamps = collect(world, (o) => o.name === 'trafficSignalLamps');
+    expect(lamps.map((o) => o.parent)).toEqual([entry.group]);
+  });
+
+  it('夜の光は光の中心があるチャンクに置く（編集プレビューでは配置だけを持つ）', async () => {
+    const project = parkProject(2, crossRoads(false));
+    const night = { nightLights: true, streetLights: true };
+    const game = await onlyChunk(project, '1,1', night);
+    const glow = game.entry.group.getObjectByName('nightGlow') as THREE.Mesh;
+    glow.geometry.computeBoundingBox();
+    const box = glow.geometry.boundingBox as THREE.Box3;
+    // 道路沿いの街灯の光だまりは半径が大きいので、中心で確かめる
+    expect(box.getCenter(new THREE.Vector3()).x).toBeGreaterThan(200);
+    expect(box.getCenter(new THREE.Vector3()).z).toBeGreaterThan(200);
+
+    const preview = await onlyChunk(project, '1,1', { ...night, preview: previewOptions() });
+    expect(preview.entry.group.getObjectByName('nightGlow')).toBeUndefined();
+    const centers = (preview.entry.nightGlow?.quads ?? []).map(({ corners: [a, , c] }) => [a[0] + c[0], a[1] + c[1]]);
+    expect(centers.length).toBeGreaterThan(0);
+    expect(centers.flat().every((sum) => sum / 2 >= 200)).toBe(true);
+  });
+
+  it('光る板の無いチャンクには、編集プレビューの夜の光を持たせない', () => {
+    const project = createTestMapProject({ chunksX: 1, chunksY: 1, ...crossRoads(false) });
+    const [building] = buildPreviewSceneDescriptor(project).proceduralEnv.buildings;
+    const world = new THREE.Group();
+    const entries = new Map<string, V3ChunkRenderEntry>();
+    const lit = ensureChunkEntry(entries, world, 0, 0);
+    const dark = ensureChunkEntry(entries, world, 1, 0);
+    const buildings = [
+      { ...building, cx: 0, cy: 0 },
+      // 足元の形を持たない建物は、こぼれ光を出さない
+      {
+        ...building,
+        cx: 1,
+        cy: 0,
+        footprintPolygon: undefined,
+        footprintShape: 'box' as const,
+        collisionParts: [],
+        projectingSigns: [],
+      },
+    ];
+    const front = { awnings: [], flags: [], entrances: [], signs: [] };
+    const options = { nightLights: true, chunkKeysFilter: new Set(['0,0', '1,0']), preview: previewOptions() };
+    addSceneLights(world, project, buildings, flatGround, options, [], entries, front);
+    expect(lit.nightGlow?.quads.length).toBeGreaterThan(0);
+    expect(dark.nightGlow).toBeUndefined();
+  });
+
+  it('環境は対象チャンクにだけ作り、中断済みなら何も作らない', async () => {
+    const project = parkProject(2);
+    const desc = buildPreviewSceneDescriptor(project);
+    const { proceduralEnv } = desc;
+    const field = buildSceneShadowField(desc, flatGround);
+    /**
+     * 環境だけを構築する
+     * @param extra 追加の指定
+     * @returns 作られたチャンクのキー
+     */
+    async function build(extra: Parameters<typeof addProceduralEnvironment>[6]): Promise<string[]> {
+      const entries = new Map<string, V3ChunkRenderEntry>();
+      const slice = { sliceStart: performance.now() };
+      await addProceduralEnvironment(new THREE.Group(), proceduralEnv, flatGround, field, entries, slice, extra);
+      return [...entries.keys()];
+    }
+    expect(await build({ chunkKeysFilter: new Set(['1,0']) })).toEqual(['1,0']);
+    expect(await build({})).toHaveLength(4);
+    await expect(build({ signal: AbortSignal.abort() })).rejects.toThrow();
+  });
+
+  it('中断済みの編集プレビューは、地形を置く前に構築を止める', async () => {
+    const world = new THREE.Group();
+    const preview = { ...previewOptions(), signal: AbortSignal.abort() };
+    await expect(populateV3SceneGroup(world, parkProject(1), { preview })).rejects.toThrow();
+    expect(world.children).toHaveLength(0);
+  });
+
+  it('近景ディテールとして、建物と店先の細かいメッシュだけを距離で隠す', async () => {
+    const world = new THREE.Group();
+    await populateV3SceneGroup(world, createTestMapProject({ chunksX: 2, chunksY: 2, ...crossRoads(false) }), {
+      footprintAo: true,
+      glassGlare: true,
+      streetDressing: true,
+      rooftop: { equipment: true, aviationLights: false, triangleBudget: 5000, parapets: true },
+    });
+    const entries = world.userData.v3ChunkEntries as V3ChunkRenderEntry[];
+    const names = new Set(entries.flatMap((e) => (e.detailObjects ?? []).map((o) => o.name)));
+    expect(names).toEqual(new Set(['rooftopShadows', 'streetAwnings', 'footprintAo', 'glassGlare', 'noboriFlags']));
+  });
+});
+
 describe('プロシージャル環境の追加の指定・カラスの止まり場', () => {
   it('地形セルがあれば地形表面・点字ブロックを求め、屋上設備の指定を引き継ぐ', () => {
     const project = parkProject(1, crossRoads(false));
@@ -601,6 +747,7 @@ describe('プロシージャル環境の追加の指定・カラスの止まり�
     if (!extra) throw new Error('追加の指定が無い');
     expect(extra.surface).toBeDefined();
     expect(extra.tactile).toBeDefined();
+    expect(extra.roadSurfaces).toBe(getProjectRoadSurfaces(project));
     expect(extra.streetDressing).toBeDefined();
     expect(extra.rooftop).toMatchObject({ triangleBudget: 77, parapets: true });
     const flat = proceduralEnvExtra({ ...project, terrainCells: [] }, { streetDressing: true }, () => 0, []);

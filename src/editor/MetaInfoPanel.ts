@@ -1,10 +1,43 @@
-import type { BiomeDefinition, MapProject } from '../domain/schema/mapSchema';
+import type { BiomeDefinition, MapProject, MapSpecMeta } from '../domain/schema/mapSchema';
 import type { EditorLayerController } from './EditorLayerController';
 
 const FIELD_INPUT =
   'width:100%;background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:4px;padding:6px 8px;font-size:12px;';
 const CARD_STYLE =
   'background:#1e293b;border:1px solid #334155;border-radius:6px;padding:14px;margin-bottom:16px;max-width:860px;';
+
+/** 台数・人数の入力欄: [更新する項目, class の末尾, 見出し, 未設定のときの値] */
+const CAR_COUNT_FIELDS = [
+  ['goodCarCount', 'good-car', '高級・スポーツ(台)', 4],
+  ['badCarCount', 'bad-car', '一般・商用(台)', 6],
+  ['policeCarCount', 'police-car', 'パトカー(台)', 1],
+  ['hansyaCarCount', 'hansya-car', '反社勢車(台)', 0],
+] as const;
+const PERSON_COUNT_FIELDS = [
+  ['civilianCount', 'civilian', '一般市民(人)', 20],
+  ['policePedCount', 'police-ped', '警官(人)', 0],
+  ['carthiefCount', 'carthief', '車泥棒(人)', 0],
+  ['muggerCount', 'mugger', 'スリ(人)', 0],
+  ['sideBySideWalkerCount', 'side-by-side-walker', '横並び歩き(人)', 0],
+  ['hansyaCharCount', 'hansya-char', '反社勢(人)', 0],
+] as const;
+
+type CountField = (typeof CAR_COUNT_FIELDS)[number] | (typeof PERSON_COUNT_FIELDS)[number];
+
+/**
+ * 台数・人数の入力欄の HTML
+ * @param b バイオーム定義
+ * @param fields 入力欄
+ * @returns 入力欄の HTML
+ */
+function countInputsHtml(b: BiomeDefinition, fields: readonly CountField[]): string {
+  return fields
+    .map(
+      ([key, cls, label, fallback]) =>
+        `<label>${label}<input class="meta-biome-${cls}" type="number" min="0" value="${b[key] ?? fallback}" style="${FIELD_INPUT}" /></label>`,
+    )
+    .join('');
+}
 
 /**
  * 処理名: バイオーム行の HTML 生成
@@ -22,18 +55,10 @@ function biomeRowHtml(b: BiomeDefinition, idx: number): string {
     `<button type="button" class="meta-biome-del" data-del-idx="${idx}" style="background:#991b1b;border-color:#ef4444;">削除</button>` +
     `</div>` +
     `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;font-size:11px;color:#94a3b8;margin-bottom:4px;">` +
-    `<label>高級・スポーツ(台)<input class="meta-biome-good-car" type="number" min="0" value="${b.goodCarCount ?? 4}" style="${FIELD_INPUT}" /></label>` +
-    `<label>一般・商用(台)<input class="meta-biome-bad-car" type="number" min="0" value="${b.badCarCount ?? 6}" style="${FIELD_INPUT}" /></label>` +
-    `<label>パトカー(台)<input class="meta-biome-police-car" type="number" min="0" value="${b.policeCarCount ?? 1}" style="${FIELD_INPUT}" /></label>` +
-    `<label>反社勢車(台)<input class="meta-biome-hansya-car" type="number" min="0" value="${b.hansyaCarCount ?? 0}" style="${FIELD_INPUT}" /></label>` +
+    countInputsHtml(b, CAR_COUNT_FIELDS) +
     `</div>` +
     `<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;font-size:11px;color:#94a3b8;">` +
-    `<label>一般市民(人)<input class="meta-biome-civilian" type="number" min="0" value="${b.civilianCount ?? 20}" style="${FIELD_INPUT}" /></label>` +
-    `<label>警官(人)<input class="meta-biome-police-ped" type="number" min="0" value="${b.policePedCount ?? 0}" style="${FIELD_INPUT}" /></label>` +
-    `<label>車泥棒(人)<input class="meta-biome-carthief" type="number" min="0" value="${b.carthiefCount ?? 0}" style="${FIELD_INPUT}" /></label>` +
-    `<label>スリ(人)<input class="meta-biome-mugger" type="number" min="0" value="${b.muggerCount ?? 0}" style="${FIELD_INPUT}" /></label>` +
-    `<label>横並び歩き(人)<input class="meta-biome-side-by-side-walker" type="number" min="0" value="${b.sideBySideWalkerCount ?? 0}" style="${FIELD_INPUT}" /></label>` +
-    `<label>反社勢(人)<input class="meta-biome-hansya-char" type="number" min="0" value="${b.hansyaCharCount ?? 0}" style="${FIELD_INPUT}" /></label>` +
+    countInputsHtml(b, PERSON_COUNT_FIELDS) +
     `</div>` +
     `</div>`
   );
@@ -85,60 +110,62 @@ export function renderMetaInfoPanel(
     `<div id="meta-biome-list">${spec.biomes.map((b, i) => biomeRowHtml(b, i)).join('')}</div>` +
     `</div>`;
 
-  bindMetaInputs(container, project, layerCtrl, onChanged);
+  bindMetaInputs(container, layerCtrl, onChanged);
+  bindBiomeListInputs(container, project, layerCtrl, onChanged);
 }
 
 /**
  * 処理名: メタ情報入力のイベント配線
  * @param container パネル要素
- * @param project プロジェクト
  * @param layerCtrl 編集コントローラ
  * @param onChanged 更新後コールバック
  */
-function bindMetaInputs(
-  container: HTMLElement,
-  project: MapProject,
-  layerCtrl: EditorLayerController,
-  onChanged: () => void,
-): void {
+function bindMetaInputs(container: HTMLElement, layerCtrl: EditorLayerController, onChanged: () => void): void {
   /**
-   * ID で入力要素を取得する
+   * 基本仕様の入力欄をつなぐ
    * @param id 要素 ID
-   * @returns 入力要素
+   * @param patchOf 入力欄から更新内容を作る処理
    */
-  const byId = (id: string) => container.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`);
-  byId('meta-spec-id')?.addEventListener('change', (e) => {
-    layerCtrl.updateMetaSpec({ id: (e.target as HTMLInputElement).value.trim() });
-    onChanged();
-  });
-  byId('meta-spec-name')?.addEventListener('change', (e) => {
-    layerCtrl.updateMetaSpec({ name: (e.target as HTMLInputElement).value });
-    onChanged();
-  });
-  byId('meta-spec-desc')?.addEventListener('change', (e) => {
-    layerCtrl.updateMetaSpec({ description: (e.target as HTMLInputElement).value });
-    onChanged();
-  });
-  /**
-   * チャンクサイズ変更を反映する
-   */
-  const applySize = () => {
-    const cx = Number((byId('meta-spec-cx') as HTMLInputElement)?.value ?? project.spec.chunksX);
-    const cy = Number((byId('meta-spec-cy') as HTMLInputElement)?.value ?? project.spec.chunksY);
-    layerCtrl.updateMetaSpec({ chunksX: cx, chunksY: cy });
-    onChanged();
+  const bindSpec = (id: string, patchOf: (input: HTMLInputElement) => Partial<MapSpecMeta>): void => {
+    const input = container.querySelector(`#${id}`) as HTMLInputElement;
+    input.addEventListener('change', () => {
+      layerCtrl.updateMetaSpec(patchOf(input));
+      onChanged();
+    });
   };
-  byId('meta-spec-cx')?.addEventListener('change', applySize);
-  byId('meta-spec-cy')?.addEventListener('change', applySize);
-  byId('meta-spec-seed')?.addEventListener('change', (e) => {
-    layerCtrl.updateMetaSpec({ seed: Number((e.target as HTMLInputElement).value) || 0 });
-    onChanged();
-  });
-  byId('meta-spec-train')?.addEventListener('change', (e) => {
-    layerCtrl.updateMetaSpec({ hasCircularTrain: (e.target as HTMLInputElement).checked });
-    onChanged();
-  });
-  bindBiomeListInputs(container, project, layerCtrl, onChanged);
+  bindSpec('meta-spec-id', (input) => ({ id: input.value.trim() }));
+  bindSpec('meta-spec-name', (input) => ({ name: input.value }));
+  bindSpec('meta-spec-desc', (input) => ({ description: input.value }));
+  bindSpec('meta-spec-cx', (input) => ({ chunksX: Number(input.value) }));
+  bindSpec('meta-spec-cy', (input) => ({ chunksY: Number(input.value) }));
+  bindSpec('meta-spec-seed', (input) => ({ seed: Number(input.value) }));
+  bindSpec('meta-spec-train', (input) => ({ hasCircularTrain: input.checked }));
+}
+
+/**
+ * バイオーム行の入力欄から定義を作る
+ * @param row 行
+ * @param prev 変更前の定義
+ * @returns 変更後の定義
+ */
+function biomeFromRow(row: HTMLElement, prev: BiomeDefinition): BiomeDefinition {
+  /**
+   * 入力欄の値
+   * @param cls class の末尾
+   * @returns 値
+   */
+  const valueOf = (cls: string): string => (row.querySelector(`.meta-biome-${cls}`) as HTMLInputElement).value;
+  const counts = [...CAR_COUNT_FIELDS, ...PERSON_COUNT_FIELDS].map(([key, cls]) => [
+    key,
+    Math.max(0, Math.round(Number(valueOf(cls)))),
+  ]);
+  return {
+    ...prev,
+    id: valueOf('id').trim() || prev.id,
+    name: valueOf('name'),
+    color: valueOf('color'),
+    ...Object.fromEntries(counts),
+  };
 }
 
 /**
@@ -159,68 +186,7 @@ function bindBiomeListInputs(
    */
   const syncBiomes = () => {
     const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-biome-idx]'));
-    const next: BiomeDefinition[] = rows.map((row, idx) => {
-      const prev = project.spec.biomes[idx] ?? { id: `biome_${idx}`, name: `バイオーム${idx}` };
-      const id = row.querySelector<HTMLInputElement>('.meta-biome-id')?.value.trim() || prev.id;
-      const name = row.querySelector<HTMLInputElement>('.meta-biome-name')?.value ?? prev.name;
-      const color = row.querySelector<HTMLInputElement>('.meta-biome-color')?.value ?? prev.color;
-      const goodCarCount = Math.max(
-        0,
-        Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-good-car')?.value ?? 4)),
-      );
-      const badCarCount = Math.max(
-        0,
-        Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-bad-car')?.value ?? 6)),
-      );
-      const policeCarCount = Math.max(
-        0,
-        Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-police-car')?.value ?? 1)),
-      );
-      const hansyaCarCount = Math.max(
-        0,
-        Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-hansya-car')?.value ?? 0)),
-      );
-      const civilianCount = Math.max(
-        0,
-        Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-civilian')?.value ?? 20)),
-      );
-      const policePedCount = Math.max(
-        0,
-        Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-police-ped')?.value ?? 0)),
-      );
-      const carthiefCount = Math.max(
-        0,
-        Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-carthief')?.value ?? 0)),
-      );
-      const muggerCount = Math.max(
-        0,
-        Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-mugger')?.value ?? 0)),
-      );
-      const sideBySideWalkerCount = Math.max(
-        0,
-        Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-side-by-side-walker')?.value ?? 0)),
-      );
-      const hansyaCharCount = Math.max(
-        0,
-        Math.round(Number(row.querySelector<HTMLInputElement>('.meta-biome-hansya-char')?.value ?? 0)),
-      );
-      return {
-        ...prev,
-        id,
-        name,
-        color,
-        goodCarCount,
-        badCarCount,
-        policeCarCount,
-        hansyaCarCount,
-        civilianCount,
-        policePedCount,
-        carthiefCount,
-        muggerCount,
-        sideBySideWalkerCount,
-        hansyaCharCount,
-      };
-    });
+    const next = rows.map((row, idx) => biomeFromRow(row, project.spec.biomes[idx]));
     layerCtrl.updateMetaSpec({ biomes: next });
     onChanged();
   };

@@ -6,7 +6,12 @@
 
 /** AudioParam へのスケジュール呼び出し 1 件 */
 export interface RecordedCall {
-  method: 'setValueAtTime' | 'linearRampToValueAtTime' | 'exponentialRampToValueAtTime' | 'cancelScheduledValues';
+  method:
+    | 'setValueAtTime'
+    | 'linearRampToValueAtTime'
+    | 'exponentialRampToValueAtTime'
+    | 'setTargetAtTime'
+    | 'cancelScheduledValues';
   /** 設定値（cancelScheduledValues では取り消し開始時刻） */
   value: number;
   time: number;
@@ -37,7 +42,17 @@ export interface RecordedBuffer {
 }
 
 /** 記録したノードの種別 */
-export type RecordedNodeKind = 'gain' | 'filter' | 'panner' | 'oscillator' | 'source' | 'convolver' | 'shaper';
+export type RecordedNodeKind =
+  | 'gain'
+  | 'filter'
+  | 'panner'
+  | 'oscillator'
+  | 'source'
+  | 'convolver'
+  | 'shaper'
+  | 'delay'
+  | 'merger'
+  | 'compressor';
 
 /** 作成順に記録した音声ノード */
 export interface RecordedNode {
@@ -49,6 +64,9 @@ export interface RecordedNode {
   Q: RecordedParam;
   pan: RecordedParam;
   detune: RecordedParam;
+  delayTime: RecordedParam;
+  /** disconnect されたか */
+  disconnected: boolean;
   startTime: number | null;
   stopTime: number | null;
   buffer: RecordedBuffer | null;
@@ -63,7 +81,12 @@ export interface RecordedNode {
  */
 function recordedParam(value: number): RecordedParam {
   const param: RecordedParam = { value, calls: [], curves: [] };
-  for (const method of ['setValueAtTime', 'linearRampToValueAtTime', 'exponentialRampToValueAtTime'] as const) {
+  for (const method of [
+    'setValueAtTime',
+    'linearRampToValueAtTime',
+    'exponentialRampToValueAtTime',
+    'setTargetAtTime',
+  ] as const) {
     Object.assign(param, {
       /**
        * 呼び出しを記録する
@@ -112,12 +135,17 @@ function recordedNode(kind: RecordedNodeKind, nodes: RecordedNode[]): RecordedNo
     Q: recordedParam(1),
     pan: recordedParam(0),
     detune: recordedParam(0),
+    delayTime: recordedParam(0),
+    disconnected: false,
     startTime: null,
     stopTime: null,
     buffer: null,
     curve: null,
     oversample: 'none',
   };
+  // コンプレッサーの設定値
+  for (const key of ['threshold', 'knee', 'ratio', 'attack', 'release'])
+    Object.assign(node, { [key]: recordedParam(0) });
   Object.assign(node, {
     /**
      * 接続先を記録する
@@ -127,6 +155,14 @@ function recordedNode(kind: RecordedNodeKind, nodes: RecordedNode[]): RecordedNo
     connect: (target: unknown) => {
       node.targets.push(target);
       return target;
+    },
+    /**
+     * 切断を記録する（接続先を指定したときは、その接続だけを外す）
+     * @param target 接続先
+     */
+    disconnect: (target?: unknown) => {
+      if (target === undefined) node.disconnected = true;
+      else node.targets = node.targets.filter((t) => t !== target);
     },
     /** @param t 開始時刻 */
     start: (t: number) => {
@@ -196,6 +232,9 @@ export function createRecordingAudioContext(sampleRate: number, currentTime = 0)
     createBufferSource: make('source'),
     createConvolver: make('convolver'),
     createWaveShaper: make('shaper'),
+    createDelay: make('delay'),
+    createChannelMerger: make('merger'),
+    createDynamicsCompressor: make('compressor'),
     /**
      * @param channels チャンネル数
      * @param length サンプル数

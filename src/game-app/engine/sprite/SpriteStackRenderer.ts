@@ -75,10 +75,11 @@ export class SpriteStackRenderer {
    * 地形高度クエリの事前バインド関数（クロージャ生成回避用）
    * @param gx ワールド X 座標
    * @param gy ワールド Y 座標
+   * @param refZ 基準の高さ（高架の上と下を区別する。省略時は地上）
    * @returns 地面高度（メートル）
    */
-  private readonly boundGroundElevFn = (gx: number, gy: number): number =>
-    this.elevQueryWorld?.getGroundElevationAt(gx, gy) ?? 0;
+  private readonly boundGroundElevFn = (gx: number, gy: number, refZ?: number): number =>
+    this.elevQueryWorld?.getGroundElevationAt(gx, gy, refZ) ?? 0;
 
   /**
    * レンダラー初期化
@@ -99,6 +100,7 @@ export class SpriteStackRenderer {
     // 粒子は地点の地面標高を基準にする（渋谷の路面は標高 1.62m）
     this.vfxPool.setGroundHeightSource(this.boundGroundElevFn);
     this.decals = new DecalParticlePool(maxDecals);
+    this.decals.setGroundHeightSource(this.boundGroundElevFn);
     this.skidMarks = new SkidMarkSystem(Math.max(4096, maxDecals));
     void this.assets.loadAll();
 
@@ -231,7 +233,7 @@ export class SpriteStackRenderer {
   /**
    * ピックアップオブジェクト生成
    *
-   * アイテム種別に応じたフォールバックキューブを生成し、アセットロード済みならスプライトスタックへ昇格させる。
+   * アイテム種別に応じたフォールバックキューブを生成する（アセットロード後の昇格は syncPickups で行う）。
    * 武器や回復アイテムをマップ上で視認しやすく回転表示するため。
    * @param kind ピックアップ種別
    * @returns 構築されたピックアップグループ
@@ -243,7 +245,6 @@ export class SpriteStackRenderer {
     g.add(fallback);
     g.userData.fallback = fallback;
     g.userData.kind = kind;
-    this.upgradePickupToSpriteStack(g);
     return g;
   }
 
@@ -256,8 +257,7 @@ export class SpriteStackRenderer {
    */
   private upgradePickupToSpriteStack(g: THREE.Group): void {
     if (g.userData.usingSpriteStack || !this.assets.ready) return;
-    const kind = (g.userData.kind as string) ?? 'health';
-    const itemId = PICKUP_ITEM_IDS[kind] ?? 'pickup_money';
+    const itemId = PICKUP_ITEM_IDS[g.userData.kind as string] ?? 'pickup_money';
     const key = `items/${itemId}`;
     const tex = this.assets.getTexture(key);
     const meta = this.assets.getMeta(key);
@@ -267,8 +267,7 @@ export class SpriteStackRenderer {
     const geo = this.geoCache.getOrCreate(key, scaledDisplaySize(meta, pxToMeters), -0.35);
     if (!geo) return;
 
-    const fallback = g.userData.fallback as THREE.Mesh | undefined;
-    if (fallback) g.remove(fallback);
+    g.remove(g.userData.fallback as THREE.Mesh);
 
     const stackMesh = new THREE.Mesh(geo, createSpriteStackMaterial(tex));
     stackMesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
@@ -284,7 +283,7 @@ export class SpriteStackRenderer {
    * @param hasCam カメラ対象が存在するか
    * @remarks マップ上の回復・武器・マネー等のピックアップの浮遊・回転を同期する。
    */
-  private syncPickups(world: WorldState, camX = 0, camY = 0, hasCam = false): void {
+  private syncPickups(world: WorldState, camX: number, camY: number, hasCam: boolean): void {
     for (const pk of world.pickups) {
       if (hideIfOutOfRenderRange(pk.x, pk.y, camX, camY, hasCam, this.pickupMeshes.get(pk.id))) {
         continue;
@@ -326,7 +325,8 @@ export class SpriteStackRenderer {
     if (this.assets.ready) {
       this.vfxPool.setAtlasTexture(this.assets.getTexture('vfx/combat_vfx_atlas'));
     }
-    const camTarget = localPlayerId ? world.players.get(localPlayerId) : undefined;
+    // プレイヤーのいない実ゲームプレビューでは、観測点（カメラの注視点）を基準に描画範囲を決める
+    const camTarget = world.players.get(localPlayerId) ?? world.observer ?? undefined;
     const camX = camTarget?.x ?? 0;
     const camY = camTarget?.y ?? 0;
     const hasCam = camTarget !== undefined;
@@ -335,6 +335,7 @@ export class SpriteStackRenderer {
     this.characterVisuals.syncPlayers(world, localPlayerId, dt, camX, camY, hasCam);
     this.characterVisuals.syncPlayerCorpses(world, camX, camY, hasCam);
     this.characterVisuals.syncPedestrians(world, dt, camX, camY, hasCam);
+    this.characterVisuals.syncOpenVehicleRiders(world, dt, camX, camY, hasCam);
     this.syncPickups(world, camX, camY, hasCam);
     this.combatVfxSync.syncProjectiles(world, dt, camX, camY, hasCam);
     this.combatVfxSync.syncHazards(world, camX, camY, hasCam);
@@ -486,6 +487,11 @@ export class SpriteStackRenderer {
   /** @returns 歩行者影マップ（テスト互換用） */
   get pedestrianShadows(): Map<string, THREE.Mesh> {
     return this.characterVisuals.pedestrianShadows;
+  }
+
+  /** @returns オープン車両搭乗者メッシュマップ（テスト互換用） */
+  get openRiderMeshes(): Map<string, THREE.Group> {
+    return this.characterVisuals.openRiderMeshes;
   }
 
   /**

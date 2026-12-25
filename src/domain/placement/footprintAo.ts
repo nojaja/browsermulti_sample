@@ -6,6 +6,8 @@
  * 辺ごとに外向き法線で押し出した四角形（帯ごとに 2 三角形）と、凸の角の隙間を埋める扇形（帯ごとに 1〜2 三角形）で構成する。
  */
 
+import { signedArea } from '../math/bounds';
+
 /** AO 帯の幅 [m] */
 export const FOOTPRINT_AO_WIDTH = 3.0;
 /** AO 帯の壁際の不透明度（近景でも建物の接地感が明瞭に出る濃さ） */
@@ -17,21 +19,6 @@ export const FOOTPRINT_AO_MID_ALPHA = 0.34;
 
 /** 辺 1 本あたりの頂点数（2 本の帯 × 2 三角形 + 角の扇形 1 + 2 三角形） */
 const VERTS_PER_EDGE = 21;
-
-/**
- * 多角形の符号付き面積の 2 倍（正 = 反時計回り）
- * @param pts 頂点列
- * @returns 符号付き面積の 2 倍
- */
-function signedArea2(pts: ReadonlyArray<[number, number]>): number {
-  let a = 0;
-  for (let i = 0; i < pts.length; i++) {
-    const [x0, y0] = pts[i];
-    const [x1, y1] = pts[(i + 1) % pts.length];
-    a += x0 * y1 - x1 * y0;
-  }
-  return a;
-}
 
 /**
  * 連続する重複頂点（長さ 0 の辺）を除く
@@ -64,7 +51,7 @@ export function computeFootprintAoRing(
   const n = pts.length;
   if (n < 3) return new Float32Array(0);
   // 外向きの単位法線: 反時計回りなら辺ベクトル (dx, dy) の右側 (dy, -dx)
-  const orient = signedArea2(pts) >= 0 ? 1 : -1;
+  const orient = signedArea(pts) >= 0 ? 1 : -1;
   const normals: Array<[number, number]> = [];
   for (let i = 0; i < n; i++) {
     const [x0, y0] = pts[i];

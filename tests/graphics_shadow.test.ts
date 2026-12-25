@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
 import { ChunkRenderer } from '../src/game-app/engine/world/ChunkRenderer';
+import { VEHICLES } from '../src/game-app/game/constants';
+import { WorldState } from '../src/game-app/game/WorldState';
+import { generateCityMap, TileType } from '../src/map/MapData';
 import {
   computeBuildingLidShading,
   computeDropShadowOffset,
@@ -9,10 +13,6 @@ import {
   quantizeLightBand,
   RENDER_LAYERS,
 } from '../src/shared/LightingShadowSystem';
-import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
-import { VEHICLES } from '../src/game-app/game/constants';
-import { WorldState } from '../src/game-app/game/WorldState';
-import { generateCityMap, TileType } from '../src/map/MapData';
 
 describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
   it('描画パス順序と深度オフセットが Zファイティング防止規約を満たしている', () => {

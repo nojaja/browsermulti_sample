@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MapProject } from '../src/domain/schema/mapSchema';
 import { VEHICLES } from '../src/game-app/game/constants';
-import {
-  computeDefaultVariantIndex,
-  createVehicleActor,
-  TAXI_VARIANT_COUNT,
-} from '../src/game-app/game/VehicleActor';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction, InputManager } from '../src/game-app/input/InputManager';
 import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
@@ -30,21 +25,6 @@ describe('新デザイン車両アセットとパラメータ', () => {
     expect(VEHICLES.tank.turret?.assetId).toBe('vehicles/tank_turret');
     expect(VEHICLES.hansya_car.name).toBe('黒塗り高級セダン');
     expect(VEHICLES.hansya_car.maxHp).toBe(310);
-  });
-
-  it('taxi は ID / numericId から 3 種類（0〜2）に決定論的に割り当てられる', () => {
-    const seen = new Set<number>();
-    for (let i = 0; i < 30; i++) {
-      const idx = computeDefaultVariantIndex('taxi', `veh_${i}`, i);
-      expect(idx).toBeGreaterThanOrEqual(0);
-      expect(idx).toBeLessThan(TAXI_VARIANT_COUNT);
-      seen.add(idx);
-    }
-    expect(seen.size).toBe(TAXI_VARIANT_COUNT);
-
-    const taxi = createVehicleActor('taxi', 'veh_42', 42, 0, 0, 0);
-    expect(taxi.variantIndex).toBe(42 % TAXI_VARIANT_COUNT);
-    expect(computeDefaultVariantIndex('tank', 'veh_1', 1)).toBe(0);
   });
 });
 
@@ -160,10 +140,19 @@ describe('マップエディタ vehicle 配置オブジェクト', () => {
     expect(found?.angle).toBeCloseTo(0.5, 5);
 
     const world = new WorldState(
-      { mode: 'points', mapId: 'shibuya', targetValue: 50000, timeLimitSec: 300, copsEnabled: false, maxWantedLevel: 4 },
+      {
+        mode: 'points',
+        mapId: 'shibuya',
+        targetValue: 50000,
+        timeLimitSec: 300,
+        copsEnabled: false,
+        maxWantedLevel: 4,
+      },
       { project },
     );
-    const spawned = [...world.vehicles.values()].find((v) => v.category === 'tank' && Math.hypot(v.x - 100, v.y - 120) < 0.01);
+    const spawned = [...world.vehicles.values()].find(
+      (v) => v.category === 'tank' && Math.hypot(v.x - 100, v.y - 120) < 0.01,
+    );
     expect(spawned).toBeDefined();
   });
 
@@ -186,7 +175,14 @@ describe('マップエディタ vehicle 配置オブジェクト', () => {
       ],
     };
     const world = new WorldState(
-      { mode: 'points', mapId: 'shibuya', targetValue: 50000, timeLimitSec: 300, copsEnabled: false, maxWantedLevel: 4 },
+      {
+        mode: 'points',
+        mapId: 'shibuya',
+        targetValue: 50000,
+        timeLimitSec: 300,
+        copsEnabled: false,
+        maxWantedLevel: 4,
+      },
       { project },
     );
     const first = [...world.vehicles.values()].find((v) => v.category === 'tank');

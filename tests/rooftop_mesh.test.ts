@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { signedArea } from '../src/domain/math/bounds';
 import type { ProceduralBuildingDescriptor } from '../src/domain/placement/proceduralStructures';
 import { roofTopZ } from '../src/domain/placement/roofRings';
 import {
@@ -34,7 +35,6 @@ import {
   ROOF_SURFACE_COLORS,
   type RooftopItem,
   type RooftopPlan,
-  signedArea,
 } from '../src/domain/placement/rooftopPlan';
 import { srgbHexToLinear } from '../src/domain/road/roadMarkings';
 import { FIXED_SUN, type SunState, sunStateAt } from '../src/domain/vfx/sunPath';
@@ -588,5 +588,113 @@ describe('航空障害灯の位置（§5.3）', () => {
     const crown = aviationLightPositions({ ...tall, roofShape: 'stepped_crown', roofHeight: 2.2 });
     expect(crown).toHaveLength(5);
     expect(crown[4]).toEqual([100, roofTopZ(tall) + 2.2 + 2.5, 100]);
+  });
+});
+
+describe('屋上の三角形の値', () => {
+  /**
+   * 三角形を 1 枚 1 行の文字列にする（位置は mm、色は 0〜255）
+   * @param t 三角形
+   * @param first 最初の三角形
+   * @param count 枚数
+   * @returns 行の列
+   */
+  function trianglesText(t: RoofTriangles, first = 0, count = t.positions.length / 9): string[] {
+    return Array.from({ length: count }, (_, i) => {
+      const at = first + i;
+      const p = t.positions.slice(at * 9, at * 9 + 9).map((v) => Math.round(v * 1000) / 1000 + 0);
+      const rgb = t.colors.slice(at * 3, at * 3 + 3).map((v) => Math.round(v * 255));
+      return `${p.join(' ')} | ${rgb.join(' ')}`;
+    });
+  }
+
+  it.each([
+    ['塔屋', { colorHex: 0xd2d0c9, h: 3 }],
+    ['大きな塔屋の換気扇', { w: 9, d: 5, ventBank: true }],
+    ['高置水槽', { kind: 'water_tank', w: 3, d: 2, h: 2.6 }],
+    ['冷却塔', { kind: 'cooling_tower', w: 2.4, d: 2.4, h: 2.8 }],
+    ['X 方向の室外機', { kind: 'ac_row', w: 2.53, d: 0.76, h: 1.7, units: 2, axis: 'x' }],
+    ['Y 方向の室外機', { kind: 'ac_row', w: 0.76, d: 2.53, h: 1.7, units: 2, axis: 'y' }],
+    ['太陽光パネル', { kind: 'solar_array', w: 3.3, d: 2.77, h: 0.47, rows: 2, modules: 2 }],
+    ['屋上緑化', { kind: 'green_roof', w: 8, d: 6, h: 0.15 }],
+    ['北向きの広告塔', { kind: 'billboard', w: 10, d: 1.8, h: 6, facing: [0, -1], colorHex: 0xef4444 }],
+    ['東向きの広告塔', { kind: 'billboard', w: 1.8, d: 8, h: 6, facing: [1, 0], colorHex: 0x3b82f6 }],
+    ['緊急救助用スペース', { kind: 'helipad', w: 10, d: 10, h: 0.1, mark: 'R' }],
+    ['緊急離着陸場', { kind: 'helipad', w: 20, d: 20, h: 0.1, mark: 'H' }],
+    ['機械置場', { kind: 'mech_yard', w: 12, d: 8, h: 2 }],
+    ['キュービクル', { kind: 'cubicle', w: 1.2, d: 3, h: 2.2 }],
+  ] as Array<[string, Partial<RooftopItem>]>)('%s', (_, over) => {
+    const out = newRoofTriangles();
+    emitRooftopItem(item(over), PLAN, out);
+    expect({ details: out.details?.map((d) => JSON.stringify(d)), triangles: trianglesText(out) }).toMatchSnapshot();
+  });
+
+  /** 塔屋から室外機・冷却塔・キュービクルへ配管し、塔屋の脇に点検マットを敷く屋上 */
+  const PIPED: RooftopPlan = {
+    ...PLAN,
+    items: [
+      item({ x: 8, y: 8, w: 5, d: 4 }),
+      item({ kind: 'ac_row', x: 22, y: 6, w: 3.77, d: 0.76, h: 1.7, units: 3, axis: 'x' }),
+      item({ kind: 'cooling_tower', x: 20, y: 15, w: 2.4, d: 2.4, h: 2.8 }),
+      item({ kind: 'cubicle', x: 6, y: 16, w: 3, d: 1.2, h: 2.2 }),
+    ],
+  };
+
+  it.each([500, 330, 300, 260, 200, 30])('配管・点検マット・排水口は、上限 %i の残りに収まる分だけ描く', (budget) => {
+    const built = buildRooftopTriangles([PIPED, { ...PIPED, z: 20 }], budget, { renderDetails: true });
+    const added = (built.details ?? []).filter((d) => [3, 13, 14].includes(d.kind));
+    expect({
+      total: built.positions.length / 9,
+      dropped: built.droppedItems,
+      kinds: [...built.keptKinds],
+      shadows: built.shadows.map((s) => s.h),
+      added: added.map((d) => `${d.kind}: ${trianglesText(built, d.first, 1)[0]}`),
+    }).toMatchSnapshot();
+  });
+
+  it('点検マットは、塔屋の南・北・東・西の順に、ほかの設備と屋上の縁に当たらない所へ敷く', () => {
+    const [house] = PIPED.items;
+    /**
+     * 塔屋の周りの設備を決めて、点検マットの最初の三角形を調べる
+     * @param blocks 塔屋のほかの設備
+     * @returns 三角形（敷かなければ空）
+     */
+    const matBeside = (...blocks: Array<Partial<RooftopItem>>): string[] => {
+      const items = [house, ...blocks.map((b) => item({ kind: 'green_roof', h: 0.15, ...b }))];
+      const built = buildRooftopTriangles([{ ...PLAN, items }], 9999, { renderDetails: true });
+      return (built.details ?? []).filter((d) => d.kind === 13).flatMap((d) => trianglesText(built, d.first, 1));
+    };
+    const south = { x: 8, y: 11, w: 2, d: 1 };
+    const north = { x: 8, y: 5, w: 2, d: 1 };
+    const east = { x: 11.5, y: 8, w: 1, d: 2 };
+    const west = { x: 4.5, y: 8, w: 1, d: 2 };
+    expect([
+      matBeside(),
+      matBeside(south),
+      matBeside(south, north),
+      matBeside(south, north, east),
+      matBeside(south, north, east, west),
+      matBeside({ ...south, z: 13.5 }),
+    ]).toMatchSnapshot();
+  });
+
+  it('目地は屋上ごとに、残りの三角形に収まる所まで引く', () => {
+    const joints = newRoofTriangles();
+    emitRoofJoints(PLAN, joints);
+    const parapets = newRoofTriangles();
+    emitParapets(PLAN, parapets);
+    const [one, edge] = [joints, parapets].map((t) => t.positions.length / 9);
+    /**
+     * 上限を決めて、屋上 2 面の三角形を数える
+     * @param budget 上限
+     * @returns 三角形数
+     */
+    const total = (budget: number): number => buildRooftopTriangles([PLAN, PLAN], budget).positions.length / 9;
+    expect([2 * edge + one - 1, 2 * edge + one, 2 * edge + 2 * one].map(total)).toEqual([
+      2 * edge,
+      2 * edge + one,
+      2 * edge + 2 * one,
+    ]);
+    expect(trianglesText(joints)).toMatchSnapshot();
   });
 });

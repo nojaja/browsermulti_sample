@@ -1,246 +1,87 @@
 import {
+  RAIL_MIN_INTERIOR_ANGLE_DEG,
   generateDefaultWorldObjects,
   minRailAngleAroundNode,
-  nearestPointOnEdge,
   normalizeViaductHeight,
-  RAIL_MIN_INTERIOR_ANGLE_DEG,
   resolveWorldObjects,
-  splitEdgeAtPoint,
   splitEdgesAtCrossings,
+  uniqueId,
 } from '../domain/index';
+import { isRailEdge } from '../domain/rail/railEdge';
+import { DEFAULT_STATION_NAME } from '../domain/rail/railStations';
+import { mergeEdgesAtNode } from '../domain/road/edgeMerge';
+import { splitEdgeAtPoint } from '../domain/road/graphNormalize';
 import {
-  type AssetManifestItem,
   CHUNK_METERS,
   type EdgeElevationMode,
   type MapEdge,
   type MapNode,
-  type MapObjectHeightMode,
   type MapObjectKind,
   type MapObjectPlacement,
   type MapProject,
   type MapSpecMeta,
-  PLACEMENT_BLOCK_METERS,
   PLACEMENT_BLOCKS_PER_CHUNK,
+  PLACEMENT_BLOCK_METERS,
+  type RailStationForm,
   type RoadProfileId,
   type SidewalkPatternId,
-  TERRAIN_CELL_METERS,
   TERRAIN_CELLS_PER_CHUNK,
-  type TerrainCell,
+  TERRAIN_CELL_METERS,
 } from '../domain/schema/mapSchema';
+import { riverWidthOf } from '../domain/water/riverNetwork';
 import {
   type ConnectorType,
-  defaultConnectorControlPoints,
-  edgeHandles,
   type GraphHoverTarget,
   type GraphItemRef,
   NEW_EDGE_ELEVATION_MODE,
   NEW_EDGE_ROAD_PROFILE,
+  defaultConnectorControlPoints,
+  edgeHandles,
 } from './GraphEditOps';
+import { replaceFieldsCommand, replaceGraphCommand, updateByIdCommand } from './layers/EditCommands';
+import { acceptingNodeIds, edgeDetail, hitEdge, hitGraph, nodeDetail, resolveEndpoint } from './layers/GraphPicking';
+import {
+  type ElevationPatch,
+  clampGridRange,
+  floodFillGrid,
+  inGridRange,
+  patchElevationSelection,
+  patchTerrainCell,
+  selectedBlockRange,
+  selectedCellRange,
+  summarizeTerrainRange,
+} from './layers/GridSelection';
+import {
+  type EdgeKind,
+  type EditorLayer,
+  type ElevationBrushFillMode,
+  type ElevationBrushShape,
+  type GridRange,
+  MAX_ELEVATION_METERS,
+  type SelectedItemDetail,
+  type TileBrushMode,
+  type TileRole,
+  UNSET_TILE_ROLE,
+  toSchemaEdgeKind,
+} from './layers/LayerTypes';
 import type { EditorCommand, MapEditorStore } from './MapEditorStore';
 
-export type EditorLayer = 'graph' | 'chunk' | 'tile' | 'elevation' | 'object';
-export type EdgeKind = 'road' | 'sidewalk' | 'railway' | 'river';
-export type TileRole = 'residential' | 'commercial' | 'office' | 'park' | 'plaza' | 'water' | 'industrial' | 'station';
-export type TileBrushMode = 'pen' | 'rect' | 'circle' | 'fill';
-
-/** タイル層の描画方式の表示名（ペン / 矩形塗りつぶし / 円錐塗りつぶし / 塗りつぶし） */
-export const TILE_BRUSH_LABELS: Record<TileBrushMode, string> = {
-  pen: 'ペン',
-  rect: '矩形塗りつぶし',
-  circle: '円錐塗りつぶし',
-  fill: '塗りつぶし',
-};
-export type ElevationBrushShape = 'ellipse' | 'rect';
-export type ElevationBrushFillMode = 'gradient' | 'flat';
-export const MAX_ELEVATION_METERS = 64;
-
-export const EDGE_KIND_COLORS: Record<EdgeKind, string> = {
-  road: '#06b6d4',
-  sidewalk: '#10b981',
-  railway: '#f59e0b',
-  river: '#3b82f6',
-};
-
-export const TILE_ROLE_COLORS: Record<TileRole, string> = {
-  residential: '#64748b',
-  commercial: '#ec4899',
-  office: '#38bdf8',
-  park: '#22c55e',
-  plaza: '#cbd5e1',
-  water: '#2563eb',
-  industrial: '#a855f7',
-  station: '#f97316',
-};
-
-/**
- * 標高値を絶対値ベースのグレースケール CSS (0m=黒, MAX_ELEVATION_METERS=白) へ変換する
- * @param z 標高 (m)
- * @param _minZ 旧 API 互換の最小標高（未使用）
- * @param _maxZ 旧 API 互換の最大標高（未使用）
- * @returns `rgb(v, v, v)` 形式の CSS 色
- */
-export function elevationToGrayscaleCss(z: number, _minZ = 0, _maxZ = MAX_ELEVATION_METERS): string {
-  const t = Math.max(0, Math.min(1, z / MAX_ELEVATION_METERS));
-  const v = Math.round(t * 255);
-  return `rgb(${v}, ${v}, ${v})`;
-}
-
-/**
- * エディタ表記のエッジ種別をスキーマ表記へ変換する
- * @param kind エディタ表記（railway）
- * @returns スキーマ表記（rail）
- */
-function toSchemaEdgeKind(kind: EdgeKind): MapEdge['kind'] {
-  return kind === 'railway' ? 'rail' : kind;
-}
-
-/**
- * スキーマ表記のエッジ種別をエディタ表記へ変換する
- * @param kind スキーマ表記（rail）
- * @returns エディタ表記（railway）
- */
-export function fromSchemaEdgeKind(kind: MapEdge['kind']): EdgeKind {
-  return kind === 'rail' ? 'railway' : kind;
-}
-
-export type SelectedItemDetail =
-  | { kind: 'node'; id: string; x: number; y: number; z: number; override?: MapNode['override'] }
-  | {
-      kind: 'object';
-      id: string;
-      objectKind: MapObjectKind;
-      x: number;
-      y: number;
-      z: number;
-      rotationRad: number;
-      heightMode: MapObjectHeightMode;
-      weaponId?: string;
-      subKind?: string;
-    }
-  | { kind: 'chunk_cell'; cx: number; cy: number; biomeId: string }
-  | { kind: 'chunk_range'; minCx: number; maxCx: number; minCy: number; maxCy: number; commonBiomeId: string | null }
-  | { kind: 'tile_cell'; bx: number; by: number; role: TileRole }
-  | { kind: 'tile_range'; minBx: number; maxBx: number; minBy: number; maxBy: number; commonRole: TileRole | null }
-  | {
-      kind: 'elevation_cell';
-      rx: number;
-      ry: number;
-      z: number;
-      slopeNorth: boolean;
-      slopeEast: boolean;
-      slopeSouth: boolean;
-      slopeWest: boolean;
-    }
-  | {
-      kind: 'elevation_range';
-      minRx: number;
-      maxRx: number;
-      minRy: number;
-      maxRy: number;
-      commonZ: number | null;
-      commonSlopeNorth: boolean | null;
-      commonSlopeEast: boolean | null;
-      commonSlopeSouth: boolean | null;
-      commonSlopeWest: boolean | null;
-    }
-  | {
-      kind: 'edge';
-      id: string;
-      edgeKind: EdgeKind;
-      geometryType: ConnectorType;
-      roadProfile: RoadProfileId;
-      onewayDirection?: 'forward' | 'backward';
-      from: string;
-      to: string;
-      elevationMode: EdgeElevationMode;
-      viaductHeightMeters?: number;
-      customHeightMeters?: number;
-      sidewalkLeft: SidewalkPatternId;
-      sidewalkRight: SidewalkPatternId;
-    };
-
-export interface AssetDescription {
-  category: string;
-  description: string;
-  label: string;
-}
-
-/** グリッド上の矩形範囲（両端を含む） */
-interface GridRange {
-  minX: number;
-  maxX: number;
-  minY: number;
-  maxY: number;
-}
-
-type ElevationPatch = {
-  z?: number;
-  slopeNorth?: boolean;
-  slopeEast?: boolean;
-  slopeSouth?: boolean;
-  slopeWest?: boolean;
-};
-type IdListKey = 'nodes' | 'edges' | 'objects';
-type IdListItem<K extends IdListKey> = NonNullable<MapProject[K]>[number];
-
-/** アセット ID の判定条件（完全一致・部分一致・前方一致のいずれか）とカテゴリ・用途。先に一致したものを採用する */
-interface AssetCategoryRule {
-  ids?: string[];
-  contains?: string;
-  prefixes?: string[];
-  category: string;
-  description: string;
-}
-
-const ASSET_CATEGORY_RULES: AssetCategoryRule[] = [
-  { ids: ['vending_machine'], category: '自販機', description: '歩道沿いに配置する自動販売機' },
-  { ids: ['traffic_light_standard'], category: '信号機', description: '交差点用の交通信号機' },
-  { ids: ['paint_shop_gate'], category: '塗装修理施設', description: '手配度解除・車両修理ドライブスルー' },
-  { ids: ['car_crusher_unit'], category: 'クラッシャー', description: '車両破砕ボーナス施設' },
-  { contains: 'skyscraper', category: '高層ビル', description: '都心・オフィス街向けの高層建築' },
-  {
-    prefixes: ['building', 'low-detail-building'],
-    category: '商業ビル',
-    description: '市街地・商業区画向けの中低層建築',
-  },
-  { prefixes: ['light-'], category: '街灯', description: '道路・歩道沿いの照明街灯' },
-  { prefixes: ['bridge-pillar'], category: '高架橋脚', description: '高架道路・高架鉄道を支える橋脚' },
-  { prefixes: ['construction-'], category: '工事プロップ', description: 'バリケード・コーン等の路上障害物' },
-  { prefixes: ['sign-'], category: '道路標識', description: '交通規制・案内標識' },
-  { prefixes: ['detail-'], category: '建物装飾', description: '日よけ・看板等のディテールパーツ' },
-];
-
-/**
- * アセット ID がカテゴリ判定条件に一致するか
- * @param id アセット ID
- * @param rule 判定条件
- * @returns 一致する場合は true
- */
-function matchesAssetRule(id: string, rule: AssetCategoryRule): boolean {
-  return Boolean(
-    rule.ids?.includes(id) ||
-    (rule.contains !== undefined && id.includes(rule.contains)) ||
-    rule.prefixes?.some((prefix) => id.startsWith(prefix)),
-  );
-}
-
-/**
- * 論理アセット ID から日本語カテゴリ・用途・表示ラベルを生成する
- * @param item アセットマニフェスト項目
- * @returns カテゴリ・用途・寸法付きラベル
- */
-export function describeAssetItem(item: AssetManifestItem): AssetDescription {
-  const id = item.assetId;
-  const rule = ASSET_CATEGORY_RULES.find((r) => matchesAssetRule(id, r));
-  const category = rule?.category ?? 'その他プロップ';
-  const description = rule?.description ?? '都市配置用 3D プロップ';
-  const sizeText = `${item.boundsMeters[0]}x${item.boundsMeters[1]}x${item.boundsMeters[2]}m`;
-  return {
-    category,
-    description,
-    label: `[${category}] ${id} (${sizeText})`,
-  };
-}
+export {
+  EDGE_KIND_COLORS,
+  type EdgeKind,
+  type EditorLayer,
+  type ElevationBrushFillMode,
+  type ElevationBrushShape,
+  MAX_ELEVATION_METERS,
+  type SelectedItemDetail,
+  TILE_BRUSH_LABELS,
+  TILE_ROLE_COLORS,
+  type TileBrushMode,
+  type TileRole,
+  elevationToGrayscaleCss,
+  fromSchemaEdgeKind,
+} from './layers/LayerTypes';
+export { type AssetDescription, describeAssetItem } from './layers/AssetCatalog';
 
 /** 選択・移動ドラッグの対象 */
 type SelectDragTarget =
@@ -252,445 +93,44 @@ type SelectDragTarget =
 /** beginSelectDrag の結果（handle: 操作点 / node: 接続点 / edge: 線全体 / item: その他の要素） */
 export type SelectDragKind = SelectDragTarget['type'];
 
-/**
- * 処理名: グラフ要素のヒット判定
- *
- * 処理概要:
- * 判定半径内で最も近いノードを優先し、無ければ最も近いエッジ上の最近点を返す。
- * 種別を指定した場合は、同じ種別の線と、その種別の線が接続している（または何も接続していない）ノードだけを対象にする
- *
- * 実装理由:
- * 選択・配置時の接続先判定・ホバー表示で同じ判定を使い、見た目と結果を一致させるため。線は同じ種類同士でのみ接続する
- * @param p ノードとエッジ
- * @param wx 対象 X
- * @param wy 対象 Y
- * @param hitRadius 判定半径（境界を含む）
- * @param kind 接続相手を絞り込むエッジ種別（省略時はすべて）
- * @returns ヒットした要素と接続位置（無い場合は null）
- */
-function hitGraph(
-  p: Pick<MapProject, 'nodes' | 'edges'>,
-  wx: number,
-  wy: number,
-  hitRadius: number,
-  kind?: MapEdge['kind'],
-): GraphHoverTarget | null {
-  const accepts = kind ? new Set(acceptingNodeIds(p, kind)) : null;
-  const nodes = accepts ? p.nodes.filter((n) => accepts.has(n.id)) : p.nodes;
-  return hitNode(nodes, wx, wy, hitRadius) ?? hitEdge(p, wx, wy, hitRadius, kind);
-}
+/** 線路と駅を切り替える項目 */
+type StationFields = Pick<MapEdge, 'kind' | 'stationName' | 'stationForm'>;
 
 /**
- * 処理名: 最寄りノードのヒット判定
- * @param nodes 判定対象ノード
- * @param wx 対象 X
- * @param wy 対象 Y
- * @param hitRadius 判定半径（境界を含む・同距離は後のノードを優先）
- * @returns 最も近いノード（無い場合は null）
+ * 指定のある項目だけを取り出す
+ * @param patch 変更する属性
+ * @returns 線路と駅を切り替える項目
  */
-function hitNode(nodes: MapNode[], wx: number, wy: number, hitRadius: number): GraphHoverTarget | null {
-  let best: GraphHoverTarget | null = null;
-  let bestDist = hitRadius;
-  for (const n of nodes) {
-    const d = Math.hypot(n.x - wx, n.y - wy);
-    if (d <= bestDist) {
-      bestDist = d;
-      best = { kind: 'node', id: n.id, x: n.x, y: n.y };
-    }
-  }
-  return best;
-}
-
-/**
- * 処理名: 最寄りエッジのヒット判定
- * @param p ノードとエッジ
- * @param wx 対象 X
- * @param wy 対象 Y
- * @param hitRadius 判定半径（境界を含む）
- * @param kind 対象を絞り込むエッジ種別（省略時はすべて）
- * @returns 最も近いエッジ上の最近点（無い場合は null）
- */
-function hitEdge(
-  p: Pick<MapProject, 'nodes' | 'edges'>,
-  wx: number,
-  wy: number,
-  hitRadius: number,
-  kind?: MapEdge['kind'],
-): GraphHoverTarget | null {
-  let best: GraphHoverTarget | null = null;
-  let bestDist = hitRadius;
-  const nodeMap = new Map(p.nodes.map((n) => [n.id, n]));
-  for (const e of p.edges) {
-    const a = nodeMap.get(e.from);
-    const b = nodeMap.get(e.to);
-    if (!a || !b || (kind && e.kind !== kind)) continue;
-    const hit = nearestPointOnEdge(e, a, b, [wx, wy]);
-    if (hit.distance <= bestDist) {
-      bestDist = hit.distance;
-      best = { kind: 'edge', id: e.id, x: hit.point[0], y: hit.point[1] };
-    }
-  }
-  return best;
-}
-
-/**
- * 指定種別の線を接続できるノード（その種別の線が接続している、または何も接続していないノード）
- * @param p ノードとエッジ
- * @param kind エッジ種別
- * @returns 接続できるノード ID
- */
-function acceptingNodeIds(p: Pick<MapProject, 'nodes' | 'edges'>, kind: MapEdge['kind']): string[] {
-  const used = new Set<string>();
-  const same = new Set<string>();
-  for (const e of p.edges) {
-    for (const id of [e.from, e.to]) {
-      used.add(id);
-      if (e.kind === kind) same.add(id);
-    }
-  }
-  return p.nodes.filter((n) => same.has(n.id) || !used.has(n.id)).map((n) => n.id);
-}
-
-/**
- * 処理名: 線端の接続先解決
- *
- * 処理概要:
- * ノードに当たればそのノード、線に当たればその位置で線を分割した接続ノード、どちらでもなければ新規の末端ノードを返す
- *
- * 実装理由:
- * 〇〇配置で「既存線にホバー中は接続・それ以外は接続無しの末端」を始点・終点で共通に扱うため
- * @param g 解決中のノード・エッジ
- * @param g.nodes ノード
- * @param g.edges エッジ
- * @param x 端点 X
- * @param y 端点 Y
- * @param hitRadius 判定半径
- * @param newNodeId 新規ノードを作る場合の ID
- * @param kind 配置する線の種別（同じ種別の線・ノードにだけ接続する）
- * @param defaultOverride 新規ノード作成時のデフォルト交差点種別
- * @returns 更新後のノード・エッジと端点ノード ID
- */
-function resolveEndpoint(
-  g: Pick<MapProject, 'nodes' | 'edges'>,
-  x: number,
-  y: number,
-  hitRadius: number,
-  newNodeId: string,
-  kind: MapEdge['kind'],
-  defaultOverride?: MapNode['override'],
-): Pick<MapProject, 'nodes' | 'edges'> & { nodeId: string } {
-  const hit = hitGraph(g, x, y, hitRadius, kind);
-  if (hit?.kind === 'node') return { ...g, nodeId: hit.id };
-  if (hit?.kind === 'edge') {
-    const split = splitEdgeAtPoint(g, hit.id, [hit.x, hit.y], newNodeId);
-    if (split) return split;
-  }
-  const newNode: MapNode = {
-    id: newNodeId,
-    x: Math.round(x),
-    y: Math.round(y),
-    z: 0,
-    ...(defaultOverride ? { override: defaultOverride } : {}),
-  };
-  return { nodes: [...g.nodes, newNode], edges: g.edges, nodeId: newNodeId };
-}
-
-/**
- * 処理名: エッジ選択詳細
- * @param edge エッジ
- * @returns 右パネル表示用の選択アイテム
- */
-function edgeDetail(edge: MapEdge): SelectedItemDetail {
+function definedStationFields(patch: Partial<StationFields>): Partial<StationFields> {
+  const { kind, stationName, stationForm } = patch;
   return {
-    kind: 'edge',
-    id: edge.id,
-    edgeKind: fromSchemaEdgeKind(edge.kind),
-    geometryType: edge.geometryType,
-    roadProfile: edge.roadProfile,
-    onewayDirection: edge.onewayDirection,
-    from: edge.from,
-    to: edge.to,
-    elevationMode: edge.elevationMode,
-    viaductHeightMeters: edge.viaductHeightMeters,
-    customHeightMeters: edge.customHeightMeters,
-    sidewalkLeft: edge.sidewalkLeft,
-    sidewalkRight: edge.sidewalkRight,
+    ...(kind && { kind }),
+    ...(stationName !== undefined && { stationName }),
+    ...(stationForm && { stationForm }),
   };
 }
 
 /**
- * 処理名: グラフ差し替えコマンド
- * @param prev 取り消し時に戻すノード・エッジ
- * @param next 実行時に設定するノード・エッジ
- * @returns 編集コマンド
+ * 線の種別に合わせて駅の項目をそろえる（駅なら既定値を補い、駅でなければ消す）
+ * @param fields 線の種別と駅の項目
+ * @returns そろえた項目
  */
-function replaceGraphCommand(
-  prev: Pick<MapProject, 'nodes' | 'edges'>,
-  next: Pick<MapProject, 'nodes' | 'edges'>,
-): EditorCommand {
-  return replaceFieldsCommand({ nodes: prev.nodes, edges: prev.edges }, { nodes: next.nodes, edges: next.edges });
+function railKindFields(fields: StationFields): StationFields {
+  const { kind, stationName = DEFAULT_STATION_NAME, stationForm = 'elevated' } = fields;
+  return kind === 'station'
+    ? { kind, stationName, stationForm }
+    : { kind, stationName: undefined, stationForm: undefined };
 }
 
 /**
- * 処理名: グリッド範囲のクランプ
- * @param a0 一端の X
- * @param b0 一端の Y
- * @param a1 他端の X
- * @param b1 他端の Y
- * @param cols グリッド列数
- * @param rows グリッド行数
- * @returns 正規化してグリッド内へ収めた範囲（グリッド外のみの場合は min > max）
+ * 線が 2 つのノードを結ぶか
+ * @param edge 線
+ * @param a ノード ID
+ * @param b ノード ID
+ * @returns 向きに関係なく結ぶなら true
  */
-function clampGridRange(a0: number, b0: number, a1: number, b1: number, cols: number, rows: number): GridRange {
-  return {
-    minX: Math.max(0, Math.min(a0, a1)),
-    maxX: Math.min(cols - 1, Math.max(a0, a1)),
-    minY: Math.max(0, Math.min(b0, b1)),
-    maxY: Math.min(rows - 1, Math.max(b0, b1)),
-  };
-}
-
-/**
- * 処理名: 範囲内判定
- * @param r 範囲
- * @param x 列
- * @param y 行
- * @returns 範囲内（両端を含む）の場合は true
- */
-function inGridRange(r: GridRange, x: number, y: number): boolean {
-  return x >= r.minX && x <= r.maxX && y >= r.minY && y <= r.maxY;
-}
-
-/**
- * 処理名: 範囲内地形の共通値集計
- *
- * 処理概要:
- * 範囲内の地形セルで標高・東傾斜・南傾斜がそれぞれ全セル一致すればその値、異なれば null を返す
- *
- * 実装理由:
- * 範囲選択時のプロパティパネルに「混在」を表示するため
- * @param cells 地形セル配列
- * @param cols 列数
- * @param r 範囲
- * @returns 各属性の共通値（混在は null）
- */
-function summarizeTerrainRange(
-  cells: TerrainCell[],
-  cols: number,
-  r: GridRange,
-): {
-  commonZ: number | null;
-  commonSlopeNorth: boolean | null;
-  commonSlopeEast: boolean | null;
-  commonSlopeSouth: boolean | null;
-  commonSlopeWest: boolean | null;
-} {
-  const inRange = cells.filter((_, idx) => inGridRange(r, idx % cols, Math.floor(idx / cols)));
-  const first = cells[r.minY * cols + r.minX];
-  const firstZ = first?.z ?? 0;
-  const firstNorth = first?.slopeNorth ?? true;
-  const firstEast = first?.slopeEast ?? true;
-  const firstSouth = first?.slopeSouth ?? true;
-  const firstWest = first?.slopeWest ?? true;
-  return {
-    commonZ: inRange.every((c) => c.z === firstZ) ? firstZ : null,
-    commonSlopeNorth: inRange.every((c) => (c.slopeNorth ?? true) === firstNorth) ? firstNorth : null,
-    commonSlopeEast: inRange.every((c) => c.slopeEast === firstEast) ? firstEast : null,
-    commonSlopeSouth: inRange.every((c) => c.slopeSouth === firstSouth) ? firstSouth : null,
-    commonSlopeWest: inRange.every((c) => (c.slopeWest ?? true) === firstWest) ? firstWest : null,
-  };
-}
-
-/**
- * 処理名: 地形セルへのパッチ適用
- * @param c 元セル
- * @param z 新しい標高（未指定なら維持）
- * @param patch 傾斜フラグの変更
- * @returns 更新後セル
- */
-function patchTerrainCell(c: TerrainCell, z: number | undefined, patch: ElevationPatch): TerrainCell {
-  return {
-    z: z ?? c.z,
-    slopeNorth: patch.slopeNorth ?? c.slopeNorth ?? true,
-    slopeEast: patch.slopeEast ?? c.slopeEast,
-    slopeSouth: patch.slopeSouth ?? c.slopeSouth,
-    slopeWest: patch.slopeWest ?? c.slopeWest ?? true,
-  };
-}
-
-type TileSelection = Extract<SelectedItemDetail, { kind: 'tile_cell' | 'tile_range' }>;
-type ElevationSelection = Extract<SelectedItemDetail, { kind: 'elevation_cell' | 'elevation_range' }>;
-
-/**
- * 処理名: 選択中ブロック範囲の取得
- * @param sel タイルセル・範囲の選択アイテム
- * @returns ブロック範囲
- */
-function selectedBlockRange(sel: TileSelection): GridRange {
-  if (sel.kind === 'tile_cell') return { minX: sel.bx, maxX: sel.bx, minY: sel.by, maxY: sel.by };
-  return { minX: sel.minBx, maxX: sel.maxBx, minY: sel.minBy, maxY: sel.maxBy };
-}
-
-/**
- * 処理名: 選択中地形セル範囲の取得
- * @param sel 地形セル・範囲の選択アイテム
- * @returns 地形セル範囲
- */
-function selectedCellRange(sel: ElevationSelection): GridRange {
-  if (sel.kind === 'elevation_cell') return { minX: sel.rx, maxX: sel.rx, minY: sel.ry, maxY: sel.ry };
-  return { minX: sel.minRx, maxX: sel.maxRx, minY: sel.minRy, maxY: sel.maxRy };
-}
-
-/**
- * 処理名: 地形選択表示の更新
- * @param sel 地形セル・範囲の選択アイテム
- * @param z 適用した標高（未指定なら維持）
- * @param patch 適用した傾斜フラグ
- * @returns 更新後の選択アイテム
- */
-function patchElevationSelection(
-  sel: ElevationSelection,
-  z: number | undefined,
-  patch: ElevationPatch,
-): SelectedItemDetail {
-  if (sel.kind === 'elevation_cell') return { ...sel, ...patchTerrainCell(sel, z, patch) };
-  return {
-    ...sel,
-    commonZ: z ?? sel.commonZ,
-    commonSlopeNorth: patch.slopeNorth ?? sel.commonSlopeNorth,
-    commonSlopeEast: patch.slopeEast ?? sel.commonSlopeEast,
-    commonSlopeSouth: patch.slopeSouth ?? sel.commonSlopeSouth,
-    commonSlopeWest: patch.slopeWest ?? sel.commonSlopeWest,
-  };
-}
-
-/**
- * 処理名: 4 近傍の追加
- * @param queue 探索キュー
- * @param x 現在列
- * @param y 現在行
- * @param cols 列数
- * @param rows 行数
- */
-function pushGridNeighbors(queue: Array<[number, number]>, x: number, y: number, cols: number, rows: number): void {
-  if (x > 0) queue.push([x - 1, y]);
-  if (x + 1 < cols) queue.push([x + 1, y]);
-  if (y > 0) queue.push([x, y - 1]);
-  if (y + 1 < rows) queue.push([x, y + 1]);
-}
-
-/**
- * 処理名: タイルロールの塗りつぶし
- *
- * 処理概要:
- * 起点から 4 近傍で同じロールが続く領域を新しいロールで塗る
- *
- * 実装理由:
- * タイル層の「塗りつぶし」ブラシで区画単位のロール変更を 1 操作で行うため
- * @param roles 塗りつぶし対象（直接更新する）
- * @param start 起点 [列, 行]
- * @param size グリッドの [列数, 行数]
- * @param srcRole 塗り替え対象のロール
- * @param dstRole 新しいロール
- * @returns 塗ったセル数
- */
-function floodFillRoles(
-  roles: Record<string, string>,
-  start: [number, number],
-  size: [number, number],
-  srcRole: TileRole,
-  dstRole: TileRole,
-): number {
-  const [cols, rows] = size;
-  const queue: Array<[number, number]> = [start];
-  const visited = new Set<number>();
-  let count = 0;
-  while (queue.length > 0) {
-    const [x, y] = queue.shift()!;
-    const idx = y * cols + x;
-    const curRole = (roles[`${x},${y}`] as TileRole | undefined) ?? 'plaza';
-    if (visited.has(idx) || curRole !== srcRole) continue;
-    visited.add(idx);
-    roles[`${x},${y}`] = dstRole;
-    count++;
-    pushGridNeighbors(queue, x, y, cols, rows);
-  }
-  return count;
-}
-
-/**
- * 処理名: フィールド置換コマンド
- *
- * 処理概要:
- * 実行で next のフィールド群を、取り消しで prev のフィールド群をプロジェクトへ上書きする
- *
- * 実装理由:
- * タイルロール・地形セル・マップサイズの編集は「丸ごと差し替え」で表せるため、Undo コマンドを共通化する
- * @param prev 取り消し時に戻すフィールド
- * @param next 実行時に設定するフィールド
- * @returns 編集コマンド
- */
-function replaceFieldsCommand(prev: Partial<MapProject>, next: Partial<MapProject>): EditorCommand {
-  return {
-    /**
-     * 次の値を設定する
-     * @param p 適用前プロジェクト
-     * @returns 適用後プロジェクト
-     */
-    execute: (p) => ({ ...p, ...next }),
-    /**
-     * 元の値へ戻す
-     * @param p 取り消し前プロジェクト
-     * @returns 取り消し後プロジェクト
-     */
-    undo: (p) => ({ ...p, ...prev }),
-  };
-}
-
-/**
- * 処理名: ID 指定要素更新コマンド
- *
- * 処理概要:
- * 指定リストのうち ID が一致する要素だけを、実行時は toNext、取り消し時は toPrev で置き換える
- *
- * 実装理由:
- * ノード・エッジ・スタンプ・オブジェクトの移動や属性変更を同じ形の Undo コマンドで扱うため
- * @param key 対象リストのフィールド名
- * @param id 対象要素 ID
- * @param toNext 実行時の変換
- * @param toPrev 取り消し時の変換
- * @returns 編集コマンド
- */
-function updateByIdCommand<K extends IdListKey>(
-  key: K,
-  id: string,
-  toNext: (item: IdListItem<K>) => IdListItem<K>,
-  toPrev: (item: IdListItem<K>) => IdListItem<K>,
-): EditorCommand {
-  /**
-   * ID 一致要素の変換
-   * @param p 対象プロジェクト
-   * @param fn 一致要素に適用する変換
-   * @returns 変換後プロジェクト
-   */
-  const mapMatching = (p: MapProject, fn: (item: IdListItem<K>) => IdListItem<K>): MapProject => ({
-    ...p,
-    [key]: ((p[key] ?? []) as Array<IdListItem<K>>).map((item) => (item.id === id ? fn(item) : item)),
-  });
-  return {
-    /**
-     * 対象要素を次の状態にする
-     * @param p 適用前プロジェクト
-     * @returns 適用後プロジェクト
-     */
-    execute: (p) => mapMatching(p, toNext),
-    /**
-     * 対象要素を元の状態へ戻す
-     * @param p 取り消し前プロジェクト
-     * @returns 取り消し後プロジェクト
-     */
-    undo: (p) => mapMatching(p, toPrev),
-  };
+function isJoining(edge: MapEdge, a: string, b: string): boolean {
+  return (edge.from === a && edge.to === b) || (edge.from === b && edge.to === a);
 }
 
 /**
@@ -868,6 +308,12 @@ export class EditorLayerController {
    * @param patch.elevationMode 高さモード
    * @param patch.viaductHeightMeters 高架高さ (m)
    * @param patch.customHeightMeters カスタム高さ (m)
+   * @param patch.riverWidthMeters 川幅 (m)
+   * @param patch.kind 線路と駅の切り替え（線路・駅のときだけ使う）
+   * @param patch.stationName 駅名
+   * @param patch.stationForm 駅の形
+   * @param patch.sidewalkLeft 歩道の種類（始点から終点へ進むときの右手側）
+   * @param patch.sidewalkRight 歩道の種類（同じく左手側）
    * @returns 変更した場合は true
    */
   updateSelectedEdge(patch: {
@@ -877,6 +323,12 @@ export class EditorLayerController {
     elevationMode?: EdgeElevationMode;
     viaductHeightMeters?: number;
     customHeightMeters?: number;
+    riverWidthMeters?: number;
+    kind?: MapEdge['kind'];
+    stationName?: string;
+    stationForm?: RailStationForm;
+    sidewalkLeft?: SidewalkPatternId;
+    sidewalkRight?: SidewalkPatternId;
   }): boolean {
     if (this.activeLayer !== 'graph' || this.selectedItem?.kind !== 'edge') return false;
     const edgeId = this.selectedItem.id;
@@ -898,6 +350,10 @@ export class EditorLayerController {
       elevationMode: nextElevationMode,
       viaductHeightMeters: nextViaductHeight,
       customHeightMeters: patch.customHeightMeters ?? prevEdge.customHeightMeters,
+      sidewalkLeft: patch.sidewalkLeft ?? prevEdge.sidewalkLeft,
+      sidewalkRight: patch.sidewalkRight ?? prevEdge.sidewalkRight,
+      ...(patch.riverWidthMeters === undefined ? {} : { riverWidthMeters: riverWidthOf(patch) }),
+      ...(isRailEdge(prevEdge) ? railKindFields({ ...prevEdge, ...definedStationFields(patch) }) : {}),
     };
     const a = proj.nodes.find((n) => n.id === prevEdge.from);
     const b = proj.nodes.find((n) => n.id === prevEdge.to);
@@ -948,7 +404,7 @@ export class EditorLayerController {
     const prevNode = proj.nodes.find((n) => n.id === nodeId);
     if (!prevNode) return false;
     const snapshot = structuredClone(prevNode);
-    const hasRailEdge = proj.edges.some((e) => e.kind === 'rail' && (e.from === nodeId || e.to === nodeId));
+    const hasRailEdge = proj.edges.some((e) => isRailEdge(e) && (e.from === nodeId || e.to === nodeId));
     const effectiveOverride = hasRailEdge ? 'none' : patch.override;
     const nextNode: MapNode = { ...prevNode };
     if (effectiveOverride) {
@@ -964,14 +420,7 @@ export class EditorLayerController {
         () => snapshot,
       ),
     );
-    this.selectedItem = {
-      kind: 'node',
-      id: nextNode.id,
-      x: nextNode.x,
-      y: nextNode.y,
-      z: nextNode.z,
-      override: nextNode.override,
-    };
+    this.selectedItem = nodeDetail(proj.edges, nextNode);
     return true;
   }
 
@@ -985,6 +434,55 @@ export class EditorLayerController {
   findGraphHoverTarget(wx: number, wy: number, hitRadius = 16): GraphHoverTarget | null {
     if (this.activeLayer !== 'graph') return null;
     return hitGraph(this.store.getProject(), wx, wy, hitRadius, toSchemaEdgeKind(this.graphEdgeKind));
+  }
+
+  /**
+   * ハサミ: カーソルの下にある線と、切る位置を調べる（線の種類は問わない）
+   * @param wx カーソル X
+   * @param wy カーソル Y
+   * @param hitRadius 判定半径
+   * @returns 線と切る位置（線が無い場合・端のすぐ近く・グラフ層以外は null）
+   */
+  findCutTarget(wx: number, wy: number, hitRadius = 16): GraphHoverTarget | null {
+    if (this.activeLayer !== 'graph') return null;
+    const p = this.store.getProject();
+    const hit = hitEdge(p, wx, wy, hitRadius);
+    return hit && splitEdgeAtPoint(p, hit.id, [hit.x, hit.y], 'cut') ? hit : null;
+  }
+
+  /**
+   * ハサミ: カーソルの下にある線を 2 本に分け、できた接続点を選択する
+   * @param wx カーソル X
+   * @param wy カーソル Y
+   * @param hitRadius 判定半径
+   * @returns 分けた場合は true
+   */
+  cutEdgeAt(wx: number, wy: number, hitRadius = 16): boolean {
+    const target = this.findCutTarget(wx, wy, hitRadius);
+    if (!target) return false;
+    const proj = this.store.getProject();
+    const id = `n_${Date.now().toString(36)}_cut`;
+    const split = splitEdgeAtPoint(proj, target.id, [target.x, target.y], id);
+    if (!split) return false;
+    // 分けただけで横断歩道などが増えないよう、交差点にはしない
+    const nodes = split.nodes.map((n): MapNode => (n.id === split.nodeId ? { ...n, override: 'none' } : n));
+    this.store.applyCommand(replaceGraphCommand(proj, { nodes, edges: split.edges }));
+    this.selectGraphItemById({ kind: 'node', id: split.nodeId });
+    return true;
+  }
+
+  /**
+   * 選択中の接続点でつながる 2 本の線を 1 本に結合し、結合した線を選択する
+   * @returns 結合した場合は true（つながる線が 2 本でない・種類が違う・輪になる場合は false）
+   */
+  mergeAtSelectedNode(): boolean {
+    if (this.activeLayer !== 'graph' || this.selectedItem?.kind !== 'node') return false;
+    const proj = this.store.getProject();
+    const merged = mergeEdgesAtNode(proj, this.selectedItem.id);
+    if (!merged) return false;
+    this.store.applyCommand(replaceGraphCommand(proj, { nodes: merged.nodes, edges: merged.edges }));
+    this.selectGraphItemById({ kind: 'edge', id: merged.edgeId });
+    return true;
   }
 
   /**
@@ -1009,7 +507,7 @@ export class EditorLayerController {
     const stamp = Date.now().toString(36);
     const proj = this.store.getProject();
     const kind = toSchemaEdgeKind(this.graphEdgeKind);
-    const nodeOverride = kind === 'rail' ? 'none' : this.defaultNodeOverride;
+    const nodeOverride = isRailEdge({ kind }) ? 'none' : this.defaultNodeOverride;
     const start = resolveEndpoint(proj, startX, startY, hitRadius, `n_${stamp}_a`, kind, nodeOverride);
     const end = resolveEndpoint(start, endX, endY, hitRadius, `n_${stamp}_b`, kind, nodeOverride);
     if (start.nodeId === end.nodeId) return null;
@@ -1017,17 +515,25 @@ export class EditorLayerController {
     const b = end.nodes.find((n) => n.id === end.nodeId)!;
     const newEdge: MapEdge = {
       id: `e_${stamp}`,
-      kind,
       from: a.id,
       to: b.id,
       geometryType: this.graphConnectorType,
       controlPoints: defaultConnectorControlPoints(this.graphConnectorType, a, b),
-      elevationMode: kind === 'rail' ? 'viaduct' : NEW_EDGE_ELEVATION_MODE,
+      elevationMode: isRailEdge({ kind }) ? 'viaduct' : NEW_EDGE_ELEVATION_MODE,
       roadProfile: NEW_EDGE_ROAD_PROFILE,
       medianStyle: 'none',
       sidewalkLeft: 'S1_STANDARD',
       sidewalkRight: 'S1_STANDARD',
+      ...railKindFields({ kind }),
     };
+    const section = kind === 'station' && end.edges.find((e) => isRailEdge(e) && isJoining(e, a.id, b.id));
+    if (section) {
+      // 既存の線路の上に駅を描いたら、線を重ねずにその区間を駅にする（rail_station §6）
+      const station: MapEdge = { ...section, ...railKindFields({ kind }) };
+      const edges = end.edges.map((e) => (e === section ? station : e));
+      this.store.applyCommand(replaceGraphCommand(proj, { nodes: end.nodes, edges }));
+      return station;
+    }
     // 既存エッジとノード無しで同一平面交差する箇所には交点ノードを挿入して分割する
     // (road_geometry_and_junction_spec §7)。端点の接続分割も含めて 1 回の Undo で追加前へ戻す
     const normalized = splitEdgesAtCrossings(
@@ -1201,9 +707,7 @@ export class EditorLayerController {
     const orig = p.nodes.find((n) => n.id === target.nodeId);
     if (!shared || !orig) return;
     const used = new Set(p.nodes.map((n) => n.id));
-    let n = 1;
-    while (used.has(`${orig.id}_d${n}`)) n++;
-    const newId = `${orig.id}_d${n}`;
+    const newId = uniqueId(`${orig.id}_d`, used, false);
     const edges = p.edges.map((e) => {
       if (e.id !== sel.id) return e;
       return { ...e, from: e.from === orig.id ? newId : e.from, to: e.to === orig.id ? newId : e.to };
@@ -1285,9 +789,7 @@ export class EditorLayerController {
     const p = this.store.getProject();
     if (ref.kind === 'node') {
       const node = p.nodes.find((n) => n.id === ref.id);
-      this.selectedItem = node
-        ? { kind: 'node', id: node.id, x: node.x, y: node.y, z: node.z, override: node.override }
-        : null;
+      this.selectedItem = node ? nodeDetail(p.edges, node) : null;
     } else {
       const edge = p.edges.find((e) => e.id === ref.id);
       this.selectedItem = edge ? edgeDetail(edge) : null;
@@ -1370,7 +872,7 @@ export class EditorLayerController {
     const rows = this.getTileRows();
     if (bx < 0 || by < 0 || bx >= cols || by >= rows) return 'park';
     const role = this.store.getProject().tileRoles?.[`${bx},${by}`] as TileRole | undefined;
-    return role ?? 'plaza';
+    return role ?? UNSET_TILE_ROLE;
   }
 
   /**
@@ -1598,13 +1100,17 @@ export class EditorLayerController {
    * @returns 常に true
    */
   private paintGridRange(field: 'tileRoles' | 'chunkBiomes', range: GridRange, value: string): boolean {
-    const prev = { ...(this.store.getProject()[field] ?? {}) };
-    const next = { ...prev };
+    const prev: Record<string, string> = this.store.getProject()[field] ?? {};
+    const painted: Record<string, string> = {};
     for (let y = range.minY; y <= range.maxY; y++) {
       for (let x = range.minX; x <= range.maxX; x++) {
-        next[`${x},${y}`] = value;
+        painted[`${x},${y}`] = value;
       }
     }
+    // 塗りのドラッグでは同じマスの上を何度も通るので、変わらないときは全マスの表を作り直さない
+    const isUnchanged = Object.keys(painted).every((key) => prev[key] === value);
+    if (isUnchanged && this.store.isInDragTransaction()) return true;
+    const next = { ...prev, ...painted };
     this.applyOrTransient(replaceFieldsCommand({ [field]: prev }, { [field]: next }));
     return true;
   }
@@ -1620,12 +1126,11 @@ export class EditorLayerController {
     const cols = this.getTileCols();
     const rows = this.getTileRows();
     if (bx < 0 || by < 0 || bx >= cols || by >= rows) return 0;
-    const srcRole = this.getTileRoleAt(bx, by);
-    if (srcRole === this.tileRole) return 0;
+    if (this.getTileRoleAt(bx, by) === this.tileRole) return 0;
 
     const prevRoles = { ...(this.store.getProject().tileRoles ?? {}) };
     const nextRoles = { ...prevRoles };
-    const count = floodFillRoles(nextRoles, [bx, by], [cols, rows], srcRole, this.tileRole);
+    const count = floodFillGrid(nextRoles, [bx, by], [cols, rows], this.tileRole, UNSET_TILE_ROLE);
     this.applyOrTransient(replaceFieldsCommand({ tileRoles: prevRoles }, { tileRoles: nextRoles }));
     return count;
   }
@@ -1640,18 +1145,11 @@ export class EditorLayerController {
     if (this.activeLayer !== 'chunk') return 0;
     const { chunksX, chunksY } = this.store.getProject().spec;
     if (cx < 0 || cy < 0 || cx >= chunksX || cy >= chunksY) return 0;
-    const srcBiome = this.getChunkBiomeAt(cx, cy);
-    if (srcBiome === this.activeBiomeId) return 0;
+    if (this.getChunkBiomeAt(cx, cy) === this.activeBiomeId) return 0;
 
     const prevBiomes = { ...(this.store.getProject().chunkBiomes ?? {}) };
     const nextBiomes = { ...prevBiomes };
-    const count = floodFillRoles(
-      nextBiomes,
-      [cx, cy],
-      [chunksX, chunksY],
-      srcBiome as TileRole,
-      this.activeBiomeId as TileRole,
-    );
+    const count = floodFillGrid(nextBiomes, [cx, cy], [chunksX, chunksY], this.activeBiomeId, this.getDefaultBiomeId());
     this.applyOrTransient(replaceFieldsCommand({ chunkBiomes: prevBiomes }, { chunkBiomes: nextBiomes }));
     return count;
   }
@@ -2254,7 +1752,7 @@ export class EditorLayerController {
     const hit = hitGraph(p, wx, wy, hitRadius);
     if (hit?.kind === 'node') {
       const node = p.nodes.find((n) => n.id === hit.id)!;
-      return { kind: 'node', id: node.id, x: node.x, y: node.y, z: node.z, override: node.override };
+      return nodeDetail(p.edges, node);
     }
     const edge = hit && p.edges.find((e) => e.id === hit.id);
     return edge ? edgeDetail(edge) : null;
@@ -2352,7 +1850,7 @@ export class EditorLayerController {
   applyElevationBrush(wx: number, wy: number, button: 'left' | 'right'): boolean {
     if (this.activeLayer !== 'elevation') return false;
     const sign = button === 'left' ? 1 : -1;
-    return this.applyElevationBrushCells(wx, wy, true, (z, factor) => z + sign * this.elevationPeakDelta * factor);
+    return this.applyElevationBrushCells(wx, wy, (z, factor) => z + sign * this.elevationPeakDelta * factor);
   }
 
   /**
@@ -2364,31 +1862,23 @@ export class EditorLayerController {
    */
   adjustElevationInBrush(wx: number, wy: number, deltaZ: number): boolean {
     if (this.activeLayer !== 'elevation') return false;
-    return this.applyElevationBrushCells(wx, wy, false, (z) => z + deltaZ);
+    return this.applyElevationBrushCells(wx, wy, (z) => z + deltaZ);
   }
 
   /**
    * 標高ブラシ範囲内のセル標高を一括更新する共通ヘルパー
    * @param wx ブラシ中心 X
    * @param wy ブラシ中心 Y
-   * @param clampRows 行数上限チェックを行うか
    * @param nextZ 更新後標高を算出する関数
    * @returns 適用した場合は true
    */
-  private applyElevationBrushCells(
-    wx: number,
-    wy: number,
-    clampRows: boolean,
-    nextZ: (z: number, factor: number) => number,
-  ): boolean {
+  private applyElevationBrushCells(wx: number, wy: number, nextZ: (z: number, factor: number) => number): boolean {
     const proj = this.store.getProject();
     const cols = proj.spec.chunksX * TERRAIN_CELLS_PER_CHUNK;
-    const rows = proj.spec.chunksY * TERRAIN_CELLS_PER_CHUNK;
     const prevCells = proj.terrainCells.map((c) => ({ ...c }));
     const nextCells = proj.terrainCells.map((c, idx) => {
       const rx = idx % cols;
       const ry = Math.floor(idx / cols);
-      if (clampRows && ry >= rows) return c;
       const cx = (rx + 0.5) * TERRAIN_CELL_METERS;
       const cy = (ry + 0.5) * TERRAIN_CELL_METERS;
       const factor = this.computeBrushFactor(cx, cy, wx, wy);
@@ -2428,14 +1918,13 @@ export class EditorLayerController {
     if (proj.spec.chunksX === cx && proj.spec.chunksY === cy) return;
 
     const oldCols = proj.spec.chunksX * TERRAIN_CELLS_PER_CHUNK;
-    const oldRows = proj.spec.chunksY * TERRAIN_CELLS_PER_CHUNK;
     const newCols = cx * TERRAIN_CELLS_PER_CHUNK;
     const newRows = cy * TERRAIN_CELLS_PER_CHUNK;
 
     const nextCells = Array.from({ length: newCols * newRows }, (_, idx) => {
       const rx = idx % newCols;
       const ry = Math.floor(idx / newCols);
-      const prev = rx < oldCols && ry < oldRows ? proj.terrainCells[ry * oldCols + rx] : undefined;
+      const prev = rx < oldCols ? proj.terrainCells[ry * oldCols + rx] : undefined;
       return prev ? { ...prev } : { z: 0, slopeNorth: true, slopeEast: true, slopeSouth: true, slopeWest: true };
     });
 

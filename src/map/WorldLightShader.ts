@@ -15,6 +15,7 @@ import {
   dappleSwayAt,
   getCloudNoiseData,
 } from '../domain/placement/cloudShadow';
+import { glslFloat } from '../domain/vfx/glsl';
 import { chainShaderInjection } from './ShaderChain';
 import { getVegetationShadowMaterial } from './WorldShadowBuilder';
 
@@ -88,15 +89,6 @@ export function updateWorldLightUniforms(uniforms: WorldLightUniforms, timeSec: 
   uniforms.uCloudOffset.value.set(cloudOffsetAt(timeSec, 'x'), cloudOffsetAt(timeSec, 'y'));
   uniforms.uCloudDepth.value = CLOUD_SHADOW_DEPTH * cloudStrength;
   uniforms.uDappleSway.value.set(dappleSwayAt(timeSec, 'x'), dappleSwayAt(timeSec, 'y'));
-}
-
-/**
- * 小数を GLSL の float リテラルにする
- * @param v 値
- * @returns 小数点付きの文字列
- */
-function glslFloat(v: number): string {
-  return Number.isInteger(v) ? `${v}.0` : `${v}`;
 }
 
 const COMMON_INCLUDE = '#include <common>';

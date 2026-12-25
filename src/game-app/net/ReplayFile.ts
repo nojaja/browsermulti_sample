@@ -38,10 +38,7 @@ function toBase64(data: ArrayBuffer): string {
  * @returns バイナリ
  */
 function fromBase64(text: string): ArrayBuffer {
-  const bin = atob(text);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes.buffer;
+  return Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer;
 }
 
 /**
@@ -81,7 +78,7 @@ function parseFrame(raw: unknown): ReplayFrame {
 function parseJson(bytes: Uint8Array): Record<string, unknown> {
   try {
     const json = JSON.parse(strFromU8(gunzipSync(bytes))) as unknown;
-    if (json && typeof json === 'object') return json as Record<string, unknown>;
+    if (json) return json as Record<string, unknown>;
   } catch {
     // 下で投げる
   }

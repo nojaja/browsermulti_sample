@@ -36,7 +36,7 @@ describe('NPC歩行アニメーション速度同期と環境音音量', () => {
       buffers: new Map([['sfx/city_ambience', {}]]),
       ambienceLoop: { key: 'sfx/city_ambience', gain: { gain: { setTargetAtTime } } },
       updateSirenLoop: vi.fn(),
-      updateTrainLoop: vi.fn(),
+      updateTrainRun: vi.fn(),
       updateHornLoop: vi.fn(),
       updateVehicleMusicLoops: vi.fn(),
       updateRocketLoop: vi.fn(),
@@ -47,18 +47,12 @@ describe('NPC歩行アニメーション速度同期と環境音音量', () => {
       inVehicle: false,
       sirenType: 'none',
       sirenDistance: Infinity,
-      trainActive: false,
-      trainSpeed: 0,
-      trainDistance: Infinity,
     });
     engine.updateSpatialAmbience({
       inGame: true,
       inVehicle: true,
       sirenType: 'none',
       sirenDistance: Infinity,
-      trainActive: false,
-      trainSpeed: 0,
-      trainDistance: Infinity,
     });
 
     expect(gains[0]).toBeCloseTo(0.055, 5);

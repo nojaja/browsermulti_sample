@@ -7,6 +7,7 @@ import type { CharacterActor, NpcPedestrianActor, PlayerActor } from './Characte
 import type { GameRandom } from './GameRandom';
 import type { ExplosionClass, VehicleCategory, WeaponId } from './GameTypes';
 import type { NpcDriverRole, NpcPedRole, NpcPedState } from './npc/NpcTypes';
+import type { WorldObserver } from './PopulationAnchors';
 import type { KillCause, MatchRulesEngine } from './rules/GameRules';
 import type { MapCollisionQuery } from './systems/MapCollisionQuery';
 import type { RailVehicle, VehicleActor } from './VehicleActor';
@@ -33,7 +34,7 @@ export interface INpcVehicleManager {
   };
   readonly pedManager: {
     ejectDriverAsPedestrian(v: VehicleActor, state: NpcPedState, targetId: string | null): NpcPedestrian | null;
-    ejectDriverForCarjack(v: VehicleActor, thiefId: string, targetId: string): NpcPedestrian | null;
+    ejectDriverForCarjack(v: VehicleActor, thiefId: string, targetId: string | null): NpcPedestrian | null;
     pickPedRoleForZone(zone: MapZone | null, roll: number, biomeSpawn?: BiomeSpawnConfig): NpcPedRole;
     pickSidewalkWalkAngle(tx: number, ty: number, seed: number): number;
   };
@@ -78,6 +79,8 @@ export interface HazardEntity {
   ownerId: string;
   x: number;
   y: number;
+  /** 設置した高さ（高架の上に置いたとき、下の道路と区別する。古いリプレイには無い） */
+  z?: number;
   armTimer: number;
   ttl: number;
 }
@@ -108,6 +111,7 @@ export interface ProjectileEntity {
   weaponId: WeaponId;
   x: number;
   y: number;
+  /** 地面からの高さ [m]（標高は含めない） */
   z?: number;
   vx: number;
   vy: number;
@@ -202,6 +206,8 @@ export interface ShotAudioEvent {
   y: number;
   angle?: number;
   isSilenced?: boolean;
+  /** 車載砲の砲口の、地面からの高さ [m]（手持ちの武器では省略） */
+  muzzleHeight?: number;
 }
 
 export interface MeleeHitEvent {
@@ -259,6 +265,8 @@ export interface PlayerCorpse {
 }
 
 export interface IWorldState {
+  /** 観測点（プレイヤーのいない実ゲームプレビューで NPC の補充の基準にする。試合では null） */
+  readonly observer?: WorldObserver | null;
   readonly map: CityMapData;
   /** 操作プリセット（Bot の操作性同期に使用） */
   controlPreset?: 'type1' | 'casual';

@@ -17,6 +17,7 @@ import {
 } from '../domain/placement/streetDressing';
 import type { GuardrailPlacement } from '../domain/placement/streetFurniture';
 import { type StreetLightPlacement, streetLightParts } from '../domain/placement/streetLights';
+import { type StreetTreePlacement, TREE_PIT_SIZE, treePitCorners } from '../domain/placement/streetTrees';
 import { tactileCorners, type TactileTile } from '../domain/placement/tactilePaving';
 import { attachShellWindShader, type ShellSway, type WindUniform } from './ProceduralMeshBuilder';
 
@@ -299,6 +300,43 @@ export function pushStreetLight(sink: Sink, l: StreetLightPlacement): void {
   }
 }
 
+/** 植樹桝の縁石ブロック・土の色 */
+const TREE_PIT_CURB_COLOR = new THREE.Color(0xa9a79f);
+const TREE_PIT_SOIL_COLOR = new THREE.Color(0x4a3a2b);
+/** 植樹桝の縁石ブロックの幅 [m] */
+const TREE_PIT_CURB_WIDTH = 0.12;
+/** 歩道面から浮かせる高さ（縁石ブロック・土）[m] */
+const TREE_PIT_CURB_LIFT = 0.02;
+const TREE_PIT_SOIL_LIFT = 0.035;
+
+/** 植樹桝を描く街路樹と、その足元の高さ */
+export interface TreePitSource {
+  trees: readonly StreetTreePlacement[];
+  groundAt: (x: number, y: number) => number;
+}
+
+/**
+ * 植樹桝を書く（縁石ブロックの枠の中に土。歩道の傾きに沿わせる）
+ * @param sink 書き込み先
+ * @param pits 街路樹と歩道面の高さ
+ */
+function pushTreePits(sink: Sink, pits: TreePitSource): void {
+  const layers = [
+    { size: TREE_PIT_SIZE, lift: TREE_PIT_CURB_LIFT, color: TREE_PIT_CURB_COLOR },
+    { size: TREE_PIT_SIZE - TREE_PIT_CURB_WIDTH * 2, lift: TREE_PIT_SOIL_LIFT, color: TREE_PIT_SOIL_COLOR },
+  ];
+  for (const tree of pits.trees) {
+    for (const { size, lift, color } of layers) {
+      const [a, b, c, d] = treePitCorners(tree, size).map(([x, y]): [number, number, number] => [
+        x,
+        y,
+        pits.groundAt(x, y) + lift,
+      ]);
+      pushQuad(sink, a, b, c, d, color);
+    }
+  }
+}
+
 /**
  * 日除けと竿・街灯の静的メッシュ（チャンクに 1 つ）
  * @param awnings 日除け
@@ -306,6 +344,7 @@ export function pushStreetLight(sink: Sink, l: StreetLightPlacement): void {
  * @param tactile 点字ブロック
  * @param entrances 日除けの下の入口
  * @param streetLights 道路沿いの街灯（§10.8）
+ * @param pits 街路樹の植樹桝（§7.2.1）
  * @returns メッシュ（何も無ければ null）
  */
 export function buildAwningAndPoleMesh(
@@ -314,6 +353,7 @@ export function buildAwningAndPoleMesh(
   tactile: readonly TactileTile[] = [],
   entrances: readonly EntrancePlacement[] = [],
   streetLights: readonly StreetLightPlacement[] = [],
+  pits?: TreePitSource,
 ): THREE.Mesh | null {
   const sink: Sink = { pos: [], col: [] };
   for (const a of awnings) pushAwning(sink, a);
@@ -321,8 +361,9 @@ export function buildAwningAndPoleMesh(
   for (const f of flags) pushFlagPole(sink, f);
   for (const t of tactile) pushTactile(sink, t);
   for (const l of streetLights) pushStreetLight(sink, l);
+  if (pits) pushTreePits(sink, pits);
   if (sink.pos.length === 0) return null;
-  // 点字ブロックだけのチャンクは名前を分ける（日除け・旗を描かない設定でも歩道の一部として描く）
+  // 点字ブロック・植樹桝だけのチャンクは名前を分ける（日除け・旗を描かない設定でも歩道の一部として描く）
   const furnished = awnings.length + flags.length + entrances.length + streetLights.length > 0;
   return sinkToMesh(sink, furnished ? 'streetAwnings' : 'sidewalkTactile');
 }

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { MapProject } from '../src/domain/schema/mapSchema';
-import { board, makeCivilian, makeMissionPort, type MissionContext, makePlayer } from './helpers/missionPortFixture';
+import { doorExitPoint } from './helpers/boarding';
+import {
+  board,
+  finishNpcExits,
+  makeCivilian,
+  makeMissionPort,
+  type MissionContext,
+  makePlayer,
+} from './helpers/missionPortFixture';
 
 /** 東向き停留所の停車位置の Y 座標（道路 e0 の y=100 から路肩側へ寄った位置） */
 const EAST_Y = 94.6;
@@ -263,12 +271,16 @@ describe('バスミッション: 停留所での乗車', () => {
     }
   });
 
-  it('車両から 2.6m 以内に着いた乗客から乗り込み、残りは歩き続ける', () => {
+  it('車両のそばに着いた乗客から乗り込み、残りは歩き続ける', () => {
     const { ctx, ids } = boardThreeAtFirstStop();
     ctx.sys.step(0.1);
+    const [first, second] = ctx.port.pedestrians;
+    expect(first.boarding).toMatchObject({ kind: 'enter', side: -1, asPassenger: true });
+    expect(second.boarding).toBeNull();
+    expect(second.x).toBeCloseTo(41.5 - 0.42, 9);
+    for (let i = 0; i < 60 && ctx.port.pedestrians.includes(first); i++) ctx.sys.step(0.05);
     expect(mission(ctx)).toMatchObject({ passengerNpcIds: [ids[1], ids[2]], onboardPassengerCount: 1 });
     expect(ctx.port.pedestrians.map((p) => p.id)).toEqual([ids[1], ids[2]]);
-    expect(ctx.port.pedestrians[0].x).toBeCloseTo(41.5 - 0.42, 9);
   });
 
   it('4.5 秒経つと残りの乗客も乗り込み、次の停留所を目的地にする', () => {
@@ -485,7 +497,7 @@ describe('バスミッション: 停留所の巡回履歴', () => {
 });
 
 describe('バスミッション: 降車と報酬', () => {
-  it('停留所に着くと乱数で決めた人数を車の脇へ降ろす', () => {
+  it('停留所に着くと乱数で決めた人数を左（歩道側）の扉から順に降ろす', () => {
     const ctx = driveWithThree([0.5]);
     stopAt(ctx, 271.5);
     const m = mission(ctx);
@@ -500,9 +512,11 @@ describe('バスミッション: 降車と報酬', () => {
     expect(ids).toHaveLength(2);
     expect(m?.npcId).toBe(ids[0]);
     expect(ids.every((id) => id.startsWith('bus_passenger_out_'))).toBe(true);
-    const ys = ids.map((id) => ctx.port.pedestrians.find((p) => p.id === id)?.y);
-    expect(ys[0]).toBeCloseTo(EAST_Y + 2.8, 9);
-    expect(ys[1]).toBeCloseTo(EAST_Y + 3.35, 9);
+    const out = ctx.port.pedestrians.filter((p) => ids.includes(p.id));
+    expect(out.map((p) => p.boarding?.side)).toEqual([-1, -1]);
+    expect(out.map((p) => p.boarding?.time)).toEqual([expect.closeTo(0, 9), expect.closeTo(-0.3, 9)]);
+    finishNpcExits(ctx);
+    for (const p of out) expect(p.y).toBeCloseTo(doorExitPoint(ctx.car, -1).y, 9);
   });
 
   it('降車人数は 1 人〜乗車人数の範囲で決まる', () => {
@@ -525,10 +539,12 @@ describe('バスミッション: 降車と報酬', () => {
     stopAt(ctx, 271.5);
     const ids = mission(ctx)?.passengerNpcIds ?? [];
     const [first, second] = ids.map((id) => ctx.port.pedestrians.find((p) => p.id === id));
+    finishNpcExits(ctx);
+    const doorY = doorExitPoint(ctx.car, -1).y;
     if (second) second.state = 'dead';
     ctx.sys.step(0.6);
-    expect(first?.y).toBeCloseTo(EAST_Y + 2.8 + 4.2 * 0.6, 9);
-    expect(second?.y).toBeCloseTo(EAST_Y + 3.35, 9);
+    expect(first?.y).toBeCloseTo(doorY - 4.2 * 0.6, 9);
+    expect(second?.y).toBeCloseTo(doorY, 9);
     expect(mission(ctx)?.phase).toBe('alighting');
 
     ctx.sys.step(0.6);
@@ -553,6 +569,7 @@ describe('バスミッション: 降車と報酬', () => {
     stopAt(ctx, 271.5);
     ctx.sys.onPlayerExitVehicle(ctx.player, ctx.car);
     ctx.sys.onPlayerEnterVehicle(makePlayer('p2'), ctx.car);
+    finishNpcExits(ctx);
     ctx.sys.step(1.2);
     expect(ctx.scores.get('p1')).toBe(1780);
     expect(ctx.scores.has('p2')).toBe(false);
@@ -562,6 +579,7 @@ describe('バスミッション: 降車と報酬', () => {
     const ctx = driveWithThree([0.5]);
     stopAt(ctx, 271.5);
     const [civ] = addCivilians(ctx, [[1, -1]]);
+    finishNpcExits(ctx);
     ctx.sys.step(1.2);
     expect(mission(ctx)).toMatchObject({ phase: 'waiting_passenger', passengerNpcIds: [civ] });
   });

@@ -1,4 +1,10 @@
-import { buildDenseCellIndex, type CellRange, type DenseCellIndex, denseCellAt } from '../math/denseCellIndex';
+import {
+  buildDenseCellIndex,
+  type CellRange,
+  cellRangeOf,
+  type DenseCellIndex,
+  denseCellAt,
+} from '../math/denseCellIndex';
 
 /**
  * 路面三角形の空間格子（CSR 形式の型付き配列）。
@@ -49,12 +55,13 @@ export class TriangleGridBuilder {
     const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
     if (Math.abs(d) < DEGENERATE_EPSILON) return;
     this.coefs.push(cx, cy, by - cy, cx - bx, cy - ay, ax - cx, 1 / d, v[i + 1], v[i + 4], v[i + 7]);
-    this.ranges.push({
-      gx0: Math.floor(Math.min(ax, bx, cx) / TRIANGLE_GRID_METERS),
-      gx1: Math.floor(Math.max(ax, bx, cx) / TRIANGLE_GRID_METERS),
-      gy0: Math.floor(Math.min(ay, by, cy) / TRIANGLE_GRID_METERS),
-      gy1: Math.floor(Math.max(ay, by, cy) / TRIANGLE_GRID_METERS),
-    });
+    const bounds = {
+      minX: Math.min(ax, bx, cx),
+      minY: Math.min(ay, by, cy),
+      maxX: Math.max(ax, bx, cx),
+      maxY: Math.max(ay, by, cy),
+    };
+    this.ranges.push(cellRangeOf(bounds, TRIANGLE_GRID_METERS));
   }
 
   /**
@@ -67,7 +74,7 @@ export class TriangleGridBuilder {
 }
 
 /**
- * 座標 (x, y) を含むセルの番号（格子の外なら -1）
+ * 座標 (x, y) を含むセルの番号（格子の外なら、三角形の無いセル）
  * @param grid 空間格子
  * @param x ワールド X
  * @param y ワールド Y
@@ -121,22 +128,6 @@ function triangleHeight(coef: Float64Array, tri: number, x: number, y: number): 
 }
 
 /**
- * 三角形 tri が (x, y) を含むか（許容誤差込み、高さ補間を省略）
- * @param coef 係数配列
- * @param tri 三角形番号
- * @param x ワールド X
- * @param y ワールド Y
- * @returns 含まれる場合 true
- */
-function triangleContainsPoint(coef: Float64Array, tri: number, x: number, y: number): boolean {
-  const o = tri * COEF_STRIDE;
-  const l1 = barycentricL1(coef, o, x, y);
-  if (l1 < -EDGE_EPSILON) return false;
-  const l2 = barycentricL2(coef, o, x, y);
-  return l2 >= -EDGE_EPSILON && 1 - l1 - l2 >= -EDGE_EPSILON;
-}
-
-/**
  * (x, y) を含む三角形のうち maxHeight 以下で最も高い面の高さを返す
  * @param grid 空間格子
  * @param x ワールド X
@@ -145,15 +136,14 @@ function triangleContainsPoint(coef: Float64Array, tri: number, x: number, y: nu
  * @returns 最大高さ（該当なしなら null）
  */
 export function triangleGridHeightAt(grid: TriangleGrid, x: number, y: number, maxHeight = Infinity): number | null {
-  const cell = cellIndexAt(grid, x, y);
-  if (cell < 0) return null;
-  const { cellStart, cellItems } = grid.index;
-  const end = cellStart[cell + 1];
   let best: number | null = null;
-  for (let k = cellStart[cell]; k < end; k++) {
+  const { cellStart, cellEnd, cellItems } = grid.index;
+  const cell = cellIndexAt(grid, x, y);
+  const end = cellEnd[cell];
+  for (let k = cellStart[cell]; k !== end; k++) {
     const h = triangleHeight(grid.coef, cellItems[k], x, y);
     // NaN（三角形の外）は h <= maxHeight が false になり除外される
-    if (h <= maxHeight && (best === null || h > best)) best = h;
+    if (h <= maxHeight) best = best === null ? h : Math.max(best, h);
   }
   return best;
 }
@@ -166,12 +156,11 @@ export function triangleGridHeightAt(grid: TriangleGrid, x: number, y: number, m
  * @returns 含まれる場合 true
  */
 export function triangleGridContains(grid: TriangleGrid, x: number, y: number): boolean {
+  const { cellStart, cellEnd, cellItems } = grid.index;
   const cell = cellIndexAt(grid, x, y);
-  if (cell < 0) return false;
-  const { cellStart, cellItems } = grid.index;
-  const end = cellStart[cell + 1];
-  for (let k = cellStart[cell]; k < end; k++) {
-    if (triangleContainsPoint(grid.coef, cellItems[k], x, y)) return true;
+  const end = cellEnd[cell];
+  for (let k = cellStart[cell]; k !== end; k++) {
+    if (!Number.isNaN(triangleHeight(grid.coef, cellItems[k], x, y))) return true;
   }
   return false;
 }

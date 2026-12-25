@@ -1,3 +1,5 @@
+import { JUMP_GRAVITY, JUMP_SPEED } from '../../domain/vfx/boardingJump';
+import type { BoardingState, UsedDoor } from './BoardingState';
 import { ACTOR_COLLISION_RADIUS, type ActorRole, type ActorRoleConfig, getActorRoleConfig } from './config/actorConfig';
 import { PLAYER_CONFIG, type WeaponId } from './constants';
 import type { NpcPedRole, NpcPedState } from './npc/NpcTypes';
@@ -172,6 +174,10 @@ export abstract class CharacterActor extends WorldActor {
 
   vehicleId: string | null;
   pendingExit: boolean;
+  /** 乗り降りの動作の進行状態（動作中でなければ null。player_controls.md §5.5） */
+  boarding: BoardingState | null;
+  /** 最後に乗り降りした扉（乗った扉から降りるために使う。無ければ null） */
+  usedDoor: UsedDoor | null;
 
   wantedLevel: number;
   crimeScore: number;
@@ -236,6 +242,8 @@ export abstract class CharacterActor extends WorldActor {
 
     this.vehicleId = null;
     this.pendingExit = false;
+    this.boarding = null;
+    this.usedDoor = null;
 
     this.wantedLevel = 0;
     this.crimeScore = 0;
@@ -349,7 +357,7 @@ export abstract class CharacterActor extends WorldActor {
    * プレイヤーやNPCのジャンプ挙動を統一するため。
    * @param impulse 垂直方向の初速（m/s）
    */
-  jump(impulse = 10.8): void {
+  jump(impulse = JUMP_SPEED): void {
     this.vz = impulse;
   }
 
@@ -381,7 +389,7 @@ export abstract class CharacterActor extends WorldActor {
     }
 
     this.z += this.vz * dt;
-    this.vz -= 18.0 * dt;
+    this.vz -= JUMP_GRAVITY * dt;
     const carTopZ = getVehicleTopAtPoint(this.x, this.y, hitRadius);
     if (this.shouldBounceOnVehicle(carTopZ, groundZ)) {
       const top = carTopZ as number;

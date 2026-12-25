@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AudioEngine, RADIO_STATIONS } from '../src/game-app/engine/audio/AudioEngine';
 import { AUDIO_ASSET_PATHS, isLazyAudioKey } from '../src/game-app/engine/audio/audioConfig';
+import { AudioEngine, RADIO_STATIONS } from '../src/game-app/engine/audio/AudioEngine';
 import { computeVehicleMusicGain, isVehicleMusicPlaying } from '../src/game-app/engine/audio/VehicleMusic';
 import { parseVehicleSpecs, VEHICLES } from '../src/game-app/game/config/gameConfig';
 import type { VehicleMusicSpec } from '../src/game-app/game/GameTypes';
@@ -72,8 +72,8 @@ describe('車両の周囲 BGM (<id>.json の spec.music)', () => {
   });
 
   it('複数の項目が不正な場合はすべての理由を報告する', () => {
-    expect(
-      () => parseVehicleSpecs({ taxi: { colorHex: '#ffffff', music: { ...MUSIC, volume: 2, rolloff: -1 } } }),
+    expect(() =>
+      parseVehicleSpecs({ taxi: { colorHex: '#ffffff', music: { ...MUSIC, volume: 2, rolloff: -1 } } }),
     ).toThrow(new Error('vehicles/taxi: music の設定が不正です（volume は 0〜1、rolloff は 0 以上）'));
   });
 
@@ -205,9 +205,6 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
         inVehicle: false,
         sirenType: 'none',
         sirenDistance: Infinity,
-        trainActive: false,
-        trainSpeed: 0,
-        trainDistance: Infinity,
         vehicleMusic: [{ track: TRACK_CURIOSITY, gain: 0.3, pan: 0 }],
       });
     };
@@ -226,9 +223,6 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
       inVehicle: false,
       sirenType: 'none',
       sirenDistance: Infinity,
-      trainActive: false,
-      trainSpeed: 0,
-      trainDistance: Infinity,
       vehicleMusic: [],
     });
     expect(loops[0].stopped).toBe(true);
@@ -247,9 +241,6 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
         inVehicle: false,
         sirenType: 'none',
         sirenDistance: Infinity,
-        trainActive: false,
-        trainSpeed: 0,
-        trainDistance: Infinity,
         vehicleMusic: [
           { track: TRACK_CURIOSITY, gain: 0.3, pan: 0, randomStart: true },
           { track: TRACK_KIRAKIRA, gain: 0.3, pan: 0, randomStart: false },
@@ -261,9 +252,6 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
         inVehicle: false,
         sirenType: 'none',
         sirenDistance: Infinity,
-        trainActive: false,
-        trainSpeed: 0,
-        trainDistance: Infinity,
         vehicleMusic: [
           { track: TRACK_CURIOSITY, gain: 0.3, pan: 0, randomStart: true },
           { track: TRACK_KIRAKIRA, gain: 0.3, pan: 0, randomStart: false },

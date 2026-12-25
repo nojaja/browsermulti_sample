@@ -4,6 +4,7 @@
  * 陸屋根の屋上（縁の少し内側）と、地上の道路の歩道の中央を候補にする。
  */
 
+import { cellSpan, evenPositions, pushToCell } from '../math/cellGrid';
 import type { CrowPerchFn, CrowRoost } from '../vfx/crows';
 import type { ProceduralBuildingDescriptor } from './proceduralStructures';
 import { roofTopZ } from './roofRings';
@@ -30,7 +31,8 @@ function roofRoost(b: ProceduralBuildingDescriptor): CrowRoost | null {
   if (!hasFlatRoof(b)) return null;
   const part = b.collisionParts[0] ?? { x: b.x, y: b.y, w: b.w, d: b.d };
   if (Math.min(part.w, part.d) < CROW_ROOF_MIN_SIZE) return null;
-  return { x: part.x + part.w / 2 - CROW_ROOF_EDGE_INSET, y: part.y, z: roofTopZ(b), groundZ: b.baseZ };
+  const setback = b.layers.at(-1)?.setbackMeters ?? 0;
+  return { x: part.x + part.w / 2 - setback - CROW_ROOF_EDGE_INSET, y: part.y, z: roofTopZ(b), groundZ: b.baseZ };
 }
 
 /** 止まり場を置ける範囲（プレイ可能範囲。境界チャンクには人も車も来ない） */
@@ -129,16 +131,21 @@ function indexParts(buildings: readonly ProceduralBuildingDescriptor[]): Map<str
  */
 function addPartToGrid(grid: Map<string, GapPart[]>, part: GapPart): void {
   const r = CROW_GAP_NEIGHBOR_RADIUS;
-  const gx1 = Math.floor((part.x + part.hw + r) / GAP_GRID);
-  const gy1 = Math.floor((part.y + part.hd + r) / GAP_GRID);
-  for (let gx = Math.floor((part.x - part.hw - r) / GAP_GRID); gx <= gx1; gx++) {
-    for (let gy = Math.floor((part.y - part.hd - r) / GAP_GRID); gy <= gy1; gy++) {
-      const key = `${gx},${gy}`;
-      const list = grid.get(key);
-      if (list) list.push(part);
-      else grid.set(key, [part]);
+  for (const gx of cellSpan(part.x - part.hw - r, part.x + part.hw + r, GAP_GRID)) {
+    for (const gy of cellSpan(part.y - part.hd - r, part.y + part.hd + r, GAP_GRID)) {
+      pushToCell(grid, `${gx},${gy}`, part);
     }
   }
+}
+
+/**
+ * 1 マスの中で空き地かどうかを調べる位置（1 軸分。マスの端から半間隔ずつ内側）
+ * @param g マスの番号
+ * @returns 位置 [m]
+ */
+function gapPositions(g: number): number[] {
+  const inset = CROW_GAP_STEP / 2;
+  return evenPositions(g * GAP_GRID + inset, (g + 1) * GAP_GRID - inset, CROW_GAP_STEP);
 }
 
 /**
@@ -188,8 +195,8 @@ export function collectGapRoosts(
     isGapPoint(x, y, parts);
   for (const [key, parts] of grid) {
     const [gx, gy] = key.split(',').map(Number);
-    for (let x = gx * GAP_GRID + CROW_GAP_STEP / 2; x < (gx + 1) * GAP_GRID; x += CROW_GAP_STEP) {
-      for (let y = gy * GAP_GRID + CROW_GAP_STEP / 2; y < (gy + 1) * GAP_GRID; y += CROW_GAP_STEP) {
+    for (const x of gapPositions(gx)) {
+      for (const y of gapPositions(gy)) {
         if (!accepts(x, y, parts)) continue;
         const g = groundAt(x, y);
         out.push({ x, y, z: g + GAP_LIFT, groundZ: g });

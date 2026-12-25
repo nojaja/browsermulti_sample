@@ -15,11 +15,7 @@ export interface SteppableWorld {
  * @param maxSeconds - 待機する最大シミュレーション秒数
  * @returns 降車までに進めたフレーム数
  */
-export function stepUntilPoliceDismount(
-  world: SteppableWorld,
-  vehicle: VehicleActor,
-  maxSeconds = 3,
-): number {
+export function stepUntilPoliceDismount(world: SteppableWorld, vehicle: VehicleActor, maxSeconds = 3): number {
   let frames = 0;
   while (frames < maxSeconds * 60 && !vehicle.aiDriver?.crewDeployed) {
     world.step(1 / 60);

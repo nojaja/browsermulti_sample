@@ -1,3 +1,5 @@
+import { pointsBounds } from '../math/bounds';
+import { insertIntoCells, packCellKey } from '../math/cellGrid';
 import {
   IN_SHADOW_BRIGHTNESS,
   pointInPolygon,
@@ -101,35 +103,6 @@ interface DeckSegment {
 }
 
 /**
- * 格子のキー
- * @param gx 格子 X
- * @param gy 格子 Y
- * @returns キー
- */
-function deckCellKey(gx: number, gy: number): number {
-  return (gy + 32768) * 65536 + (gx + 32768);
-}
-
-/**
- * 床版の区間を、外接矩形が重なる格子へ登録する
- * @param cells 格子 → 区間
- * @param seg 区間
- */
-function registerDeckSegment(cells: Map<number, DeckSegment[]>, seg: DeckSegment): void {
-  const xs = seg.poly.map((p) => p[0]);
-  const ys = seg.poly.map((p) => p[1]);
-  const C = UNDER_DECK_CELL_METERS;
-  for (let gy = Math.floor(Math.min(...ys) / C); gy <= Math.floor(Math.max(...ys) / C); gy++) {
-    for (let gx = Math.floor(Math.min(...xs) / C); gx <= Math.floor(Math.max(...xs) / C); gx++) {
-      const key = deckCellKey(gx, gy);
-      const list = cells.get(key);
-      if (list) list.push(seg);
-      else cells.set(key, [seg]);
-    }
-  }
-}
-
-/**
  * 床版の外形から高架下の判定を作る
  * @param decks 床版の外形
  * @returns 高架下の判定
@@ -143,7 +116,7 @@ export function createUnderDeckField(decks: ReadonlyArray<ViaductDeckOutline>): 
       const l1 = deck.left[i + 1];
       const r0 = deck.right[i];
       const r1 = deck.right[i + 1];
-      registerDeckSegment(cells, {
+      const seg: DeckSegment = {
         poly: [
           [l0[0], l0[1]],
           [l1[0], l1[1]],
@@ -151,7 +124,8 @@ export function createUnderDeckField(decks: ReadonlyArray<ViaductDeckOutline>): 
           [r0[0], r0[1]],
         ],
         zMin: Math.min(l0[2], l1[2], r0[2], r1[2]),
-      });
+      };
+      insertIntoCells(cells, pointsBounds(seg.poly), UNDER_DECK_CELL_METERS, seg);
       count++;
     }
   }
@@ -166,7 +140,7 @@ export function createUnderDeckField(decks: ReadonlyArray<ViaductDeckOutline>): 
      * @returns 高架下なら true
      */
     isUnderDeckAt(x: number, y: number, z: number): boolean {
-      const list = cells.get(deckCellKey(Math.floor(x / C), Math.floor(y / C)));
+      const list = cells.get(packCellKey(Math.floor(x / C), Math.floor(y / C)));
       if (!list) return false;
       for (let i = 0; i < list.length; i++) {
         const seg = list[i];
@@ -182,7 +156,7 @@ export function createUnderDeckField(decks: ReadonlyArray<ViaductDeckOutline>): 
      * @returns 路面の標高（無ければ null）
      */
     deckAbove(x: number, y: number, z: number): number | null {
-      const list = cells.get(deckCellKey(Math.floor(x / C), Math.floor(y / C)));
+      const list = cells.get(packCellKey(Math.floor(x / C), Math.floor(y / C)));
       if (!list) return null;
       let best: number | null = null;
       for (let i = 0; i < list.length; i++) {

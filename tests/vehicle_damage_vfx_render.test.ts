@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { crashSparkCount } from '../src/domain/vfx/vehicleDamageVfx';
-import { CombatVfxPool, resolveVfxBaseHeight } from '../src/game-app/engine/vfx/CombatVfxPool';
-import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
-import { MolotovVfxManager } from '../src/game-app/engine/vfx/MolotovVfx';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { CombatVfxPool, resolveVfxBaseHeight } from '../src/game-app/engine/vfx/CombatVfxPool';
+import { MolotovVfxManager } from '../src/game-app/engine/vfx/MolotovVfx';
 import { WorldState } from '../src/game-app/game/WorldState';
+import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 import { findOpenFlatArea } from './helpers/openArea';
 
 const ALL_ON = { contactAo: true, smokeShading: true, vehicleSoot: true, collisionDebris: true };

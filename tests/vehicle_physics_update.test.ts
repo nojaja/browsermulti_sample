@@ -174,7 +174,15 @@ describe('車両物理の状態遷移', () => {
     { label: '停止からの空転', vx: 0, vy: 0, braking: false, throttle: true, category: 'taxi', skidding: true },
     { label: '5 m/s で加速', vx: 5, vy: 0, braking: false, throttle: true, category: 'taxi', skidding: true },
     { label: '7 m/s で加速', vx: 7, vy: 0, braking: false, throttle: true, category: 'taxi', skidding: false },
-    { label: 'グリップの強い車の加速', vx: 0, vy: 0, braking: false, throttle: true, category: 'swat', skidding: false },
+    {
+      label: 'グリップの強い車の加速',
+      vx: 0,
+      vy: 0,
+      braking: false,
+      throttle: true,
+      category: 'swat',
+      skidding: false,
+    },
   ] as const)('$label ではスキッド判定が $skidding になる', ({ vx, vy, braking, throttle, category, skidding }) => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     const car = world.spawnVehicle(category, 50, 50, 0);
@@ -389,16 +397,19 @@ describe('車両物理の減衰係数と対象外の車両', () => {
     { category: 'compact', handbraking: false, kLat: 4.5 },
     { category: 'taxi', handbraking: true, kLat: (1 - 0.55) * 2.2 },
     { category: 'sports', handbraking: true, kLat: (1 - 0.7) * 2.2 },
-  ] as const)('$category（ハンドブレーキ $handbraking）の横速度は係数 $kLat で減衰する', ({ category, handbraking, kLat }) => {
-    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
-    const car = world.spawnVehicle(category, 50, 50, 0);
-    car.vy = 1;
-    car.handbraking = handbraking;
+  ] as const)(
+    '$category（ハンドブレーキ $handbraking）の横速度は係数 $kLat で減衰する',
+    ({ category, handbraking, kLat }) => {
+      const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+      const car = world.spawnVehicle(category, 50, 50, 0);
+      car.vy = 1;
+      car.handbraking = handbraking;
 
-    world.vehiclePhysics.updateVehicle(car, 0.1);
+      world.vehiclePhysics.updateVehicle(car, 0.1);
 
-    expect(car.vy).toBeCloseTo(Math.exp(-kLat * 0.1), 9);
-  });
+      expect(car.vy).toBeCloseTo(Math.exp(-kLat * 0.1), 9);
+    },
+  );
 
   it('ドリフト中でなければ大きな横速度も上限で切り詰めない', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });

@@ -1,6 +1,9 @@
+import { pointsBounds, signedArea } from '../math/bounds';
+import { evenPositions } from '../math/cellGrid';
 import { mulberry32 } from '../math/prng';
 import type { ProceduralBuildingDescriptor } from './proceduralStructures';
 import { buildingFloors, roofTopRings, roofTopZ } from './roofRings';
+import type { ExposedWall } from './structures/StationPieces';
 
 /**
  * 屋上設備の配置（visual_update_daytime_tokyo_spec §5.0・§5.1）
@@ -145,6 +148,8 @@ export interface RooftopPlan {
   roofColorHex: number;
   wallColorHex: number;
   items: RooftopItem[];
+  /** パラペットを付ける壁（省略時は屋上面のすべての辺） */
+  edges?: ExposedWall[];
 }
 
 /** 配置の追加条件 */
@@ -192,6 +197,9 @@ export const MECH_YARD_FENCE_HEIGHT = 2;
 const MECH_YARD_MIN_ROOF_AREA = 400;
 const MECH_YARD_RATIO_MIN = 0.3;
 const MECH_YARD_RATIO_SPAN = 0.15;
+/** 置けないときに順に試す大きさの倍率（機械置場・屋上緑化） */
+const MECH_YARD_SCALES = [1, 0.9, 0.8, 0.7, 0.6, 0.5];
+const GREEN_ROOF_SCALES = [1, 0.85, 0.7, 0.55];
 /** 太陽光パネル 1 枚（東西 1.65・南北 1.0）・傾き・列の間 [m] */
 export const SOLAR_MODULE_W = 1.65;
 export const SOLAR_MODULE_D = 1.0;
@@ -199,6 +207,7 @@ export const SOLAR_TILT_RAD = (10 * Math.PI) / 180;
 export const SOLAR_ROW_GAP = 0.8;
 /** 広告塔 [m] */
 export const BILLBOARD_MAX_WIDTH = 12;
+const BILLBOARD_MIN_WIDTH = 4;
 export const BILLBOARD_HEIGHT = 5;
 export const BILLBOARD_THICKNESS = 0.3;
 export const BILLBOARD_BRACE_DEPTH = 1.5;
@@ -213,21 +222,6 @@ const BILLBOARD_COLORS = [0xef4444, 0x3b82f6, 0xf59e0b, 0x10b981, 0xe2e8f0, 0xec
  */
 export function hasFlatRoof(b: ProceduralBuildingDescriptor): boolean {
   return b.roofShape === 'flat_parapet' || b.roofShape === 'stepped_crown';
-}
-
-/**
- * 多角形の向き付き面積（正 = 反時計回り）
- * @param ring 多角形
- * @returns 面積
- */
-export function signedArea(ring: ReadonlyArray<Vec2>): number {
-  let a = 0;
-  for (let i = 0; i < ring.length; i++) {
-    const [x0, y0] = ring[i];
-    const [x1, y1] = ring[(i + 1) % ring.length];
-    a += x0 * y1 - x1 * y0;
-  }
-  return a / 2;
 }
 
 /**
@@ -296,17 +290,6 @@ function fits(ctx: PlaceContext, ring: number, r: { x0: number; y0: number; x1: 
 }
 
 /**
- * 多角形の外接矩形
- * @param ring 多角形
- * @returns [minX, minY, maxX, maxY]
- */
-function ringBounds(ring: ReadonlyArray<Vec2>): [number, number, number, number] {
-  const xs = ring.map((p) => p[0]);
-  const ys = ring.map((p) => p[1]);
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-}
-
-/**
  * 矩形を空き区画へ置く（種付き乱数で候補を試す）
  * @param ctx 文脈
  * @param ring 多角形の番号
@@ -314,12 +297,13 @@ function ringBounds(ring: ReadonlyArray<Vec2>): [number, number, number, number]
  * @returns 置いた中心（置けなければ null）
  */
 function place(ctx: PlaceContext, ring: number, f: Footprint): Vec2 | null {
-  const [bx0, by0, bx1, by1] = ringBounds(ctx.rings[ring]);
+  const { minX: bx0, minY: by0, maxX: bx1, maxY: by1 } = pointsBounds(ctx.rings[ring]);
   const tw = f.w + (f.aisleX ?? 0);
   const td = f.d + (f.aisleY ?? 0);
-  for (let i = 0; i < PLACE_TRIES; i++) {
-    const x0 = bx0 + ctx.rand() * Math.max(0, bx1 - bx0 - tw);
-    const y0 = by0 + ctx.rand() * Math.max(0, by1 - by0 - td);
+  // 試す回数だけ同じ乱数列から引く
+  for (const rand of Array.from({ length: PLACE_TRIES }, () => ctx.rand)) {
+    const x0 = bx0 + rand() * Math.max(0, bx1 - bx0 - tw);
+    const y0 = by0 + rand() * Math.max(0, by1 - by0 - td);
     const r = { x0, y0, x1: x0 + tw, y1: y0 + td };
     if (!fits(ctx, ring, r)) continue;
     ctx.taken.push({ ring, ...r });
@@ -474,6 +458,19 @@ function placeIn(area: PlaceArea, ring: number, fp: Footprint): { c: Vec2; ring:
 }
 
 /**
+ * 設備を count 個置く
+ * @param count 個数
+ * @param out 出力
+ * @param tryPlace 1 個分の置く場所を探す（置けなければ null）
+ * @returns 置けなかった個数
+ */
+function placeEach(count: number, out: RooftopItem[], tryPlace: () => RooftopItem | null): number {
+  const placed = Array.from({ length: count }, tryPlace).filter((item) => item !== null);
+  out.push(...placed);
+  return count - placed.length;
+}
+
+/**
  * 冷却塔を count 基置く
  * @param area 範囲
  * @param f 建物の値
@@ -482,24 +479,11 @@ function placeIn(area: PlaceArea, ring: number, fp: Footprint): { c: Vec2; ring:
  * @returns 置けなかった基数
  */
 function placeCoolingTowers(area: PlaceArea, f: BuildingFacts, out: RooftopItem[], count: number): number {
-  const s = COOLING_TOWER_SIDE;
-  let left = 0;
-  for (let i = 0; i < count; i++) {
-    const p = placeIn(area, area.rings[0], { w: s, d: s });
-    if (!p) left++;
-    else
-      out.push({
-        kind: 'cooling_tower',
-        x: p.c[0],
-        y: p.c[1],
-        w: s,
-        d: s,
-        z: f.z,
-        h: COOLING_TOWER_HEIGHT,
-        ring: p.ring,
-      });
-  }
-  return left;
+  const size = { w: COOLING_TOWER_SIDE, d: COOLING_TOWER_SIDE };
+  return placeEach(count, out, () => {
+    const p = placeIn(area, area.rings[0], size);
+    return p && { kind: 'cooling_tower', x: p.c[0], y: p.c[1], ...size, z: f.z, h: COOLING_TOWER_HEIGHT, ring: p.ring };
+  });
 }
 
 /**
@@ -511,16 +495,11 @@ function placeCoolingTowers(area: PlaceArea, f: BuildingFacts, out: RooftopItem[
  * @returns 置けなかった基数
  */
 function placeCubicles(area: PlaceArea, f: BuildingFacts, out: RooftopItem[], count: number): number {
-  let left = 0;
-  for (let i = 0; i < count; i++) {
-    const alongX = area.ctx.rand() < 0.5;
-    const w = alongX ? CUBICLE_W : CUBICLE_D;
-    const d = alongX ? CUBICLE_D : CUBICLE_W;
-    const p = placeIn(area, area.rings[0], { w, d });
-    if (!p) left++;
-    else out.push({ kind: 'cubicle', x: p.c[0], y: p.c[1], w, d, z: f.z, h: CUBICLE_H, ring: p.ring });
-  }
-  return left;
+  return placeEach(count, out, () => {
+    const size = area.ctx.rand() < 0.5 ? { w: CUBICLE_W, d: CUBICLE_D } : { w: CUBICLE_D, d: CUBICLE_W };
+    const p = placeIn(area, area.rings[0], size);
+    return p && { kind: 'cubicle', x: p.c[0], y: p.c[1], ...size, z: f.z, h: CUBICLE_H, ring: p.ring };
+  });
 }
 
 /**
@@ -532,12 +511,11 @@ function placeCubicles(area: PlaceArea, f: BuildingFacts, out: RooftopItem[], co
  * @returns 置けなかった台数
  */
 function placeAcRows(area: PlaceArea, f: BuildingFacts, out: RooftopItem[], units: number): number {
-  let left = units;
   let unplaced = 0;
-  const rows = Math.ceil(left / acMaxPerRow(area));
-  for (let r = 0; r < rows && left > 0; r++) {
-    const n = Math.min(left, Math.ceil(left / (rows - r)));
-    left -= n;
+  const rows = Math.ceil(units / acMaxPerRow(area));
+  // 台数を各列へ均等に分ける（割り切れない分は手前の列から 1 台ずつ多くする）
+  const rowUnits = Array.from({ length: rows }, (_, r) => Math.ceil((units - r) / rows));
+  for (const [r, n] of rowUnits.entries()) {
     const axis: 'x' | 'y' = area.ctx.rand() < 0.5 ? 'x' : 'y';
     const fp = acRowFootprint(n, axis);
     const p = placeIn(area, area.rings[r % area.rings.length], fp);
@@ -565,7 +543,7 @@ function placeAcRows(area: PlaceArea, f: BuildingFacts, out: RooftopItem[], unit
  * @returns 台数
  */
 function acMaxPerRow(area: PlaceArea): number {
-  const [x0, y0, x1, y1] = ringBounds(area.ctx.rings[area.rings[0]]);
+  const { minX: x0, minY: y0, maxX: x1, maxY: y1 } = pointsBounds(area.ctx.rings[area.rings[0]]);
   const span = Math.min(x1 - x0, y1 - y0) - 2 * ROOF_EDGE_MARGIN;
   return Math.max(1, Math.min(AC_MAX_PER_ROW, Math.floor((span + AC_UNIT_GAP) / (AC_UNIT_W + AC_UNIT_GAP))));
 }
@@ -614,7 +592,7 @@ function planMechYard(ctx: PlaceContext, f: BuildingFacts, out: RooftopItem[], n
   let w = Math.sqrt(target * aspect);
   let d = target / w;
   if (ctx.rand() < 0.5) [w, d] = [d, w];
-  for (let scale = 1; scale >= 0.5 - 1e-9; scale -= 0.1) {
+  for (const scale of MECH_YARD_SCALES) {
     const c = place(ctx, f.main, { w: w * scale, d: d * scale });
     if (!c) continue;
     const yw = w * scale;
@@ -661,18 +639,18 @@ function planSolar(ctx: PlaceContext, f: BuildingFacts, out: RooftopItem[]): voi
   if (!isOfficeOrCommercial(f.b.kind) || ctx.rand() >= 0.25) return;
   const groups = 1 + Math.floor(ctx.rand() * 3);
   const rowDepth = SOLAR_MODULE_D * Math.cos(SOLAR_TILT_RAD);
-  for (let g = 0; g < groups; g++) {
+  placeEach(groups, out, () => {
     const rows = 2 + Math.floor(ctx.rand() * 3);
-    for (let modules = 4 + Math.floor(ctx.rand() * 7); modules >= 2; modules -= 2) {
+    for (const modules of evenPositions(4 + Math.floor(ctx.rand() * 7), 2, -2)) {
       const w = modules * SOLAR_MODULE_W;
       const d = rows * rowDepth + (rows - 1) * SOLAR_ROW_GAP;
       const c = place(ctx, f.main, { w, d });
       if (!c) continue;
       const h = SOLAR_MODULE_D * Math.sin(SOLAR_TILT_RAD) + 0.3;
-      out.push({ kind: 'solar_array', x: c[0], y: c[1], w, d, z: f.z, h, ring: f.main, rows, modules });
-      break;
+      return { kind: 'solar_array', x: c[0], y: c[1], w, d, z: f.z, h, ring: f.main, rows, modules };
     }
-  }
+    return null;
+  });
 }
 
 /**
@@ -685,7 +663,7 @@ function planGreenRoof(ctx: PlaceContext, f: BuildingFacts, out: RooftopItem[]):
   if (f.b.kind !== 'commercial_building' || f.roofArea < 200 || ctx.rand() >= 0.2) return;
   const target = Math.abs(signedArea(ctx.rings[f.main])) * (0.2 + ctx.rand() * 0.15);
   const aspect = 1 + ctx.rand();
-  for (let scale = 1; scale >= 0.4; scale -= 0.15) {
+  for (const scale of GREEN_ROOF_SCALES) {
     const w = Math.sqrt(target * aspect) * scale;
     const d = (target / Math.sqrt(target * aspect)) * scale;
     const c = place(ctx, f.main, { w, d });
@@ -718,7 +696,7 @@ function planBillboard(ctx: PlaceContext, f: BuildingFacts, out: RooftopItem[]):
   const facing = facingVector(f.b.facingRad);
   const slot = billboardSlot(ctx.rings[f.main], facing);
   const colorHex = BILLBOARD_COLORS[Math.floor(ctx.rand() * BILLBOARD_COLORS.length)];
-  for (let width = Math.min(slot.span - 2, BILLBOARD_MAX_WIDTH); width >= 4; width -= 1) {
+  for (const width of evenPositions(Math.min(slot.span - 2, BILLBOARD_MAX_WIDTH), BILLBOARD_MIN_WIDTH, -1)) {
     const w = slot.alongX ? width : slot.depth;
     const d = slot.alongX ? slot.depth : width;
     const r = { x0: slot.cx - w / 2, y0: slot.cy - d / 2, x1: slot.cx + w / 2, y1: slot.cy + d / 2 };
@@ -740,7 +718,7 @@ function billboardSlot(
   ring: ReadonlyArray<Vec2>,
   facing: Vec2,
 ): { cx: number; cy: number; alongX: boolean; span: number; depth: number } {
-  const [x0, y0, x1, y1] = ringBounds(ring);
+  const { minX: x0, minY: y0, maxX: x1, maxY: y1 } = pointsBounds(ring);
   const alongX = facing[1] !== 0;
   const sign = facing[0] + facing[1];
   const depth = BILLBOARD_THICKNESS + BILLBOARD_BRACE_DEPTH;
@@ -767,7 +745,7 @@ function buildingSeed(b: ProceduralBuildingDescriptor): number {
  * @returns 配置
  */
 export function planRooftop(b: ProceduralBuildingDescriptor, opts: RooftopPlanOptions = {}): RooftopPlan | null {
-  if (!hasFlatRoof(b)) return null;
+  if (!hasFlatRoof(b) || b.underDeck) return null;
   const rings = roofTopRings(b).filter((r) => r.length >= 3);
   if (rings.length === 0) return null;
   const z = roofTopZ(b);
@@ -812,5 +790,6 @@ export function planRooftop(b: ProceduralBuildingDescriptor, opts: RooftopPlanOp
     roofColorHex: b.roofColorHex,
     wallColorHex: b.colorHex,
     items,
+    ...(b.roofEdges ? { edges: b.roofEdges } : {}),
   };
 }

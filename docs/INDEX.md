@@ -41,6 +41,7 @@ docs/
 | [0003-procedural-buildings-and-visual-unification.md](./adr/0003-procedural-buildings-and-visual-unification.md) | 外部 GLB 建物の廃止と 4面図構造物への統一 | `v3_glb` 廃止、4面図 PNG アトラス＋プロシージャル箱ビル/戸建て、共通 `NEAREST` シェーダ |
 | [0004-actor-vehicle-pool-and-dependency-boundaries.md](./adr/0004-actor-vehicle-pool-and-dependency-boundaries.md) | アクター階層整理・VehiclePool・依存境界・品質ゲート | `WorldActor` / `VehicleActor` 5分類 / `VehiclePool`、`depcruise` 境界、mutator 設定 |
 | [0005-road-geometry-and-terrain-draping.md](./adr/0005-road-geometry-and-terrain-draping.md) | 道路ジオメトリ・交差点・地形密着の確定仕様 | 中心線単一ソース、縁石段差維持、度数2小交差点(`_wp_`除外)、浅角度L字曲げ、坂道交差点の地形密着 |
+| [0006-rail-station-on-edge.md](./adr/0006-rail-station-on-edge.md) | 駅をグラフの線の種別 `station` で表す | 駅の正は線（全長が駅）、`station` 区画は駅ビルを広げる範囲、駅区分の一覧・島式ホームは却下 |
 
 ---
 
@@ -49,7 +50,7 @@ docs/
 ### コア・ゲームルール・通信・UI
 | ファイル | 概要 |
 | :--- | :--- |
-| [game_rules_and_master_data.md](./specs/game_rules_and_master_data.md) | 1〜6人マルチ/ソロルール、ロビー設定、画面遷移、撃破・自滅のポイント（手配度倍率）、Bot の行動（スコア戦の目的スタック・轢き殺し・被弾時の反撃/逃走・個体差・配達済み車両）、タクシーの乗車・降車マーカー、プレイヤー/武器/車両/パワーアップのマスターデータ |
+| [game_rules_and_master_data.md](./specs/game_rules_and_master_data.md) | 1〜6人マルチ/ソロルール、ロビー設定、画面遷移、撃破・自滅のポイント（手配度倍率）、Bot の行動（スコア戦の目的スタック・轢き殺し・被弾時の反撃/逃走・個体差・配達済み車両）、タクシーの乗車・降車マーカー、目的地マーカーの枠と到着判定、プレイヤー/武器/車両/パワーアップのマスターデータ |
 | [multiplayer_and_ui_controls.md](./specs/multiplayer_and_ui_controls.md) | 完全クライアントサイド要件、Trystero WebRTC 接続フロー、PC/スマホ操作、品質スケーリング、`localStorage` |
 | [engine_rendering_and_sprite_stacking.md](./specs/engine_rendering_and_sprite_stacking.md) | 描画パイプライン、カメラ制御、Sprite Stacking アルゴリズム、Rapier2D 物理、オーディオ、WebRTC 同期詳細 |
 | [ui_hud_and_score.md](./specs/ui_hud_and_score.md) | UI・HUD レイアウト・スコア表示仕様 |
@@ -62,8 +63,12 @@ docs/
 | :--- | :--- |
 | [map_architecture_and_editor.md](./specs/map_architecture_and_editor.md) | マップ生成基盤（200mチャンク/25m地形/10mブロック/4レイヤー道路）、マップエディタ、TS 変換 CLI |
 | [road_geometry_and_junction.md](./specs/road_geometry_and_junction.md) | 道路中心線・連続リボン・交差点トリム・縁石曲線・横断歩道/停止線・浅角度枝・高架交差詳細・取付道路の口元と横断歩道・鉄道高架の架線 |
-| [terrain_elevation_and_road_draping.md](./specs/terrain_elevation_and_road_draping.md) | `TerrainSurface` 双線形補間、サブ格子メッシュ、擁壁・崖スロープ化、道路/交差点の地形密着 |
+| [terrain_elevation_and_road_draping.md](./specs/terrain_elevation_and_road_draping.md) | `TerrainSurface` 双線形補間、サブ格子メッシュ、擁壁・崖スロープ化、道路/交差点の地形密着、路面に置くもの（タイヤ痕・デカール等）の高さと傾き |
 | [tokyo_yamanote_map_generation.md](./specs/tokyo_yamanote_map_generation.md) | 東京・環七エリア固有パラメータ、OSM/PLATEAU/DEM 適用、東京8バイオーム・街区定義 |
+| [akihabara_plateau_map.md](./specs/akihabara_plateau_map.md) | 秋葉原・神田マップ（`akihabara`）と、OSM・PLATEAU からの取り込み（`import:area`） |
+| [river_and_bridge.md](./specs/river_and_bridge.md) | グラフに配置する川（水面・護岸・当たり判定）と、川を渡る道路の橋 |
+| [rail_station.md](./specs/rail_station.md) | 駅の線（`station`）と、ホーム・上屋・人工地盤・駅舎・駅ビルの生成、列車の停車位置、エディタでの編集 |
+| [building_variety.md](./specs/building_variety.md) | 建物の型のクラス構成と、区域ごとの街並み（ペンシルビル・低層店舗・セットバック・低層部＋塔） |
 | [map_e2e_and_edge_cases.md](./specs/map_e2e_and_edge_cases.md) | マップ E2E テストおよびエッジケース仕様 |
 
 ### ゲームプレイ・物理・AI・戦闘
@@ -82,9 +87,9 @@ docs/
 | [procedural_architecture_and_env.md](./specs/procedural_architecture_and_env.md) | プロシージャル構造物・4面図ビルアトラス・箱ビル/戸建て・公園/緑地生成仕様 |
 | [env_water_grass_and_emergency_vfx.md](./specs/env_water_grass_and_emergency_vfx.md) | 草シェル軽量化・透かし窓・水域 Dual-Grid・水面/緊急灯火 VFX・車載ラジオ制御 |
 | [graphics_shadow_and_occlusion.md](./specs/graphics_shadow_and_occlusion.md) | グラフィックス詳細・影・オクルージョン・車両灯火 VFX |
-| [shadow_sfx_and_casual_controls.md](./specs/shadow_sfx_and_casual_controls.md) | 車両/草/建物影の反映・効果音追加・カジュアル操作方式 |
+| [shadow_sfx_and_casual_controls.md](./specs/shadow_sfx_and_casual_controls.md) | 車両/草/建物影の反映・効果音追加（電車の走行音・空気ブレーキの排気音を含む）・カジュアル操作方式 |
 | [tire_marks.md](./specs/tire_marks.md) | タイヤ痕（スキッドマーク）描画・リングバッファ仕様 |
-| [visual_update_daytime_tokyo.md](./specs/visual_update_daytime_tokyo.md) | ビジュアルアップデート（昼の都心・ヘリ視点・ポストエフェクト・昼夜変化・`?gfx=`） |
+| [visual_update_daytime_tokyo.md](./specs/visual_update_daytime_tokyo.md) | ビジュアルアップデート（昼の都心・ヘリ視点・ポストエフェクト・昼夜変化・巨大ビジョン・`?gfx=`） |
 | [shibuya_rendering_phases.md](./specs/shibuya_rendering_phases.md) | 渋谷交差点の描画改善。Phase 0〜6 の実装・性能比較・目視評価と残課題 |
 
 ### バージョン設計記録・品質・デプロイ

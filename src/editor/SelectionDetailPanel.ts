@@ -1,17 +1,23 @@
+import type { MergeBlock } from '../domain/road/edgeMerge';
+import { normalizeViaductHeight } from '../domain/road/viaductHeight';
 import type {
   BiomeDefinition,
   EdgeElevationMode,
   MapObjectHeightMode,
+  RailStationForm,
   RoadProfileId,
+  SidewalkPatternId,
 } from '../domain/schema/mapSchema';
 import type { EditorLayerController, SelectedItemDetail, TileRole } from './EditorLayerController';
 import { CONNECTOR_LABELS, type ConnectorType } from './GraphEditOps';
+import { type EdgeKind, toSchemaEdgeKind } from './layers/LayerTypes';
 import { OBJECT_KIND_META } from './objectKindMeta';
 
 type ChunkSel = Extract<SelectedItemDetail, { kind: 'chunk_cell' | 'chunk_range' }>;
 type TileSel = Extract<SelectedItemDetail, { kind: 'tile_cell' | 'tile_range' }>;
 type ElevSel = Extract<SelectedItemDetail, { kind: 'elevation_cell' | 'elevation_range' }>;
 type ObjSel = Extract<SelectedItemDetail, { kind: 'object' }>;
+type NodeSel = Extract<SelectedItemDetail, { kind: 'node' }>;
 type EdgeSel = Extract<SelectedItemDetail, { kind: 'edge' }>;
 
 const SELECT_STYLE = 'width:100%;margin:4px 0;';
@@ -20,65 +26,179 @@ const INPUT_STYLE =
 const DELETE_BTN_HTML =
   '<div style="margin-top:8px;"><button id="detail-delete-btn" style="width:100%;background:#991b1b;border-color:#ef4444;color:#fff;">削除 (Delete)</button></div>';
 
-const WEAPON_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
-  { id: 'pistol', label: 'ピストル (pistol)' },
-  { id: 'dual_pistol', label: '二丁拳銃 (dual_pistol)' },
-  { id: 'smg', label: 'サブマシンガン (smg)' },
-  { id: 'silenced_smg', label: 'サイレンサーSMG (silenced_smg)' },
-  { id: 'shotgun', label: 'ショットガン (shotgun)' },
-  { id: 'flamethrower', label: '火炎放射器 (flamethrower)' },
-  { id: 'rocket', label: 'ロケットランチャー (rocket)' },
-  { id: 'grenade', label: '手榴弾 (grenade)' },
-  { id: 'molotov', label: '火炎瓶 (molotov)' },
-  { id: 'electro_gun', label: 'エレクトロガン (electro_gun)' },
-  { id: 'fist', label: '素手 (fist)' },
+/** 選択肢の並び: [値, 表示ラベル] */
+type SelectOptions = ReadonlyArray<readonly [value: string, label: string]>;
+
+/** 値が混在しているときに選ぶ空欄 */
+const MIXED_OPTION = ['', ''] as const;
+
+const WEAPON_OPTIONS: SelectOptions = [
+  ['pistol', 'ピストル (pistol)'],
+  ['dual_pistol', '二丁拳銃 (dual_pistol)'],
+  ['smg', 'サブマシンガン (smg)'],
+  ['silenced_smg', 'サイレンサーSMG (silenced_smg)'],
+  ['shotgun', 'ショットガン (shotgun)'],
+  ['flamethrower', '火炎放射器 (flamethrower)'],
+  ['rocket', 'ロケットランチャー (rocket)'],
+  ['grenade', '手榴弾 (grenade)'],
+  ['molotov', '火炎瓶 (molotov)'],
+  ['electro_gun', 'エレクトロガン (electro_gun)'],
+  ['fist', '素手 (fist)'],
 ];
 
-const VEHICLE_OPTIONS: ReadonlyArray<{ id: string; label: string }> = [
-  { id: 'taxi', label: 'タクシー（3種ランダム） (taxi)' },
-  { id: 'tank', label: '10式戦車 (tank)' },
-  { id: 'apc', label: '96式装輪装甲車 (apc)' },
-  { id: 'truck', label: 'コンテナトラクタヘッド (truck)' },
-  { id: 'truck_trailer', label: 'コンテナセミトレーラ (truck_trailer)' },
-  { id: 'tv_van', label: 'TV中継車 (tv_van)' },
-  { id: 'hansya_car', label: '黒塗り高級セダン (hansya_car)' },
-  { id: 'compact', label: 'コンパクトカー (compact)' },
-  { id: 'sports', label: 'スポーツカー (sports)' },
-  { id: 'muscle', label: 'マッスルカー (muscle)' },
-  { id: 'police', label: 'パトカー (police)' },
-  { id: 'swat', label: 'SWAT装甲車 (swat)' },
-  { id: 'ambulance', label: '救急車 (ambulance)' },
-  { id: 'firetruck', label: '消防車 (firetruck)' },
-  { id: 'bus', label: 'バス (bus)' },
-  { id: 'limo', label: 'リムジン (limo)' },
-  { id: 'bike', label: 'バイク (bike)' },
-  { id: 'kei_truck', label: '軽トラック (kei_truck)' },
-  { id: 'luxury_minivan', label: '高級ミニバン (luxury_minivan)' },
-  { id: 'postvan', label: '郵便バン (postvan)' },
-  { id: 'land_roamer', label: 'SUV (land_roamer)' },
-  { id: 'adtruck', label: '宣伝トラック (adtruck)' },
-  { id: 'ae86', label: 'AE86 (ae86)' },
+const VEHICLE_OPTIONS: SelectOptions = [
+  ['taxi', 'タクシー（3種ランダム） (taxi)'],
+  ['tank', '10式戦車 (tank)'],
+  ['apc', '96式装輪装甲車 (apc)'],
+  ['truck', 'コンテナトラクタヘッド (truck)'],
+  ['truck_trailer', 'コンテナセミトレーラ (truck_trailer)'],
+  ['tv_van', 'TV中継車 (tv_van)'],
+  ['hansya_car', '黒塗り高級セダン (hansya_car)'],
+  ['compact', 'コンパクトカー (compact)'],
+  ['sports', 'スポーツカー (sports)'],
+  ['muscle', 'マッスルカー (muscle)'],
+  ['police', 'パトカー (police)'],
+  ['swat', 'SWAT装甲車 (swat)'],
+  ['ambulance', '救急車 (ambulance)'],
+  ['firetruck', '消防車 (firetruck)'],
+  ['bus', 'バス (bus)'],
+  ['limo', 'リムジン (limo)'],
+  ['bike', 'バイク (bike)'],
+  ['kei_truck', '軽トラック (kei_truck)'],
+  ['luxury_minivan', '高級ミニバン (luxury_minivan)'],
+  ['postvan', '郵便バン (postvan)'],
+  ['land_roamer', 'SUV (land_roamer)'],
+  ['adtruck', '宣伝トラック (adtruck)'],
+  ['ae86', 'AE86 (ae86)'],
 ];
+
+const NODE_OVERRIDE_OPTIONS: SelectOptions = [
+  ['', '通常交差点 (デフォルト)'],
+  ['no_crosswalk', '歩道無し交差点'],
+  ['scramble', 'スクランブル交差点'],
+  ['none', 'なし (接続・分岐点)'],
+];
+
+const HEIGHT_MODE_OPTIONS: SelectOptions = [
+  ['terrain', 'タイルに追随 (terrain)'],
+  ['manual', '手動指定 (manual)'],
+];
+
+const TILE_ROLE_OPTIONS: SelectOptions = [
+  MIXED_OPTION,
+  ['residential', '住宅'],
+  ['commercial', '商業'],
+  ['office', 'オフィス'],
+  ['park', '公園・緑地'],
+  ['plaza', '広場'],
+  ['water', '水域'],
+  ['industrial', '工業・倉庫'],
+  ['station', '駅'],
+];
+
+const SLOPE_OPTIONS: SelectOptions = [MIXED_OPTION, ['true', '有効 (スロープ)'], ['false', '無効 (崖)']];
+
+const ROAD_PROFILE_OPTIONS: SelectOptions = [
+  ['R1_1L', '1車線・一方通行 (R0: 3.5m)'],
+  ['R1_2L', '2車線 (R1: 6.5m)'],
+  ['R2_4L', '4車線 (R2: 13.0m)'],
+  ['R3_4L_MED', '4車線+分離帯 (R3: 16.0m)'],
+  ['R4_6L_MED', '6車線+分離帯 (R4: 22.5m)'],
+];
+
+const SIDEWALK_OPTIONS: SelectOptions = [
+  ['S1_STANDARD', '標準 (2.5m)'],
+  ['S2_BOULEVARD', '街路樹付き (4.5m)'],
+  ['S3_COMMERCIAL', '商業・広い歩道 (4.5m)'],
+  ['S4_ARCADE', 'アーケード (3.5m)'],
+  ['S5_WATERFRONT', '水辺 (3.0m)'],
+];
+
+const ELEVATION_MODE_OPTIONS: SelectOptions = [
+  ['ground', '地上 (タイル標高に追随)'],
+  ['viaduct', '高架橋 (最小10m・10m区切り)'],
+  ['ramp', '取付道路 (地上〜高架接続)'],
+  ['custom', '高さ指定 (差分でトンネル/崖自動判別)'],
+];
+
+const VIADUCT_HEIGHT_OPTIONS: SelectOptions = [10, 20, 30, 40, 50, 60].map((h) => [String(h), `${h}m`]);
+
+/** 標高セルの 4 辺のスロープ: [要素 ID, 見出し, 更新する項目] */
+const SLOPE_FIELDS = [
+  ['detail-elev-sn', '北側', 'slopeNorth'],
+  ['detail-elev-se', '東側', 'slopeEast'],
+  ['detail-elev-ss', '南側', 'slopeSouth'],
+  ['detail-elev-sw', '西側', 'slopeWest'],
+] as const;
 
 /**
- * <option> 要素の HTML
- * @param value 値
- * @param label 表示ラベル
- * @param selected 選択状態
- * @returns option タグ
+ * 選択欄の HTML
+ * @param id 要素 ID
+ * @param options 選択肢
+ * @param current 現在の値（混在は空文字）
+ * @returns select タグ
  */
-function optionHtml(value: string, label: string, selected: boolean): string {
-  return `<option value="${value}"${selected ? ' selected' : ''}>${label}</option>`;
+function selectHtml(id: string, options: SelectOptions, current: string): string {
+  const items = options.map(
+    ([value, label]) => `<option value="${value}"${value === current ? ' selected' : ''}>${label}</option>`,
+  );
+  return `<select id="${id}" style="${SELECT_STYLE}">${items.join('')}</select>`;
+}
+
+/**
+ * 範囲選択の座標と件数
+ * @param x 横の [最小, 最大]
+ * @param y 縦の [最小, 最大]
+ * @returns 表示文字列
+ */
+function rangeText(x: readonly [number, number], y: readonly [number, number]): string {
+  return `(${x[0]}..${x[1]}, ${y[0]}..${y[1]}) [${(x[1] - x[0] + 1) * (y[1] - y[0] + 1)}件]`;
+}
+
+/** 詳細パネルの入力欄と編集処理のつなぎ込み */
+interface DetailBinder {
+  panel: HTMLElement;
+  layerCtrl: EditorLayerController;
+  /** 編集後の再描画処理 */
+  onEdited: () => void;
+}
+
+/**
+ * 入力欄が変わったら、値を反映して再描画する（欄が無い種別では何もしない）
+ * @param binder つなぎ込み
+ * @param id 要素 ID
+ * @param apply 値の反映
+ */
+function bindValue(binder: DetailBinder, id: string, apply: (value: string) => void): void {
+  const field = binder.panel.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`);
+  field?.addEventListener('change', () => {
+    apply(field.value);
+    binder.onEdited();
+  });
+}
+
+/**
+ * 値が混在し得る入力欄をつなぐ（空欄のままなら何も変えない）
+ * @param binder つなぎ込み
+ * @param id 要素 ID
+ * @param apply 値の反映
+ */
+function bindMixedValue(binder: DetailBinder, id: string, apply: (value: string) => void): void {
+  const field = binder.panel.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`);
+  field?.addEventListener('change', () => {
+    if (field.value === '') return;
+    apply(field.value);
+    binder.onEdited();
+  });
 }
 
 /**
  * 削除ボタンのクリックイベントを配線する
- * @param layerCtrl 編集コントローラ
- * @param onEdited 編集後の再描画処理
+ * @param binder つなぎ込み
  */
-function bindDeleteButton(layerCtrl: EditorLayerController, onEdited: () => void): void {
-  const btn = document.getElementById('detail-delete-btn');
-  btn?.addEventListener('click', () => {
+function bindDeleteButton(binder: DetailBinder): void {
+  const { panel, layerCtrl, onEdited } = binder;
+  panel.querySelector('#detail-delete-btn')?.addEventListener('click', () => {
     if (layerCtrl.deleteSelected()) onEdited();
   });
 }
@@ -108,53 +228,84 @@ export function renderSelectionDetail(
     panel.innerHTML = '未選択（「選択・移動」ツールでノード・線・配置物をクリック）';
     return;
   }
+  const binder: DetailBinder = { panel, layerCtrl, onEdited };
   if (sel.kind === 'node') {
-    const curOv = sel.override ?? '';
-    panel.innerHTML =
-      `<b>種別:</b> 交差点ノード<br/><b>ID:</b> ${sel.id}<br/><b>座標:</b> (${sel.x}m, ${sel.y}m, z=${sel.z}m)<br/>` +
-      `<b>交差点バリエーション:</b><br/>` +
-      `<select id="detail-node-override" style="${SELECT_STYLE}">` +
-      optionHtml('', '通常交差点 (デフォルト)', curOv === '') +
-      optionHtml('no_crosswalk', '歩道無し交差点', curOv === 'no_crosswalk') +
-      optionHtml('scramble', 'スクランブル交差点', curOv === 'scramble') +
-      optionHtml('none', 'なし (接続・分岐点)', curOv === 'none') +
-      `</select>` +
-      DELETE_BTN_HTML;
-    bindNodeDetail(layerCtrl, onEdited);
-    bindDeleteButton(layerCtrl, onEdited);
+    panel.innerHTML = nodeDetailHtml(sel) + DELETE_BTN_HTML;
+    bindNodeDetail(binder);
   } else if (sel.kind === 'object') {
     panel.innerHTML = objectDetailHtml(sel) + DELETE_BTN_HTML;
-    bindObjectDetail(layerCtrl, onEdited);
-    bindDeleteButton(layerCtrl, onEdited);
+    bindObjectDetail(binder);
   } else if (sel.kind === 'chunk_cell' || sel.kind === 'chunk_range') {
     panel.innerHTML = chunkDetailHtml(sel, biomes);
-    bindChunkDetail(layerCtrl, onEdited);
+    bindMixedValue(binder, 'detail-chunk-biome', (value) => layerCtrl.updateSelectedChunkBiome(value));
   } else if (sel.kind === 'tile_cell' || sel.kind === 'tile_range') {
     panel.innerHTML = tileDetailHtml(sel);
-    bindTileDetail(layerCtrl, onEdited);
+    bindMixedValue(binder, 'detail-tile-role', (value) => layerCtrl.updateSelectedTileRole(value as TileRole));
   } else if (sel.kind === 'elevation_cell' || sel.kind === 'elevation_range') {
     panel.innerHTML = elevationDetailHtml(sel);
-    bindElevationDetail(layerCtrl, onEdited);
+    bindElevationDetail(binder);
   } else {
     panel.innerHTML = edgeDetailHtml(sel) + DELETE_BTN_HTML;
-    bindEdgeDetail(layerCtrl, onEdited);
-    bindDeleteButton(layerCtrl, onEdited);
+    bindEdgeDetail(binder);
   }
+  bindDeleteButton(binder);
+}
+
+/**
+ * 処理名: ノード詳細 HTML
+ * @param sel ノードの選択
+ * @returns 座標と交差点バリエーションの HTML
+ */
+function nodeDetailHtml(sel: NodeSel): string {
+  return (
+    `<b>種別:</b> 交差点ノード<br/><b>ID:</b> ${sel.id}<br/><b>座標:</b> (${sel.x}m, ${sel.y}m, z=${sel.z}m)<br/>` +
+    `<b>交差点バリエーション:</b><br/>` +
+    selectHtml('detail-node-override', NODE_OVERRIDE_OPTIONS, sel.override ?? '') +
+    mergeHtml(sel.merge)
+  );
+}
+
+/** 結合できない理由の説明 */
+const MERGE_BLOCK_TEXT: Record<MergeBlock, string> = {
+  kind: '線の種類が違うため結合できません（線路と駅は、どちらかにそろえると結合できます）',
+  loop: '結合すると輪になるため結合できません',
+};
+
+/**
+ * 処理名: 線の結合ボタンの HTML
+ * @param merge つながる線の結合の可否（2 本でなければ undefined）
+ * @returns HTML（2 本でなければ空）
+ */
+function mergeHtml(merge: NodeSel['merge']): string {
+  if (!merge) return '';
+  const differs = merge.differs ? '太さや高さなどの設定は、長い方の線に合わせます' : '';
+  const note = merge.block ? MERGE_BLOCK_TEXT[merge.block] : differs;
+  return (
+    `<br/><button id="detail-node-merge" type="button" style="width:100%;margin-top:4px;"${merge.block ? ' disabled' : ''}>2 本の線を結合</button>` +
+    (note && `<div style="color:#94a3b8;">${note}</div>`)
+  );
 }
 
 /**
  * 処理名: ノード詳細の入力配線
- * @param layerCtrl 編集コントローラ
- * @param onEdited 編集後の再描画処理
+ * @param binder つなぎ込み
  */
-function bindNodeDetail(layerCtrl: EditorLayerController, onEdited: () => void): void {
-  const ovSel = document.getElementById('detail-node-override') as HTMLSelectElement | null;
-  ovSel?.addEventListener('change', () => {
-    const val = ovSel.value;
-    const override = val === 'no_crosswalk' || val === 'scramble' || val === 'none' ? val : undefined;
-    layerCtrl.updateSelectedNode({ override });
-    onEdited();
+function bindNodeDetail(binder: DetailBinder): void {
+  bindValue(binder, 'detail-node-override', (value) =>
+    binder.layerCtrl.updateSelectedNode({ override: (value || undefined) as NodeSel['override'] }),
+  );
+  binder.panel.querySelector('#detail-node-merge')?.addEventListener('click', () => {
+    if (binder.layerCtrl.mergeAtSelectedNode()) binder.onEdited();
   });
+}
+
+/**
+ * 度をラジアンにする
+ * @param degrees 度
+ * @returns ラジアン
+ */
+function degToRad(degrees: number): number {
+  return (degrees * Math.PI) / 180;
 }
 
 /**
@@ -167,15 +318,11 @@ function objectDetailHtml(sel: ObjSel): string {
   const deg = Math.round(((sel.rotationRad * 180) / Math.PI) * 10) / 10;
   const weaponRow =
     sel.objectKind === 'pickup_weapon'
-      ? `<b>入手武器:</b><br/><select id="detail-obj-weapon" style="${SELECT_STYLE}">` +
-        WEAPON_OPTIONS.map((w) => optionHtml(w.id, w.label, (sel.weaponId ?? 'pistol') === w.id)).join('') +
-        `</select><br/>`
+      ? `<b>入手武器:</b><br/>${selectHtml('detail-obj-weapon', WEAPON_OPTIONS, sel.weaponId ?? 'pistol')}<br/>`
       : '';
   const vehicleRow =
     sel.objectKind === 'vehicle'
-      ? `<b>車両カテゴリ:</b><br/><select id="detail-obj-vehicle" style="${SELECT_STYLE}">` +
-        VEHICLE_OPTIONS.map((v) => optionHtml(v.id, v.label, (sel.subKind ?? 'taxi') === v.id)).join('') +
-        `</select><br/>`
+      ? `<b>車両カテゴリ:</b><br/>${selectHtml('detail-obj-vehicle', VEHICLE_OPTIONS, sel.subKind ?? 'taxi')}<br/>`
       : '';
   const zRow =
     sel.heightMode === 'manual'
@@ -192,52 +339,32 @@ function objectDetailHtml(sel: ObjSel): string {
     `<button id="detail-obj-rot90" type="button">+90°</button>` +
     `</div>` +
     `<b>高さモード:</b><br/>` +
-    `<select id="detail-obj-height-mode" style="${SELECT_STYLE}">` +
-    optionHtml('terrain', 'タイルに追随 (terrain)', sel.heightMode === 'terrain') +
-    optionHtml('manual', '手動指定 (manual)', sel.heightMode === 'manual') +
-    `</select><br/>` +
+    selectHtml('detail-obj-height-mode', HEIGHT_MODE_OPTIONS, sel.heightMode) +
+    `<br/>` +
     zRow
   );
 }
 
 /**
  * 処理名: 配置オブジェクト詳細の入力配線
- * @param layerCtrl 編集コントローラ
- * @param onEdited 編集後の再描画処理
+ * @param binder つなぎ込み
  */
-function bindObjectDetail(layerCtrl: EditorLayerController, onEdited: () => void): void {
-  const rotInput = document.getElementById('detail-obj-rot') as HTMLInputElement | null;
-  rotInput?.addEventListener('change', () => {
-    const rad = (Number(rotInput.value) * Math.PI) / 180;
-    layerCtrl.updateSelectedObject({ rotationRad: rad });
+function bindObjectDetail(binder: DetailBinder): void {
+  const { panel, layerCtrl, onEdited } = binder;
+  bindValue(binder, 'detail-obj-rot', (value) =>
+    layerCtrl.updateSelectedObject({ rotationRad: degToRad(Number(value)) }),
+  );
+  panel.querySelector('#detail-obj-rot90')?.addEventListener('click', () => {
+    const degrees = Number(panel.querySelector<HTMLInputElement>('#detail-obj-rot')?.value);
+    layerCtrl.updateSelectedObject({ rotationRad: degToRad((degrees + 90) % 360) });
     onEdited();
   });
-  document.getElementById('detail-obj-rot90')?.addEventListener('click', () => {
-    const curDeg = Number(rotInput?.value ?? 0);
-    const nextRad = (((curDeg + 90) % 360) * Math.PI) / 180;
-    layerCtrl.updateSelectedObject({ rotationRad: nextRad });
-    onEdited();
-  });
-  const hmSel = document.getElementById('detail-obj-height-mode') as HTMLSelectElement | null;
-  hmSel?.addEventListener('change', () => {
-    layerCtrl.updateSelectedObject({ heightMode: hmSel.value as MapObjectHeightMode });
-    onEdited();
-  });
-  const zInput = document.getElementById('detail-obj-z') as HTMLInputElement | null;
-  zInput?.addEventListener('change', () => {
-    layerCtrl.updateSelectedObject({ z: Number(zInput.value) });
-    onEdited();
-  });
-  const wSel = document.getElementById('detail-obj-weapon') as HTMLSelectElement | null;
-  wSel?.addEventListener('change', () => {
-    layerCtrl.updateSelectedObject({ weaponId: wSel.value });
-    onEdited();
-  });
-  const vSel = document.getElementById('detail-obj-vehicle') as HTMLSelectElement | null;
-  vSel?.addEventListener('change', () => {
-    layerCtrl.updateSelectedObject({ subKind: vSel.value });
-    onEdited();
-  });
+  bindValue(binder, 'detail-obj-height-mode', (value) =>
+    layerCtrl.updateSelectedObject({ heightMode: value as MapObjectHeightMode }),
+  );
+  bindValue(binder, 'detail-obj-z', (value) => layerCtrl.updateSelectedObject({ z: Number(value) }));
+  bindValue(binder, 'detail-obj-weapon', (weaponId) => layerCtrl.updateSelectedObject({ weaponId }));
+  bindValue(binder, 'detail-obj-vehicle', (subKind) => layerCtrl.updateSelectedObject({ subKind }));
 }
 
 /**
@@ -248,32 +375,17 @@ function bindObjectDetail(layerCtrl: EditorLayerController, onEdited: () => void
  */
 function chunkDetailHtml(sel: ChunkSel, biomes: BiomeDefinition[]): string {
   const countText =
-    sel.kind === 'chunk_cell'
-      ? `(${sel.cx}, ${sel.cy})`
-      : `(${sel.minCx}..${sel.maxCx}, ${sel.minCy}..${sel.maxCy}) [${(sel.maxCx - sel.minCx + 1) * (sel.maxCy - sel.minCy + 1)}件]`;
+    sel.kind === 'chunk_cell' ? `(${sel.cx}, ${sel.cy})` : rangeText([sel.minCx, sel.maxCx], [sel.minCy, sel.maxCy]);
   const curBiome = sel.kind === 'chunk_cell' ? sel.biomeId : sel.commonBiomeId;
   return (
     `<b>種別:</b> チャンク (200m)<br/><b>範囲:</b> ${countText}<br/>` +
     `<b>バイオーム ID (一括変更):</b><br/>` +
-    `<select id="detail-chunk-biome" style="${SELECT_STYLE}">` +
-    optionHtml('', '', curBiome === null) +
-    biomes.map((b) => optionHtml(b.id, `${b.name} (${b.id})`, curBiome === b.id)).join('') +
-    `</select>`
+    selectHtml(
+      'detail-chunk-biome',
+      [MIXED_OPTION, ...biomes.map((b) => [b.id, `${b.name} (${b.id})`] as const)],
+      curBiome ?? '',
+    )
   );
-}
-
-/**
- * 処理名: チャンク詳細の入力配線
- * @param layerCtrl 編集コントローラ
- * @param onEdited 編集後の再描画処理
- */
-function bindChunkDetail(layerCtrl: EditorLayerController, onEdited: () => void): void {
-  const biomeSel = document.getElementById('detail-chunk-biome') as HTMLSelectElement | null;
-  biomeSel?.addEventListener('change', () => {
-    if (!biomeSel.value) return;
-    layerCtrl.updateSelectedChunkBiome(biomeSel.value);
-    onEdited();
-  });
 }
 
 /**
@@ -283,54 +395,12 @@ function bindChunkDetail(layerCtrl: EditorLayerController, onEdited: () => void)
  */
 function tileDetailHtml(sel: TileSel): string {
   const countText =
-    sel.kind === 'tile_cell'
-      ? `(${sel.bx}, ${sel.by})`
-      : `(${sel.minBx}..${sel.maxBx}, ${sel.minBy}..${sel.maxBy}) [${(sel.maxBx - sel.minBx + 1) * (sel.maxBy - sel.minBy + 1)}件]`;
+    sel.kind === 'tile_cell' ? `(${sel.bx}, ${sel.by})` : rangeText([sel.minBx, sel.maxBx], [sel.minBy, sel.maxBy]);
   const curRole = sel.kind === 'tile_cell' ? sel.role : sel.commonRole;
   return (
     `<b>種別:</b> 区画タイル (10m)<br/><b>範囲:</b> ${countText}<br/>` +
     `<b>区画役割 (一括変更):</b><br/>` +
-    `<select id="detail-tile-role" style="${SELECT_STYLE}">` +
-    optionHtml('', '', curRole === null) +
-    optionHtml('residential', '住宅', curRole === 'residential') +
-    optionHtml('commercial', '商業', curRole === 'commercial') +
-    optionHtml('office', 'オフィス', curRole === 'office') +
-    optionHtml('park', '公園・緑地', curRole === 'park') +
-    optionHtml('plaza', '広場', curRole === 'plaza') +
-    optionHtml('water', '水域', curRole === 'water') +
-    optionHtml('industrial', '工業・倉庫', curRole === 'industrial') +
-    optionHtml('station', '駅', curRole === 'station') +
-    `</select>`
-  );
-}
-
-/**
- * 処理名: タイル詳細の入力配線
- * @param layerCtrl 編集コントローラ
- * @param onEdited 編集後の再描画処理
- */
-function bindTileDetail(layerCtrl: EditorLayerController, onEdited: () => void): void {
-  const roleSel = document.getElementById('detail-tile-role') as HTMLSelectElement | null;
-  roleSel?.addEventListener('change', () => {
-    if (!roleSel.value) return;
-    layerCtrl.updateSelectedTileRole(roleSel.value as TileRole);
-    onEdited();
-  });
-}
-
-/**
- * 処理名: スロープ有無セレクトの HTML
- * @param id 要素 ID
- * @param current 現在値（混在は null）
- * @returns select タグ
- */
-function slopeSelectHtml(id: string, current: boolean | null): string {
-  return (
-    `<select id="${id}" style="${SELECT_STYLE}">` +
-    optionHtml('', '', current === null) +
-    optionHtml('true', '有効 (スロープ)', current === true) +
-    optionHtml('false', '無効 (崖)', current === false) +
-    `</select>`
+    selectHtml('detail-tile-role', TILE_ROLE_OPTIONS, curRole ?? '')
   );
 }
 
@@ -341,68 +411,77 @@ function slopeSelectHtml(id: string, current: boolean | null): string {
  */
 function elevationDetailHtml(sel: ElevSel): string {
   const isCell = sel.kind === 'elevation_cell';
-  const countText = isCell
-    ? `(${sel.rx}, ${sel.ry})`
-    : `(${sel.minRx}..${sel.maxRx}, ${sel.minRy}..${sel.maxRy}) [${(sel.maxRx - sel.minRx + 1) * (sel.maxRy - sel.minRy + 1)}件]`;
+  const countText = isCell ? `(${sel.rx}, ${sel.ry})` : rangeText([sel.minRx, sel.maxRx], [sel.minRy, sel.maxRy]);
   const curZ = isCell ? sel.z : sel.commonZ;
-  const curSN = isCell ? sel.slopeNorth : sel.commonSlopeNorth;
-  const curSE = isCell ? sel.slopeEast : sel.commonSlopeEast;
-  const curSS = isCell ? sel.slopeSouth : sel.commonSlopeSouth;
-  const curSW = isCell ? sel.slopeWest : sel.commonSlopeWest;
+  const slopes = isCell
+    ? [sel.slopeNorth, sel.slopeEast, sel.slopeSouth, sel.slopeWest]
+    : [sel.commonSlopeNorth, sel.commonSlopeEast, sel.commonSlopeSouth, sel.commonSlopeWest];
   return (
     `<b>種別:</b> 標高セル (25m)<br/><b>範囲:</b> ${countText}<br/>` +
     `<b>標高 (m / 最大64):</b><br/>` +
     `<input id="detail-elev-z" type="number" min="-64" max="64" step="0.5" value="${curZ ?? ''}" style="${INPUT_STYLE}" /><br/>` +
-    `<b>北側スロープ:</b><br/>` +
-    slopeSelectHtml('detail-elev-sn', curSN) +
-    `<br/>` +
-    `<b>東側スロープ:</b><br/>` +
-    slopeSelectHtml('detail-elev-se', curSE) +
-    `<br/>` +
-    `<b>南側スロープ:</b><br/>` +
-    slopeSelectHtml('detail-elev-ss', curSS) +
-    `<br/>` +
-    `<b>西側スロープ:</b><br/>` +
-    slopeSelectHtml('detail-elev-sw', curSW)
+    SLOPE_FIELDS.map(
+      ([id, side], i) => `<b>${side}スロープ:</b><br/>${selectHtml(id, SLOPE_OPTIONS, String(slopes[i] ?? ''))}`,
+    ).join('<br/>')
   );
 }
 
 /**
  * 処理名: 標高詳細の入力配線
- * @param layerCtrl 編集コントローラ
- * @param onEdited 編集後の再描画処理
+ * @param binder つなぎ込み
  */
-function bindElevationDetail(layerCtrl: EditorLayerController, onEdited: () => void): void {
-  const zInput = document.getElementById('detail-elev-z') as HTMLInputElement | null;
-  zInput?.addEventListener('change', () => {
-    if (zInput.value === '') return;
-    layerCtrl.updateSelectedElevation({ z: Number(zInput.value) });
-    onEdited();
-  });
-  const snSel = document.getElementById('detail-elev-sn') as HTMLSelectElement | null;
-  snSel?.addEventListener('change', () => {
-    if (snSel.value === '') return;
-    layerCtrl.updateSelectedElevation({ slopeNorth: snSel.value === 'true' });
-    onEdited();
-  });
-  const seSel = document.getElementById('detail-elev-se') as HTMLSelectElement | null;
-  seSel?.addEventListener('change', () => {
-    if (seSel.value === '') return;
-    layerCtrl.updateSelectedElevation({ slopeEast: seSel.value === 'true' });
-    onEdited();
-  });
-  const ssSel = document.getElementById('detail-elev-ss') as HTMLSelectElement | null;
-  ssSel?.addEventListener('change', () => {
-    if (ssSel.value === '') return;
-    layerCtrl.updateSelectedElevation({ slopeSouth: ssSel.value === 'true' });
-    onEdited();
-  });
-  const swSel = document.getElementById('detail-elev-sw') as HTMLSelectElement | null;
-  swSel?.addEventListener('change', () => {
-    if (swSel.value === '') return;
-    layerCtrl.updateSelectedElevation({ slopeWest: swSel.value === 'true' });
-    onEdited();
-  });
+function bindElevationDetail(binder: DetailBinder): void {
+  const { layerCtrl } = binder;
+  bindMixedValue(binder, 'detail-elev-z', (value) => layerCtrl.updateSelectedElevation({ z: Number(value) }));
+  for (const [id, , field] of SLOPE_FIELDS) {
+    bindMixedValue(binder, id, (value) => layerCtrl.updateSelectedElevation({ [field]: value === 'true' }));
+  }
+}
+
+/** 線路の種類と、駅の形の選択肢 */
+const RAIL_KIND_OPTIONS: SelectOptions = [
+  ['railway', '線路'],
+  ['station', '駅（線の全長）'],
+];
+const STATION_FORM_OPTIONS: SelectOptions = [
+  ['elevated', '高架駅'],
+  ['overtrack', '線路の上に駅舎'],
+];
+
+/**
+ * 処理名: 線路と駅の切り替えと、駅名・駅の形の HTML
+ * @param sel エッジの選択
+ * @returns HTML（線路・駅でなければ空）
+ */
+function railKindHtml(sel: EdgeSel): string {
+  if (sel.edgeKind !== 'railway' && sel.edgeKind !== 'station') return '';
+  const kindHtml = `<b>線路の種類:</b><br/>${selectHtml('detail-edge-rail-kind', RAIL_KIND_OPTIONS, sel.edgeKind)}<br/>`;
+  if (sel.stationName === undefined || sel.stationForm === undefined) return kindHtml;
+  const name = sel.stationName.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  return (
+    kindHtml +
+    `<b>駅名:</b> <input id="detail-edge-station-name" type="text" value="${name}" style="${INPUT_STYLE}" /><br/>` +
+    `<b>駅の形:</b><br/>${selectHtml('detail-edge-station-form', STATION_FORM_OPTIONS, sel.stationForm)}<br/>`
+  );
+}
+
+/**
+ * 処理名: 歩道の種類の HTML
+ *
+ * 処理概要: 道路は両側まとめて・片側ずつの選択欄、それ以外は値だけを出す。
+ * マップの Y は南向きなので、始点から終点へ進むとき `sidewalkLeft` は右手側になる。
+ * @param sel エッジの選択
+ * @returns HTML
+ */
+function sidewalkHtml(sel: EdgeSel): string {
+  if (sel.edgeKind !== 'road') return `<b>歩道(左/右):</b> ${sel.sidewalkLeft} / ${sel.sidewalkRight}`;
+  const both = sel.sidewalkLeft === sel.sidewalkRight ? sel.sidewalkLeft : '';
+  const heading = `${sel.from} → ${sel.to}`;
+  return (
+    `<b>歩道 (両側):</b><br/>${selectHtml('detail-edge-sidewalk-both', [MIXED_OPTION, ...SIDEWALK_OPTIONS], both)}<br/>` +
+    `<b>歩道 (${heading} の右手側):</b><br/>${selectHtml('detail-edge-sidewalk-left', SIDEWALK_OPTIONS, sel.sidewalkLeft)}<br/>` +
+    `<b>歩道 (${heading} の左手側):</b><br/>${selectHtml('detail-edge-sidewalk-right', SIDEWALK_OPTIONS, sel.sidewalkRight)}`
+  );
 }
 
 /**
@@ -411,88 +490,92 @@ function bindElevationDetail(layerCtrl: EditorLayerController, onEdited: () => v
  * @returns 接続・描画方式・車線規模・標高モード・指定高さ・歩道の HTML
  */
 function edgeDetailHtml(sel: EdgeSel): string {
-  const curViaductHeight = Math.max(10, Math.min(60, Math.round((sel.viaductHeightMeters ?? 10) / 10) * 10));
+  const headHtml =
+    `<b>種別:</b> グラフ線 (${sel.edgeKind})<br/><b>ID:</b> ${sel.id}<br/><b>接続:</b> ${sel.from} → ${sel.to}<br/>` +
+    railKindHtml(sel) +
+    `<b>線の描画方式:</b><br/>` +
+    selectHtml('detail-edge-geometry', Object.entries(CONNECTOR_LABELS), sel.geometryType) +
+    `<br/>`;
+  if (sel.riverWidthMeters !== undefined) {
+    return `${headHtml}<b>川幅 (m):</b> <input id="detail-edge-river-width" type="number" min="6" max="80" value="${sel.riverWidthMeters}" style="${INPUT_STYLE}" />`;
+  }
+  const curViaductHeight = normalizeViaductHeight(sel.viaductHeightMeters);
   const viaductHeightHtml =
     sel.elevationMode === 'viaduct'
-      ? `<b>高架の高さ (m):</b><br/>` +
-        `<select id="detail-edge-viaduct-height" style="${SELECT_STYLE}">` +
-        [10, 20, 30, 40, 50, 60].map((h) => optionHtml(String(h), `${h}m`, curViaductHeight === h)).join('') +
-        `</select><br/>`
+      ? `<b>高架の高さ (m):</b><br/>${selectHtml('detail-edge-viaduct-height', VIADUCT_HEIGHT_OPTIONS, String(curViaductHeight))}<br/>`
       : '';
   const customHeightHtml =
     sel.elevationMode === 'custom'
       ? `<b>指定高さ (m):</b> <input id="detail-edge-custom-height" type="number" value="${sel.customHeightMeters ?? 0}" min="-64" max="64" style="width:72px;margin:4px 0;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:2px 4px;" /><br/>`
       : '';
+  const onewayHtml =
+    sel.roadProfile === 'R1_1L'
+      ? `<b>進行方向 (1車線):</b><br/>${selectHtml(
+          'detail-edge-oneway',
+          [
+            ['forward', `順方向 (${sel.from} → ${sel.to})`],
+            ['backward', `逆方向 (${sel.to} → ${sel.from})`],
+          ],
+          sel.onewayDirection ?? 'forward',
+        )}<br/>`
+      : '';
   return (
-    `<b>種別:</b> グラフ線 (${sel.edgeKind})<br/><b>ID:</b> ${sel.id}<br/><b>接続:</b> ${sel.from} → ${sel.to}<br/>` +
-    `<b>線の描画方式:</b><br/>` +
-    `<select id="detail-edge-geometry" style="${SELECT_STYLE}">` +
-    (Object.keys(CONNECTOR_LABELS) as ConnectorType[])
-      .map((t) => optionHtml(t, CONNECTOR_LABELS[t], sel.geometryType === t))
-      .join('') +
-    `</select><br/>` +
+    headHtml +
     `<b>線の太さ (車線規模):</b><br/>` +
-    `<select id="detail-edge-profile" style="${SELECT_STYLE}">` +
-    optionHtml('R1_1L', '1車線・一方通行 (R0: 3.5m)', sel.roadProfile === 'R1_1L') +
-    optionHtml('R1_2L', '2車線 (R1: 6.5m)', sel.roadProfile === 'R1_2L') +
-    optionHtml('R2_4L', '4車線 (R2: 13.0m)', sel.roadProfile === 'R2_4L') +
-    optionHtml('R3_4L_MED', '4車線+分離帯 (R3: 16.0m)', sel.roadProfile === 'R3_4L_MED') +
-    optionHtml('R4_6L_MED', '6車線+分離帯 (R4: 22.5m)', sel.roadProfile === 'R4_6L_MED') +
-    `</select><br/>` +
-    (sel.roadProfile === 'R1_1L'
-      ? `<b>進行方向 (1車線):</b><br/>` +
-        `<select id="detail-edge-oneway" style="${SELECT_STYLE}">` +
-        optionHtml('forward', `順方向 (${sel.from} → ${sel.to})`, (sel.onewayDirection ?? 'forward') === 'forward') +
-        optionHtml('backward', `逆方向 (${sel.to} → ${sel.from})`, sel.onewayDirection === 'backward') +
-        `</select><br/>`
-      : '') +
+    selectHtml('detail-edge-profile', ROAD_PROFILE_OPTIONS, sel.roadProfile) +
+    `<br/>` +
+    onewayHtml +
     `<b>標高モード:</b><br/>` +
-    `<select id="detail-edge-elev" style="${SELECT_STYLE}">` +
-    optionHtml('ground', '地上 (タイル標高に追随)', sel.elevationMode === 'ground') +
-    optionHtml('viaduct', '高架橋 (最小10m・10m区切り)', sel.elevationMode === 'viaduct') +
-    optionHtml('ramp', '取付道路 (地上〜高架接続)', sel.elevationMode === 'ramp') +
-    optionHtml('custom', '高さ指定 (差分でトンネル/崖自動判別)', sel.elevationMode === 'custom') +
-    `</select><br/>` +
+    selectHtml('detail-edge-elev', ELEVATION_MODE_OPTIONS, sel.elevationMode) +
+    `<br/>` +
     viaductHeightHtml +
     customHeightHtml +
-    `<b>歩道(左/右):</b> ${sel.sidewalkLeft} / ${sel.sidewalkRight}`
+    sidewalkHtml(sel)
   );
 }
 
 /**
  * 処理名: エッジ詳細の入力配線
- * @param layerCtrl 編集コントローラ
- * @param onEdited 編集後の再描画処理
+ * @param binder つなぎ込み
  */
-function bindEdgeDetail(layerCtrl: EditorLayerController, onEdited: () => void): void {
-  const geomSel = document.getElementById('detail-edge-geometry') as HTMLSelectElement | null;
-  geomSel?.addEventListener('change', () => {
-    layerCtrl.updateSelectedEdge({ geometryType: geomSel.value as ConnectorType });
-    onEdited();
+function bindEdgeDetail(binder: DetailBinder): void {
+  const { layerCtrl } = binder;
+  bindValue(binder, 'detail-edge-geometry', (value) =>
+    layerCtrl.updateSelectedEdge({ geometryType: value as ConnectorType }),
+  );
+  bindValue(binder, 'detail-edge-rail-kind', (value) =>
+    layerCtrl.updateSelectedEdge({ kind: toSchemaEdgeKind(value as EdgeKind) }),
+  );
+  bindValue(binder, 'detail-edge-station-name', (value) => layerCtrl.updateSelectedEdge({ stationName: value }));
+  bindValue(binder, 'detail-edge-station-form', (value) =>
+    layerCtrl.updateSelectedEdge({ stationForm: value as RailStationForm }),
+  );
+  bindValue(binder, 'detail-edge-profile', (value) =>
+    layerCtrl.updateSelectedEdge({ roadProfile: value as RoadProfileId }),
+  );
+  bindMixedValue(binder, 'detail-edge-sidewalk-both', (value) => {
+    const pattern = value as SidewalkPatternId;
+    layerCtrl.updateSelectedEdge({ sidewalkLeft: pattern, sidewalkRight: pattern });
   });
-  const profSel = document.getElementById('detail-edge-profile') as HTMLSelectElement | null;
-  profSel?.addEventListener('change', () => {
-    layerCtrl.updateSelectedEdge({ roadProfile: profSel.value as RoadProfileId });
-    onEdited();
-  });
-  const onewaySel = document.getElementById('detail-edge-oneway') as HTMLSelectElement | null;
-  onewaySel?.addEventListener('change', () => {
-    layerCtrl.updateSelectedEdge({ onewayDirection: onewaySel.value as 'forward' | 'backward' });
-    onEdited();
-  });
-  const elevSel = document.getElementById('detail-edge-elev') as HTMLSelectElement | null;
-  elevSel?.addEventListener('change', () => {
-    layerCtrl.updateSelectedEdge({ elevationMode: elevSel.value as EdgeElevationMode });
-    onEdited();
-  });
-  const viaductHeightSel = document.getElementById('detail-edge-viaduct-height') as HTMLSelectElement | null;
-  viaductHeightSel?.addEventListener('change', () => {
-    layerCtrl.updateSelectedEdge({ viaductHeightMeters: Number(viaductHeightSel.value) });
-    onEdited();
-  });
-  const customHeightInput = document.getElementById('detail-edge-custom-height') as HTMLInputElement | null;
-  customHeightInput?.addEventListener('change', () => {
-    layerCtrl.updateSelectedEdge({ customHeightMeters: Number(customHeightInput.value) });
-    onEdited();
-  });
+  bindValue(binder, 'detail-edge-sidewalk-left', (value) =>
+    layerCtrl.updateSelectedEdge({ sidewalkLeft: value as SidewalkPatternId }),
+  );
+  bindValue(binder, 'detail-edge-sidewalk-right', (value) =>
+    layerCtrl.updateSelectedEdge({ sidewalkRight: value as SidewalkPatternId }),
+  );
+  bindValue(binder, 'detail-edge-oneway', (value) =>
+    layerCtrl.updateSelectedEdge({ onewayDirection: value as 'forward' | 'backward' }),
+  );
+  bindValue(binder, 'detail-edge-elev', (value) =>
+    layerCtrl.updateSelectedEdge({ elevationMode: value as EdgeElevationMode }),
+  );
+  bindValue(binder, 'detail-edge-viaduct-height', (value) =>
+    layerCtrl.updateSelectedEdge({ viaductHeightMeters: Number(value) }),
+  );
+  bindValue(binder, 'detail-edge-custom-height', (value) =>
+    layerCtrl.updateSelectedEdge({ customHeightMeters: Number(value) }),
+  );
+  bindValue(binder, 'detail-edge-river-width', (value) =>
+    layerCtrl.updateSelectedEdge({ riverWidthMeters: Number(value) }),
+  );
 }

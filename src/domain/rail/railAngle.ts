@@ -3,6 +3,7 @@
  */
 
 import type { MapEdge, MapNode } from '../schema/mapSchema';
+import { isRailEdge } from './railEdge';
 
 /**
  * 鉄道エッジ同士の最小許容内角 [deg]。
@@ -28,39 +29,31 @@ interface Dir2D {
 }
 
 /**
- * ノードからエッジ方向へ出る単位ベクトルを返す。
+ * ノードからエッジ方向へ出るベクトルを返す。
  * @param node 基準ノード
  * @param edge 接続エッジ
  * @param nodeById ノード辞書
- * @returns 単位方向ベクトル（算出不可時は null）
+ * @returns 方向ベクトル（相手のノードが無ければ null）
  */
 function outgoingRailDir(node: MapNode, edge: MapEdge, nodeById: ReadonlyMap<string, MapNode>): Dir2D | null {
   const fromNode = edge.from === node.id;
   const other = nodeById.get(fromNode ? edge.to : edge.from);
   if (!other) return null;
 
-  let tx = other.x;
-  let ty = other.y;
-  if (edge.controlPoints.length > 0) {
-    const cp = fromNode ? edge.controlPoints[0] : edge.controlPoints[edge.controlPoints.length - 1];
-    tx = cp[0];
-    ty = cp[1];
-  }
-  const dx = tx - node.x;
-  const dy = ty - node.y;
-  const len = Math.hypot(dx, dy);
-  return len < 1e-6 ? null : { x: dx / len, y: dy / len };
+  const [tx, ty] = edge.controlPoints.at(fromNode ? 0 : -1) ?? [other.x, other.y];
+  return { x: tx - node.x, y: ty - node.y };
 }
 
 /**
- * 2 つの単位ベクトルがなす内角 [deg] を計算する。
- * @param a 単位ベクトル A
- * @param b 単位ベクトル B
- * @returns 内角（0〜180°）
+ * 2 つのベクトルがなす内角 [deg] を計算する。
+ * @param a ベクトル A
+ * @param b ベクトル B
+ * @returns 内角（0〜180°。長さ 0 のベクトルは向きが無いため 180°）
  */
 function interiorAngleDeg(a: Dir2D, b: Dir2D): number {
-  const dot = Math.max(-1, Math.min(1, a.x * b.x + a.y * b.y));
-  return (Math.acos(dot) * 180) / Math.PI;
+  const [dot, cross] = [a.x * b.x + a.y * b.y, a.x * b.y - a.y * b.x];
+  if (dot === 0 && cross === 0) return 180;
+  return (Math.abs(Math.atan2(cross, dot)) * 180) / Math.PI;
 }
 
 /**
@@ -76,28 +69,22 @@ function warningsAtNode(
   nodeById: ReadonlyMap<string, MapNode>,
 ): RailAngleWarning[] {
   const dirs = edges
-    .filter((e) => e.kind === 'rail' && (e.from === node.id || e.to === node.id))
+    .filter((e) => isRailEdge(e) && (e.from === node.id || e.to === node.id))
     .map((edge) => ({ edge, dir: outgoingRailDir(node, edge, nodeById) }))
     .filter((item): item is { edge: MapEdge; dir: Dir2D } => item.dir !== null);
 
-  const warnings: RailAngleWarning[] = [];
-  for (let i = 0; i < dirs.length; i++) {
-    for (let j = i + 1; j < dirs.length; j++) {
-      const angleDeg = interiorAngleDeg(dirs[i].dir, dirs[j].dir);
-      if (angleDeg < RAIL_MIN_INTERIOR_ANGLE_DEG) {
-        warnings.push({
-          code: 'RAIL_SHARP_ANGLE',
-          nodeId: node.id,
-          edgeId: dirs[i].edge.id,
-          otherEdgeId: dirs[j].edge.id,
-          x: node.x,
-          y: node.y,
-          angleDeg,
-        });
-      }
-    }
-  }
-  return warnings;
+  return dirs
+    .flatMap((a, i) => dirs.slice(i + 1).map((b) => ({ a, b, angleDeg: interiorAngleDeg(a.dir, b.dir) })))
+    .filter(({ angleDeg }) => angleDeg < RAIL_MIN_INTERIOR_ANGLE_DEG)
+    .map(({ a, b, angleDeg }) => ({
+      code: 'RAIL_SHARP_ANGLE',
+      nodeId: node.id,
+      edgeId: a.edge.id,
+      otherEdgeId: b.edge.id,
+      x: node.x,
+      y: node.y,
+      angleDeg,
+    }));
 }
 
 /**
@@ -123,7 +110,7 @@ export function collectRailSharpAngleWarnings(
 function collectAffectedRailNodeIds(edges: readonly MapEdge[], nodeId: string): Set<string> {
   const ids = new Set<string>([nodeId]);
   for (const e of edges) {
-    if (e.kind !== 'rail') continue;
+    if (!isRailEdge(e)) continue;
     if (e.from === nodeId) ids.add(e.to);
     if (e.to === nodeId) ids.add(e.from);
   }
@@ -140,11 +127,7 @@ function collectAffectedRailNodeIds(edges: readonly MapEdge[], nodeId: string): 
  */
 export function minRailAngleAroundNode(nodes: readonly MapNode[], edges: readonly MapEdge[], nodeId: string): number {
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
-  const angles: number[] = [];
-  for (const id of collectAffectedRailNodeIds(edges, nodeId)) {
-    const node = nodeById.get(id);
-    if (!node) continue;
-    for (const w of warningsAtNode(node, edges, nodeById)) angles.push(w.angleDeg);
-  }
-  return angles.length > 0 ? Math.min(...angles) : 180;
+  const affected = collectAffectedRailNodeIds(edges, nodeId);
+  const warnings = nodes.filter((n) => affected.has(n.id)).flatMap((n) => warningsAtNode(n, edges, nodeById));
+  return Math.min(180, ...warnings.map((w) => w.angleDeg));
 }

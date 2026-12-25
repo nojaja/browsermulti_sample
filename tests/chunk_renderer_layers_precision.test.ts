@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { ChunkRenderer } from '../src/game-app/engine/world/ChunkRenderer';
-import { computeBuildingLidShading, getTimeOfDayPalette } from '../src/shared/LightingShadowSystem';
 import { TerrainAssets } from '../src/game-app/engine/world/TerrainAssets';
 import {
   createSeeThroughUniforms,
@@ -9,6 +8,7 @@ import {
   type SeeThroughUniforms,
   updateSeeThroughUniforms,
 } from '../src/map/SeeThroughShader';
+import { computeBuildingLidShading, getTimeOfDayPalette } from '../src/shared/LightingShadowSystem';
 import { colorAt, decompose, expectRgb, gridMap, hexRgb, render, TS } from './helpers/chunkGrid';
 
 const NOON_TEX = 'building_window_noon';

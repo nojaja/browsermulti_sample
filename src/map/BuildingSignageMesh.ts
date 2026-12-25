@@ -1,5 +1,5 @@
 /**
- * 渋谷・繁華街向けの壁面大型 LED ビジョン・縦長袖看板の描画メッシュ生成
+ * 渋谷・繁華街向けの帯看板・縦長袖看板の描画メッシュ生成（巨大ビジョンは GiantVisionMesh.ts）
  *
  * 1 チャンク 1 メッシュ（結合 BufferGeometry）で描画し、昼は鮮やかなカラー看板、
  * 夕方〜夜は時間帯の nightStrength に応じて自己発光するシェーダを共有マテリアルで適用する。
@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import type { BuildingSignagePlacement } from '../domain/placement/buildingSignage';
 import { chainShaderInjection } from './ShaderChain';
+import { createSignTexture } from './SignCanvas';
 
 /** 看板の厚み（板を立体フレームに見せるため） [m] */
 const SIGN_THICKNESS = 0.22;
@@ -15,11 +16,10 @@ const SIGN_THICKNESS = 0.22;
 /** 昼夜共有 uniform（0 = 昼、1 = 夜） */
 const signageUniforms = { uSignageNight: { value: 0 } };
 
-let sharedAtlasTex: THREE.CanvasTexture | null | undefined;
 let sharedMaterial: THREE.MeshBasicMaterial | null = null;
 
-/** LED ビジョンの架空デザイン定義（実在商標を避けた東京・渋谷風・高コントラスト） */
-const LED_DESIGNS = [
+/** 帯看板の架空デザイン定義（実在商標を避けた東京・渋谷風・高コントラスト） */
+const BANNER_DESIGNS = [
   { bg: '#0c2440', accent: '#0284c7', sub: '#db2777', title: 'SHIBUYA', jp: 'シティビジョン' },
   { bg: '#3b0764', accent: '#be123c', sub: '#d97706', title: 'NEON 24', jp: 'ネオン横丁' },
   { bg: '#451a03', accent: '#b45309', sub: '#0369a1', title: 'TOKYO', jp: 'ビートスクエア' },
@@ -55,7 +55,7 @@ export function getBuildingSignageNightStrength(): number {
 }
 
 /**
- * LED ビジョン 1 枚分をアトラス Canvas へ描く
+ * 帯看板 1 枚分をアトラス Canvas へ描く
  * @param ctx 2D コンテキスト
  * @param x 左上 X [px]
  * @param y 左上 Y [px]
@@ -63,13 +63,13 @@ export function getBuildingSignageNightStrength(): number {
  * @param h 高さ [px]
  * @param d デザイン定義
  */
-function drawLedDesign(
+function drawBannerDesign(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   w: number,
   h: number,
-  d: (typeof LED_DESIGNS)[number],
+  d: (typeof BANNER_DESIGNS)[number],
 ): void {
   const grad = ctx.createLinearGradient(x, y, x + w, y + h);
   grad.addColorStop(0, d.bg);
@@ -129,9 +129,7 @@ function drawVerticalDesign(
   ctx.textBaseline = 'middle';
   const step = (h - 24) / d.text.length;
   ctx.font = `bold ${Math.round(Math.min(w * 0.62, step * 0.8))}px sans-serif`;
-  for (let i = 0; i < d.text.length; i++) {
-    ctx.fillText(d.text[i], x + w * 0.5, y + 12 + step * (i + 0.5));
-  }
+  for (const [i, letter] of d.text.entries()) ctx.fillText(letter, x + w * 0.5, y + 12 + step * (i + 0.5));
 }
 
 /**
@@ -139,37 +137,15 @@ function drawVerticalDesign(
  * ブラウザ環境以外（Node.js テスト等）では null を返す
  * @returns CanvasTexture または null
  */
-function getSignageAtlasTexture(): THREE.CanvasTexture | null {
-  if (sharedAtlasTex !== undefined) return sharedAtlasTex;
-  if (typeof document === 'undefined') {
-    sharedAtlasTex = null;
-    return null;
-  }
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    sharedAtlasTex = null;
-    return null;
-  }
-  // 上半分 (y: 0..256): LED ビジョン 2×2
-  for (let i = 0; i < LED_DESIGNS.length; i++) {
-    const col = i % 2;
-    const row = Math.floor(i / 2);
-    drawLedDesign(ctx, col * 256, row * 128, 256, 128, LED_DESIGNS[i]);
-  }
-  // 下半分 (y: 256..512): 縦長袖看板 8 列
-  for (let i = 0; i < VERTICAL_DESIGNS.length; i++) {
-    drawVerticalDesign(ctx, i * 64, 256, 64, 256, VERTICAL_DESIGNS[i]);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
-  sharedAtlasTex = tex;
-  return tex;
+function createSignageAtlas(): THREE.CanvasTexture | null {
+  return createSignTexture(512, 512, (ctx) => {
+    // 上半分 (y: 0..256): 帯看板 2×2
+    for (const [i, design] of BANNER_DESIGNS.entries()) {
+      drawBannerDesign(ctx, (i % 2) * 256, Math.floor(i / 2) * 128, 256, 128, design);
+    }
+    // 下半分 (y: 256..512): 縦長袖看板 8 列
+    for (const [i, design] of VERTICAL_DESIGNS.entries()) drawVerticalDesign(ctx, i * 64, 256, 64, 256, design);
+  });
 }
 
 /**
@@ -178,9 +154,9 @@ function getSignageAtlasTexture(): THREE.CanvasTexture | null {
  */
 export function getBuildingSignageMaterial(): THREE.MeshBasicMaterial {
   if (sharedMaterial) return sharedMaterial;
-  const map = getSignageAtlasTexture();
+  const map = createSignageAtlas();
   sharedMaterial = new THREE.MeshBasicMaterial({
-    map: map ?? undefined,
+    map,
     vertexColors: !map,
     side: THREE.DoubleSide,
   });
@@ -200,8 +176,8 @@ export function getBuildingSignageMaterial(): THREE.MeshBasicMaterial {
  * @returns [u0, v0, u1, v1]
  */
 function resolveSignUv(s: BuildingSignagePlacement): [number, number, number, number] {
-  if (s.kind === 'led_vision' || s.kind === 'facade_banner') {
-    const idx = ((s.variant % LED_DESIGNS.length) + LED_DESIGNS.length) % LED_DESIGNS.length;
+  if (s.kind === 'facade_banner') {
+    const idx = s.variant % BANNER_DESIGNS.length;
     const col = idx % 2;
     const row = Math.floor(idx / 2);
     const u0 = col * 0.5;
@@ -210,8 +186,7 @@ function resolveSignUv(s: BuildingSignagePlacement): [number, number, number, nu
     const v0 = v1 - 0.25;
     return [u0, v0, u1, v1];
   }
-  const idx = ((s.variant % VERTICAL_DESIGNS.length) + VERTICAL_DESIGNS.length) % VERTICAL_DESIGNS.length;
-  const u0 = idx / VERTICAL_DESIGNS.length;
+  const u0 = s.variant / VERTICAL_DESIGNS.length;
   const u1 = u0 + 1 / VERTICAL_DESIGNS.length;
   return [u0, 0.0, u1, 0.5];
 }
@@ -352,16 +327,17 @@ function pushSignageQuad(pos: number[], uv: number[], col: number[], s: Building
 }
 
 /**
- * チャンク内の壁面サイネージ群を 1 つの Mesh に結合して生成する
+ * チャンク内の帯看板・袖看板を 1 つの Mesh に結合して生成する（巨大ビジョンは含めない）
  * @param signage サイネージ配置記述子配列
  * @returns 結合済み Mesh（0 件時は null）
  */
 export function buildBuildingSignageMesh(signage: ReadonlyArray<BuildingSignagePlacement>): THREE.Mesh | null {
-  if (signage.length === 0) return null;
+  const signs = signage.filter((s) => s.kind !== 'led_vision');
+  if (signs.length === 0) return null;
   const pos: number[] = [];
   const uv: number[] = [];
   const col: number[] = [];
-  for (const s of signage) pushSignageQuad(pos, uv, col, s);
+  for (const s of signs) pushSignageQuad(pos, uv, col, s);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));

@@ -102,7 +102,7 @@ describe('V4ChunkSceneStreamer (OPFS 規定範囲ロード & 動的アンロー�
     expect(readSpy.mock.calls.some((c) => c[0].includes('chunks/5_5.json'))).toBe(false);
 
     // 遠方 (1100, 1100) = チャンク(5,5) へ移動
-    streamer.update(1100, 1100, 1.0);
+    streamer.update({ x: 1100, y: 1100 }, 1.0);
     await streamer.waitForPendingLoads();
 
     const movedKeys = streamer.getLoadedChunkKeys();
@@ -112,8 +112,8 @@ describe('V4ChunkSceneStreamer (OPFS 規定範囲ロード & 動的アンロー�
 
     // 同じ位置で update() を繰り返し呼んでも OPFS から再ロードされないこと（無限ループ防止）
     const callsBefore = readSpy.mock.calls.length;
-    streamer.update(1100, 1100, 1.1);
-    streamer.update(1100, 1100, 1.2);
+    streamer.update({ x: 1100, y: 1100 }, 1.1);
+    streamer.update({ x: 1100, y: 1100 }, 1.2);
     await streamer.waitForPendingLoads();
     expect(readSpy.mock.calls).toHaveLength(callsBefore);
   });
@@ -131,7 +131,7 @@ describe('V4ChunkSceneStreamer (OPFS 規定範囲ロード & 動的アンロー�
     expect(streamer.getLoadedChunkKeys()).toEqual(['0,0']);
     const chunkReads = readSpy.mock.calls.filter((c) => c[0].includes('chunks/'));
     expect(chunkReads.map((c) => c[0])).toEqual(['maps_cache/stream_test/chunks/0_0.json']);
-    streamer.update(100, 100, 0.1);
+    streamer.update({ x: 100, y: 100 }, 0.1);
     await streamer.waitForPendingLoads();
     expect(readSpy.mock.calls.filter((c) => c[0].includes('chunks/'))).toHaveLength(1);
   });
@@ -153,11 +153,36 @@ describe('V4ChunkSceneStreamer (OPFS 規定範囲ロード & 動的アンロー�
     await streamer.initAt(100, 100);
     const callsAfterInit = readSpy.mock.calls.length;
 
-    streamer.update(100, 100, 0.1);
+    streamer.update({ x: 100, y: 100 }, 0.1);
     await streamer.waitForPendingLoads();
-    streamer.update(100, 100, 0.2);
+    streamer.update({ x: 100, y: 100 }, 0.2);
     await streamer.waitForPendingLoads();
 
     expect(readSpy.mock.calls).toHaveLength(callsAfterInit);
+  });
+
+  it('離れた範囲（寄りを始めるマップの中心）も読み込み、指定が無くなったら解放する', async () => {
+    await extractTarGzToOpfs('stream_test', packV4MapTarGz(createLargeProject(6, 6)), 'cache');
+    const group = new THREE.Group();
+    const streamer = new V4ChunkSceneStreamer(group, 'stream_test', 'cache', {
+      loadRadiusMeters: 50,
+      unloadRadiusMeters: 150,
+    });
+    const extraArea = { x: 900, y: 900, radius: 50 };
+    await streamer.initAt(100, 100, extraArea);
+    expect(streamer.getLoadedChunkKeys().sort()).toEqual(['0,0', '4,4']);
+    // 描くのは画面の中央の周りだけ
+    const me = { x: 100, y: 100 };
+    streamer.update(me, 0, { cullCenter: extraArea, extraArea });
+    expect(streamer.getLoadedChunkKeys().sort()).toEqual(['0,0', '4,4']);
+    const entries = group.userData.v3ChunkEntries as Array<{ cx: number; group: THREE.Group }>;
+    expect(entries.filter((e) => e.group.visible).map((e) => e.cx)).toEqual([4]);
+    streamer.update(me, 0.1);
+    expect(streamer.getLoadedChunkKeys()).toEqual(['0,0']);
+    // 復活の前に、もう一度読み込める
+    streamer.update(me, 0.2, { cullCenter: me, extraArea });
+    await streamer.waitForPendingLoads();
+    expect(streamer.getLoadedChunkKeys().sort()).toEqual(['0,0', '4,4']);
+    streamer.dispose();
   });
 });

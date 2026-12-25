@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { PlayableWorldBounds } from '../src/domain/schema/mapSchema';
+import { doorStandPoint } from './helpers/boarding';
 import {
   board,
+  finishNpcBoarding,
+  finishNpcExits,
   makeHubNetwork,
   makeLane,
   makeLaneNetwork,
@@ -47,6 +50,7 @@ function angleAfterDelivery(dx: number, dy: number, carAngle = 0): number | unde
   ctx.car.angle = carAngle;
   exitAtDestination(ctx, 255 + dx, 5 + dy);
   ctx.sys.step(1);
+  finishNpcBoarding(ctx);
   return ctx.assignedDrivers[0]?.angle;
 }
 
@@ -76,6 +80,7 @@ function pickUpPassenger(ctx: MissionContext): void {
   ctx.car.y = 0;
   ctx.sys.step(0.05);
   ctx.sys.step(1);
+  finishNpcBoarding(ctx);
 }
 
 /**
@@ -267,6 +272,8 @@ describe('配達ミッション: NPCの乗り込みと報酬', () => {
     exitAtDestination(ctx);
     ctx.sys.clearTickEvents();
     ctx.sys.step(1);
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)?.phase).toBe('boarding');
+    finishNpcBoarding(ctx);
     expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toBeNull();
     expect(ped(ctx, 'mission_npc_1')).toBeUndefined();
     expect(ctx.scores.get('p1')).toBe(750);
@@ -295,6 +302,7 @@ describe('配達ミッション: NPCの乗り込みと報酬', () => {
     ctx.car.hp = ctx.car.maxHp;
     ctx.sys.onPlayerEnterVehicle(makePlayer('p2'), ctx.car);
     ctx.sys.step(1);
+    finishNpcBoarding(ctx);
     expect(ctx.scores.get('p1')).toBe(470);
     expect(ctx.scores.has('p2')).toBe(false);
   });
@@ -331,7 +339,7 @@ describe('配達ミッション: NPCの乗り込みと報酬', () => {
     Object.assign(npc ?? {}, { x: 255, y: 0 });
     ctx.car.y = -d;
     ctx.sys.step(0.25);
-    expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toBeNull();
+    expect(npc?.boarding).toMatchObject({ kind: 'enter', vehicleId: 'car1', side: 1, asPassenger: false });
   });
 
   it('到着判定距離より遠い位置で止まる歩行は到着としない', () => {
@@ -342,14 +350,15 @@ describe('配達ミッション: NPCの乗り込みと報酬', () => {
     expect(ctx.sys.getMissionByVehicle(ctx.car.id)?.phase).toBe('boarding');
     const npc = ped(ctx, 'mission_npc_1');
     expect(npc?.y).toBeCloseTo(9.7 - 2.1, 9);
+    expect(npc?.boarding).toBeNull();
   });
 
-  it('既に到着判定距離内のNPCは動かずに乗り込む', () => {
+  it('既に到着判定距離内のNPCは歩かずに乗り込み始める', () => {
     const ctx = startDelivery();
     exitAtDestination(ctx);
     ctx.car.y = 9.7 - 1.8;
     ctx.sys.step(0.01);
-    expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toBeNull();
+    expect(ped(ctx, 'mission_npc_1')?.boarding).toMatchObject({ phase: 'moveToDoor', clock: 0 });
   });
 
   it('乗り込みフェーズ前は時間が経ってもNPCは歩かない', () => {
@@ -649,13 +658,19 @@ describe('タクシーミッション: 乗客の乗車', () => {
     ctx.sys.onPlayerExitVehicle(ctx.player, ctx.car);
     const notices = ctx.port.recentHudNotices.length;
     ctx.sys.step(1);
+    finishNpcBoarding(ctx);
     expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toMatchObject({ phase: 'driving', rewardPlayerId: null });
     expect(ctx.port.recentHudNotices).toHaveLength(notices);
   });
 });
 
+/** タクシーの左の後席の扉の番号 */
+const TAXI_REAR_LEFT = 3;
+/** タクシーの右の後席の扉の番号 */
+const TAXI_REAR_RIGHT = 2;
+
 describe('タクシーミッション: 降車と運賃', () => {
-  it('目的地から 6.5m 以内に停車すると車の脇に乗客を降ろす', () => {
+  it('目的地から 6.5m 以内に停車すると左（歩道側）の後席の扉から乗客を降ろす', () => {
     const ctx = startTaxi();
     pickUpPassenger(ctx);
     ctx.car.angle = Math.PI / 4;
@@ -664,10 +679,12 @@ describe('タクシーミッション: 降車と運賃', () => {
     expect(m).toMatchObject({ phase: 'alighting', phaseElapsedSec: 0, rewardPlayerId: 'p1', lockedHpRatio: 1 });
     const npc = ped(ctx, m?.npcId);
     expect(m?.npcId).toBe('taxi_passenger_out_3');
-    const a = (3 * Math.PI) / 4;
-    expect(npc?.x).toBeCloseTo(403 + Math.cos(a) * 2.6, 9);
-    expect(npc?.y).toBeCloseTo(4 + Math.sin(a) * 2.6, 9);
-    expect(npc?.angle).toBeCloseTo(a, 9);
+    expect(npc?.boarding).toMatchObject({ kind: 'exit', side: -1, hurried: true });
+    finishNpcExits(ctx);
+    const stand = doorStandPoint(ctx.car, TAXI_REAR_LEFT);
+    expect(npc?.x).toBeCloseTo(stand.x, 9);
+    expect(npc?.y).toBeCloseTo(stand.y, 9);
+    expect(npc?.angle).toBeCloseTo(-Math.PI / 4, 9);
     expect(npc?.noTaxiBoarding).toBe(true);
     expect(ctx.sys.alightedTaxiNpcIds.has('taxi_passenger_out_3')).toBe(true);
   });
@@ -688,6 +705,7 @@ describe('タクシーミッション: 降車と運賃', () => {
     ctx.car.y = 2;
     ctx.sys.step(0.05);
     ctx.sys.step(1);
+    finishNpcBoarding(ctx);
     expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toMatchObject({ phase: 'driving', destX: 400, startY: 2 });
     expect(ctx.sys.getMissionByVehicle(ctx.car.id)?.distanceMeters).toBeCloseTo(Math.hypot(360, 11), 9);
   });
@@ -711,30 +729,32 @@ describe('タクシーミッション: 降車と運賃', () => {
     expect(empty.sys.getMissionByVehicle(empty.car.id)?.phase).toBe('driving');
   });
 
-  it('降車位置はセーフエリアの境界から 1.5m 内側に収める', () => {
-    const bounds = { minX: -100, maxX: 1000, minY: -100, maxY: 20, hasBorder: true };
+  it('左側がセーフエリアの境界に近ければ右の扉から降ろす', () => {
+    const bounds = { minX: -100, maxX: 1000, minY: -20, maxY: 100, hasBorder: true };
     const ctx = startTaxi(
       [
         [40, 0],
-        [400, 13],
+        [400, -13],
       ],
       bounds,
     );
     pickUpPassenger(ctx);
-    stopAtDropoff(ctx, 400, 17);
+    stopAtDropoff(ctx, 400, -17);
     const npc = ped(ctx, ctx.sys.getMissionByVehicle(ctx.car.id)?.npcId);
-    expect(npc?.y).toBeCloseTo(14.4, 9);
+    expect(npc?.boarding?.side).toBe(1);
+    finishNpcExits(ctx);
+    expect(npc?.y).toBeCloseTo(doorStandPoint(ctx.car, TAXI_REAR_RIGHT).y, 9);
 
     const open = startTaxi(
       [
         [40, 0],
-        [400, 13],
+        [400, -13],
       ],
       { ...bounds, hasBorder: false },
     );
     pickUpPassenger(open);
-    stopAtDropoff(open, 400, 17);
-    expect(ped(open, open.sys.getMissionByVehicle(open.car.id)?.npcId)?.y).toBeCloseTo(19.6, 9);
+    stopAtDropoff(open, 400, -17);
+    expect(ped(open, open.sys.getMissionByVehicle(open.car.id)?.npcId)?.boarding?.side).toBe(-1);
   });
 
   it.each([
@@ -757,11 +777,13 @@ describe('タクシーミッション: 降車と運賃', () => {
     ctx.car.angle = Math.PI / 4;
     stopAtDropoff(ctx);
     const npcId = ctx.sys.getMissionByVehicle(ctx.car.id)?.npcId;
+    finishNpcExits(ctx);
     ctx.sys.step(0.6);
     const npc = ped(ctx, npcId);
-    const a = (3 * Math.PI) / 4;
-    expect(npc?.x).toBeCloseTo(400 + Math.cos(a) * (2.6 + 4.2 * 0.6), 9);
-    expect(npc?.y).toBeCloseTo(Math.sin(a) * (2.6 + 4.2 * 0.6), 9);
+    const a = -Math.PI / 4;
+    const stand = doorStandPoint(ctx.car, TAXI_REAR_LEFT);
+    expect(npc?.x).toBeCloseTo(stand.x + Math.cos(a) * 4.2 * 0.6, 9);
+    expect(npc?.y).toBeCloseTo(stand.y + Math.sin(a) * 4.2 * 0.6, 9);
     expect(ctx.sys.getMissionByVehicle(ctx.car.id)?.phase).toBe('alighting');
     expect(ctx.scores.has('p1')).toBe(false);
 
@@ -780,12 +802,24 @@ describe('タクシーミッション: 降車と運賃', () => {
     expect(ctx.port.pedestrians).toContain(npc);
   });
 
+  it('1.2 秒を過ぎても、乗客が降り終えるまでは降車を完了しない', () => {
+    const ctx = startTaxi();
+    pickUpPassenger(ctx);
+    stopAtDropoff(ctx);
+    ctx.sys.step(1.3);
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)?.phase).toBe('alighting');
+    finishNpcExits(ctx);
+    ctx.sys.step(0.01);
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)?.phase).toBe('idle_taxi');
+  });
+
   it('降車中に乗り換えたプレイヤーではなく、運んだプレイヤーに運賃を払う', () => {
     const ctx = startTaxi();
     pickUpPassenger(ctx);
     stopAtDropoff(ctx);
     ctx.sys.onPlayerExitVehicle(ctx.player, ctx.car);
     ctx.sys.onPlayerEnterVehicle(makePlayer('p2'), ctx.car);
+    finishNpcExits(ctx);
     ctx.sys.step(1.2);
     expect(ctx.scores.get('p1')).toBe(1370);
     expect(ctx.scores.has('p2')).toBe(false);
@@ -811,6 +845,7 @@ describe('タクシーミッション: 降車と運賃', () => {
     const ctx = startTaxi();
     pickUpPassenger(ctx);
     stopAtDropoff(ctx);
+    finishNpcExits(ctx);
     ctx.sys.step(1.2);
     ctx.car.x = 0;
     ctx.sys.step(1);
@@ -825,6 +860,7 @@ describe('タクシーミッション: 降車と運賃', () => {
     const ctx = startTaxi();
     pickUpPassenger(ctx);
     stopAtDropoff(ctx);
+    finishNpcExits(ctx);
     ctx.sys.step(1.2);
     ctx.sys.onPlayerExitVehicle(ctx.player, ctx.car);
     ctx.car.x = 0;

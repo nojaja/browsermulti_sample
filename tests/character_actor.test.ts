@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CharacterActor, NpcPedestrianActor, PlayerActor } from '../src/game-app/game/CharacterActor';
-import { ACTOR_COLLISION_RADIUS, ACTOR_ROLE_CONFIGS, getActorRoleConfig } from '../src/game-app/game/config/actorConfig';
+import {
+  ACTOR_COLLISION_RADIUS,
+  ACTOR_ROLE_CONFIGS,
+  getActorRoleConfig,
+} from '../src/game-app/game/config/actorConfig';
 import { TileType } from '../src/map/MapData';
 
 describe('CharacterActor 共通スーパークラスと役割別設定', () => {

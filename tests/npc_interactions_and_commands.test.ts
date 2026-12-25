@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WorldState } from '../src/game-app/game/WorldState';
+import { stepUntil } from './helpers/boarding';
 import { findOpenFlatArea } from './helpers/openArea';
 
 /**
@@ -71,9 +72,7 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
     thief.state = 'steal_car';
     thief.targetId = hansyaCar.id;
 
-    for (let i = 0; i < 30; i++) world.step(1 / 60);
-
-    expect(hansyaCar.driverId).toBe(thief.id);
+    stepUntil(world, () => hansyaCar.driverId === thief.id);
     expect(ally.state).toBe('combat');
     expect(ally.targetId).toBe(thief.id);
   });
@@ -235,11 +234,9 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
     thief1.state = 'steal_car';
     thief1.targetId = playerCar.id;
 
-    world.step(1 / 60);
-
-    expect(playerCar.driverId).toBe(thief1.id);
-    expect(p1.vehicleId).toBeNull();
+    stepUntil(world, () => p1.vehicleId === null);
     expect(p1.stunTimer).toBeCloseTo(2.0, 1);
+    stepUntil(world, () => playerCar.driverId === thief1.id);
 
     // NPC車両がカーシーフに奪われた場合も2秒間気絶(knockdown/downed)になる
     const npcCar = world.npcManager.spawnNpcVehicle('compact', baseX + 10, baseY, 0, 'civilian');
@@ -250,13 +247,13 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
     thief2.state = 'steal_car';
     thief2.targetId = npcCar.id;
 
-    world.step(1 / 60);
-
-    expect(npcCar.driverId).toBe(thief2.id);
-    const ejectedNpc = world.npcManager.pedestrians.find((ped) => ped.sourceVehicleId === npcCar.id);
-    expect(ejectedNpc).toBeDefined();
+    /** @returns 降ろされた運転手 */
+    const findEjected = () => world.npcManager.pedestrians.find((ped) => ped.sourceVehicleId === npcCar.id);
+    stepUntil(world, () => findEjected() !== undefined);
+    const ejectedNpc = findEjected();
     expect(ejectedNpc!.state).toBe('knockdown');
     expect(ejectedNpc!.downed).toBe(true);
     expect(ejectedNpc!.timer).toBeCloseTo(2.0, 1);
+    stepUntil(world, () => npcCar.driverId === thief2.id);
   });
 });

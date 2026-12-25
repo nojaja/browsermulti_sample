@@ -6,6 +6,7 @@
  * マップデータには保存せず、道路網から決定論的に作る。
  */
 
+import { evenPositions } from '../math/cellGrid';
 import { pointAtDistance, polylineLength } from '../road/centerline';
 import { ROAD_WIDTH_METERS, SIDEWALK_WIDTH_METERS } from '../road/profiles';
 import { getCachedRoadLayout } from '../road/roadLayout';
@@ -104,7 +105,7 @@ function pushSide(
   const height = roadWidth >= STREET_LIGHT_WIDE_ROAD ? STREET_LIGHT_TALL_HEIGHT : STREET_LIGHT_HEIGHT;
   const sign = side === 'left' ? 1 : -1;
   const start = STREET_LIGHT_END_MARGIN + (side === 'right' ? STREET_LIGHT_STAGGER : 0);
-  for (let s = start; s <= len - STREET_LIGHT_END_MARGIN + 1e-9; s += STREET_LIGHT_SPACING) {
+  for (const s of evenPositions(start, len - STREET_LIGHT_END_MARGIN, STREET_LIGHT_SPACING)) {
     const { point, tangent } = pointAtDistance(base, s);
     const nx = -tangent[1] * sign;
     const ny = tangent[0] * sign;

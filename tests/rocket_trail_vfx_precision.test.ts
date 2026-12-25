@@ -194,6 +194,18 @@ describe('RocketTrailVfx 精密検証: 同期とトレイル', () => {
     expect(vfx.getActiveParticleCount()).toBe(2);
   });
 
+  it('推進炎は発射口より後ろへ伸びず、飛んだ距離に応じて伸びきる', () => {
+    const vfx = new RocketTrailVfx(64, 1);
+    const flame = slotRoots(vfx)[0].children[2];
+    const lengths = [0, 1.675, 3.35, 8].map((x) => {
+      vfx.syncRockets([{ id: 'r1', x, y: 0, z: 1, vx: 38, vy: 0 }], 0.01);
+      return flame.scale.z;
+    });
+    expect(lengths[0]).toBe(0.01);
+    expect(lengths[1]).toBeCloseTo(0.5, 9);
+    expect(lengths.slice(2)).toEqual([1, 1]);
+  });
+
   it('スロット数を超えるロケットは弾頭を表示せずトレイルだけ生成する', () => {
     const vfx = new RocketTrailVfx(16, 1);
     vfx.syncRockets(

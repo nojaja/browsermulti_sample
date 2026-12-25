@@ -7,20 +7,18 @@ import type {
   RetainingWallDescriptor,
   WaterShoreCurveDescriptor,
 } from '../domain/index';
+import { signedArea } from '../domain/math/bounds';
 import { IN_SHADOW_BRIGHTNESS, type ShadowField } from '../domain/placement/projectedShadow';
-import {
-  buildFootprintRing,
-  insetPolygonRing,
-  resolveLayerParts,
-  resolvePartRing,
-} from '../domain/placement/roofRings';
+import { buildFootprintRing, resolveLayerParts, resolvePartRing } from '../domain/placement/roofRings';
 import { buildRooftopTriangles, type RoofTriangles } from '../domain/placement/rooftopMesh';
 import { hasFlatRoof, type RooftopPlan, roofFinishOf } from '../domain/placement/rooftopPlan';
+import { insetPolygonRingUniform, outwardEdgeNormal } from '../domain/placement/structures/PolygonOps';
 import { drapeTriangle } from '../domain/terrain/terrainDrape';
 import type { TerrainSurface } from '../domain/terrain/terrainSurface';
-import { facadeStyle, type FacadeStyle, shapeFacadeRing } from './Facade';
+import { facadeStyle, type FacadeStyle, facadeTint, patternStyle, shapeFacadeRing, wallStyle } from './Facade';
 import { applyRoadDetail } from './RoadDetailShader';
 import { applyRoofDetails, setRoofDetails } from './RoofDetailShader';
+import { planWallRelief } from './WallPanels';
 import { applyWindowGlow } from './WindowGlowShader';
 
 /** 1 面分の UV 領域 */
@@ -75,7 +73,8 @@ class GeometryBufferBuilder {
   private readonly pos: number[] = [];
   private readonly uv: number[] = [];
   private readonly col: number[] = [];
-  private readonly facade: number[] = [];
+  /** 外装を付けた壁の書き込み位置と柱間座標（書かない頂点は build でゼロのまま残る） */
+  private readonly facadeWalls: Array<{ offset: number; values: number[] }> = [];
 
   /**
    * 直前の壁四角形に柱間座標を付け、天端や看板の頂点はゼロのまま残す。
@@ -86,8 +85,6 @@ class GeometryBufferBuilder {
   markWall(style: FacadeStyle, width: number, bottom: number): void {
     const bays = Math.max(1, Math.round(width / style.pitch));
     const offset = (this.pos.length / 3 - 6) * 4;
-    // 前の壁より後に積んだ頂点（天端・看板）の分をゼロで埋める（回数を数える for にして終わらないループにしない）
-    for (let i = this.facade.length; i < offset; i++) this.facade.push(0);
     const { kind, tint } = style;
     // 上位 8 ビットは駅のみ基準面からの高さを 0.5 m 単位で保持し、上層でコンコースの再出現を防ぐ。
     const level =
@@ -96,12 +93,15 @@ class GeometryBufferBuilder {
         : Math.max(0, Math.min(255, Math.round((bottom - style.stationBase) * 2)));
     const low = style.stationBase === undefined ? tint : Math.min(255, bays);
     const shade = low + (level << 8);
-    this.facade.push(0, 0, kind, shade);
-    this.facade.push(bays, 0, kind, shade);
-    this.facade.push(bays, 1, kind, shade);
-    this.facade.push(0, 0, kind, shade);
-    this.facade.push(bays, 1, kind, shade);
-    this.facade.push(0, 1, kind, shade);
+    const corners = [
+      [0, 0],
+      [bays, 0],
+      [bays, 1],
+      [0, 0],
+      [bays, 1],
+      [0, 1],
+    ];
+    this.facadeWalls.push({ offset, values: corners.flatMap(([bay, floor]) => [bay, floor, kind, shade]) });
   }
 
   /**
@@ -154,9 +154,9 @@ class GeometryBufferBuilder {
   build(): THREE.BufferGeometry | null {
     if (this.pos.length === 0) return null;
     const geo = new THREE.BufferGeometry();
-    if (this.facade.length) {
+    if (this.facadeWalls.length) {
       const data = new Uint16Array((this.pos.length / 3) * 4);
-      data.set(this.facade);
+      for (const wall of this.facadeWalls) data.set(wall.values, wall.offset);
       geo.setAttribute('facade', new THREE.BufferAttribute(data, 4));
     }
     geo.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
@@ -212,15 +212,11 @@ function resolveModuleFaces(meta: BuildingAtlasMeta | null, moduleId: string, fa
     back: DEFAULT_UV,
     left: DEFAULT_UV,
   };
-  const steps = ((Math.round(facingRad / (Math.PI / 2)) % 4) + 4) % 4;
-  if (steps === 0) return found;
+  const steps = Math.round(facingRad / (Math.PI / 2)) % 4;
+  // 1 周分を前に足し、負の向きでも添字が範囲に収まるようにする
   const arr = [found.front, found.right, found.back, found.left];
-  return {
-    front: arr[(4 - steps) % 4],
-    right: arr[(5 - steps) % 4],
-    back: arr[(6 - steps) % 4],
-    left: arr[(7 - steps) % 4],
-  };
+  const [front, right, back, left] = [...arr, ...arr, ...arr].slice(4 - steps);
+  return { front, right, back, left };
 }
 
 /**
@@ -264,7 +260,7 @@ function emitHorizontalRingCap(
  * @param capRgb 上面色
  * @param capUv 上面 UV
  * @param emitCap 上面を描くか
- * @param style 壁専用の外装。既存アトラスを使う面では省略する
+ * @param styleOf 外向きの法線から壁専用の外装を選ぶ関数（既存アトラスを使う面では undefined を返す）
  */
 function emitPrismRing(
   builder: GeometryBufferBuilder,
@@ -276,17 +272,19 @@ function emitPrismRing(
   capRgb: Rgb,
   capUv: FaceUvRect,
   emitCap: boolean,
-  style: FacadeStyle | undefined,
+  styleOf: (normal: Vec2) => FacadeStyle | undefined,
 ): void {
+  const isCcw = signedArea(ring) > 0;
   const faceArr = [faces.front, faces.right, faces.back, faces.left];
   for (let i = 0; i < ring.length; i++) {
     const p0 = ring[i];
     const p1 = ring[(i + 1) % ring.length];
     const uvRect = faceArr[i % 4];
     builder.pushQuad([p0[0], zb, p0[1]], [p1[0], zb, p1[1]], [p1[0], zt, p1[1]], [p0[0], zt, p0[1]], uvRect, rgb);
+    const style = styleOf(outwardEdgeNormal(p0, p1, isCcw));
     if (style) builder.markWall(style, Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), zb);
   }
-  if (emitCap && ring.length >= 3) {
+  if (emitCap) {
     const cuv: Vec2 = [(capUv.u0 + capUv.u1) * 0.5, (capUv.v0 + capUv.v1) * 0.5];
     emitHorizontalRingCap(builder, ring, zt, cuv, capRgb);
   }
@@ -304,9 +302,37 @@ function resolveShapeStyle(
   layer: ProceduralBuildingLayer,
   style: FacadeStyle | undefined,
 ): FacadeStyle | undefined {
+  if (layer.wallPattern) return undefined;
   if (style) return style;
-  if (layer.role !== 'crown' || b.kind === 'station_complex') return undefined;
+  if (layer.role !== 'crown' || b.kind === 'station_complex' || b.layers.some((l) => l.wallPattern)) return undefined;
   return facadeStyle(b, { ...layer, role: 'mid', moduleId: 'mid_office' });
+}
+
+/**
+ * 壁の凹凸（バルコニー・縦ルーバー・看板・打ち放しの窓枠）を出力し、奥へ下げた壁の外周を返す（building_variety §5.1）
+ * @param builder ジオメトリビルダー
+ * @param b 建物記述子
+ * @param layer 層記述子
+ * @param ring 層の外周
+ * @returns 奥へ下げた壁の外周（平らな柄では元の外周）
+ */
+function emitWallRelief(
+  builder: GeometryBufferBuilder,
+  b: ProceduralBuildingDescriptor,
+  layer: ProceduralBuildingLayer,
+  ring: Vec2[],
+): Vec2[] {
+  const { wallRing, faces } = planWallRelief(b, layer, ring);
+  const uv: Vec2 = [ROOFTOP_WHITE_RECT.u0, ROOFTOP_WHITE_RECT.v0];
+  for (const { points, kind, shade, seed = 0 } of faces) {
+    const rgb = hexToRgb(b.colorHex, kind === 'plain' ? shade : 1);
+    for (let i = 2; i < points.length; i++) builder.pushTri(points[0], points[i - 1], points[i], uv, uv, uv, rgb);
+    if (kind === 'plain') continue;
+    const [p0, p1] = points;
+    const style = patternStyle(kind, (facadeTint(b) + seed * 53) & 255);
+    builder.markWall(style, Math.hypot(p1[0] - p0[0], p1[2] - p0[2]), p0[1]);
+  }
+  return wallRing;
 }
 
 /**
@@ -315,7 +341,7 @@ function resolveShapeStyle(
  * @param b 建物記述子
  * @param layer 層記述子
  * @param meta アトラスメタデータ
- * @param roofFinishHex 屋上の防水面の色（最上層の上面だけ。指定時はアトラスの白い 1 点を参照する。visual_update_daytime_tokyo_spec §5.0）
+ * @param roofFinishHex 屋上の防水面の色（最上層と、上の層が後退する層の上面だけ。指定時はアトラスの白い 1 点を参照する。visual_update_daytime_tokyo_spec §5.0）
  */
 function emitBuildingLayer(
   builder: GeometryBufferBuilder,
@@ -334,12 +360,19 @@ function emitBuildingLayer(
   const shapeStyle = resolveShapeStyle(b, layer, style);
   const canShape = layer.zBottom > b.baseZ && (b.footprintShape === 'box' || b.footprintShape === 'rounded_barrel');
 
+  /**
+   * 壁の向きごとの外装
+   * @param normal 外向きの法線
+   * @returns 外装
+   */
+  const styleOf = (normal: Vec2): FacadeStyle | undefined => wallStyle(b, layer, style, normal);
   for (const part of resolveLayerParts(b, layer)) {
     const original = resolvePartRing(b, layer, part);
-    const ring = shapeStyle && canShape ? shapeFacadeRing(original, shapeStyle.kind, shapeStyle.tint) : original;
+    const outline = shapeStyle && canShape ? shapeFacadeRing(original, shapeStyle.kind, shapeStyle.tint) : original;
+    const ring = emitWallRelief(builder, b, layer, outline);
     for (let s = 0; s < segs; s++) {
       const zb = layer.zBottom + s * segH;
-      emitPrismRing(builder, ring, zb, zb + segH, faces, rgb, capRgb, capUv, s === segs - 1, style);
+      emitPrismRing(builder, ring, zb, zb + segH, faces, rgb, capRgb, capUv, s === segs - 1, styleOf);
     }
   }
 }
@@ -357,30 +390,7 @@ function createTexturedMat(
   tex: THREE.Texture | null,
   extra: THREE.MeshLambertMaterialParameters = {},
 ): THREE.MeshLambertMaterial {
-  const params: THREE.MeshLambertMaterialParameters = {
-    vertexColors: true,
-    side: THREE.DoubleSide,
-    ...extra,
-  };
-  if (tex) params.map = tex;
-  return new THREE.MeshLambertMaterial(params);
-}
-
-/**
- * マテリアルオプションのキャッシュキーを生成する
- * @param extra 追加オプション
- * @returns キャッシュキー文字列
- */
-function buildMaterialCacheKey(extra: THREE.MeshLambertMaterialParameters): string {
-  return [
-    `vc:${extra.vertexColors ?? true}`,
-    `side:${extra.side ?? THREE.DoubleSide}`,
-    `at:${extra.alphaTest ?? 0}`,
-    `tr:${extra.transparent ?? false}`,
-    `po:${extra.polygonOffset ?? false}`,
-    `pof:${extra.polygonOffsetFactor ?? 0}`,
-    `pou:${extra.polygonOffsetUnits ?? 0}`,
-  ].join('|');
+  return new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map: tex, ...extra });
 }
 
 /**
@@ -393,7 +403,8 @@ function makeTexturedMat(
   tex: THREE.Texture | null,
   extra: THREE.MeshLambertMaterialParameters = {},
 ): THREE.MeshLambertMaterial {
-  const key = buildMaterialCacheKey(extra);
+  // 追加オプションは数値と真偽値だけなので、そのまま文字列にして鍵にする
+  const key = JSON.stringify(extra);
   if (!tex) {
     let mat = nullTexMatCache.get(key);
     if (!mat) {
@@ -443,6 +454,17 @@ function emitProjectingSigns(
 }
 
 /**
+ * 上面が屋上として見える層か（最上層と、上の層が後退する層。building_variety §4）
+ * @param layers 建物の層
+ * @param index 層の番号
+ * @returns 屋上なら true
+ */
+function isRoofLayer(layers: readonly ProceduralBuildingLayer[], index: number): boolean {
+  const next = layers.at(index + 1);
+  return index === layers.length - 1 || (next?.setbackMeters ?? 0) > (layers[index].setbackMeters ?? 0);
+}
+
+/**
  * 全プロシージャル建物の 5 層メッシュを 1 つの Mesh に結合して生成する
  * @param buildings 建物記述子配列
  * @param meta アトラスメタデータ（未ロード時は null）
@@ -461,9 +483,8 @@ export function buildProceduralBuildingsMesh(
   const signUv = resolveModuleFaces(meta, 'crown_parapet').front;
   for (const b of buildings) {
     const finish = opts.roofFinish && hasFlatRoof(b) ? roofFinishOf(b).colorHex : null;
-    const top = b.layers[b.layers.length - 1];
-    for (const layer of b.layers) {
-      emitBuildingLayer(builder, b, layer, meta, layer === top ? finish : null);
+    for (const [i, layer] of b.layers.entries()) {
+      emitBuildingLayer(builder, b, layer, meta, isRoofLayer(b.layers, i) ? finish : null);
     }
     emitProjectingSigns(builder, b, signUv);
   }
@@ -524,7 +545,7 @@ function emitBuildingXrayCap(builder: GeometryBufferBuilder, b: ProceduralBuildi
   const cuv: Vec2 = [0.5, 0.5];
   const rgb = hexToRgb(b.colorHex, 0.85);
   if (b.footprintPolygon && b.footprintPolygon.length >= 3) {
-    emitHorizontalRingCap(builder, insetPolygonRing(b.footprintPolygon, 0.05), capZ, cuv, rgb);
+    emitHorizontalRingCap(builder, insetPolygonRingUniform(b.footprintPolygon, 0.05), capZ, cuv, rgb);
     return;
   }
   const parts = b.collisionParts.length > 0 ? b.collisionParts : [{ x: b.x, y: b.y, w: b.w, d: b.d }];
@@ -772,9 +793,10 @@ const ROOFTOP_WHITE_RECT: FaceUvRect = {
 function pushRooftopTriangles(builder: GeometryBufferBuilder, tris: RoofTriangles): void {
   const uv = ROOFTOP_WHITE_UV;
   const p = tris.positions;
-  for (let t = 0; t * 9 < p.length; t++) {
+  const c = tris.colors;
+  // 1 三角形 = 座標 9 個・色 3 個
+  for (const t of Array.from({ length: p.length / 9 }).keys()) {
     const i = t * 9;
-    const c = tris.colors;
     builder.pushTri(
       [p[i], p[i + 1], p[i + 2]],
       [p[i + 3], p[i + 4], p[i + 5]],
@@ -912,7 +934,7 @@ function pushDrapedPad(
   drapeTriangle(surface, nw, sw, se, surfaceOffset, draped);
   drapeTriangle(surface, nw, se, ne, surfaceOffset, draped);
   const rgb = hexToRgb(pad.colorHex);
-  for (let i = 0; i + 8 < draped.length; i += 9) {
+  for (let i = 0; i < draped.length; i += 9) {
     const a: Vec3 = [draped[i], draped[i + 1], draped[i + 2]];
     const b: Vec3 = [draped[i + 3], draped[i + 4], draped[i + 5]];
     const c: Vec3 = [draped[i + 6], draped[i + 7], draped[i + 8]];
@@ -1110,7 +1132,6 @@ function emitShoreCurveSegment(builder: GeometryBufferBuilder, c: WaterShoreCurv
  * @returns 岸辺カーブ Mesh（0 件時は null）
  */
 export function buildWaterShoreCurvesMesh(curves: WaterShoreCurveDescriptor[]): THREE.Mesh | null {
-  if (curves.length === 0) return null;
   const builder = new GeometryBufferBuilder();
   for (const c of curves) emitShoreCurveSegment(builder, c);
   const geo = builder.build();

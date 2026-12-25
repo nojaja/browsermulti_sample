@@ -1,3 +1,4 @@
+import type { PaletteColors } from './sprite_palette.mjs';
 import type { Canvas } from './sprite_stack_pipeline.mjs';
 import type { SliceSheet } from './sprite_cook_slicer.mjs';
 
@@ -26,6 +27,8 @@ export interface SpriteConfig {
   hasOutline: boolean;
   display: SpriteDisplay | null;
   credit: { author?: string; license?: string; attributionRequired?: boolean; sourceUrl?: string } | null;
+  /** パレットを共用する相手の ID（自分のパレットを使うなら null） */
+  palette: string | null;
 }
 
 /** スプライトソース */
@@ -38,6 +41,8 @@ export interface SpriteSource {
   sheet: Canvas;
   /** 灯火マスク (<id>_lights.png。無ければ null) */
   lightsMask: Canvas | null;
+  /** カラーパレットの列ごとの対応表（先頭は元の色。パレットが無ければ空） */
+  palette: PaletteColors[];
 }
 
 /** 灯火の範囲（中心と大きさ。描画枠に対する割合） */
@@ -65,13 +70,31 @@ export interface VehicleLightAnchors {
 
 export function classifyLightColor(rgba: ArrayLike<number>): 'head' | 'tail' | 'sirenFlash' | 'sirenRotate' | null;
 
+/** 車両の扉（位置と長さは描画枠の全長に対する割合） */
+export interface VehicleDoorAnchor {
+  side: 1 | -1;
+  /** 扉の前端: 前方 +0.5 〜 後方 -0.5 */
+  hinge: number;
+  length: number;
+  /** 下端・上端: 接地 0 〜 描画枠の上端 1（高さの塗りが無ければ省略） */
+  bottom?: number;
+  top?: number;
+  use: 'crew' | 'passenger';
+}
+
+export function resolveDisplayHeight(sheet: Canvas, config: SpriteConfig): number;
+
+export function classifyDoorColor(rgba: ArrayLike<number>): 'crew' | 'passenger' | null;
+
+export function buildVehicleDoors(sheet: Canvas, config: SpriteConfig, mask: Canvas | null): VehicleDoorAnchor[] | null;
+
 export function buildVehicleLights(sheet: Canvas, config: SpriteConfig, mask: Canvas | null): VehicleLightAnchors;
 
 export function resolveSpriteConfig(category: string, json: unknown): SpriteConfig;
 
 export function placeSlicesInFrame(slices: SliceSheet, frame: SpriteFrame): SliceSheet;
 
-export function buildSlicesFromSheet(sheet: Canvas, config: SpriteConfig): SliceSheet;
+export function buildSlicesFromSheet(sheet: Canvas, config: SpriteConfig, colors?: PaletteColors): SliceSheet;
 
 export function readSpriteSources(root: string, categories: string[]): SpriteSource[];
 

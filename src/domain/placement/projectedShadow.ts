@@ -1,5 +1,8 @@
+import { type Bounds, pointsBounds } from '../math/bounds';
+import { insertIntoCells, packCellKey } from '../math/cellGrid';
 import { centeredRectPolygon } from '../math/scalar';
-import { buildRoundedBarrelPolygon, type ProceduralBuildingDescriptor } from './proceduralStructures';
+import type { ProceduralBuildingDescriptor } from './proceduralStructures';
+import { buildingSteps, stepOutline } from './structures/buildingSteps';
 
 /**
  * ワールドの投影シャドウ（collision_dent_shadow_and_vehicle_tuning_spec §3）
@@ -99,24 +102,20 @@ export function computeProjectedShadowPolygon(
 }
 
 /**
- * 建物の影を落とす物体（当たり矩形ごと。台形等は footprintPolygon、角を斜めに切った rounded_barrel は描画・当たり判定と同じ 8 角形）と高さ
- * 高さ = 各層の上端の最大値 + 屋根の高さ。
+ * 建物の影を落とす物体（段と当たり矩形ごと。台形等は footprintPolygon、角を斜めに切った rounded_barrel は描画・当たり判定と同じ 8 角形）と高さ
+ * 高さ = 段の上端（最上段は屋根の高さを足す）。後退した段は baseHeight から上だけが影を落とす（building_variety §4）。
  * @param b 建物記述子
  * @returns 影を落とす物体
  */
 export function buildingShadowCasters(b: ProceduralBuildingDescriptor): ShadowCaster[] {
-  const top = b.layers.reduce((m, l) => Math.max(m, l.zBottom + l.height), 0);
-  const height = top + (b.roofHeight ?? 0);
-  if (b.footprintPolygon && b.footprintPolygon.length >= 3) {
-    return [{ polygon: convexHull2D(b.footprintPolygon), height }];
-  }
-  if (b.footprintShape === 'rounded_barrel') {
-    return [{ polygon: buildRoundedBarrelPolygon(b.x, b.y, b.w, b.d), height }];
-  }
-  return b.collisionParts.map((p) => ({
-    polygon: centeredRectPolygon(p.x, p.y, p.w, p.d),
-    height,
-  }));
+  const steps = buildingSteps(b.layers);
+  return steps.flatMap(({ setback, zBottom, zTop }, i): ShadowCaster[] => {
+    const roof = i === steps.length - 1 ? (b.roofHeight ?? 0) : 0;
+    const range = { height: Math.max(0, zTop) + roof, ...(i > 0 ? { baseHeight: zBottom } : {}) };
+    const { polygon, parts } = stepOutline(b, setback);
+    if (parts) return parts.map((p) => ({ polygon: centeredRectPolygon(p.x, p.y, p.w, p.d), ...range }));
+    return [{ polygon: b.footprintPolygon ? convexHull2D(polygon) : polygon, ...range }];
+  });
 }
 
 /**
@@ -195,115 +194,38 @@ export function projectElevatedTrianglesToGround(
 /** 建物・高架の影の中にある草・車両・人物の明るさ係数（shadow_sfx_and_casual_controls_spec §1.4） */
 export const IN_SHADOW_BRIGHTNESS = 0.55;
 
-/**
- * 向き付きの箱（車両など）の投影シャドウ
- * 足元の矩形を下端の高さ分ずらした矩形と、上端の高さ分ずらした矩形の凸包（ジャンプ中は足元から離れる）。
- * @param cx 中心 X
- * @param cy 中心 Y
- * @param angle 向き [rad]（+X 前方）
- * @param length 全長 [m]
- * @param width 幅 [m]
- * @param bottomHeight 下端の地面からの高さ [m]
- * @param topHeight 上端の地面からの高さ [m]
- * @returns 影の多角形（最大 8 頂点）
- */
-export function computeOrientedBoxShadowPolygon(
-  cx: number,
-  cy: number,
-  angle: number,
-  length: number,
-  width: number,
-  bottomHeight: number,
-  topHeight: number,
-): Array<[number, number]> {
-  const fx = Math.cos(angle);
-  const fy = Math.sin(angle);
-  const hl = length / 2;
-  const hw = width / 2;
-  const corners: Array<[number, number]> = [
-    [cx + fx * hl - fy * hw, cy + fy * hl + fx * hw],
-    [cx + fx * hl + fy * hw, cy + fy * hl - fx * hw],
-    [cx - fx * hl + fy * hw, cy - fy * hl - fx * hw],
-    [cx - fx * hl - fy * hw, cy - fy * hl + fx * hw],
-  ];
-  /**
-   * 足元の矩形を高さ h の影の長さだけずらす
-   * @param h 高さ [m]
-   * @returns ずらした矩形
-   */
-  const shift = (h: number): Array<[number, number]> => {
-    const len = Math.max(0, h) * SHADOW_LENGTH_PER_METER;
-    return corners.map(([x, y]): [number, number] => [x + SHADOW_DIR.x * len, y + SHADOW_DIR.y * len]);
-  };
-  return convexHull2D([...shift(bottomHeight), ...shift(topHeight)]);
+/** 矩形の角 1 つ */
+interface BoxCorner {
+  /** 前後・左右のどちら側か（+1 = 前・右、−1 = 後・左） */
+  along: 1 | -1;
+  across: 1 | -1;
+  /** 外周を回るとき、この角の手前の辺が前後の面か（false なら左右の面） */
+  alongFirst: boolean;
 }
 
-const tmpBoxPtsX = new Float64Array(8);
-const tmpBoxPtsY = new Float64Array(8);
-const tmpBoxOrder = new Int32Array(8);
-const tmpHullIdx = new Int32Array(16);
+/** 矩形の角を、外周に沿って +X → +Y の向きに回る順に並べたもの */
+const BOX_CORNERS: readonly BoxCorner[] = [
+  { along: 1, across: 1, alongFirst: true },
+  { along: -1, across: 1, alongFirst: false },
+  { along: -1, across: -1, alongFirst: true },
+  { along: 1, across: -1, alongFirst: false },
+];
 
 /**
- * 固定長バッファ上の 2D 点群に対する外積の z 成分。
- * @param xs X 配列
- * @param ys Y 配列
- * @param oi 基点インデックス
- * @param ai 点 A インデックス
- * @param bi 点 B インデックス
- * @returns 外積
+ * 箱の面が影の伸びる側を向いていれば上端の、そうでなければ下端の影の長さを選ぶ
+ * @param facing 面の向きと影の向きの内積
+ * @param bottom 下端の影の長さ [m]
+ * @param top 上端の影の長さ [m]
+ * @returns 影の長さ [m]
  */
-function crossIndexed(xs: Float64Array, ys: Float64Array, oi: number, ai: number, bi: number): number {
-  return (xs[ai] - xs[oi]) * (ys[bi] - ys[oi]) - (ys[ai] - ys[oi]) * (xs[bi] - xs[oi]);
+function pickShadowLength(facing: number, bottom: number, top: number): number {
+  return facing > 0 ? top : bottom;
 }
 
 /**
- * 8 点のインデックス配列を (x, y) 昇順に挿入ソートする。
- */
-function sortTmpBoxOrder(): void {
-  for (let i = 0; i < 8; i++) tmpBoxOrder[i] = i;
-  for (let i = 1; i < 8; i++) {
-    const key = tmpBoxOrder[i];
-    const kx = tmpBoxPtsX[key];
-    const ky = tmpBoxPtsY[key];
-    let j = i - 1;
-    while (j >= 0) {
-      const oj = tmpBoxOrder[j];
-      const ox = tmpBoxPtsX[oj];
-      if (ox < kx || (ox === kx && tmpBoxPtsY[oj] <= ky)) break;
-      tmpBoxOrder[j + 1] = oj;
-      j--;
-    }
-    tmpBoxOrder[j + 1] = key;
-  }
-}
-
-/**
- * ソート済みインデックス列から片側凸包チェーンを構築して tmpHullIdx へ書き込む。
- * @param start 開始位置
- * @param end 終了位置（到達しない）
- * @param step 進行方向 (+1 / -1)
- * @param outOffset tmpHullIdx の書き込み開始オフセット
- * @returns 書き込んだ頂点数
- */
-function buildHalfHull(start: number, end: number, step: number, outOffset: number): number {
-  let len = 0;
-  let i = start;
-  while (i !== end) {
-    const p = tmpBoxOrder[i];
-    while (
-      len >= 2 &&
-      crossIndexed(tmpBoxPtsX, tmpBoxPtsY, tmpHullIdx[outOffset + len - 2], tmpHullIdx[outOffset + len - 1], p) <= 0
-    ) {
-      len--;
-    }
-    tmpHullIdx[outOffset + len++] = p;
-    i += step;
-  }
-  return len;
-}
-
-/**
- * 向き付きの箱（車両など）の投影シャドウの頂点を、配列アロケーションなしで出力配列へ書き込む（最大 8 頂点）。
+ * 向き付きの箱（車両など）の投影シャドウの頂点を、配列アロケーションなしで出力配列へ書き込む（最大 6 頂点）。
+ * 足元の矩形を下端の高さ分ずらした矩形と、上端の高さ分ずらした矩形を囲む形（ジャンプ中は足元から離れる）。
+ * 影の伸びる側を向いた辺は上端の矩形、反対側を向いた辺は下端の矩形のもので、向きが切り替わる角では両方の角を通る。
  * 頂点数が 8 未満の場合は最後の頂点を複製して埋める。
  * @param outX 出力 X 座標バッファ（長さ 8 以上）
  * @param outY 出力 Y 座標バッファ（長さ 8 以上）
@@ -315,7 +237,7 @@ function buildHalfHull(start: number, end: number, step: number, outOffset: numb
  * @param bottomHeight 下端の地面からの高さ [m]
  * @param topHeight 上端の地面からの高さ [m]
  * @param sun 影の向きと長さ（省略時は固定の太陽。visual_update_daytime_tokyo_spec §10.6）
- * @returns 書き込んだ実頂点数（最大 8）
+ * @returns 書き込んだ実頂点数（最大 6）
  */
 export function fillOrientedBoxShadowPositions(
   outX: Float64Array,
@@ -335,60 +257,32 @@ export function fillOrientedBoxShadowPositions(
   const hw = width * 0.5;
   const lenB = Math.max(0, bottomHeight) * sun.lengthPerMeter;
   const lenT = Math.max(0, topHeight) * sun.lengthPerMeter;
-  const oxB = sun.dirX * lenB;
-  const oyB = sun.dirY * lenB;
-  const oxT = sun.dirX * lenT;
-  const oyT = sun.dirY * lenT;
-
-  const x0 = cx + fx * hl - fy * hw;
-  const y0 = cy + fy * hl + fx * hw;
-  const x1 = cx + fx * hl + fy * hw;
-  const y1 = cy + fy * hl - fx * hw;
-  const x2 = cx - fx * hl + fy * hw;
-  const y2 = cy - fy * hl - fx * hw;
-  const x3 = cx - fx * hl - fy * hw;
-  const y3 = cy - fy * hl + fx * hw;
-
-  tmpBoxPtsX[0] = x0 + oxB;
-  tmpBoxPtsY[0] = y0 + oyB;
-  tmpBoxPtsX[1] = x1 + oxB;
-  tmpBoxPtsY[1] = y1 + oyB;
-  tmpBoxPtsX[2] = x2 + oxB;
-  tmpBoxPtsY[2] = y2 + oyB;
-  tmpBoxPtsX[3] = x3 + oxB;
-  tmpBoxPtsY[3] = y3 + oyB;
-  tmpBoxPtsX[4] = x0 + oxT;
-  tmpBoxPtsY[4] = y0 + oyT;
-  tmpBoxPtsX[5] = x1 + oxT;
-  tmpBoxPtsY[5] = y1 + oyT;
-  tmpBoxPtsX[6] = x2 + oxT;
-  tmpBoxPtsY[6] = y2 + oyT;
-  tmpBoxPtsX[7] = x3 + oxT;
-  tmpBoxPtsY[7] = y3 + oyT;
-
-  sortTmpBoxOrder();
-  const lowerLen = buildHalfHull(0, 8, 1, 0);
-  const upperLen = buildHalfHull(7, -1, -1, 8);
+  // 下端の矩形から上端の矩形へのずれを、箱の前後・左右の成分にしたもの
+  const slideAlong = (sun.dirX * fx + sun.dirY * fy) * (lenT - lenB);
+  const slideAcross = (sun.dirY * fx - sun.dirX * fy) * (lenT - lenB);
 
   let count = 0;
-  for (let i = 0; i < lowerLen - 1; i++) {
-    const idx = tmpHullIdx[i];
-    outX[count] = tmpBoxPtsX[idx];
-    outY[count] = tmpBoxPtsY[idx];
+  for (const { along, across, alongFirst } of BOX_CORNERS) {
+    const x = cx + fx * hl * along - fy * hw * across;
+    const y = cy + fy * hl * along + fx * hw * across;
+    const prev = alongFirst ? slideAlong * along : slideAcross * across;
+    const next = alongFirst ? slideAcross * across : slideAlong * along;
+    // 両方の辺が同じ側（片方が 0 なら他方の側）なら、その側の角だけを通る
+    const turns = prev * next < 0;
+    const first = pickShadowLength(turns ? prev : prev + next, lenB, lenT);
+    outX[count] = x + sun.dirX * first;
+    outY[count] = y + sun.dirY * first;
     count++;
-  }
-  for (let i = 0; i < upperLen - 1; i++) {
-    const idx = tmpHullIdx[8 + i];
-    outX[count] = tmpBoxPtsX[idx];
-    outY[count] = tmpBoxPtsY[idx];
+    if (!turns) continue;
+    const second = pickShadowLength(next, lenB, lenT);
+    outX[count] = x + sun.dirX * second;
+    outY[count] = y + sun.dirY * second;
     count++;
   }
   const lastX = outX[count - 1];
   const lastY = outY[count - 1];
-  for (let i = count; i < 8; i++) {
-    outX[i] = lastX;
-    outY[i] = lastY;
-  }
+  outX.fill(lastX, count, 8);
+  outY.fill(lastY, count, 8);
   return count;
 }
 
@@ -408,22 +302,8 @@ export interface ShadowField {
 /** 影の場の空間格子の大きさ [m] */
 const SHADOW_FIELD_CELL_METERS = 20;
 
-interface ShadowPolygonEntry {
+interface ShadowPolygonEntry extends Bounds {
   poly: ReadonlyArray<[number, number]>;
-  minX: number;
-  maxX: number;
-  minY: number;
-  maxY: number;
-}
-
-/**
- * 2D 格子座標を単一整数キーへエンコードする。
- * @param gx 格子 X
- * @param gy 格子 Y
- * @returns 整数キー
- */
-function encodeShadowCellKey(gx: number, gy: number): number {
-  return (gy + 32768) * 65536 + (gx + 32768);
 }
 
 /**
@@ -443,49 +323,6 @@ export function pointInPolygon(poly: ReadonlyArray<[number, number]>, x: number,
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
   }
   return inside;
-}
-
-/**
- * 多角形の AABB 付きエントリを生成する。
- * @param poly 多角形
- * @returns 外接矩形付きエントリ
- */
-function buildShadowPolygonEntry(poly: ReadonlyArray<[number, number]>): ShadowPolygonEntry {
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (let i = 0; i < poly.length; i++) {
-    const px = poly[i][0];
-    const py = poly[i][1];
-    if (px < minX) minX = px;
-    if (px > maxX) maxX = px;
-    if (py < minY) minY = py;
-    if (py > maxY) maxY = py;
-  }
-  return { poly, minX, maxX, minY, maxY };
-}
-
-/**
- * 多角形を外接矩形が重なる空間格子のセルへ登録する
- * @param cells セル → 多角形エントリ一覧
- * @param poly 多角形
- */
-function registerPolygonInCells(cells: Map<number, ShadowPolygonEntry[]>, poly: ReadonlyArray<[number, number]>): void {
-  const C = SHADOW_FIELD_CELL_METERS;
-  const entry = buildShadowPolygonEntry(poly);
-  const gx0 = Math.floor(entry.minX / C);
-  const gx1 = Math.floor(entry.maxX / C);
-  const gy0 = Math.floor(entry.minY / C);
-  const gy1 = Math.floor(entry.maxY / C);
-  for (let gy = gy0; gy <= gy1; gy++) {
-    for (let gx = gx0; gx <= gx1; gx++) {
-      const key = encodeShadowCellKey(gx, gy);
-      const list = cells.get(key);
-      if (list) list.push(entry);
-      else cells.set(key, [entry]);
-    }
-  }
 }
 
 /**
@@ -513,7 +350,8 @@ export function createShadowField(polygons: ReadonlyArray<ReadonlyArray<[number,
     const poly = polygons[i];
     if (poly.length < 3) continue;
     count++;
-    registerPolygonInCells(cells, poly);
+    const entry = { poly, ...pointsBounds(poly) };
+    insertIntoCells(cells, entry, C, entry);
   }
   return {
     polygonCount: count,
@@ -524,7 +362,7 @@ export function createShadowField(polygons: ReadonlyArray<ReadonlyArray<[number,
      * @returns 影の中なら true
      */
     isShadowedAt(x: number, y: number): boolean {
-      const list = cells.get(encodeShadowCellKey(Math.floor(x / C), Math.floor(y / C)));
+      const list = cells.get(packCellKey(Math.floor(x / C), Math.floor(y / C)));
       if (!list) return false;
       for (let i = 0; i < list.length; i++) {
         if (isPointInShadowEntry(list[i], x, y)) return true;

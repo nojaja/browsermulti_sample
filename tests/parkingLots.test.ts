@@ -261,6 +261,10 @@ describe('parkingLots', () => {
       parkedB.map((v) => ({ category: v.category, x: v.x, y: v.y, angle: v.angle })),
     );
 
+    // 乱数で種類がばらけ、警察車両にはならない
+    expect(new Set(parkedA.map((v) => v.category)).size).toBeGreaterThan(1);
+    expect(parkedA.every((v) => !v.isPoliceNpc)).toBe(true);
+
     const countsSeen = new Set<number>();
     const matchedIds = new Set<string>();
 

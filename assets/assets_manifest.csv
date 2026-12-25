@@ -4,3 +4,6 @@ dimforge/rapier2d-compat,library,Rapier2D,https://rapier.rs/,Dimforge,Apache-2.0
 fflate/core,library,fflate,https://github.com/101arrowz/fflate,Arjun Barrett,MIT,true,true,SDP Deflate compression
 trystero/core,library,Trystero,https://github.com/dmotz/trystero,Dan Motzenbecker,MIT,true,true,WebRTC matchmaking
 qrcode/core,library,node-qrcode,https://github.com/soldair/node-qrcode,Ryan Day,MIT,true,true,Invite QR code
+maps/v4/akihabara.tar.gz,map,OpenStreetMap,https://www.openstreetmap.org/copyright,© OpenStreetMap contributors,ODbL 1.0,true,true,秋葉原・神田エリアの道路・線路・川・公園を加工して作成。このマップデータは ODbL 1.0（opendatacommons.org/licenses/odbl/1-0/）で公開
+map/akihabara/plateau-chiyoda,map,3D都市モデル（Project PLATEAU）千代田区（2025年度）,https://www.geospatial.jp/ckan/dataset/plateau-13101-chiyoda-ku-2025,国土交通省 Project PLATEAU・東京都,PLATEAU Site Policy 「３．著作権について」に拠る（PDL1.0。CC BY 4.0・ODbL でも利用可）,true,true,ライセンス: https://www.mlit.go.jp/plateau/site-policy/ 。秋葉原・神田エリアの建物の高さ・用途と地形を集計・加工して作成
+map/akihabara/plateau-taito,map,3D都市モデル（Project PLATEAU）台東区（2024年度）,https://search.ckan.jp/datasets/www.geospatial.jp__ckan__dataset:plateau-13106-taito-ku-2024,国土交通省 Project PLATEAU・台東区,PLATEAU Site Policy 「３．著作権について」に拠る（PDL1.0。CC BY 4.0・ODbL でも利用可）,true,true,ライセンス: https://www.mlit.go.jp/plateau/site-policy/ 。秋葉原・神田エリアの台東区側の建物の高さ・用途を集計・加工して作成

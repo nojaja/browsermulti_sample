@@ -205,7 +205,7 @@ describe('car_thief 乗車車両のグラフ経路暴走とゴール到達時の
     thief.targetId = car.id;
 
     // ドア位置へ歩いて乗車してグラフ経路が設定されること
-    for (let i = 0; i < 60 && car.driverId !== thief.id; i++) {
+    for (let i = 0; i < 180 && car.driverId !== thief.id; i++) {
       world.step(1 / 60);
     }
     expect(car.driverId).toBe(thief.id);

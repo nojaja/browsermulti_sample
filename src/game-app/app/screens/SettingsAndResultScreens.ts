@@ -3,7 +3,12 @@ import { DEFAULT_NIGHT_TUNING, type NightTuning } from '../../../domain/vfx/nigh
 import type { CameraMode } from '../../engine/camera/CameraController';
 import type { MatchConfig } from '../../game/rules/GameRules';
 import type { WorldState } from '../../game/WorldState';
-import { getControlHelpRows, getPickupHelpItems } from '../../input/controlHelp';
+import {
+  type ControlHelpRow,
+  getControlHelpRows,
+  getGamepadHelpRows,
+  getPickupHelpItems,
+} from '../../input/controlHelp';
 import { type ControlPreset, normalizeControlPreset } from '../../input/InputManager';
 import { normalizeTouchControlMode, type TouchControlMode } from '../../input/TouchOverlay';
 import { START_TIME_LABELS, START_TIME_OPTIONS } from '../../net/LobbyState';
@@ -127,6 +132,20 @@ export async function copyWithFeedback(
 }
 
 /**
+ * 操作ガイドの行の HTML を構築する。
+ * @param rows 操作名とキー・ボタンの行
+ * @returns 行の HTML
+ */
+function buildHelpRowsHtml(rows: ControlHelpRow[]): string {
+  return rows
+    .map(
+      ([label, keys]) =>
+        `<div class="controls-help-item"><span>${label}</span><span class="controls-help-key">${keys}</span></div>`,
+    )
+    .join('');
+}
+
+/**
  * キー操作説明ボックスおよびマップ設置アイテムガイドのHTMLを構築する。
  * @param preset PC操作プリセット
  * @param touchMode スマホ操作モード
@@ -135,6 +154,10 @@ export async function copyWithFeedback(
 export function buildKeyControlsHelpHtml(preset: ControlPreset, touchMode: TouchControlMode): string {
   const isTouch = detectTouchDevice();
   const title = isTouch ? '📱 タッチ操作ガイド' : '⌨ キー操作ガイド';
+  const gamepadHtml = isTouch
+    ? ''
+    : `<div class="controls-help-title" style="margin-top:8px">🎮 コントローラ操作ガイド</div>
+      <div class="controls-help-grid">${buildHelpRowsHtml(getGamepadHelpRows())}</div>`;
   const pickupItemsHtml = getPickupHelpItems()
     .map(
       (item) =>
@@ -145,17 +168,26 @@ export function buildKeyControlsHelpHtml(preset: ControlPreset, touchMode: Touch
     <div class="controls-help-box">
       <div class="controls-help-title">${title}</div>
       <div class="controls-help-grid">
-        ${getControlHelpRows(preset, isTouch, touchMode)
-          .map(
-            ([label, keys]) =>
-              `<div class="controls-help-item"><span>${label}</span><span class="controls-help-key">${keys}</span></div>`,
-          )
-          .join('')}
+        ${buildHelpRowsHtml(getControlHelpRows(preset, isTouch, touchMode))}
       </div>
+      ${gamepadHtml}
       <div class="controls-help-title" style="margin-top:8px">🎒 マップ設置アイテム</div>
       <div class="controls-help-pickups">${pickupItemsHtml}</div>
     </div>
   `;
+}
+
+/** 配布するマップデータのパス（public からの相対） */
+const MAP_ARCHIVE_PATH = /^maps\/v4\/[\w-]+\.tar\.gz$/;
+
+/**
+ * マップデータのダウンロードリンクを生成する。
+ * @param entry クレジット
+ * @returns リンクの HTML（マップデータ以外は空文字）
+ */
+function buildMapDownloadHtml(entry: CreditEntry): string {
+  if (entry.category !== 'map' || !MAP_ARCHIVE_PATH.test(entry.assetPath)) return '';
+  return `<a href="./${entry.assetPath}" download style="color:#38bdf8">⬇ マップデータをダウンロード</a>`;
 }
 
 /**
@@ -173,6 +205,7 @@ function buildCreditItemHtml(item: CreditSection['items'][number]): string {
   return `<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:0.78rem">
         <strong>${source}</strong> (${escapeHtml(entry.licenseType)}) — ${escapeHtml(entry.author)}
         <div style="color:#94a3b8">${escapeHtml(entry.notes)}${others}</div>
+        ${buildMapDownloadHtml(entry)}
       </div>`;
 }
 

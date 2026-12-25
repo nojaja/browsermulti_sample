@@ -2,7 +2,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type HostLobbySettings, StorageService } from '../src/game-app/app/StorageService';
 import {
   buildLobbyOverlayHtml,
   readBaseSetupValues,
@@ -10,9 +9,11 @@ import {
   renderLobbyInviteCard,
 } from '../src/game-app/app/screens/LobbyScreens';
 import { buildSettingsHtml } from '../src/game-app/app/screens/SettingsAndResultScreens';
+import { type HostLobbySettings, StorageService } from '../src/game-app/app/StorageService';
+import { GAME_APP_SOURCE_PATHS } from './helpers/gameAppSource';
 
 const APP_SOURCE_PATHS = [
-  'src/game-app/app/GameApp.ts',
+  ...GAME_APP_SOURCE_PATHS,
   'src/game-app/app/MatchHudUpdater.ts',
   'src/game-app/app/screens/LobbyScreens.ts',
   'src/game-app/app/screens/SettingsAndResultScreens.ts',

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fillOrientedBoxShadowPositions } from '../src/domain/placement/projectedShadow';
+import { DOOR_MAX_RAD } from '../src/domain/vfx/vehicleBoardingMotion';
+import { resolveVehicleDoors } from '../src/domain/vfx/vehicleDoors';
 import { DynamicLightPool } from '../src/game-app/engine/lighting/DynamicLightPool';
 import { resolveVehicleLightLayout } from '../src/game-app/engine/lighting/VehicleLights';
 import { ActorShadeTracker } from '../src/game-app/engine/sprite/ActorShadeTracker';
@@ -11,8 +13,10 @@ import { VehicleStackVisuals } from '../src/game-app/engine/sprite/VehicleStackV
 import { CombatVfxPool } from '../src/game-app/engine/vfx/CombatVfxPool';
 import { SkidMarkSystem } from '../src/game-app/engine/vfx/SkidMarkSystem';
 import type { VehicleDentUniforms } from '../src/game-app/engine/vfx/VehicleDentVfx';
+import { isBeingDraggedOut } from '../src/game-app/game/BoardingState';
 import { NpcPedestrianActor, PlayerActor } from '../src/game-app/game/CharacterActor';
 import { VEHICLES } from '../src/game-app/game/constants';
+import { beginEjected, stepBoarding } from '../src/game-app/game/systems/vehicle/VehicleBoarding';
 import { RailVehicle, StandardVehicle } from '../src/game-app/game/VehicleActor';
 import type { WorldState } from '../src/game-app/game/WorldState';
 import { TileType } from '../src/map/MapData';
@@ -261,6 +265,28 @@ describe('キャラクターの積層描画', () => {
     expect(forget).toHaveBeenCalledExactlyOnceWith(id);
   });
 
+  it('一般市民だけにカラーパレットの色違いを使い、ダウン姿と歩行の合成も同じ色にする', () => {
+    const { assets, characters, world, pedestrians, textures } = makeScene();
+    assets.ready = true;
+    const compose = vi.spyOn(assets, 'getComposedCharacterTexture');
+    vi.spyOn(assets, 'resolvePaletteKey').mockImplementation((key, unit) => (unit > 0 ? `${key}_c1` : key));
+    const casual = 'characters/ped_casual';
+    for (const key of [casual, `${casual}_downed`]) {
+      textures.set(key, new THREE.Texture());
+      textures.set(`${key}_c1`, new THREE.Texture());
+    }
+    for (const [id, role, suffix] of [
+      ['npc1', 'civilian', '_c1'],
+      ['npc3', 'paramedic', ''],
+    ] as const) {
+      pedestrians.push(new NpcPedestrianActor({ id, role, x: 8, y: 12, z: 3 }));
+      characters.syncPedestrians(world);
+      const { downedStackMesh } = characters.getActorMesh(id)!.userData;
+      expect(downedStackMesh.material.map).toBe(textures.get(`${casual}_downed${suffix}`));
+      expect(compose).toHaveBeenLastCalledWith(`${casual}${suffix}`, 0, 'fist');
+    }
+  });
+
   it('死亡直後は本人のダウン姿勢を使い、リスポーン後は死体を独立して表示する', () => {
     const { assets, characters, world, player, ground } = makeScene();
     assets.ready = true;
@@ -326,6 +352,67 @@ describe('キャラクターの積層描画', () => {
   });
 });
 
+describe('乗り降りの描画 (player_controls §5.5)', () => {
+  it('左の扉は使うときだけ現れ、右の扉と反対向きに開く', () => {
+    const { cars, world, car } = makeScene();
+    cars.syncVehicles(world, 0, 0, 0, false);
+    const mesh = cars.vehicleMeshes.get(car.id)!;
+    expect(mesh.userData.extraDoors).toBeUndefined();
+    const doors = resolveVehicleDoors(VEHICLES[car.category]);
+    const leftIndex = doors.findIndex((d) => d.side === -1);
+    car.openDoors = 1 << leftIndex;
+    car.doorTimer = 1;
+    cars.syncVehicles(world, 0.25, 0, 0, false);
+    const left = mesh.userData.extraDoors[leftIndex] as THREE.Group;
+    const right = mesh.userData.driverDoor as THREE.Group;
+    expect(left.position.z).toBeCloseTo(-right.position.z);
+    expect([left.visible, left.rotation.y, right.rotation.y]).toEqual([true, expect.closeTo(-DOOR_MAX_RAD, 6), 0]);
+    car.openDoors |= 1;
+    cars.syncVehicles(world, 0.01, 0, 0, false);
+    expect(right.rotation.y).toBeCloseTo(DOOR_MAX_RAD);
+    expect(right.visible).toBe(true);
+    // 閉まり始めた後に側の指定が変わっても、開いていた扉を閉めきる
+    car.doorTimer = 0;
+    car.openDoors = 0;
+    cars.syncVehicles(world, 0.1, 0, 0, false);
+    expect(left.rotation.y).toBeLessThan(0);
+    cars.syncVehicles(world, 0.2, 0, 0, false);
+    expect([left.visible, right.visible]).toEqual([false, false]);
+  });
+
+  it('車体は体重移動に合わせて横へ揺れ、収まると元の位置へ戻る', () => {
+    const { cars, world, car } = makeScene();
+    car.bodySway = 0.05;
+    cars.syncVehicles(world, 0, 0, 0, false);
+    const mesh = cars.vehicleMeshes.get(car.id)!;
+    expect(mesh.position.z).toBeCloseTo(12.05);
+    expect(mesh.position.x).toBeCloseTo(10);
+    car.bodySway = 0;
+    cars.syncVehicles(world, 0, 0, 0, false);
+    expect(mesh.position.z).toBeCloseTo(12);
+  });
+
+  it('車内にいる間は隠し、引きずり出された人は地面に着いた瞬間に砂ぼこりを上げて倒れる', () => {
+    const { characters, world, player, car, vfx } = makeScene();
+    const boardingWorld = Object.assign(world, { isPointBlocked: vi.fn().mockReturnValue(false) });
+    const dust = vi.spyOn(vfx, 'spawnLandingDust');
+    beginEjected(boardingWorld, player, car);
+    player.stunTimer = 2;
+    characters.syncPlayers(world, player.id);
+    const mesh = characters.playerMeshes.get(player.id)!;
+    expect(mesh.visible).toBe(false);
+    while (isBeingDraggedOut(player.boarding)) {
+      stepBoarding(boardingWorld, player, 1 / 60);
+      if (isBeingDraggedOut(player.boarding)) characters.syncPlayers(world, player.id);
+    }
+    expect(mesh.visible).toBe(true);
+    expect(dust).not.toHaveBeenCalled();
+    characters.syncPlayers(world, player.id);
+    characters.syncPlayers(world, player.id);
+    expect(dust).toHaveBeenCalledOnce();
+  });
+});
+
 describe('車両の積層描画', () => {
   it.each(['taxi', 'truck'] as const)('%s のフォールバック車体、ルーフ、ドアを車種の寸法で作る', (category) => {
     const { cars } = makeScene();
@@ -349,11 +436,17 @@ describe('車両の積層描画', () => {
           : new THREE.Color(colorHex).multiplyScalar(0.75 + i * 0.05);
       expect(layer.material.color.getHex()).toBe(color.getHex());
     }
+    const [{ hingeX, length: doorLen, bottom, top }] = resolveVehicleDoors(VEHICLES[category]);
     const door = group.userData.driverDoor as THREE.Group;
     const panel = door.children[0] as THREE.Mesh<THREE.BoxGeometry, THREE.MeshLambertMaterial>;
-    expect(door.position.toArray()).toEqual([lengthMeters * 0.15, 0.58, widthMeters * 0.5]);
-    expect(panel.position.x).toBeCloseTo(-lengthMeters * 0.14);
-    expect(panel.geometry.parameters).toMatchObject({ width: lengthMeters * 0.28, height: 0.42, depth: 0.12 });
+    expect(door.position.toArray()).toEqual([
+      hingeX,
+      RENDER_LAYERS.VEHICLE.yOffset + (bottom + top) / 2,
+      widthMeters * 0.5,
+    ]);
+    expect(door.visible).toBe(false);
+    expect(panel.position.x).toBeCloseTo(-doorLen / 2);
+    expect(panel.geometry.parameters).toMatchObject({ width: doorLen, height: top - bottom, depth: 0.12 });
     expect(panel.material.color.getHex()).toBe(new THREE.Color(colorHex).multiplyScalar(0.9).getHex());
     const marker = group.userData.damageMarker as THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
     expect(marker.geometry.parameters).toMatchObject({ radius: 0.45, widthSegments: 6, heightSegments: 6 });
@@ -458,7 +551,7 @@ describe('車両の積層描画', () => {
     assets.ready = true;
     car.braking = true;
     car.doorTimer = 0.3;
-    cars.syncVehicles(world, 0, 0, 0, false);
+    cars.syncVehicles(world, 0.25, 0, 0, false);
     const brake = mesh.userData.brakeLights as THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>[];
     expect(old[0].parent).toBeNull();
     expect(dispose).toHaveBeenCalledOnce();
@@ -467,18 +560,16 @@ describe('車両の積層描画', () => {
     expect(brake[0].material.color.getHex()).toBe(0xff1e42);
     expect(mesh.userData.stackMesh.material.map).toBe(textures.get(sedan));
     expect(mesh.userData.displaySize).toEqual({ lengthMeters: 5, widthMeters: 2, heightMeters: 1.6 });
-    expect(cars.getVehicleDoorAngle(car.id)).toBeCloseTo(Math.PI / 3);
+    expect(cars.getVehicleDoorAngle(car.id)).toBeCloseTo(DOOR_MAX_RAD);
     car.braking = false;
-    car.doorTimer = 0.06;
-    cars.syncVehicles(world, 0, 0, 0, false);
+    // 残り 0.22 秒を切ると、加速しながら閉まる
+    car.doorTimer = 0.11;
+    cars.syncVehicles(world, 0.11, 0, 0, false);
     expect(mesh.userData.brakeLights).toBe(brake);
     expect(brake.map((light) => light.visible)).toEqual([false, false]);
-    expect(cars.getVehicleDoorAngle(car.id)).toBeCloseTo(Math.PI / 6);
-    car.doorTimer = 0.7;
-    cars.syncVehicles(world, 0, 0, 0, false);
-    expect(cars.getVehicleDoorAngle(car.id)).toBeCloseTo(Math.PI / 12);
+    expect(cars.getVehicleDoorAngle(car.id)).toBeCloseTo(DOOR_MAX_RAD * 0.875);
     car.doorTimer = 0;
-    cars.syncVehicles(world, 0, 0, 0, false);
+    cars.syncVehicles(world, 0.11, 0, 0, false);
     expect(cars.getVehicleDoorAngle(car.id)).toBe(0);
   });
 

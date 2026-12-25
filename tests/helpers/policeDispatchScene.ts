@@ -46,6 +46,8 @@ export function dispatchScene(wanted = 1) {
     laneNetwork: null,
     isOutsideAllPlayersVisibility: outside,
     damagePlayer: damage,
+    isPointBlocked: vi.fn().mockReturnValue(false),
+    getGroundElevationAt: vi.fn().mockReturnValue(0),
   } as unknown as IWorldState;
   const spawnVehicle = vi.fn<INpcVehicleManager['spawnNpcVehicle']>((category, x, y, angle, role) => {
     const v = new StandardVehicle(category, `v${vehicles.size}`, undefined, x, y, angle);

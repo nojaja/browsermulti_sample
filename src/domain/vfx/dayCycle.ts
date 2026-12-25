@@ -93,7 +93,7 @@ export function dayBlendAt(hours: number, out: DayBlend): DayBlend {
     const [h0, a] = DAY_KEYS[i - 1];
     out.a = a;
     out.b = b;
-    out.t = a === b || h1 <= h0 ? 0 : (h - h0) / (h1 - h0);
+    out.t = a === b ? 0 : (h - h0) / (h1 - h0);
     return out;
   }
   out.a = 'night';

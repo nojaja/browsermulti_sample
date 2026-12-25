@@ -14,6 +14,7 @@ import {
   SPAWN_MAX_DIST,
 } from '../../config/npcConfig';
 import { VEHICLES, type VehicleCategory, type WeaponId } from '../../constants';
+import { distanceToPopulationAnchor, type WorldObserver } from '../../PopulationAnchors';
 import type {
   INpcVehicleManager as NpcVehicleManager,
   VehicleActor,
@@ -24,12 +25,16 @@ import { snapToLane } from '../LaneDriving';
 import type { NpcDriverRole, NpcPedRole } from '../NpcTypes';
 import { chooseNextDirectionAngle, isOutsidePlayableAndInvisible } from '../RoadNavigation';
 import { POLICE_DRIVER_ROLES, pickRandomTileAroundAnchor } from './TrafficSteering';
+import { hasClearVehicleSpawnSpace } from './VehicleSpawnClearance';
 
 /** マップ全体での宣伝トラック最大同時存在数 */
 const MAX_ADTRUCK_COUNT = 2;
 
 /** 宣伝トラック同士を離す最小距離 [m] */
 const ADTRUCK_MIN_DISTANCE = 200;
+
+/** 路線バスを出す、バス停からプレイヤーまでの距離の上限 [m] */
+const BUS_SPAWN_PLAYER_DISTANCE = 55;
 
 /**
  * NPC車両スポーンコールバック型
@@ -49,13 +54,8 @@ export type SpawnNpcVehicleFn = (
 export class TrafficSpawner {
   private spawnTimer = 0;
   private spawnCycleCount = 0;
-  private readonly alivePlayersBuf: Array<{
-    id: string;
-    x: number;
-    y: number;
-    alive: boolean;
-    wantedLevel: number;
-  }> = [];
+  /** 補充の基準（生存プレイヤーと観測点） */
+  private readonly anchorsBuf: Array<WorldObserver & { wantedLevel?: number }> = [];
   private readonly entranceSpawner: EntranceSpawner;
   /**
    * 入口の前が塞がれているか
@@ -196,11 +196,12 @@ export class TrafficSpawner {
    * 理由: プレイヤーの移動に合わせて自然な交通密度を保ちつつエンティティ数の肥大化を防ぐため
    */
   manageTrafficPopulation(): void {
-    const players = this.alivePlayersBuf;
+    const players = this.anchorsBuf;
     players.length = 0;
     for (const p of this.world.players.values()) {
       if (p.alive) players.push(p);
     }
+    if (this.world.observer) players.push(this.world.observer);
     if (players.length === 0) return;
 
     this.despawnDistantNpcVehicles(players);
@@ -217,7 +218,7 @@ export class TrafficSpawner {
     const effectiveZone = this.resolveEffectiveZone(zone, biomeSpawn);
     let maxWanted = 0;
     for (const p of players) {
-      if (p.wantedLevel > maxWanted) maxWanted = p.wantedLevel;
+      maxWanted = Math.max(maxWanted, p.wantedLevel ?? 0);
     }
 
     this.spawnAmbientNpcVehicles(anchor, effectiveZone, biomeSpawn, cycleIdx, maxWanted);
@@ -490,6 +491,7 @@ export class TrafficSpawner {
       const point = this.findRoadVehicleSpawnPoint(anchor, seed, attempt);
       if (!point) continue;
       const cat = this.resolveCategoryForBucket(bucket, ((seed + 1) * 0.37) % 1, point.sx, point.sy);
+      if (!hasClearVehicleSpawnSpace(this.world, cat, point.sx, point.sy, point.spawnAngle)) continue;
       this.spawnNpcVehicle(cat, point.sx, point.sy, point.spawnAngle, undefined, true);
       return true;
     }
@@ -565,6 +567,7 @@ export class TrafficSpawner {
     if (cat === 'adtruck' && !this.canSpawnAdtruckAt(point.sx, point.sy)) {
       cat = 'taxi';
     }
+    if (!hasClearVehicleSpawnSpace(this.world, cat, point.sx, point.sy, point.spawnAngle)) return null;
     this.spawnNpcVehicle(cat, point.sx, point.sy, point.spawnAngle, undefined, true);
     return cat;
   }
@@ -792,23 +795,6 @@ export class TrafficSpawner {
   }
 
   /**
-   * 指定座標から半径以内に生存プレイヤーが存在するか判定する。
-   * @param x 中心X座標
-   * @param y 中心Y座標
-   * @param radiusSq 半径の2乗
-   * @returns 存在すれば true
-   */
-  private hasAlivePlayerNear(x: number, y: number, radiusSq: number): boolean {
-    for (const p of this.world.players.values()) {
-      if (!p.alive) continue;
-      const dx = p.x - x;
-      const dy = p.y - y;
-      if (dx * dx + dy * dy < radiusSq) return true;
-    }
-    return false;
-  }
-
-  /**
    * バス停付近への路線バス動的スポーン試行（車線の無いマップには出さない）
    */
   trySpawnBusNearBusStop(): void {
@@ -816,7 +802,7 @@ export class TrafficSpawner {
 
     for (const fac of this.world.map.facilityZones) {
       if (fac.kind !== 'bus_stop') continue;
-      if (!this.hasAlivePlayerNear(fac.x, fac.y, 55 * 55)) continue;
+      if (distanceToPopulationAnchor(this.world, fac.x, fac.y) >= BUS_SPAWN_PLAYER_DISTANCE) continue;
 
       const spawn = this.findBusSpawnPointNearStop(fac.x, fac.y);
       if (spawn) {
@@ -884,7 +870,9 @@ export class TrafficSpawner {
     const sx = (rx + 0.5) * map.tileSize;
     const sy = (ry + 0.5) * map.tileSize;
     if (!this.world.isOutsideAllPlayersVisibility(sx, sy)) return null;
-    return { x: sx, y: sy, angle: chooseNextDirectionAngle(map.roadArrows[i], 0, false, 0.2) };
+    const angle = chooseNextDirectionAngle(map.roadArrows[i], 0, false, 0.2);
+    if (!hasClearVehicleSpawnSpace(this.world, 'bus', sx, sy, angle)) return null;
+    return { x: sx, y: sy, angle };
   }
 
   /**

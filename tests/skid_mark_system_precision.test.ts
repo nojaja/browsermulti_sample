@@ -424,25 +424,23 @@ describe('SkidMarkSystem の数値仕様', () => {
       [2, 3].forEach((idx, slot) => {
         const a = start[slot];
         const b = wheelAt(car, idx);
-        const ya = groundAt(a.x, a.y) + DECAL_Y;
-        const yb = groundAt(b.x, b.y) + DECAL_Y;
+        /**
+         * 帯の端の点（高さはその端の真下の路面）
+         * @param p 車輪の位置
+         * @param p.x ワールド X
+         * @param p.y ワールド Y
+         * @param side 左 -1・右 1
+         * @returns 頂点の位置
+         */
+        const edge = (p: { x: number; y: number }, side: number): number[] => {
+          const x = p.x + side * rx * halfWidth;
+          const y = p.y + side * ry * halfWidth;
+          return [x, groundAt(x, y) + DECAL_Y, y];
+        };
         const seg = readSegment(sys, slot);
         expectClose(
           seg.flatMap((v) => v.pos),
-          [
-            a.x - rx * halfWidth,
-            ya,
-            a.y - ry * halfWidth,
-            a.x + rx * halfWidth,
-            ya,
-            a.y + ry * halfWidth,
-            b.x - rx * halfWidth,
-            yb,
-            b.y - ry * halfWidth,
-            b.x + rx * halfWidth,
-            yb,
-            b.y + ry * halfWidth,
-          ],
+          [...edge(a, -1), ...edge(a, 1), ...edge(b, -1), ...edge(b, 1)],
         );
         expectClose(
           seg.flatMap((v) => v.uv),

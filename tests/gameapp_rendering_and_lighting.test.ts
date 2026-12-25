@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameApp } from '../src/game-app/app/GameApp';
-import { createDayLook } from '../src/shared/DayLook';
 import { createSeeThroughUniforms } from '../src/map/SeeThroughShader';
+import { createDayLook } from '../src/shared/DayLook';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 interface RenderingLightingAccess {
@@ -23,6 +23,7 @@ interface RenderingLightingAccess {
     getCenterX: () => number;
     getCenterY: () => number;
     getHeight: () => number;
+    isSpawnZooming?: () => boolean;
   } | null;
   spriteRenderer: { setTimeOfDay: (t: string) => void } | null;
   chunkRenderer: { setTimeOfDay: (t: string) => void } | null;
@@ -41,14 +42,31 @@ interface RenderingLightingAccess {
   nightStrength: number;
   graphicsFeatures: { crows: boolean; pigeons: boolean; windowGlow: boolean; heightHaze: boolean };
   renderScene: () => void;
-  triggerPostFxShock: (x: number, y: number, z: number, cls: 'EXPLODE_NORMAL' | 'EXPLODE_LARGE', lx: number, ly: number) => void;
-  applyNightTuning: (t: { windowSpill: number; shopFront: number; ambient: number; exposure: number; fog: number }) => void;
+  triggerPostFxShock: (
+    x: number,
+    y: number,
+    z: number,
+    cls: 'EXPLODE_NORMAL' | 'EXPLODE_LARGE',
+    lx: number,
+    ly: number,
+  ) => void;
+  applyNightTuning: (t: {
+    windowSpill: number;
+    shopFront: number;
+    ambient: number;
+    exposure: number;
+    fog: number;
+  }) => void;
   updateDayCycle: (dt: number) => void;
   applyDayBlend: (force: boolean) => void;
   mountCrows: (worldGroup: THREE.Group, seed: number) => void;
   updateNightLights: (local: unknown) => void;
   updateHeightHaze: () => void;
-  updateV3SeeThrough: (head: THREE.Vector3, screen: { x: number; y: number; depth: number; resX: number; resY: number }, rawDt: number) => void;
+  updateV3SeeThrough: (
+    head: THREE.Vector3,
+    screen: { x: number; y: number; depth: number; resX: number; resY: number },
+    rawDt: number,
+  ) => void;
 }
 
 /**
@@ -180,6 +198,7 @@ describe('GameApp の描画・昼夜サイクル・ライティング・透視�
       getCenterX: vi.fn(() => 5),
       getCenterY: vi.fn(() => 6),
       getHeight: vi.fn(() => 30),
+      isSpawnZooming: vi.fn(() => false),
     };
 
     const poolUpdate = vi.fn();
@@ -202,11 +221,7 @@ describe('GameApp の描画・昼夜サイクル・ライティング・透視�
     app.v3WorldGroup = new THREE.Group();
     app.v3SeeThrough = createSeeThroughUniforms();
     app.v3OcclusionTimer = 0.01;
-    app.updateV3SeeThrough(
-      new THREE.Vector3(0, 1, 0),
-      { x: 0.5, y: 0.5, depth: 10, resX: 800, resY: 600 },
-      0.05,
-    );
+    app.updateV3SeeThrough(new THREE.Vector3(0, 1, 0), { x: 0.5, y: 0.5, depth: 10, resX: 800, resY: 600 }, 0.05);
     expect(app.v3OcclusionTimer).toBeGreaterThan(0.01);
   });
 });

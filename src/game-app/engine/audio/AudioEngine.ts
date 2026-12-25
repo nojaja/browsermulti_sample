@@ -1,5 +1,6 @@
 import type { PedestrianSignalAudioMode } from '../../../domain/road/signalTiming';
 import { VEHICLES, type VehicleCategory, type WeaponId } from '../../game/constants';
+import { type AirExhaustKind, computeAirBrakeGain, playAirExhaust } from './AirBrakeAudio';
 import { AUDIO_ASSET_PATHS, isLazyAudioKey, RADIO_STATIONS, type RadioStation } from './audioConfig';
 import {
   computePedestrianSignalGain,
@@ -7,213 +8,52 @@ import {
   type PedestrianSignalAudioInput,
   PedestrianSignalScheduler,
 } from './PedestrianSignalAudio';
-import { computeTrainChimeGain, TrainChimeSynth } from './TrainChimeAudio';
+import {
+  createProceduralHornBuffer,
+  createSeamlessRadioStaticBuffer,
+  createWhiteNoiseBuffer,
+} from './ProceduralBuffers';
+import {
+  computeBrakeSkidParams,
+  computeEnginePitchAndCutoff,
+  computeRocketLoopGain,
+  computeScreamGain,
+  type EngineGear,
+  type EngineProfile,
+  type EngineUpdateExtras,
+  getEngineSoundProfile,
+} from './SoundModel';
+import {
+  computeTrainChimeGain,
+  TRAIN_CHIME_START_DISTANCE,
+  type TrainChimePlayback,
+  TrainChimeSynth,
+} from './TrainChimeAudio';
+import { TrainRunSynth } from './TrainRunAudio';
+import type { TrainRunPlayback } from './TrainRunModel';
+import type { VehicleEnginePlayback } from './VehicleEngineMix';
 
 export { AUDIO_ASSET_PATHS, RADIO_STATIONS, type RadioStation };
-
-export type EngineProfile = 'sedan' | 'sports' | 'truck' | 'emergency';
+export {
+  type BlownStateSource,
+  computeEnginePitchAndCutoff,
+  computeRocketLoopGain,
+  computeScreamGain,
+  computeSpatialAttenuationAndPan,
+  type EngineGear,
+  type EngineProfile,
+  type EngineUpdateExtras,
+  getEngineSoundProfile,
+  getHornSoundProfile,
+  isPlayerBlownAirborne,
+} from './SoundModel';
 
 /** 選局ノイズの効果音アセットキー */
 const SFX_RADIO_STATIC = 'sfx/radio_static';
-
-/**
- * エンジン音プロファイル判定
- *
- * 車両カテゴリに応じたエンジン音プロファイル（セダン・スポーツ・トラック・緊急車両）を返す。
- * 車両ごとに専用音源を用意せず4系統のプロファイルに集約してメモリとアセット数を抑えるため。
- * @param category 車両カテゴリ
- * @returns エンジン音プロファイル
- */
-export function getEngineSoundProfile(category?: VehicleCategory): EngineProfile {
-  if (!category) return 'sedan';
-  return VEHICLES[category]?.engineSound ?? 'sedan';
-}
-
-/**
- * クラクション音プロファイル判定
- *
- * 車両カテゴリが大型車系であれば低音トラックホーン、それ以外は乗用車ホーンを返す。
- * 大型車と普通車で聴覚的な存在感を区別するため。
- * @param category 車両カテゴリ
- * @returns クラクション種別（'car' または 'truck'）
- */
-export function getHornSoundProfile(category?: VehicleCategory): 'car' | 'truck' {
-  if (!category) return 'car';
-  return VEHICLES[category]?.hornSound ?? 'car';
-}
-
-/**
- * 空間音響減衰・定位算出
- *
- * 音源とリスナーの相対座標から距離減衰係数とステレオパン（-0.85..0.85）を算出する。
- * 画面外の接近車両や電車の方向・距離を直感的に音で伝えるため。
- * @param dx X 方向相対距離（メートル）
- * @param dy Y 方向相対距離（メートル）
- * @param maxDistance 最大可聴距離（メートル）
- * @returns 距離・減衰率・ステレオパン値
- */
-export function computeSpatialAttenuationAndPan(
-  dx: number,
-  dy: number,
-  maxDistance: number,
-): { distance: number; attenuation: number; pan: number } {
-  const distance = Math.hypot(dx, dy);
-  const attenuation = maxDistance > 0 ? Math.max(0, 1 - distance / maxDistance) : 0;
-  const pan = Math.max(-0.85, Math.min(0.85, dx / 25));
-  return { distance, attenuation, pan };
-}
-
-/** ロケット飛行音: 最大音量と聞こえる距離 [m]（shadow_sfx_and_casual_controls_spec §2.2） */
-const ROCKET_LOOP_GAIN = 0.32;
-const ROCKET_LOOP_MAX_DISTANCE = 80;
-/** 吹き飛び悲鳴: 最大音量と聞こえる距離 [m] */
-const SCREAM_GAIN = 0.5;
-const SCREAM_MAX_DISTANCE = 60;
+/** 拳銃の発砲音のアセットキー */
+const SHOT_PISTOL_KEY = 'sfx/shot_pistol';
 /** 試合開始の拍手の音量 */
 const APPLAUSE_GAIN = 0.4;
-/** ゲストで吹き飛びとみなす、ダウン中の地面からの高さ [m] */
-const BLOWN_AIRBORNE_HEIGHT = 1.2;
-
-/**
- * ロケット飛行音の音量（最も近い飛行中のロケットまでの距離で直線減衰。80m 以上は 0）
- * @param distance 距離 [m]
- * @returns 音量
- */
-export function computeRocketLoopGain(distance: number): number {
-  if (!Number.isFinite(distance) || distance >= ROCKET_LOOP_MAX_DISTANCE) return 0;
-  return ROCKET_LOOP_GAIN * (1 - Math.max(0, distance) / ROCKET_LOOP_MAX_DISTANCE);
-}
-
-/**
- * 吹き飛び悲鳴の音量（距離で直線減衰。60m 以上は 0）
- * @param distance 距離 [m]
- * @returns 音量
- */
-export function computeScreamGain(distance: number): number {
-  if (!Number.isFinite(distance) || distance >= SCREAM_MAX_DISTANCE) return 0;
-  return SCREAM_GAIN * (1 - Math.max(0, distance) / SCREAM_MAX_DISTANCE);
-}
-
-/** 吹き飛び判定に使うプレイヤーの状態 */
-export interface BlownStateSource {
-  pendingExplosionKill: unknown;
-  downed: boolean;
-  z: number;
-}
-
-/**
- * 爆発で吹き飛んでいる最中か（ホスト・ソロは pendingExplosionKill、ゲストは同期されないためダウン中かつ地面から 1.2m 以上）
- * @param p プレイヤーの状態
- * @param groundZ 足元の地面の高さ
- * @returns 吹き飛び中なら true
- */
-export function isPlayerBlownAirborne(p: BlownStateSource, groundZ: number): boolean {
-  if (p.pendingExplosionKill) return true;
-  return p.downed && p.z > groundZ + BLOWN_AIRBORNE_HEIGHT;
-}
-
-const PROFILE_PITCH_MULT: Record<EngineProfile, number> = {
-  sports: 1.25,
-  truck: 0.72,
-  emergency: 1.08,
-  sedan: 1.0,
-};
-
-/** 車両エンジンのギア段数 */
-export type EngineGear = 1 | 2 | 3;
-
-const GEAR_BASE_PITCH: Record<EngineGear, number> = {
-  1: 46,
-  2: 60,
-  3: 76,
-};
-
-const SHOT_PISTOL_KEY = 'sfx/shot_pistol';
-
-/** 車両エンジンの追加状態（滞空・スロットル・ブレーキ・横滑り等） */
-export interface EngineUpdateExtras {
-  airborne?: boolean;
-  throttleActive?: boolean;
-  braking?: boolean;
-  handbraking?: boolean;
-  drifting?: boolean;
-  skidding?: boolean;
-  latSpeed?: number;
-  maxSpeed?: number;
-}
-
-/**
- * エンジン音ピッチ・カットオフ算出
- *
- * 車両速度・ギア段数・カテゴリからエンジン音の周波数・ローパスカットオフ・再生速度を算出する。
- * 加速やシフトチェンジに連動した自然なエンジン音のうねりを表現するため。
- * @param speedMetersPerSec 車両速度（m/s）
- * @param gear 現在のギア段数（1..3）
- * @param category 車両カテゴリ
- * @param maxSpeedScale スケール基準最高速度（m/s、省略時は 36）
- * @param airborneBoost 滞空時の負荷抜け高回転ブースト (0..1)
- * @returns 発振周波数・フィルタカットオフ・再生倍率
- */
-export function computeEnginePitchAndCutoff(
-  speedMetersPerSec: number,
-  gear: EngineGear,
-  category?: VehicleCategory,
-  maxSpeedScale = 36,
-  airborneBoost = 0,
-): { pitchHz: number; cutoffHz: number; playbackRate: number } {
-  const cap = Math.max(36, maxSpeedScale) * (1 + airborneBoost * 0.45);
-  const spd = Math.max(0, Math.min(cap, speedMetersPerSec));
-  const profile = getEngineSoundProfile(category);
-  const profileMult = PROFILE_PITCH_MULT[profile];
-  const gearBase = GEAR_BASE_PITCH[gear];
-  const pitchHz = (gearBase + spd * 2.6) * profileMult * (1 + airborneBoost * 0.2);
-  const cutoffHz = (280 + spd * 45 + gear * 90) * (profile === 'truck' ? 0.78 : 1.0) * (1 + airborneBoost * 0.25);
-  const baseRate = 0.75 + (gear - 1) * 0.22 + (spd / 36) * 0.95 + airborneBoost * 0.45;
-  const profileRateMult = profile === 'truck' ? 0.78 : 1.0;
-  const playbackRate = Math.max(0.55, Math.min(2.95, baseRate * profileRateMult));
-  return { pitchHz, cutoffHz, playbackRate };
-}
-
-/**
- * ブレーキ・スキッド音のゲインおよびフィルタ周波数を算出する
- * @param speedMetersPerSec 車速（m/s）
- * @param extras 追加車両状態
- * @returns ノイズゲイン・スキールゲイン・フィルタ周波数・スキール周波数
- */
-function computeBrakeSkidParams(
-  speedMetersPerSec: number,
-  extras?: EngineUpdateExtras,
-): {
-  targetGain: number;
-  squealGain: number;
-  filterHz: number;
-  squealHz: number;
-  formantBHz: number;
-  formantAQ: number;
-  formantBQ: number;
-} {
-  const lat = extras?.latSpeed ?? 0;
-  const slip = Math.min(
-    1,
-    lat / 8 + (extras?.drifting || extras?.handbraking ? 0.55 : 0) + (extras?.braking ? 0.4 : 0),
-  );
-  const spdFactor = Math.min(1, speedMetersPerSec / 10);
-  const targetGain = Math.min(0.42, (0.2 + slip * 0.28) * spdFactor);
-  const allowSqueal = Boolean(
-    extras?.drifting || extras?.handbraking || (extras?.braking && speedMetersPerSec > 8.0) || lat >= 5.5,
-  );
-  const squealGain = allowSqueal ? Math.min(0.24, (0.09 + slip * 0.16) * spdFactor) : 0;
-  const squealHz = 780 + Math.min(500, slip * 280 + speedMetersPerSec * 7 + lat * 16);
-  return {
-    targetGain,
-    squealGain,
-    filterHz: 380 + Math.min(300, speedMetersPerSec * 8 + lat * 14),
-    squealHz,
-    formantBHz: squealHz * 1.92,
-    formantAQ: 4.2 + slip * 4.8,
-    formantBQ: 5.5 + slip * 5.5,
-  };
-}
 
 /** カーラジオ背景ホワイトノイズのゲイン */
 const RADIO_NOISE_GAIN = 0.012;
@@ -294,16 +134,20 @@ export class AudioEngine {
   private radioStaticBuffer: AudioBuffer | null = null;
   /** 車両 BGM のループ（曲ごと） */
   private vehicleMusicLoops = new Map<string, LoopHandle>();
+  /** 自車以外のエンジン音（車両 ID ごと） */
+  private otherEngineLoops = new Map<string, LoopHandle>();
   private radioNoiseSource: AudioBufferSourceNode | null = null;
   private radioNoiseGain: GainNode | null = null;
   private menuBgmLoop: LoopHandle | null = null;
   private ambienceLoop: LoopHandle | null = null;
   private sirenLoop: LoopHandle | null = null;
   private hornLoop: LoopHandle | null = null;
-  private trainLoop: LoopHandle | null = null;
+  private trainRunSynth: TrainRunSynth | null = null;
   private pedSignalSynth: Koito1015SynthEngine | null = null;
   private pedSignalScheduler: PedestrianSignalScheduler | null = null;
   private trainChimeSynth: TrainChimeSynth | null = null;
+  /** 電車の音のうち、先に作っておく処理の残り（電車のいるマップで始める） */
+  private trainPrepareSteps: Array<() => void> | null = null;
   private rocketLoop: LoopHandle | null = null;
 
   private volume = 0.6;
@@ -338,15 +182,23 @@ export class AudioEngine {
   }
 
   /**
+   * 止められた音の再開
+   * @remarks 電話・画面の切り替えなどでブラウザや OS が止めた AudioContext を再開する。まだ一度も鳴らしていなければ何もしない。
+   */
+  resumeIfStopped(): void {
+    if (!this.ctx || this.ctx.state === 'running' || document.hidden) return;
+    // 操作が必要な環境では失敗するが、次の操作の unlock で再開する
+    this.ctx.resume().catch(() => undefined);
+  }
+
+  /**
    * AudioSession 種別設定
    * @remarks iOS 等の navigator.audioSession が利用可能な場合に ambient モードへ設定し、マナーモード時は消音されるようにする。
    */
   private configureAudioSession(): void {
     try {
-      const nav = typeof navigator !== 'undefined' ? (navigator as { audioSession?: { type?: string } }) : undefined;
-      if (nav?.audioSession && nav.audioSession.type !== 'ambient') {
-        nav.audioSession.type = 'ambient';
-      }
+      const { audioSession } = navigator as { audioSession?: { type?: string } };
+      if (audioSession && audioSession.type !== 'ambient') audioSession.type = 'ambient';
     } catch {
       // ignore unsupported audioSession
     }
@@ -374,7 +226,7 @@ export class AudioEngine {
     this.seGain = this.ctx.createGain();
     this.seGain.gain.value = this.seVolume;
     this.seGain.connect(this.masterGain);
-    this.noiseBuffer = this.createWhiteNoiseBuffer(this.ctx, 2.0);
+    this.noiseBuffer = createWhiteNoiseBuffer(this.ctx, 2.0);
   }
 
   /**
@@ -403,9 +255,8 @@ export class AudioEngine {
    * @returns 読み込み試行完了時に解決する Promise
    */
   async preloadAssets(): Promise<void> {
-    if (!this.ctx || typeof fetch === 'undefined') return;
-    const keys = Object.keys(AUDIO_ASSET_PATHS).filter((key) => !isLazyAudioKey(key));
-    await Promise.allSettled(keys.map((key) => this.loadBuffer(key)));
+    if (!this.ctx) return;
+    await this.preloadNonBgmAssets();
     if (this.menuBgmDesired && !this.menuBgmLoop) {
       this.startMenuBgm();
     }
@@ -417,7 +268,6 @@ export class AudioEngine {
    * @returns 読み込み試行完了時に解決する Promise
    */
   async preloadNonBgmAssets(): Promise<void> {
-    if (typeof fetch === 'undefined') return;
     const keys = Object.keys(AUDIO_ASSET_PATHS).filter((key) => !isLazyAudioKey(key));
     await Promise.allSettled(
       keys.map(async (key) => {
@@ -439,7 +289,7 @@ export class AudioEngine {
     const cached = this.rawAudioCache.get(key);
     if (cached) return cached;
     const urlOrUrls = AUDIO_ASSET_PATHS[key];
-    if (!urlOrUrls || typeof fetch === 'undefined') return null;
+    if (!urlOrUrls) return null;
     const candidates = Array.isArray(urlOrUrls) ? urlOrUrls : [urlOrUrls];
     for (const url of candidates) {
       try {
@@ -449,7 +299,7 @@ export class AudioEngine {
         this.rawAudioCache.set(key, arr);
         return arr;
       } catch {
-        // 次の候補フォーマットを試行
+        // 次の候補フォーマットを試行（fetch の無い環境もここで失敗扱いになる）
       }
     }
     return null;
@@ -591,9 +441,6 @@ export class AudioEngine {
    * @returns 現在のラジオ局定義
    */
   getCurrentStation(): RadioStation {
-    if (RADIO_STATIONS.length === 0) {
-      return { id: 'off', name: 'RADIO OFF', tempoBpm: 0, notesHz: [] };
-    }
     const idx = Math.max(0, Math.min(this.stationIndex, RADIO_STATIONS.length - 1));
     return RADIO_STATIONS[idx];
   }
@@ -634,7 +481,6 @@ export class AudioEngine {
    * @returns 切り替え後のラジオ局定義
    */
   cycleRadioStation(): RadioStation {
-    if (RADIO_STATIONS.length === 0) return this.getCurrentStation();
     return this.applyRadioStationChange((this.stationIndex + 1) % RADIO_STATIONS.length, true);
   }
 
@@ -657,6 +503,16 @@ export class AudioEngine {
   }
 
   /**
+   * RADIO OFF（先頭の局）を除く局から、ランダムに 1 局の番号を選ぶ
+   * @param rng 乱数生成関数
+   * @returns 局インデックス
+   */
+  private pickPlayableStationIndex(rng: () => number): number {
+    const playableCount = RADIO_STATIONS.length - 1;
+    return 1 + (Math.floor(rng() * playableCount) % playableCount);
+  }
+
+  /**
    * ランダムラジオ局選択
    *
    * RADIO OFF を除く再生可能な局からランダムに1局を選んで切り替える。
@@ -665,10 +521,7 @@ export class AudioEngine {
    * @returns 選択されたラジオ局定義
    */
   selectRandomRadioStation(rng: () => number = Math.random): RadioStation {
-    const playableCount = RADIO_STATIONS.length - 1;
-    if (playableCount <= 0) return this.getCurrentStation();
-    const index = 1 + (Math.floor(rng() * playableCount) % playableCount);
-    return this.applyRadioStationChange(index, false);
+    return this.applyRadioStationChange(this.pickPlayableStationIndex(rng), false);
   }
 
   /**
@@ -695,14 +548,12 @@ export class AudioEngine {
       return this.getCurrentStation();
     }
 
-    const playableCount = RADIO_STATIONS.length - 1;
-    if (playableCount <= 0) return this.getCurrentStation();
-    const index = 1 + (Math.floor(rng() * playableCount) % playableCount);
+    const index = this.pickPlayableStationIndex(rng);
     const st = RADIO_STATIONS[index];
     const buf = st.assetKey ? this.buffers.get(st.assetKey) : undefined;
     const duration = buf && buf.duration > 0 ? buf.duration : 120;
     const startSec = rng() * duration;
-    const startStep = st.notesHz.length > 0 ? Math.floor(rng() * st.notesHz.length) % st.notesHz.length : 0;
+    const startStep = Math.floor(rng() * st.notesHz.length);
 
     this.stationIndex = index;
     this.radioPositionSec = startSec;
@@ -1006,6 +857,10 @@ export class AudioEngine {
       this.stopRadioLoop();
       return;
     }
+    if (this.isSilentEngineCategory(category)) {
+      this.stopEngineNodes();
+      return;
+    }
 
     const profile = getEngineSoundProfile(category);
     if (this.engineProfile !== profile) {
@@ -1030,6 +885,29 @@ export class AudioEngine {
       maxScale,
       airborneBoost,
     );
+    this.applyEngineAudioParams(pitchHz, cutoffHz, playbackRate, gainScale);
+    this.updateBrakeSkidAudio(speedMetersPerSec, extras);
+    this.syncCarRadio(dt);
+  }
+
+  /**
+   * 電動モーター等の静音車両カテゴリかどうかを返す
+   * @param category 車両カテゴリ
+   * @returns 静音車両なら true
+   */
+  private isSilentEngineCategory(category?: VehicleCategory): boolean {
+    return Boolean(category && VEHICLES[category]?.silentEngine);
+  }
+
+  /**
+   * エンジン音源ノードの周波数・フィルタ・音量を反映する
+   * @param pitchHz 発振周波数
+   * @param cutoffHz ローパスカットオフ周波数
+   * @param playbackRate 再生倍率
+   * @param gainScale 音量倍率
+   */
+  private applyEngineAudioParams(pitchHz: number, cutoffHz: number, playbackRate: number, gainScale: number): void {
+    if (!this.ctx) return;
     if (this.engineBufSource) {
       this.engineBufSource.playbackRate.setTargetAtTime(playbackRate, this.ctx.currentTime, 0.05);
     } else if (this.engineOsc) {
@@ -1040,10 +918,13 @@ export class AudioEngine {
       const baseGain = this.engineBufSource ? 0.16 : 0.06;
       this.engineGain.gain.setTargetAtTime(baseGain * gainScale, this.ctx.currentTime, 0.05);
     }
+  }
 
-    this.updateBrakeSkidAudio(speedMetersPerSec, extras);
-
-    // カーラジオ（ラジオ再生が許可された車両に乗車中のみ。専用 BGM 車両では enterVehicleRadio されない）
+  /**
+   * 乗車中車両のカーラジオ再生状態を同期する
+   * @param dt 経過秒
+   */
+  private syncCarRadio(dt: number): void {
     if (this.activeVehicleId) {
       this.updateCarRadio(dt);
     } else {
@@ -1234,7 +1115,7 @@ export class AudioEngine {
   /**
    * 空間環境音・サイレン・列車音更新
    *
-   * 都市環境音・近接サイレン・車両クラクション・山手線電車走行音の空間音響を更新する。
+   * 都市環境音・近接サイレン・車両クラクション・電車の走行音の空間音響を更新する。
    * リスナー周囲の交通状況と緊急車両の接近を立体音響でリアルタイムに表現するため。
    * @param params 空間音響更新パラメータ
    * @param params.inGame ゲームプレイ中フラグ
@@ -1245,10 +1126,9 @@ export class AudioEngine {
    * @param params.hornProfile クラクション音プロファイル
    * @param params.hornDistance クラクション音源距離（メートル）
    * @param params.hornPan クラクションステレオパン（-1..1）
-   * @param params.trainActive 山手線列車アクティブフラグ
-   * @param params.trainSpeed 山手線列車速度（m/s）
-   * @param params.trainDistance 山手線列車距離（メートル）
+   * @param params.train 最も近い電車（無ければ null）
    * @param params.vehicleMusic 周囲の車両 BGM（曲ごとに最も大きく聞こえる車両の音量・ステレオパン）
+   * @param params.otherEngines 自車以外の車両のエンジン音
    * @param params.rocketDistance 最寄り飛行中ロケット弾距離（メートル）
    * @param params.rocketPan 最寄り飛行中ロケット弾ステレオパン（-1..1）
    * @param params.pedSignal 最寄り歩行者用音響信号の状態
@@ -1262,10 +1142,9 @@ export class AudioEngine {
     hornProfile?: 'car' | 'truck';
     hornDistance?: number;
     hornPan?: number;
-    trainActive: boolean;
-    trainSpeed: number;
-    trainDistance: number;
+    train?: TrainRunPlayback | null;
     vehicleMusic?: ReadonlyArray<VehicleMusicPlayback>;
+    otherEngines?: ReadonlyArray<VehicleEnginePlayback>;
     rocketDistance?: number;
     rocketPan?: number;
     pedSignal?: PedestrianSignalAudioInput;
@@ -1278,7 +1157,7 @@ export class AudioEngine {
 
     this.updateCityAmbienceLoop(params.inVehicle);
     this.updateSirenLoop(params.sirenType, params.sirenDistance);
-    this.updateTrainLoop(params.trainActive, params.trainSpeed, params.trainDistance);
+    this.updateTrainRun(params.train ?? null);
     this.updateHornLoop(
       params.hornActive ?? false,
       params.hornProfile ?? 'car',
@@ -1286,6 +1165,7 @@ export class AudioEngine {
       params.hornPan ?? 0,
     );
     this.updateVehicleMusicLoops(params.vehicleMusic ?? []);
+    this.updateOtherEngineLoops(params.otherEngines ?? []);
     this.updateRocketLoop(params.rocketDistance ?? Number.POSITIVE_INFINITY, params.rocketPan ?? 0);
     if (params.pedSignal) {
       this.updatePedestrianSignalAudio(
@@ -1319,34 +1199,37 @@ export class AudioEngine {
   }
 
   /**
-   * 電車チャイム／発車メロディを距離減衰付きで再生する共通ヘルパー
+   * 電車チャイム／発車メロディを距離減衰付きで再生する共通ヘルパー（再生中の距離の変化は戻り値で伝える）
    * @param kind 種別（approach: ATOS / departure: JRE-IKST-010-01）
    * @param distance 電車または駅までの距離 [m]
+   * @returns 再生中の音（鳴らさない場合は null）
    */
-  private playTrainChime(kind: 'approach' | 'departure', distance: number): void {
-    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
-    if (!this.trainChimeSynth) {
-      this.trainChimeSynth = new TrainChimeSynth(this.ctx, this.seGain ?? this.masterGain);
-    }
+  private playTrainChime(kind: 'approach' | 'departure', distance: number): TrainChimePlayback | null {
+    if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return null;
+    if (distance > TRAIN_CHIME_START_DISTANCE) return null;
+    this.trainChimeSynth ??= new TrainChimeSynth(this.ctx, this.seGain ?? this.masterGain);
     const gain = computeTrainChimeGain(distance);
-    if (kind === 'approach') this.trainChimeSynth.playApproachChime(gain);
-    else this.trainChimeSynth.playDepartureMelody(gain);
+    return kind === 'approach'
+      ? this.trainChimeSynth.playApproachChime(gain)
+      : this.trainChimeSynth.playDepartureMelody(gain);
   }
 
   /**
    * 電車到着前の ATOS 型接近チャイムを距離減衰付きで再生する
    * @param distance 電車または到着駅までの距離 [m]
+   * @returns 再生中の音（鳴らさない場合は null）
    */
-  playTrainApproachChime(distance: number): void {
-    this.playTrainChime('approach', distance);
+  playTrainApproachChime(distance: number): TrainChimePlayback | null {
+    return this.playTrainChime('approach', distance);
   }
 
   /**
    * 電車発車時の JRE-IKST-010-01 発車メロディを距離減衰付きで再生する
    * @param distance 電車または発車駅までの距離 [m]
+   * @returns 再生中の音（鳴らさない場合は null）
    */
-  playTrainDepartureMelody(distance: number): void {
-    this.playTrainChime('departure', distance);
+  playTrainDepartureMelody(distance: number): TrainChimePlayback | null {
+    return this.playTrainChime('departure', distance);
   }
 
   /**
@@ -1391,15 +1274,45 @@ export class AudioEngine {
   }
 
   /**
-   * 再生対象から外れた車両 BGM ループを停止する
-   * @param wanted 再生継続する曲キーの集合
+   * 再生対象から外れたループを停止する
+   * @param loops キーごとのループ
+   * @param wanted 再生を続けるキーの集合
    */
-  private stopUnusedVehicleMusicLoops(wanted: Set<string>): void {
-    for (const [track, handle] of this.vehicleMusicLoops) {
-      if (wanted.has(track)) continue;
+  private stopUnusedLoops(loops: Map<string, LoopHandle>, wanted: Set<string>): void {
+    for (const [key, handle] of loops) {
+      if (wanted.has(key)) continue;
       this.stopLoopHandle(handle);
-      this.vehicleMusicLoops.delete(track);
+      loops.delete(key);
     }
+  }
+
+  /**
+   * 自車以外の車両のエンジン音を、車両ごとのループで鳴らす（一覧から外れた車両の音は止める）
+   * @param list 車両ごとの音量・ステレオパン・再生速度
+   */
+  private updateOtherEngineLoops(list: ReadonlyArray<VehicleEnginePlayback>): void {
+    this.stopUnusedLoops(this.otherEngineLoops, new Set(list.map((e) => e.vehicleId)));
+    for (const [i, e] of list.entries()) this.syncOtherEngineLoop(e, i);
+  }
+
+  /**
+   * 自車以外の車両 1 台のエンジン音を同期・開始する
+   * @param e 音量・ステレオパン・再生速度
+   * @param index 一覧での順番（同じ音源の車両が同時に鳴り始めても波形が重ならないよう、開始位置をずらす）
+   */
+  private syncOtherEngineLoop(e: VehicleEnginePlayback, index: number): void {
+    const key = `sfx/engine_${e.profile}`;
+    const buf = this.buffers.get(key) ?? this.buffers.get('sfx/engine_sedan');
+    if (!this.ctx || !buf) return;
+    let handle = this.otherEngineLoops.get(e.vehicleId);
+    if (handle) {
+      this.syncLoopHandle(handle, key, buf, e.gain, 0.08, e.pan);
+    } else {
+      const offsetSec = ((index * 0.37) % 1) * buf.duration;
+      handle = this.startSimpleLoop(key, buf, e.gain, e.pan, undefined, offsetSec);
+      this.otherEngineLoops.set(e.vehicleId, handle);
+    }
+    handle.source.playbackRate.setTargetAtTime(e.playbackRate, this.ctx.currentTime, 0.08);
   }
 
   /**
@@ -1428,7 +1341,7 @@ export class AudioEngine {
    * @param list 曲ごとの音量・ステレオパン
    */
   private updateVehicleMusicLoops(list: ReadonlyArray<VehicleMusicPlayback>): void {
-    this.stopUnusedVehicleMusicLoops(new Set(list.map((m) => m.track)));
+    this.stopUnusedLoops(this.vehicleMusicLoops, new Set(list.map((m) => m.track)));
     for (const m of list) {
       this.syncVehicleMusicLoop(m);
     }
@@ -1471,22 +1384,47 @@ export class AudioEngine {
   }
 
   /**
-   * 山手線電車走行音ループ更新
-   * @param trainActive 電車稼働フラグ
-   * @param trainSpeed 電車速度（m/s）
-   * @param trainDistance 電車までの距離（m）
-   * @remarks 速度と距離に応じた電車走行音のゲインを更新または停止する。
+   * 電車の走行音・加速音・ブレーキ音の更新
+   * @param train 最も近い電車（無ければ null）
    */
-  private updateTrainLoop(trainActive: boolean, trainSpeed: number, trainDistance: number): void {
-    if (!trainActive || trainSpeed <= 0.5 || trainDistance >= 70) {
-      this.trainLoop = this.clearLoopHandle(this.trainLoop);
-      return;
+  private updateTrainRun(train: TrainRunPlayback | null): void {
+    if (train && !this.trainRunSynth && this.ctx && this.masterGain && this.noiseBuffer) {
+      this.trainRunSynth = new TrainRunSynth(this.ctx, this.seGain ?? this.masterGain, this.noiseBuffer);
     }
-    const key = 'sfx/train_loop';
-    const buf = this.buffers.get(key);
-    if (!buf) return;
-    const gainVal = Math.max(0, 1 - trainDistance / 70) * 0.24 * Math.min(1, trainSpeed / 12);
-    this.trainLoop = this.syncLoopHandle(this.trainLoop, key, buf, gainVal, 0.1);
+    if (train) this.prepareTrainSounds();
+    this.trainRunSynth?.update(train);
+  }
+
+  /**
+   * 電車が近づいた瞬間・駅の音が鳴る瞬間に画面が止まらないよう、重い波形を 1 フレームに 1 つずつ先に作る
+   */
+  private prepareTrainSounds(): void {
+    if (!this.trainRunSynth || !this.ctx || !this.masterGain) return;
+    if (!this.trainPrepareSteps) {
+      this.trainChimeSynth ??= new TrainChimeSynth(this.ctx, this.seGain ?? this.masterGain);
+      this.trainPrepareSteps = [...this.trainRunSynth.prepareSteps(), ...this.trainChimeSynth.prepareSteps()];
+    }
+    this.trainPrepareSteps.shift()?.();
+  }
+
+  /**
+   * バス・トラックの空気ブレーキのエア排気音を、距離で減衰させて 1 回鳴らす
+   * @param kind 排気の種類
+   * @param distance 車両までの距離 [m]
+   * @param pan ステレオパン（-1..1）
+   */
+  playVehicleAirBrake(kind: AirExhaustKind, distance: number, pan: number): void {
+    const volume = computeAirBrakeGain(distance);
+    if (!this.ctx || !this.masterGain || !this.noiseBuffer || volume <= 0) return;
+    const output = this.seGain ?? this.masterGain;
+    let destination: AudioNode = output;
+    if (typeof this.ctx.createStereoPanner === 'function') {
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.value = pan;
+      panner.connect(output);
+      destination = panner;
+    }
+    playAirExhaust({ ctx: this.ctx, noise: this.noiseBuffer, destination }, kind, volume);
   }
 
   /**
@@ -1498,12 +1436,12 @@ export class AudioEngine {
    * @remarks 距離減衰とステレオパンニングを適用してクラクション音を更新または停止する。
    */
   private updateHornLoop(active: boolean, profile: 'car' | 'truck', distance: number, pan: number): void {
-    if (!active || distance >= 55) {
+    if (!this.ctx || !active || distance >= 55) {
       this.hornLoop = this.clearLoopHandle(this.hornLoop);
       return;
     }
     const key = profile === 'truck' ? 'sfx/horn_truck' : 'sfx/horn_car';
-    const buf = this.buffers.get(key) ?? this.createProceduralHornBuffer(profile);
+    const buf = this.buffers.get(key) ?? createProceduralHornBuffer(this.ctx, profile);
     const gainVal = Math.max(0, 1 - distance / 55) * 0.28;
     const panVal = Math.max(-0.85, Math.min(0.85, pan));
     this.hornLoop = this.syncLoopHandle(this.hornLoop, key, buf, gainVal, 0.04, panVal);
@@ -1607,7 +1545,7 @@ export class AudioEngine {
   private startRadioStaticLoop(): void {
     if (this.radioStaticLoop || !this.ctx || !this.masterGain) return;
     if (!this.radioStaticBuffer) {
-      this.radioStaticBuffer = this.createSeamlessRadioStaticBuffer(this.ctx, 3.0);
+      this.radioStaticBuffer = createSeamlessRadioStaticBuffer(this.ctx, 3.0);
     }
     const src = this.ctx.createBufferSource();
     src.buffer = this.radioStaticBuffer;
@@ -1624,40 +1562,6 @@ export class AudioEngine {
       .connect(this.bgmGain ?? this.masterGain);
     src.start();
     this.radioStaticLoop = { key: 'procedural/radio_static_loop', source: src, gain: g, filter: bp };
-  }
-
-  /**
-   * シームレスにループ可能なラジオ選局待ちノイズバッファを生成する
-   * @param ctx AudioContext インスタンス
-   * @param durationSec バッファ長（秒）
-   * @returns ループ継ぎ目にクリックや周期的うねりのないピンクノイズ AudioBuffer
-   */
-  private createSeamlessRadioStaticBuffer(ctx: AudioContext, durationSec: number): AudioBuffer {
-    const length = Math.max(256, Math.floor(ctx.sampleRate * durationSec));
-    const fadeLen = Math.min(Math.floor(ctx.sampleRate * 0.08), Math.floor(length / 4));
-    const raw = new Float32Array(length + fadeLen);
-    // Paul Kellet のピンクノイズ近似で耳障りな高域を抑えた自然な砂嵐音を生成
-    let b0 = 0;
-    let b1 = 0;
-    let b2 = 0;
-    for (let i = 0; i < raw.length; i++) {
-      const white = Math.random() * 2 - 1;
-      b0 = 0.99765 * b0 + white * 0.099046;
-      b1 = 0.963 * b1 + white * 0.2965164;
-      b2 = 0.57 * b2 + white * 1.0526913;
-      raw[i] = (b0 + b1 + b2 + white * 0.1848) * 0.14;
-    }
-    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < length; i++) {
-      if (i < fadeLen) {
-        const t = i / fadeLen;
-        data[i] = raw[i] * Math.sin(t * Math.PI * 0.5) + raw[length + i] * Math.cos(t * Math.PI * 0.5);
-      } else {
-        data[i] = raw[i];
-      }
-    }
-    return buffer;
   }
 
   /**
@@ -1824,53 +1728,6 @@ export class AudioEngine {
   }
 
   /**
-   * ホワイトノイズバッファ生成
-   *
-   * 指定秒数分の一様乱数サンプルを格納したモノラル AudioBuffer を生成する。
-   * ラジオの雑音やノイズ系フォールバック効果音で共有利用するため。
-   * @param ctx AudioContext インスタンス
-   * @param durationSec バッファ長（秒）
-   * @returns 生成されたホワイトノイズ AudioBuffer
-   */
-  private createWhiteNoiseBuffer(ctx: AudioContext, durationSec: number): AudioBuffer {
-    const length = Math.floor(ctx.sampleRate * durationSec);
-    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < length; i++) {
-      data[i] = Math.random() * 2 - 1;
-    }
-    return buffer;
-  }
-
-  /**
-   * プロシージャルクラクションバッファ生成
-   *
-   * 乗用車またはトラック向けの2和音サイン波をシームレスループ可能な周期で合成する。
-   * 外部クラクション音源が未ロードでも途切れのないホーン音を鳴らすため。
-   * @param profile クラクション音プロファイル（'car' または 'truck'）
-   * @returns ループ再生用 AudioBuffer
-   */
-  private createProceduralHornBuffer(profile: 'car' | 'truck'): AudioBuffer {
-    const ctx = this.ctx;
-    if (!ctx) throw new Error('AudioContext is not initialized');
-    const durationSec = 0.2;
-    const len = Math.floor(ctx.sampleRate * durationSec);
-    const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    const baseA = profile === 'truck' ? 185 : 415;
-    const baseB = profile === 'truck' ? 233 : 523;
-    const freqA = Math.max(1, Math.round(baseA * durationSec)) / durationSec;
-    const freqB = Math.max(1, Math.round(baseB * durationSec)) / durationSec;
-    for (let i = 0; i < len; i++) {
-      const t = i / ctx.sampleRate;
-      const pA = 2 * Math.PI * freqA * t;
-      const pB = 2 * Math.PI * freqB * t;
-      data[i] = (Math.sin(pA) * 0.5 + Math.sin(pB) * 0.45) * 0.45;
-    }
-    return buffer;
-  }
-
-  /**
    * 単純ループチャンネル開始
    *
    * 指定バッファをゲインおよび任意のステレオパンナー経由でループ再生しハンドルを返す。
@@ -2031,12 +1888,12 @@ export class AudioEngine {
     this.sirenLoop = null;
     this.stopLoopHandle(this.hornLoop);
     this.hornLoop = null;
-    this.stopLoopHandle(this.trainLoop);
-    this.trainLoop = null;
+    this.trainRunSynth?.stop();
     this.stopLoopHandle(this.rocketLoop);
     this.rocketLoop = null;
     for (const handle of this.vehicleMusicLoops.values()) this.stopLoopHandle(handle);
     this.vehicleMusicLoops.clear();
+    this.stopUnusedLoops(this.otherEngineLoops, new Set());
     this.pedSignalScheduler?.reset();
   }
 }

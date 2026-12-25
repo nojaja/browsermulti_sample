@@ -1,4 +1,5 @@
 import { isVehicleBurningOut } from '../../../../domain/vfx/vehicleDamageVfx';
+import type { NpcPedestrianActor as NpcPedestrian } from '../../CharacterActor';
 import {
   AMBULANCE_APPROACH_SLOW_DISTANCE,
   AMBULANCE_STOP_DISTANCE,
@@ -7,11 +8,12 @@ import {
   PARAMEDIC_REVIVE_INTERVAL_SEC,
 } from '../../config/npcConfig';
 import { type WeaponId } from '../../constants';
+import { nearestPopulationAnchor, type WorldObserver } from '../../PopulationAnchors';
 import { steerNpcByFrontWheel } from '../../systems/vehicle/FrontWheelSteering';
+import { beginEnter, beginExit } from '../../systems/vehicle/VehicleBoarding';
 import { TransitVehicle } from '../../VehicleActor';
 import type {
   INpcVehicleManager as NpcVehicleManager,
-  PlayerEntity,
   VehicleActor,
   IWorldState as WorldState,
 } from '../../WorldTypes';
@@ -53,6 +55,8 @@ function getActiveThiefRoute(
   return route && route.length > 0 ? route : null;
 }
 
+/** 複数の乗客が順に乗り込む間隔（秒） */
+const PASSENGER_BOARD_INTERVAL_SEC = 0.3;
 /** 矢印タイルで始めた旋回を続ける最長時間（秒）。回避などで中断した旋回を後から再開しないための期限 */
 const TILE_TURN_MAX_SEC = 2.0;
 /** この向きの差 [rad] 以下なら曲がり終えた（曲がる必要がない）とみなす */
@@ -217,7 +221,7 @@ export class TrafficDriving {
       const ped = this.findNearbyBoardableCivilian(v.x, v.y, 6.5);
       if (!ped) break;
       v.passengersCount += 1;
-      ped.alive = false;
+      this.boardPassenger(ped, v, boarded * PASSENGER_BOARD_INTERVAL_SEC);
       boarded += 1;
     }
     return boarded;
@@ -308,23 +312,12 @@ export class TrafficDriving {
   private updateLeavingSceneVehicle(v: VehicleActor, dt: number): void {
     v.sirenActive = false;
     v.braking = false;
-    let nearestPlayer: PlayerEntity | null = null;
-    let minDistSq = Number.POSITIVE_INFINITY;
-    for (const p of this.world.players.values()) {
-      if (!p.alive) continue;
-      const dx = p.x - v.x;
-      const dy = p.y - v.y;
-      const dSq = dx * dx + dy * dy;
-      if (dSq < minDistSq) {
-        minDistSq = dSq;
-        nearestPlayer = p;
-      }
-    }
+    const nearestPlayer = nearestPopulationAnchor(this.world, v.x, v.y);
     if (!nearestPlayer) {
       this.world.vehicles.delete(v.id);
       return;
     }
-    if (this.shouldDespawnLeavingVehicle(v, Math.sqrt(minDistSq), dt)) {
+    if (this.shouldDespawnLeavingVehicle(v, Math.hypot(nearestPlayer.x - v.x, nearestPlayer.y - v.y), dt)) {
       this.leavingSceneTimers.delete(v);
       this.world.vehicles.delete(v.id);
       return;
@@ -335,10 +328,10 @@ export class TrafficDriving {
   /**
    * 撤収中の緊急車両を前方回避・車線優先で離脱走行させる
    * @param v - 緊急車両
-   * @param nearestPlayer - 最寄りの生存プレイヤー
+   * @param nearestPlayer - 最寄りの生存プレイヤー（または観測点）
    * @param dt - 経過時間（秒）
    */
-  private steerLeavingSceneVehicle(v: VehicleActor, nearestPlayer: PlayerEntity, dt: number): void {
+  private steerLeavingSceneVehicle(v: VehicleActor, nearestPlayer: WorldObserver, dt: number): void {
     if (v.category === 'ambulance' && this.avoidance.hasActorAhead(v)) {
       applyBrakingStop(v, dt);
       return;
@@ -541,6 +534,7 @@ export class TrafficDriving {
       ped.state = state;
       ped.timer = timer;
       ped.sourceVehicleId = v.id;
+      beginExit(this.world, ped, v, { side: sideOffset > 0 ? 1 : -1, hurried: true });
       // 生成直後の歩行者は目標を持たないため、現場の指定が無ければ未設定のままになる
       ped.targetX = targetX;
       ped.targetY = targetY;
@@ -1151,8 +1145,19 @@ export class TrafficDriving {
     const ped = this.findNearbyBoardableCivilian(v.x, v.y, 6.0);
     if (ped) {
       v.passengersCount += 1;
-      ped.alive = false;
+      this.boardPassenger(ped, v);
     }
+  }
+
+  /**
+   * 市民を乗客として乗り込ませる（扉の前に立てなければその場で乗ったことにする）
+   * @param ped - 乗る市民
+   * @param v - 対象車両
+   * @param delaySec - 乗り込み始めるまでの待ち時間（秒）
+   */
+  private boardPassenger(ped: NpcPedestrian, v: VehicleActor, delaySec = 0): void {
+    const opts = { asPassenger: true, autonomous: true, side: -1, delaySec } as const;
+    if (!beginEnter(this.world, ped, v, opts)) ped.alive = false;
   }
 
   /**
@@ -1169,7 +1174,7 @@ export class TrafficDriving {
       if (ped) {
         v.passengersCount = 1;
         v.taxiFareTimer = 5.0;
-        ped.alive = false;
+        this.boardPassenger(ped, v);
       }
       return;
     }
@@ -1194,7 +1199,7 @@ export class TrafficDriving {
    */
   private findNearbyBoardableCivilian(x: number, y: number, maxDist: number) {
     for (const ped of this.manager.pedestrians) {
-      if (!ped.alive || ped.role !== 'civilian' || ped.downed) continue;
+      if (!ped.alive || ped.role !== 'civilian' || ped.downed || ped.boarding) continue;
       if (Math.hypot(ped.x - x, ped.y - y) < maxDist) {
         return ped;
       }

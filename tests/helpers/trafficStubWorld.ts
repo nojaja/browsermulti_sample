@@ -54,6 +54,7 @@ export class TrafficStubWorld {
   /** 全プレイヤーの視界外とみなす点の判定（既定は常に視界外） */
   outsideVisibilityAt: (x: number, y: number) => boolean = vi.fn(() => true);
   readonly isPointBlocked = vi.fn((x: number, y: number, _r?: number, _z?: number) => this.blockedAt(x, y));
+  readonly getGroundElevationAt = vi.fn((_x: number, _y: number, _z?: number) => 0);
   readonly isOutsideAllPlayersVisibility = vi.fn((x: number, y: number) => this.outsideVisibilityAt(x, y));
 
   /**

@@ -1,4 +1,6 @@
-import { isWorldPointBlockedByGraph, resolveWorldObjects } from '../domain/index';
+import { resolveWorldObjects } from '../domain/index';
+import { edgeStationSpans, platformArea } from '../domain/rail/railStations';
+import { evaluateEdgeCenterline, pointAtDistance, polylineLength } from '../domain/road/centerline';
 import {
   CHUNK_METERS,
   getPlayableWorldBounds,
@@ -8,6 +10,7 @@ import {
   TERRAIN_CELL_METERS,
   TERRAIN_CELLS_PER_CHUNK,
 } from '../domain/schema/mapSchema';
+import { isRiverEdge, riverWidthOf } from '../domain/water/riverNetwork';
 import {
   EDGE_KIND_COLORS,
   type EditorLayer,
@@ -27,6 +30,7 @@ import {
   NEW_EDGE_ROAD_PROFILE,
 } from './GraphEditOps';
 import { OBJECT_KIND_META } from './objectKindMeta';
+import { tileBlockMaskOf } from './tileBlockMask';
 
 const PROFILE_PX_WIDTH: Record<RoadProfileId, number> = {
   R1_1L: 3.5,
@@ -49,7 +53,7 @@ export type EditorDragMode =
   | 'tile_circle'
   | 'elev_brush';
 
-export type EditorSubTool = 'select' | 'draw';
+export type EditorSubTool = 'select' | 'draw' | 'cut';
 
 /** 2D 描画 1 フレーム分の入力 */
 export interface Editor2DFrame {
@@ -122,6 +126,7 @@ export function drawEditor2D(frame: Editor2DFrame): void {
   drawDragPreview(dc);
   // ペン / 円錐(楕円)・矩形ブラシのサイズカーソル表示
   if (dc.subTool === 'draw') drawBrushCursor(dc);
+  if (dc.subTool === 'cut') drawCutMark(dc);
 }
 
 /**
@@ -193,6 +198,39 @@ function drawChunkBiomes(dc: DrawContext): void {
   }
 }
 
+/** 描く範囲のマスの番号（両端を含む） */
+interface CellWindow {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+/**
+ * 処理名: 画面に入るマスの範囲
+ *
+ * 処理概要:
+ * 画面の四隅を含むマスの範囲を求める。枠線の太さが画面にかかるマスも残すため、外側へ 1 マス広げる
+ *
+ * 実装理由:
+ * 大きなマップを拡大して編集するとき、見えないマスの描画を省くため
+ * @param dc 描画コンテキスト
+ * @param size マスの一辺 [m]
+ * @param cols マスの列数
+ * @param rows マスの行数
+ * @returns マスの範囲（画面に入るマスが無ければ空の範囲）
+ */
+function visibleCells(dc: DrawContext, size: number, cols: number, rows: number): CellWindow {
+  const halfW = (dc.width * 0.5) / dc.zoom;
+  const halfH = (dc.height * 0.5) / dc.zoom;
+  return {
+    x0: Math.max(0, Math.floor((dc.camX - halfW) / size) - 1),
+    x1: Math.min(cols - 1, Math.floor((dc.camX + halfW) / size) + 1),
+    y0: Math.max(0, Math.floor((dc.camY - halfH) / size) - 1),
+    y1: Math.min(rows - 1, Math.floor((dc.camY + halfH) / size) + 1),
+  };
+}
+
 /**
  * 処理名: 標高セル描画
  * @param dc 描画コンテキスト
@@ -202,8 +240,9 @@ function drawElevationCells(dc: DrawContext): void {
   const cols = p.spec.chunksX * TERRAIN_CELLS_PER_CHUNK;
   const rows = p.spec.chunksY * TERRAIN_CELLS_PER_CHUNK;
   const cellPx = TERRAIN_CELL_METERS * zoom;
-  for (let ry = 0; ry < rows; ry++) {
-    for (let rx = 0; rx < cols; rx++) {
+  const view = visibleCells(dc, TERRAIN_CELL_METERS, cols, rows);
+  for (let ry = view.y0; ry <= view.y1; ry++) {
+    for (let rx = view.x0; rx <= view.x1; rx++) {
       const cell = p.terrainCells[ry * cols + rx];
       const [sx, sy] = dc.toScreen(rx * TERRAIN_CELL_METERS, ry * TERRAIN_CELL_METERS);
       ctx.fillStyle = elevationToGrayscaleCss(cell?.z ?? 0);
@@ -221,15 +260,16 @@ function drawElevationCells(dc: DrawContext): void {
  * @param dc 描画コンテキスト
  */
 function drawTileRoles(dc: DrawContext): void {
-  const { ctx, project: p, layerCtrl, zoom } = dc;
+  const { ctx, layerCtrl, zoom } = dc;
   const blockPx = PLACEMENT_BLOCK_METERS * zoom;
-  const nodeMap = new Map(p.nodes.map((n) => [n.id, n]));
-  for (let by = 0; by < layerCtrl.getTileRows(); by++) {
-    for (let bx = 0; bx < layerCtrl.getTileCols(); bx++) {
-      const wx = (bx + 0.5) * PLACEMENT_BLOCK_METERS;
-      const wy = (by + 0.5) * PLACEMENT_BLOCK_METERS;
+  const cols = layerCtrl.getTileCols();
+  const rows = layerCtrl.getTileRows();
+  const mask = tileBlockMaskOf(dc.project, cols, rows);
+  const view = visibleCells(dc, PLACEMENT_BLOCK_METERS, cols, rows);
+  for (let by = view.y0; by <= view.y1; by++) {
+    for (let bx = view.x0; bx <= view.x1; bx++) {
       const [sx, sy] = dc.toScreen(bx * PLACEMENT_BLOCK_METERS, by * PLACEMENT_BLOCK_METERS);
-      if (!isWorldPointBlockedByGraph(p, nodeMap, wx, wy).blocked) {
+      if (!mask.isBlocked(bx, by)) {
         ctx.fillStyle = TILE_ROLE_COLORS[layerCtrl.getTileRoleAt(bx, by)];
         ctx.globalAlpha = 0.55;
         ctx.fillRect(sx, sy, blockPx, blockPx);
@@ -321,10 +361,6 @@ function drawGraph(dc: DrawContext): void {
 }
 
 /**
- * 処理名: ノード描画
- * @param dc 描画コンテキスト
- */
-/**
  * 処理名: ノード表示色決定
  * @param node ノード
  * @param isHovered ホバー中か
@@ -371,13 +407,6 @@ function drawNodes(dc: DrawContext): void {
 }
 
 /**
- * 処理名: エッジ 1 本の描画
- * @param dc 描画コンテキスト
- * @param edge エッジ
- * @param a 始点ノード
- * @param b 終点ノード
- */
-/**
  * 処理名: エッジ操作点群の描画
  * @param dc 描画コンテキスト
  * @param edge エッジ
@@ -422,10 +451,62 @@ function drawEdge(
   const isHovered = dc.hoverTarget?.kind === 'edge' && dc.hoverTarget.id === edge.id;
   const baseColor = isHovered ? HOVER_COLOR : EDGE_KIND_COLORS[fromSchemaEdgeKind(edge.kind)];
   ctx.strokeStyle = isSelectedEdge ? SELECTED_COLOR : baseColor;
-  ctx.lineWidth = Math.max(2, PROFILE_PX_WIDTH[edge.roadProfile] * dc.zoom) + (isSelectedEdge || isHovered ? 4 : 0);
+  ctx.lineWidth = Math.max(2, edgeWidthMeters(edge) * dc.zoom) + (isSelectedEdge || isHovered ? 4 : 0);
   strokeConnector(dc, edge.geometryType, a, b, edge.controlPoints);
-  if (edge.roadProfile === 'R1_1L') drawOnewayArrow(dc, edge, a, b);
+  drawStationName(dc, edge, a, b);
+  if (edge.roadProfile === 'R1_1L' && !isRiverEdge(edge)) drawOnewayArrow(dc, edge, a, b);
   if (dc.activeLayer === 'graph') drawEdgeHandles(dc, edge, a, b, isSelectedEdge);
+}
+
+/**
+ * 処理名: ハサミで切る位置の印（×）の描画
+ * @param dc 描画コンテキスト
+ */
+function drawCutMark(dc: DrawContext): void {
+  if (!dc.hoverTarget) return;
+  const { ctx } = dc;
+  const [x, y] = dc.toScreen(dc.hoverTarget.x, dc.hoverTarget.y);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (const side of [1, -1]) {
+    ctx.moveTo(x - 8, y - 8 * side);
+    ctx.lineTo(x + 8, y + 8 * side);
+  }
+  ctx.stroke();
+}
+
+/**
+ * 処理名: 線の幅
+ * @param edge エッジ
+ * @returns 幅 [m]（川は川幅、駅はホームまでの幅）
+ */
+function edgeWidthMeters(edge: MapProject['edges'][number]): number {
+  if (isRiverEdge(edge)) return riverWidthOf(edge);
+  const [station] = edgeStationSpans(edge, []);
+  return station ? platformArea(station).halfWidth * 2 : PROFILE_PX_WIDTH[edge.roadProfile];
+}
+
+/**
+ * 処理名: 駅名の描画
+ * @param dc 描画コンテキスト
+ * @param edge エッジ（駅の線でなければ描かない）
+ * @param a 始点ノード
+ * @param b 終点ノード
+ */
+function drawStationName(
+  dc: DrawContext,
+  edge: MapProject['edges'][number],
+  a: MapProject['nodes'][number],
+  b: MapProject['nodes'][number],
+): void {
+  const { ctx } = dc;
+  for (const { name, pts } of edgeStationSpans(edge, evaluateEdgeCenterline(edge, a, b))) {
+    const [x, y] = dc.toScreen(...pointAtDistance(pts, polylineLength(pts) / 2).point);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.fillText(`${name}駅`, x + 8, y - 8);
+  }
 }
 
 /**
@@ -645,45 +726,60 @@ function drawDragPreview(dc: DrawContext): void {
 }
 
 /**
+ * 処理名: 標高ブラシの範囲描画（楕円ブラシは円、それ以外はセル範囲の矩形）
+ * @param dc 描画コンテキスト
+ */
+function drawElevationBrush(dc: DrawContext): void {
+  const { ctx, layerCtrl, zoom } = dc;
+  ctx.strokeStyle = SELECTED_COLOR;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  if (layerCtrl.getElevationBrushShape() === 'ellipse') {
+    const [hx, hy] = dc.toScreen(dc.hoverWx, dc.hoverWy);
+    ctx.arc(hx, hy, layerCtrl.getElevationBrushRadiusMeters() * zoom, 0, Math.PI * 2);
+  } else {
+    const bounds = layerCtrl.getElevationRectGridBounds(dc.hoverWx, dc.hoverWy);
+    const [rx0, ry0] = dc.toScreen(bounds.minRx * TERRAIN_CELL_METERS, bounds.minRy * TERRAIN_CELL_METERS);
+    const wPx = (bounds.maxRx - bounds.minRx + 1) * TERRAIN_CELL_METERS * zoom;
+    const hPx = (bounds.maxRy - bounds.minRy + 1) * TERRAIN_CELL_METERS * zoom;
+    ctx.rect(rx0, ry0, wPx, hPx);
+  }
+  ctx.stroke();
+}
+
+/**
+ * 処理名: ペンの範囲描画
+ * @param dc 描画コンテキスト
+ * @param radiusMeters ペンの半径 [m]
+ * @param minPx 画面上の半径の下限 [px]
+ */
+function drawPenCircle(dc: DrawContext, radiusMeters: number, minPx: number): void {
+  const { ctx } = dc;
+  const [hx, hy] = dc.toScreen(dc.hoverWx, dc.hoverWy);
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(hx, hy, Math.max(minPx, radiusMeters * dc.zoom), 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+/**
  * 処理名: ブラシカーソル描画
  *
  * 処理概要:
- * 標高層では楕円（半径）または矩形（セル範囲）、タイル層のペンでは円でブラシ範囲を描く
+ * 標高層では楕円（半径）または矩形（セル範囲）、チャンク層・タイル層のペンでは円でブラシ範囲を描く
  *
  * 実装理由:
  * 描画ツールの影響範囲をクリック前に確認できるようにするため
  * @param dc 描画コンテキスト
  */
 function drawBrushCursor(dc: DrawContext): void {
-  const { ctx, layerCtrl, zoom } = dc;
-  const [hx, hy] = dc.toScreen(dc.hoverWx, dc.hoverWy);
-  if (dc.activeLayer === 'elevation') {
-    ctx.strokeStyle = SELECTED_COLOR;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    if (layerCtrl.getElevationBrushShape() === 'ellipse') {
-      ctx.arc(hx, hy, layerCtrl.getElevationBrushRadiusMeters() * zoom, 0, Math.PI * 2);
-    } else {
-      const bounds = layerCtrl.getElevationRectGridBounds(dc.hoverWx, dc.hoverWy);
-      const [rx0, ry0] = dc.toScreen(bounds.minRx * TERRAIN_CELL_METERS, bounds.minRy * TERRAIN_CELL_METERS);
-      const wPx = (bounds.maxRx - bounds.minRx + 1) * TERRAIN_CELL_METERS * zoom;
-      const hPx = (bounds.maxRy - bounds.minRy + 1) * TERRAIN_CELL_METERS * zoom;
-      ctx.rect(rx0, ry0, wPx, hPx);
-    }
-    ctx.stroke();
-  } else if (dc.activeLayer === 'chunk' && layerCtrl.getChunkBrushMode() === 'pen') {
-    const rPx = (layerCtrl.getChunkBrushRadius() - 0.5) * CHUNK_METERS * zoom;
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(hx, hy, Math.max(8, rPx), 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (dc.activeLayer === 'tile' && layerCtrl.getTileBrushMode() === 'pen') {
-    const rPx = (layerCtrl.getTileBrushRadius() - 0.5) * PLACEMENT_BLOCK_METERS * zoom;
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(hx, hy, Math.max(4, rPx), 0, Math.PI * 2);
-    ctx.stroke();
+  const { activeLayer, layerCtrl } = dc;
+  if (activeLayer === 'elevation') {
+    drawElevationBrush(dc);
+  } else if (activeLayer === 'chunk' && layerCtrl.getChunkBrushMode() === 'pen') {
+    drawPenCircle(dc, (layerCtrl.getChunkBrushRadius() - 0.5) * CHUNK_METERS, 8);
+  } else if (activeLayer === 'tile' && layerCtrl.getTileBrushMode() === 'pen') {
+    drawPenCircle(dc, (layerCtrl.getTileBrushRadius() - 0.5) * PLACEMENT_BLOCK_METERS, 4);
   }
 }

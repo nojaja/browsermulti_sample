@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { getProjectTerrainSurface } from '../../domain/road/roadCorridor';
 import { CHUNK_METERS, type MapProject } from '../../domain/schema/mapSchema';
 import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
+import { updateGiantVisions } from '../../map/GiantVisionMesh';
 import { addPreviewLights } from '../../map/PreviewLights';
 import { createPreviewSeeThrough } from '../../map/PreviewSeeThrough';
 import { loadEditorDraftFromIndexedDb, RegionStreamManager, receiveEditorPreviewSync } from '../../map/V3RuntimeBridge';
@@ -12,6 +13,7 @@ import {
   updateWorldLightUniforms,
   type WorldLightOptions,
 } from '../../map/WorldLightShader';
+import { BackgroundFrames } from './BackgroundFrames';
 
 /**
  * 実ゲームプレビューが利用するカメラリグの契約
@@ -23,6 +25,8 @@ export interface PreviewCameraRigPort {
   setCenter(x: number, y: number): void;
   focusOn(x: number, y: number): void;
   getHeight(): number;
+  /** 自由俯瞰系のモードか（X-Ray を使わない） */
+  isFreeView(): boolean;
   getDragScale(): number;
   zoom(deltaY: number): void;
   resize(width: number, height: number): void;
@@ -35,6 +39,13 @@ export interface PreviewPostFxPort {
   update(dt: number, camera: THREE.Camera): void;
   render(scene: THREE.Object3D, camera: THREE.Camera): void;
   triggerShock(worldX: number, worldY: number, height: number, strength: number): void;
+}
+
+/** 実ゲームプレビューの Mob（プレイヤー以外の NPC 車両・歩行者・列車） */
+export interface PreviewMobsPort {
+  attach(scene: THREE.Scene, worldGroup: THREE.Group): void;
+  update(dt: number, focus: { x: number; y: number }, cloudTime: number): void;
+  dispose(): void;
 }
 
 /** 実ゲームプレビュー起動オプション */
@@ -50,7 +61,14 @@ export interface V3PreviewOptions {
   /** シーン構築の描画機能（任意。map レイヤーは engine の機能フラグへ依存できないため、エントリポイントから注入する） */
   sceneOptions?: Pick<
     PopulateV3SceneOptions,
-    'footprintAo' | 'roadSurface' | 'rooftop' | 'glassGlare' | 'parkTrees' | 'streetDressing' | 'japaneseSignals'
+    | 'footprintAo'
+    | 'roadSurface'
+    | 'rooftop'
+    | 'glassGlare'
+    | 'parkTrees'
+    | 'streetDressing'
+    | 'japaneseSignals'
+    | 'crowRoosts'
   >;
   /** 雲の影・木漏れ日（任意。visual_update_daytime_tokyo_spec §7.1・§7.2） */
   worldLight?: WorldLightOptions;
@@ -61,6 +79,8 @@ export interface V3PreviewOptions {
   setupScene?: (renderer: THREE.WebGLRenderer, scene: THREE.Scene) => { updateHaze(cameraDistance: number): void };
   /** ポストエフェクトを作る（任意。無効・非対応なら null を返し、シーンを直接描く） */
   createPostFx?: (renderer: THREE.WebGLRenderer) => PreviewPostFxPort | null;
+  /** マップの Mob を作る（任意。省略時は出さない） */
+  createMobs?: (project: MapProject) => PreviewMobsPort;
 }
 
 /**
@@ -154,16 +174,25 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
    */
   const groundAt = (x: number, y: number): number => surface?.meshHeightAt(x, y) ?? 0;
   const bufSize = new THREE.Vector2();
+  let mobs: PreviewMobsPort | null = null;
+  let buildSeq = 0;
   /**
    * プレビューシーン再構築
    * @param project 描画対象のマッププロジェクト
    * @returns 構築完了を待つ Promise
    */
   const rebuildScene = async (project: MapProject) => {
+    const seq = ++buildSeq;
+    // 古いマップの Mob を、作り直し中の新しいマップの上で動かさない
+    mobs?.dispose();
+    mobs = null;
     await populateV3SceneGroup(worldGroup, project, { includePickupMarkers: true, ...options.sceneOptions });
     surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : null;
     if (options.worldLight) applyWorldLightToGroup(worldGroup, getWorldLightUniforms(), options.worldLight);
     seeThrough.attach(worldGroup);
+    if (seq !== buildSeq) return;
+    mobs = options.createMobs?.(project) ?? null;
+    mobs?.attach(scene, worldGroup);
   };
 
   const initialDraft = await loadEditorDraftFromIndexedDb();
@@ -197,14 +226,45 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
     rig.resize(window.innerWidth, window.innerHeight);
   });
 
+  /**
+   * See-Through の更新（自由俯瞰では自機を追わないため使わない）
+   * @param camera 描画カメラ
+   * @param x 注視点 X
+   * @param y 注視点 Y
+   * @param dt 経過時間 [秒]
+   */
+  const updateSeeThrough = (camera: THREE.Camera, x: number, y: number, dt: number) => {
+    if (rig.isFreeView()) {
+      seeThrough.disable();
+      return;
+    }
+    renderer.getDrawingBufferSize(bufSize);
+    seeThrough.update(camera, worldGroup, { x, y, z: groundAt(x, y) }, { w: bufSize.x, h: bufSize.y }, dt);
+  };
+
   let lastTime = performance.now();
   let worldLightTime = 0;
-  /** フレーム更新（入力反映・カメラ更新・HUD 更新・描画） */
-  const animate = () => {
+  /**
+   * 前のフレームからの経過時間を求め、時刻を進める
+   * @returns 経過時間 [ms]
+   */
+  const advanceClock = (): number => {
     const now = performance.now();
     const dtMs = Math.max(0.5, now - lastTime);
-    const dt = Math.min(0.1, Math.max(0, dtMs / 1000));
     lastTime = now;
+    return dtMs;
+  };
+  // 画面が隠れている間は、描画を省いて Mob と音だけを進める
+  const backgroundFrames = new BackgroundFrames(() => {
+    const dt = Math.min(0.1, advanceClock() / 1000);
+    worldLightTime += dt;
+    mobs?.update(dt, rig.getCenter(), worldLightTime);
+  });
+  /** フレーム更新（入力反映・カメラ更新・HUD 更新・描画） */
+  const animate = () => {
+    backgroundFrames.noteFrame();
+    const dtMs = advanceClock();
+    const dt = Math.min(0.1, dtMs / 1000);
     fpsOverlay?.update(dtMs);
     const moveX = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
     const moveY = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0);
@@ -213,18 +273,13 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
     worldLightTime += dt;
     // プレビューは昼固定（雲の影は最大の強さ）
     updateWorldLightUniforms(getWorldLightUniforms(), worldLightTime, 1);
+    updateGiantVisions(worldLightTime);
 
     const { x: camX, y: camY } = rig.getCenter();
     const camera = rig.getCamera();
     camera.updateMatrixWorld(true);
-    renderer.getDrawingBufferSize(bufSize);
-    seeThrough.update(
-      camera,
-      worldGroup,
-      { x: camX, y: camY, z: groundAt(camX, camY) },
-      { w: bufSize.x, h: bufSize.y },
-      dt,
-    );
+    updateSeeThrough(camera, camX, camY, dt);
+    mobs?.update(dt, { x: camX, y: camY }, worldLightTime);
     streamer.updatePlayerPosition(camX, camY);
     const cx = Math.floor(camX / CHUNK_METERS);
     const cy = Math.floor(camY / CHUNK_METERS);

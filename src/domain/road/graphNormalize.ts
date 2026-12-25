@@ -1,12 +1,15 @@
+import { type Bounds, boundsOverlap, pointsBounds } from '../math/bounds';
+import { segmentProjectionT } from '../math/scalar';
+import { networkKind } from '../rail/railEdge';
 import type { MapEdge, MapNode } from '../schema/mapSchema';
-import { adaptiveBezierParams, quadraticBezierPoint, type Vec2 } from './centerline';
+import { lerp, type ParamPoint, sampleSpline, type Vec2 } from './centerline';
 
 /** ノード無しで交差する 2 エッジ */
 export interface EdgeCrossing {
   edgeA: string;
   edgeB: string;
   point: Vec2;
-  /** 分割位置のパラメータ（spline は t、折れ線は「区間番号 + 区間内比率」） */
+  /** 分割位置のパラメータ（「区間番号 + 区間内比率」。spline の区間内比率はベジェの t） */
   paramA: number;
   paramB: number;
 }
@@ -22,23 +25,24 @@ export interface CrossingOptions {
 const ENDPOINT_TOLERANCE = 1;
 /** 同一エッジ組の交点をまとめる距離（m） */
 const DUPLICATE_TOLERANCE = 1;
-const MAX_SPLITS = 1000;
-
-interface ParamPoint {
-  p: Vec2;
-  param: number;
-}
 
 interface SampledEdge {
   e: MapEdge;
   a: MapNode;
   b: MapNode;
   pts: ParamPoint[];
-  box: [number, number, number, number];
+  box: Bounds;
+}
+
+/** 交差と、交差する 2 エッジ */
+interface SampledCrossing {
+  A: SampledEdge;
+  B: SampledEdge;
+  crossing: EdgeCrossing;
 }
 
 /**
- * 分割用の生形状サンプル（角丸め前の折れ線、spline は t 付きの適応分割）
+ * 分割用の生形状サンプル（角丸め前の折れ線、spline は描画と同じ適応分割）
  * @param edge エッジ
  * @param a 始点ノード
  * @param b 終点ノード
@@ -49,8 +53,7 @@ function rawSamples(edge: MapEdge, a: MapNode, b: MapNode): ParamPoint[] {
   const pb: Vec2 = [b.x, b.y];
   const controlPoints = edge.controlPoints ?? [];
   if (edge.geometryType === 'spline' && controlPoints.length > 0) {
-    const c: Vec2 = [controlPoints[0][0], controlPoints[0][1]];
-    return adaptiveBezierParams(pa, c, pb).map((t) => ({ p: quadraticBezierPoint(pa, c, pb, t), param: t }));
+    return sampleSpline(pa, controlPoints, pb);
   }
   const raw: Vec2[] = [pa, ...controlPoints.map((p): Vec2 => [p[0], p[1]]), pb];
   return raw.map((p, i) => ({ p, param: i }));
@@ -63,7 +66,7 @@ function rawSamples(edge: MapEdge, a: MapNode, b: MapNode): ParamPoint[] {
  * @returns 同一平面なら true
  */
 function samePlane(a: MapEdge, b: MapEdge): boolean {
-  if (a.kind !== b.kind || a.elevationMode !== b.elevationMode) return false;
+  if (networkKind(a.kind) !== networkKind(b.kind) || a.elevationMode !== b.elevationMode) return false;
   if (a.elevationMode === 'custom') return Math.abs((a.customHeightMeters ?? 0) - (b.customHeightMeters ?? 0)) < 0.5;
   return true;
 }
@@ -82,9 +85,7 @@ function sampleEdges(nodes: MapNode[], edges: MapEdge[]): SampledEdge[] {
     const b = nodeMap.get(e.to);
     if (!a || !b || e.from === e.to) continue;
     const pts = rawSamples(e, a, b);
-    const xs = pts.map((q) => q.p[0]);
-    const ys = pts.map((q) => q.p[1]);
-    out.push({ e, a, b, pts, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
+    out.push({ e, a, b, pts, box: pointsBounds(pts.map((q) => q.p)) });
   }
   return out;
 }
@@ -105,7 +106,7 @@ function isCandidatePair(
 ): boolean {
   if (only && !only.has(A.e.id) && !only.has(B.e.id)) return false;
   if (pairFilter ? !pairFilter(A.e, B.e) : !samePlane(A.e, B.e)) return false;
-  return !(A.box[0] > B.box[2] || B.box[0] > A.box[2] || A.box[1] > B.box[3] || B.box[1] > A.box[3]);
+  return boundsOverlap(A.box, B.box);
 }
 
 /**
@@ -165,15 +166,30 @@ function crossingsBetween(A: SampledEdge, B: SampledEdge): EdgeCrossing[] {
  */
 export function findEdgeCrossings(nodes: MapNode[], edges: MapEdge[], options: CrossingOptions = {}): EdgeCrossing[] {
   const only = options.edgeIds ? new Set(options.edgeIds) : null;
+  return findSampledCrossings(nodes, edges, only, options.pairFilter).map((c) => c.crossing);
+}
+
+/**
+ * 交差するエッジ組を、エッジと端点を付けて列挙する
+ * @param nodes ノード
+ * @param edges エッジ
+ * @param only 対象エッジの絞り込み
+ * @param pairFilter ペア絞り込み条件（省略時は samePlane）
+ * @returns 交差一覧（エッジの並び順）
+ */
+function findSampledCrossings(
+  nodes: MapNode[],
+  edges: MapEdge[],
+  only: Set<string> | null,
+  pairFilter?: CrossingOptions['pairFilter'],
+): SampledCrossing[] {
   const items = sampleEdges(nodes, edges);
-  const out: EdgeCrossing[] = [];
-  for (let i = 0; i < items.length; i++) {
-    for (let j = i + 1; j < items.length; j++) {
-      if (isCandidatePair(items[i], items[j], only, options.pairFilter))
-        out.push(...crossingsBetween(items[i], items[j]));
-    }
-  }
-  return out;
+  return items.flatMap((A, i) =>
+    items
+      .slice(i + 1)
+      .filter((B) => isCandidatePair(A, B, only, pairFilter))
+      .flatMap((B) => crossingsBetween(A, B).map((crossing) => ({ A, B, crossing }))),
+  );
 }
 
 /**
@@ -183,12 +199,16 @@ export function findEdgeCrossings(nodes: MapNode[], edges: MapEdge[], options: C
  * @param firstPlain 基準 ID が未使用ならそのまま使うか（false なら常に連番を付ける）
  * @returns 一意な ID
  */
-function uniqueId(base: string, used: Set<string>, firstPlain: boolean): string {
+export function uniqueId(base: string, used: ReadonlySet<string>, firstPlain: boolean): string {
   if (firstPlain && !used.has(base)) return base;
-  for (let n = 1; ; n++) {
-    const id = firstPlain ? `${base}_${n}` : `${base}${n}`;
-    if (!used.has(id)) return id;
+  const prefix = firstPlain ? `${base}_` : base;
+  // 使用済みの数だけ試せば必ず空きが見つかる
+  let n = 1;
+  for (const _ of used) {
+    if (!used.has(`${prefix}${n}`)) break;
+    n++;
   }
+  return `${prefix}${n}`;
 }
 
 /**
@@ -212,16 +232,14 @@ function splitEdge(
 ): [MapEdge, MapEdge] {
   if (edge.geometryType === 'spline' && edge.controlPoints.length === 1) {
     const [cx, cy] = edge.controlPoints[0];
-    const t = Math.min(1, Math.max(0, param));
-    const c1: [number, number] = [a.x + (cx - a.x) * t, a.y + (cy - a.y) * t];
-    const c2: [number, number] = [cx + (b.x - cx) * t, cy + (b.y - cy) * t];
+    const c1: [number, number] = [a.x + (cx - a.x) * param, a.y + (cy - a.y) * param];
+    const c2: [number, number] = [cx + (b.x - cx) * param, cy + (b.y - cy) * param];
     return [
       { ...edge, to: mid.id, controlPoints: [c1] },
       { ...edge, id: secondId, from: mid.id, controlPoints: [c2] },
     ];
   }
-  const k = Math.max(0, Math.min(edge.controlPoints.length, Math.round(param * edge.controlPoints.length)));
-  const splitIndex = edge.geometryType === 'spline' ? k : Math.floor(param);
+  const splitIndex = edge.geometryType === 'spline' ? Math.round(param) : Math.floor(param);
   return [
     {
       ...edge,
@@ -246,54 +264,72 @@ function splitEdge(
  * @returns 標高
  */
 function zAt(edge: MapEdge, a: MapNode, b: MapNode, param: number): number {
-  const isSpline = edge.geometryType === 'spline' && edge.controlPoints.length > 0;
-  const frac = isSpline ? param : param / (edge.controlPoints.length + 1);
-  return a.z + (b.z - a.z) * Math.min(1, Math.max(0, frac));
+  const n = edge.controlPoints.length;
+  const segments = edge.geometryType === 'spline' ? Math.max(1, n) : n + 1;
+  return a.z + ((b.z - a.z) * param) / segments;
 }
 
 interface SplitState {
   nodes: MapNode[];
   edges: MapEdge[];
-  usedNodeIds: Set<string>;
-  usedEdgeIds: Set<string>;
   only: Set<string> | null;
 }
 
 /**
  * 1 つの交点にノードを挿入し両エッジを分割する
  * @param state 分割中のグラフ（破壊的に更新）
- * @param x 交点
- * @returns 挿入ノード ID（分割できなければ null）
+ * @param found 今のグラフから求めた交差
+ * @returns 挿入ノード ID
  */
-function applyCrossing(state: SplitState, x: EdgeCrossing): string | null {
-  const nodeMap = new Map(state.nodes.map((n) => [n.id, n]));
-  const targets = [
-    { edge: state.edges.find((e) => e.id === x.edgeA), param: x.paramA },
-    { edge: state.edges.find((e) => e.id === x.edgeB), param: x.paramB },
-  ].map((t) => ({ ...t, a: t.edge && nodeMap.get(t.edge.from), b: t.edge && nodeMap.get(t.edge.to) }));
-  const [ta] = targets;
-  if (targets.some((t) => !t.edge || !t.a || !t.b) || !ta.edge || !ta.a || !ta.b) return null;
-
+function applyCrossing(state: SplitState, found: SampledCrossing): string {
+  const { A, B, crossing } = found;
   const mid: MapNode = {
-    id: uniqueId(`${x.edgeA}_x_${x.edgeB}`, state.usedNodeIds, true),
-    x: x.point[0],
-    y: x.point[1],
-    z: zAt(ta.edge, ta.a, ta.b, x.paramA),
+    id: uniqueId(`${A.e.id}_x_${B.e.id}`, idsOf(state.nodes), true),
+    x: crossing.point[0],
+    y: crossing.point[1],
+    z: zAt(A.e, A.a, A.b, crossing.paramA),
   };
-  state.usedNodeIds.add(mid.id);
   state.nodes.push(mid);
-  for (const t of targets) {
-    if (!t.edge || !t.a || !t.b) continue;
-    const secondId = uniqueId(`${t.edge.id}_p`, state.usedEdgeIds, false);
-    state.usedEdgeIds.add(secondId);
-    state.edges.splice(state.edges.indexOf(t.edge), 1, ...splitEdge(t.edge, t.a, t.b, t.param, mid, secondId));
-    if (state.only?.has(t.edge.id)) state.only.add(secondId);
-  }
+  splitTarget(state, A, crossing.paramA, mid);
+  splitTarget(state, B, crossing.paramB, mid);
   return mid.id;
 }
 
 /**
+ * 使用済みの ID
+ * @param items ノードまたはエッジ
+ * @returns ID の集合
+ */
+function idsOf(items: ReadonlyArray<{ id: string }>): Set<string> {
+  return new Set(items.map((item) => item.id));
+}
+
+/**
+ * 分割中のグラフのエッジ 1 本を、挿入ノードで 2 本に置き換える
+ * @param state 分割中のグラフ（破壊的に更新）
+ * @param target 分割するエッジ
+ * @param param 分割位置のパラメータ
+ * @param mid 挿入ノード
+ */
+function splitTarget(state: SplitState, target: SampledEdge, param: number, mid: MapNode): void {
+  const { e, a, b } = target;
+  const secondId = uniqueId(`${e.id}_p`, idsOf(state.edges), false);
+  state.edges.splice(state.edges.indexOf(e), 1, ...splitEdge(e, a, b, param, mid, secondId));
+  if (state.only?.has(e.id)) state.only.add(secondId);
+}
+
+/**
+ * 分割中のグラフに残っている交差を求める
+ * @param state 分割中のグラフ
+ * @returns 交差一覧
+ */
+function remainingCrossings(state: SplitState): SampledCrossing[] {
+  return findSampledCrossings(state.nodes, state.edges, state.only);
+}
+
+/**
  * 交点にノードを挿入して両エッジを分割する（交差がなくなるまで繰り返す）
+ * 1 回の分割で交差は 1 つ減るので、最初の交差の数の 2 倍まで試せば足りる
  * @param graph ノードとエッジ
  * @param graph.nodes ノード
  * @param graph.edges エッジ
@@ -307,16 +343,14 @@ export function splitEdgesAtCrossings(
   const state: SplitState = {
     nodes: [...graph.nodes],
     edges: [...graph.edges],
-    usedNodeIds: new Set(graph.nodes.map((n) => n.id)),
-    usedEdgeIds: new Set(graph.edges.map((e) => e.id)),
     only: options.edgeIds ? new Set(options.edgeIds) : null,
   };
   const insertedNodeIds: string[] = [];
-  for (let iter = 0; iter < MAX_SPLITS; iter++) {
-    const xs = findEdgeCrossings(state.nodes, state.edges, state.only ? { edgeIds: [...state.only] } : {});
-    const inserted = xs.length > 0 ? applyCrossing(state, xs[0]) : null;
-    if (!inserted) break;
-    insertedNodeIds.push(inserted);
+  let crossings = remainingCrossings(state);
+  for (const _ of [...crossings, ...crossings]) {
+    if (crossings.length === 0) break;
+    insertedNodeIds.push(applyCrossing(state, crossings[0]));
+    crossings = remainingCrossings(state);
   }
   return { nodes: state.nodes, edges: state.edges, insertedNodeIds };
 }
@@ -324,7 +358,7 @@ export function splitEdgesAtCrossings(
 /** エッジ上の最近点 */
 export interface EdgePointHit {
   point: Vec2;
-  /** 分割位置のパラメータ（spline は t、折れ線は「区間番号 + 区間内比率」） */
+  /** 分割位置のパラメータ（「区間番号 + 区間内比率」。spline の区間内比率はベジェの t） */
   param: number;
   distance: number;
 }
@@ -339,19 +373,12 @@ export interface EdgePointHit {
  */
 export function nearestPointOnEdge(edge: MapEdge, a: MapNode, b: MapNode, p: Vec2): EdgePointHit {
   const pts = rawSamples(edge, a, b);
-  let best: EdgePointHit = {
-    point: pts[0].p,
-    param: pts[0].param,
-    distance: Math.hypot(p[0] - pts[0].p[0], p[1] - pts[0].p[1]),
-  };
+  let best: EdgePointHit = { point: pts[0].p, param: pts[0].param, distance: Infinity };
   for (let i = 1; i < pts.length; i++) {
     const s = pts[i - 1];
     const e = pts[i];
-    const vx = e.p[0] - s.p[0];
-    const vy = e.p[1] - s.p[1];
-    const lenSq = vx * vx + vy * vy;
-    const u = lenSq > 1e-9 ? Math.max(0, Math.min(1, ((p[0] - s.p[0]) * vx + (p[1] - s.p[1]) * vy) / lenSq)) : 0;
-    const q: Vec2 = [s.p[0] + vx * u, s.p[1] + vy * u];
+    const u = segmentProjectionT(p[0], p[1], s.p[0], s.p[1], e.p[0], e.p[1], 1e-9);
+    const q = lerp(s.p, e.p, u);
     const d = Math.hypot(p[0] - q[0], p[1] - q[1]);
     if (d < best.distance) best = { point: q, param: s.param + (e.param - s.param) * u, distance: d };
   }
@@ -382,12 +409,12 @@ export function splitEdgeAtPoint(
   const nearEnd = [a, b].some((n) => Math.hypot(n.x - hit.point[0], n.y - hit.point[1]) <= ENDPOINT_TOLERANCE);
   if (nearEnd) return null;
   const mid: MapNode = {
-    id: uniqueId(nodeId, new Set(graph.nodes.map((n) => n.id)), true),
+    id: uniqueId(nodeId, idsOf(graph.nodes), true),
     x: hit.point[0],
     y: hit.point[1],
     z: zAt(target, a, b, hit.param),
   };
-  const secondId = uniqueId(`${target.id}_p`, new Set(graph.edges.map((e) => e.id)), false);
+  const secondId = uniqueId(`${target.id}_p`, idsOf(graph.edges), false);
   const edges = [...graph.edges];
   edges.splice(edges.indexOf(target), 1, ...splitEdge(target, a, b, hit.param, mid, secondId));
   return { nodes: [...graph.nodes, mid], edges, nodeId: mid.id };

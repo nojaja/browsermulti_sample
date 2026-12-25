@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { boardingLocalToWorld, computeDoorLayout } from '../src/domain/vfx/vehicleBoardingMotion';
+import { resolveVehicleDoors } from '../src/domain/vfx/vehicleDoors';
 import { VEHICLES } from '../src/game-app/game/constants';
 import { PedestrianSpatialDodge } from '../src/game-app/game/npc/pedestrian/PedestrianSpatialDodge';
 import type { INpcVehicleManager, IWorldState, NpcPedestrian, VehicleActor } from '../src/game-app/game/WorldTypes';
@@ -228,12 +230,16 @@ function setup(opts: SetupOptions = {}) {
     forceExitVehicle: vi.fn(),
   };
   const tryDispatchAmbulance = vi.fn();
-  const manager = { emergencyManager: { tryDispatchAmbulance } } as unknown as INpcVehicleManager;
+  const ejectDriverForCarjack = vi.fn();
+  const manager = {
+    emergencyManager: { tryDispatchAmbulance },
+    pedManager: { ejectDriverForCarjack },
+  } as unknown as INpcVehicleManager;
   const damage = vi.fn((ped: NpcPedestrian, amount: number) => {
     ped.hp -= amount;
   });
   const dodge = new PedestrianSpatialDodge(world as unknown as IWorldState, manager, opts.peds ?? [], damage);
-  return { dodge, world, calls, damage, tryDispatchAmbulance };
+  return { dodge, world, calls, damage, tryDispatchAmbulance, ejectDriverForCarjack };
 }
 
 describe('PedestrianSpatialDodge: 車両空間グリッド', () => {
@@ -714,6 +720,24 @@ describe('PedestrianSpatialDodge: 他アクターの回避', () => {
     expect(steerActor({ others: [] }).angle).toBe(0);
   });
 
+  it('真後ろ・真横・同じ位置に重なったアクターは避けない', () => {
+    for (const [x, y] of [
+      [9, 10],
+      [10, 10.5],
+      [10, 10],
+    ]) {
+      expect(steerActor({ others: [other('a', x, y)] }).angle).toBe(0);
+    }
+  });
+
+  it('格子を作った後に自分が動いても、前にいた自分の位置は避けない', () => {
+    const ped = makePed({ x: 11, y: 10 });
+    const { dodge } = setup({ peds: [ped] });
+    dodge.rebuildActorSpatialGrid();
+    ped.x = 10;
+    expect(dodge.steerPedAroundObstaclesWithAngle(ped, 0, 5)).toBe(0);
+  });
+
   it('徒歩で地上にいる生存プレイヤーだけを避ける', () => {
     const base = { id: 'p1', x: 11, y: 10.2 };
     expect(steerActor({ players: [base] }).angle).toBeCloseTo(-0.48 * Math.PI);
@@ -754,13 +778,14 @@ describe('PedestrianSpatialDodge: 他アクターの回避', () => {
 });
 
 describe('PedestrianSpatialDodge: 車両への接近と強制降車', () => {
-  it('ドアから遠ければドア（車体右側 1.4m）へ秒速 6m で歩き false を返す', () => {
+  it('ドアから遠ければ運転席のドアの前へ秒速 6m で歩き false を返す', () => {
     const car = makeVehicle({ x: 50, y: 50, angle: 0.3 });
     const ped = makePed({ x: 46, y: 56 });
     const { dodge, world } = setup({ vehicles: [car] });
     dodge.rebuildVehicleSpatialGrid();
-    const doorX = 50 + Math.cos(0.3 + Math.PI / 2) * 1.4;
-    const doorY = 50 + Math.sin(0.3 + Math.PI / 2) * 1.4;
+    const spec = VEHICLES[car.category];
+    const { stand } = computeDoorLayout(spec, resolveVehicleDoors(spec)[0]);
+    const { x: doorX, y: doorY } = boardingLocalToWorld(car, 1, stand);
     const expected = Math.atan2(doorY - 56, doorX - 46);
     expect(dodge.approachVehicleToEnter(ped, car, 0.5)).toBe(false);
     expect(ped.angle).toBeCloseTo(expected);
@@ -772,17 +797,23 @@ describe('PedestrianSpatialDodge: 車両への接近と強制降車', () => {
     );
   });
 
-  it('ドアまで 1.2m 以内、または車体まで 0.9m 以内なら到着（true）', () => {
-    const car = makeVehicle({ x: 50, y: 50 });
-    const { dodge, world } = setup({ vehicles: [car] });
+  it('ドアまで 1.2m 以内、または車体まで 0.9m 以内なら乗り込み始め、座ると true を返す', () => {
+    const car = makeVehicle({ x: 50, y: 50, driverId: 'npc_driver' });
+    const { dodge, world, ejectDriverForCarjack } = setup({ vehicles: [car] });
     dodge.rebuildVehicleSpatialGrid();
     // ドア (50,51.4) から外側へ 1.1m（車体からは 1.55m）
     const byDoor = makePed({ x: 50, y: 52.5 });
-    expect(dodge.approachVehicleToEnter(byDoor, car, 0.5)).toBe(true);
-    expect(byDoor.angle).toBeCloseTo(-Math.PI / 2);
+    expect(dodge.approachVehicleToEnter(byDoor, car, 0.5)).toBe(false);
+    expect(byDoor.boarding).toMatchObject({ kind: 'enter', vehicleId: car.id, side: 1, asPassenger: false });
+    let seated = false;
+    for (let i = 0; i < 40 && !seated; i++) seated = dodge.approachVehicleToEnter(byDoor, car, 0.05);
+    expect(seated).toBe(true);
+    // 乗っていた運転者は 1 度だけ引きずり出す
+    expect(ejectDriverForCarjack.mock.calls).toEqual([[car, byDoor.id, null]]);
     // 車体前方 0.5m（ドアからは遠い）
     const byBody = makePed({ x: 50 + CAR_HALF_L + 0.5, y: 50 });
-    expect(dodge.approachVehicleToEnter(byBody, car, 0.5)).toBe(true);
+    expect(dodge.approachVehicleToEnter(byBody, car, 0.5)).toBe(false);
+    expect(byBody.boarding?.phase).toBe('moveToDoor');
     expect(world.moveActorOnFoot).not.toHaveBeenCalled();
   });
 
@@ -798,20 +829,22 @@ describe('PedestrianSpatialDodge: 車両への接近と強制降車', () => {
     { dist: 2.4, surface: 5 },
     { dist: 5, surface: 1.1 },
     { dist: 2.0, surface: 3 },
-  ])('車両中心 $dist m / 車体 $surface m なら運転者を降ろす', ({ dist, surface }) => {
+  ])('車両中心 $dist m / 車体 $surface m なら扉を開けて運転者を引きずり出し始める', ({ dist, surface }) => {
     const car = makeVehicle({ x: 50, y: 50, doorTimer: 0 });
     const { dodge, world } = setup({ vehicles: [car] });
-    expect(dodge.tryApproachCarDoorAndEject(makePed(), car, 'p1', dist, surface, 4, 0.1)).toBe(true);
-    expect(car.doorTimer).toBeCloseTo(0.6);
-    expect(world.forceExitVehicle).toHaveBeenCalledWith('p1');
+    const ped = makePed({ x: 50, y: 52.5 });
+    expect(dodge.tryApproachCarDoorAndEject(ped, car, 'p1', dist, surface, 4, 0.1)).toBe(false);
+    expect(ped.boarding).toMatchObject({ kind: 'enter', vehicleId: car.id, pullOnly: true, autonomous: true });
+    expect(world.forceExitVehicle).not.toHaveBeenCalled();
     expect(world.moveActorOnFoot).not.toHaveBeenCalled();
   });
 
-  it('既に長いドア開放時間は短縮しない', () => {
-    const car = makeVehicle({ doorTimer: 1.0 });
-    const { dodge } = setup({ vehicles: [car] });
-    dodge.tryApproachCarDoorAndEject(makePed(), car, 'p1', 1, 1, 4, 0.1);
-    expect(car.doorTimer).toBe(1.0);
+  it('扉の前に立てなければ、その場で引きずり出すよう true を返す', () => {
+    const car = makeVehicle({ x: 50, y: 50 });
+    const { dodge } = setup({ vehicles: [car], blocked: vi.fn(() => true) });
+    const ped = makePed({ x: 50, y: 52.5 });
+    expect(dodge.tryApproachCarDoorAndEject(ped, car, 'p1', 1, 1, 4, 0.1)).toBe(true);
+    expect(ped.boarding).toBeUndefined();
   });
 
   it('遠ければ運転席ドア（車体右側 1.1m）へ向かって移動し false を返す', () => {
@@ -856,5 +889,23 @@ describe('PedestrianSpatialDodge: アクター空間グリッドの再構築', (
     expect(internals.actorCandidatePool).toHaveLength(4);
     expect(internals.actorCandidatePool).toEqual(firstPool);
     for (const [i, cand] of internals.actorCandidatePool.entries()) expect(cand).toBe(firstPool[i]);
+  });
+
+  it('原点から遠い場所でも、探索距離 2.8m が掛かる 4m セルだけを調べる', () => {
+    const ped = makePed({ id: 'a', x: 500, y: 900 });
+    const { dodge } = setup({ peds: [ped] });
+    dodge.rebuildActorSpatialGrid();
+    const { actorGrid } = dodge as unknown as ActorGridInternals;
+    let lookups = 0;
+    /**
+     * 調べたセルを数える。範囲の計算が壊れても空回りさせず、すぐ失敗させる
+     * @returns 常に空のセル
+     */
+    actorGrid.get = () => {
+      if (++lookups > 100) throw new Error('探索距離の外まで調べている');
+      return undefined;
+    };
+    dodge.steerPedAroundObstaclesWithAngle(ped, 0, 10);
+    expect(lookups).toBe(4);
   });
 });

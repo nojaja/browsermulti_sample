@@ -1,3 +1,4 @@
+import { type Bounds, pointsBounds } from '../../domain/math/bounds';
 import {
   BIOME_INDEX,
   ROAD_ARROW_DOWN,
@@ -102,21 +103,8 @@ export function assignBaseElevationsAndBiomes(ctx: CompileContext, anchors: Topo
  * @param height マップ高さ（タイル数）
  * @returns クランプ済みの最小・最大 XY 座標
  */
-function computePolygonBounds(
-  polygon: Array<[number, number]>,
-  width: number,
-  height: number,
-): { minX: number; maxX: number; minY: number; maxY: number } {
-  let minX = width;
-  let maxX = 0;
-  let minY = height;
-  let maxY = 0;
-  for (const [px, py] of polygon) {
-    minX = Math.min(minX, px);
-    maxX = Math.max(maxX, px);
-    minY = Math.min(minY, py);
-    maxY = Math.max(maxY, py);
-  }
+function computePolygonBounds(polygon: Array<[number, number]>, width: number, height: number): Bounds {
+  const { minX, maxX, minY, maxY } = pointsBounds(polygon);
   return {
     minX: Math.max(0, Math.floor(minX)),
     maxX: Math.min(width - 1, Math.floor(maxX)),

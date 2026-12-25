@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { buildProceduralEnvironment } from '../src/domain/placement/proceduralStructures';
 import type { MapProject } from '../src/domain/schema/mapSchema';
-import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
 import { WorldState } from '../src/game-app/game/WorldState';
 import {
@@ -12,6 +11,7 @@ import {
   buildRetainingWallsMesh,
 } from '../src/map/ProceduralMeshBuilder';
 import { getWorldShadowMaterial } from '../src/map/WorldShadowBuilder';
+import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 import { testMapPath } from './helpers/testMaps';
 
 /**

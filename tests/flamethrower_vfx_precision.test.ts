@@ -388,6 +388,35 @@ describe('FlamethrowerVfx 精密検証: リボンの頂点とインデックス'
     expectVec(pairs[2].right, e2.right);
   });
 
+  it('原点から離れた場所でも、帯の向きはノード同士の位置の差だけで決まる', () => {
+    const { vfx, nodes } = setupThreeNodes();
+    vfx.update(0);
+    const near = [0, 1, 2].map((p) => pairVerts(vfx, p));
+    for (const n of nodes) n.position.add(new THREE.Vector3(300, 2, -200));
+    vfx.update(0);
+    for (const [p, { left, right }] of near.entries()) {
+      const far = pairVerts(vfx, p);
+      expect(far.left.map((v, i) => v - left[i] - [300, 2, -200][i]).every((d) => Math.abs(d) < 1e-4)).toBe(true);
+      expect(far.right.map((v, i) => v - right[i] - [300, 2, -200][i]).every((d) => Math.abs(d) < 1e-4)).toBe(true);
+    }
+  });
+
+  it('ポイントライトは複数のノードの平均の位置へ置く', () => {
+    const { vfx } = setupThreeNodes();
+    vfx.update(0);
+    expectVec(vfx.light.position.toArray(), [2 / 3, 0.6 + 0.85, 1 / 3]);
+  });
+
+  it('破棄すると形状とマテリアルを解放する', () => {
+    const vfx = new FlamethrowerVfx(4);
+    const released: string[] = [];
+    const material = vfx.mesh.material as THREE.ShaderMaterial;
+    vfx.mesh.geometry.addEventListener('dispose', () => released.push('geometry'));
+    material.addEventListener('dispose', () => released.push('material'));
+    vfx.dispose();
+    expect(released).toEqual(['geometry', 'material']);
+  });
+
   it('UV・寿命・シード属性を頂点ペアごとに書き込み、隣接ペアを 2 枚の三角形で結ぶ', () => {
     const { vfx } = setupThreeNodes();
     vfx.update(0);

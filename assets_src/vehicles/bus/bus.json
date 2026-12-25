@@ -24,6 +24,7 @@
     "skidSize": "huge",
     "engineSound": "truck",
     "hornSound": "truck",
+    "airBrake": true,
     "trafficBucket": "none",
     "syncOrder": 9
   },

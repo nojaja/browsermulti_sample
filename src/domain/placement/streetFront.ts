@@ -8,6 +8,7 @@
 import { getProjectTerrainSurface } from '../road/roadCorridor';
 import { getProjectRoadSurfaces, getProjectWalkSurface } from '../road/walkSurface';
 import type { MapProject } from '../schema/mapSchema';
+import { getProjectGroundSurface } from '../water/riverSurface';
 import type { ParkingLotDescriptor } from './parkingLots';
 import { buildGroundCarriagewayMask, buildProceduralEnvironment } from './proceduralStructures';
 import { planStreetDressing, type StreetDressingPlan } from './streetDressing';
@@ -21,7 +22,7 @@ export type StreetGroundFn = (x: number, y: number) => number;
  * @returns 地面の高さ
  */
 export function createStreetGroundFn(project: MapProject): StreetGroundFn {
-  const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
+  const surface = project.terrainCells.length > 0 ? getProjectGroundSurface(project) : undefined;
   const walk = project.terrainCells.length > 0 ? getProjectWalkSurface(project) : null;
   return (x, y) => {
     const ground = surface ? surface.meshHeightAt(x, y) : 0;

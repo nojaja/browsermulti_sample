@@ -1,3 +1,5 @@
+import { pointsBounds } from '../math/bounds';
+import { insertIntoCells, packCellKey } from '../math/cellGrid';
 import type { SunState } from '../vfx/sunPath';
 import { convexHull2D, elevatedTriangleHeights, type ShadowCaster, type ShadowField } from './projectedShadow';
 
@@ -21,16 +23,6 @@ interface CasterEntry {
   top: number;
   /** 最後に調べた問い合わせの番号（同じ問い合わせで二度調べない） */
   stamp: number;
-}
-
-/**
- * 格子座標のキー
- * @param gx 格子 X
- * @param gy 格子 Y
- * @returns キー
- */
-function cellKey(gx: number, gy: number): number {
-  return (gy + 32768) * 65536 + (gx + 32768);
 }
 
 /**
@@ -71,32 +63,6 @@ function segmentHitsConvex(
     if (uMin > uMax) return false;
   }
   return true;
-}
-
-/**
- * 物体の足元を外接矩形が重なる格子へ登録する
- * @param cells 格子
- * @param e 物体
- */
-function register(cells: Map<number, CasterEntry[]>, e: CasterEntry): void {
-  let minX = Number.POSITIVE_INFINITY;
-  let maxX = Number.NEGATIVE_INFINITY;
-  let minY = Number.POSITIVE_INFINITY;
-  let maxY = Number.NEGATIVE_INFINITY;
-  for (const [x, y] of e.poly) {
-    minX = Math.min(minX, x);
-    maxX = Math.max(maxX, x);
-    minY = Math.min(minY, y);
-    maxY = Math.max(maxY, y);
-  }
-  for (let gy = Math.floor(minY / CELL_METERS); gy <= Math.floor(maxY / CELL_METERS); gy++) {
-    for (let gx = Math.floor(minX / CELL_METERS); gx <= Math.floor(maxX / CELL_METERS); gx++) {
-      const key = cellKey(gx, gy);
-      const list = cells.get(key);
-      if (list) list.push(e);
-      else cells.set(key, [e]);
-    }
-  }
 }
 
 /** 格子をたどる状態（[次の境界までの割合, 1 セル分の割合, 進む向き] × X・Y。使い回す） */
@@ -170,7 +136,7 @@ export function createSunShadowField(casters: ReadonlyArray<ShadowCaster>, sun: 
     const poly = convexHull2D(c.polygon);
     if (poly.length < 3 || c.height <= 0) continue;
     const entry: CasterEntry = { poly, base: Math.max(0, c.baseHeight ?? 0), top: c.height, stamp: -1 };
-    register(cells, entry);
+    insertIntoCells(cells, pointsBounds(entry.poly), CELL_METERS, entry);
     maxTop = Math.max(maxTop, entry.top);
     count++;
   }
@@ -188,7 +154,7 @@ export function createSunShadowField(casters: ReadonlyArray<ShadowCaster>, sun: 
    * @returns 影の中なら true
    */
   const hitInCell = (gx: number, gy: number): boolean => {
-    const list = cells.get(cellKey(gx, gy));
+    const list = cells.get(packCellKey(gx, gy));
     if (!list) return false;
     for (const e of list) {
       if (e.stamp === query) continue;
@@ -209,7 +175,7 @@ export function createSunShadowField(casters: ReadonlyArray<ShadowCaster>, sun: 
      * @returns 影の中なら true
      */
     isShadowedAt(x: number, y: number): boolean {
-      if (sun.strength <= 0 || count === 0) return false;
+      if (sun.strength <= 0) return false;
       query++;
       qx = x;
       qy = y;

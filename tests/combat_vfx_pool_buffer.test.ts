@@ -163,8 +163,7 @@ describe('ParticlePoolBuffer の構築', () => {
     ]) {
       expect(v, snippet).toContain(snippet);
     }
-    for (const inc of [COMMON_INC, '#include <begin_vertex>', '#include <uv_vertex>'])
-      expect(v).toContain(inc);
+    for (const inc of [COMMON_INC, '#include <begin_vertex>', '#include <uv_vertex>']) expect(v).toContain(inc);
     expect(v).not.toContain('#include <project_vertex>');
     // 差し込みは各 include の直後
     expect(v.indexOf('uniform float uTime;')).toBeGreaterThan(v.indexOf(COMMON_INC));

@@ -10,6 +10,7 @@ import type { VehicleCategory } from '../src/game-app/game/constants';
 import type { NpcDriverAI } from '../src/game-app/game/npc/NpcTypes';
 import { getEffectiveMaxSpeed, steerTowards } from '../src/game-app/game/npc/traffic/TrafficSteering';
 import { createVehicleActor, type VehicleActor } from '../src/game-app/game/VehicleActor';
+import { doorExitPoint, runBoarding } from './helpers/boarding';
 import {
   addNpcVehicle,
   addPed,
@@ -507,24 +508,27 @@ describe('TrafficDriving: 隊員の展開位置', () => {
     return out;
   }
 
-  it('空いていれば左右 2m の位置に 1 名ずつ降ろす', () => {
+  it('空いていれば左右 2m の位置を調べ、左右の扉から 1 名ずつ降ろす', () => {
     const v = truck();
     d.handleSpecialAiStates(v, 0.05);
     const crew = h.manager.pedestrians;
     const a = candidates(v, Math.PI / 2)[0];
     const b = candidates(v, -Math.PI / 2)[0];
-    expect(crew[0].x).toBeCloseTo(a[0], 9);
-    expect(crew[0].y).toBeCloseTo(a[1], 9);
-    expect(crew[1].x).toBeCloseTo(b[0], 9);
-    expect(crew[1].y).toBeCloseTo(b[1], 9);
     expect(h.world.isPointBlocked).toHaveBeenCalledWith(a[0], a[1], 0.45, 2);
+    expect(h.world.isPointBlocked).toHaveBeenCalledWith(b[0], b[1], 0.45, 2);
+    for (const [i, side] of ([1, -1] as const).entries()) {
+      runBoarding(h.world.asWorld(), crew[i]);
+      const stand = doorExitPoint(v, side);
+      expect(crew[i].x).toBeCloseTo(stand.x, 9);
+      expect(crew[i].y).toBeCloseTo(stand.y, 9);
+    }
   });
 
   it('周囲が全て塞がれていれば 16 候補を順に調べ、最後は優先側 2m に降ろす', () => {
     h.world.blockedAt = vi.fn(() => true);
     const v = truck();
     d.handleSpecialAiStates(v, 0.05);
-    const probes = h.world.isPointBlocked.mock.calls.map((c) => [c[0], c[1]]);
+    const probes = h.world.isPointBlocked.mock.calls.filter((c) => c[2] === 0.45).map((c) => [c[0], c[1]]);
     const expected = [...candidates(v, Math.PI / 2), ...candidates(v, -Math.PI / 2)];
     expect(probes).toHaveLength(expected.length);
     probes.forEach((p, i) => {

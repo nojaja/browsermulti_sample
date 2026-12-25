@@ -11,6 +11,28 @@ export interface SpriteStackMetaEntry {
   display?: { widthMeters?: number; lengthMeters?: number; heightMeters?: number };
   /** 車両の灯火位置（4面図と灯火マスク <id>_lights.png から求めた、描画枠に対する割合） */
   lights?: VehicleLights;
+  /** カラーパレットの列数（元の色を含む。パレットの無いスプライトは省略） */
+  paletteColumns?: number;
+  /** 色違いの人物で、共通の歩行の脚を塗り替える色（`#rrggbb` → `#rrggbb`） */
+  partColors?: Record<string, string>;
+}
+
+/**
+ * 画素列の色を対応表に従って置き換える（対応表に無い色と透明画素はそのまま）
+ * @param data RGBA の画素列（直接書き換える）
+ * @param colors 元の色 → 置き換え後の色（`#rrggbb`）
+ */
+export function recolorPixels(data: Uint8ClampedArray, colors: Record<string, string>): void {
+  const table = new Map(
+    Object.entries(colors).map(([from, to]) => [parseInt(from.slice(1), 16), parseInt(to.slice(1), 16)]),
+  );
+  for (let i = 0; i < data.length; i += 4) {
+    const next = data[i + 3] > 0 ? table.get((data[i] << 16) | (data[i + 1] << 8) | data[i + 2]) : undefined;
+    if (next === undefined) continue;
+    data[i] = next >> 16;
+    data[i + 1] = (next >> 8) & 0xff;
+    data[i + 2] = next & 0xff;
+  }
 }
 
 /**
@@ -187,6 +209,20 @@ export class SpriteStackAssets {
   }
 
   /**
+   * 色違いのアセットキーを選ぶ
+   *
+   * カラーパレットの列を均等に割り当て、元の色（左端の列）なら元のキー、それ以外は `<key>_c<列>` を返す。
+   * @param key 元のアセット識別キー
+   * @param unit 色を選ぶ値（0 以上 1 未満）
+   * @returns 色違いのキー（パレットが無い・テクスチャが読めていない場合は元のキー）
+   */
+  resolvePaletteKey(key: string, unit: number): string {
+    const column = Math.floor(unit * (this.getMeta(key)?.paletteColumns ?? 1));
+    const variantKey = `${key}_c${column}`;
+    return column > 0 && this.getTexture(variantKey) && this.getMeta(variantKey) ? variantKey : key;
+  }
+
+  /**
    * キャラクター合成テクスチャ取得
    *
    * 人物素体(8層) + 歩行脚部(0..3層) + 武器腕部(4..5層) をオフスクリーン合成したスライスシートを返す。
@@ -214,22 +250,17 @@ export class SpriteStackAssets {
     if (!ctx) return this.textures.get(baseKey);
     ctx.imageSmoothingEnabled = false;
 
-    // ベース素体 (8層)
+    // ベース素体
     ctx.drawImage(baseImg, 0, 0);
+    this.compositeWalkLegs(ctx, meta, walkIndex);
 
-    // 脚部差分 (z=0..3) 上書き
-    const walkImg = this.images.get(`characters/walk_${walkIndex}`);
-    if (walkImg && walkIndex !== 0) {
-      ctx.clearRect(0, 0, meta.sliceW * 4, meta.sliceH);
-      ctx.drawImage(walkImg, 0, 0);
-    }
-
-    // 腕・武器差分 (z=4..5) 合成
+    // 腕・武器差分の合成（胴体開始層 = 下半分直上へ配置）
+    const weaponStartSlice = Math.floor(meta.sliceCount / 2);
     const weaponPartKey =
       weaponId === 'fist' && walkIndex !== 0 ? `characters/weapon_fist_w${walkIndex}` : `characters/weapon_${weaponId}`;
     const weaponImg = this.images.get(weaponPartKey) ?? this.images.get(`characters/weapon_${weaponId}`);
     if (weaponImg) {
-      ctx.drawImage(weaponImg, meta.sliceW * 4, 0);
+      ctx.drawImage(weaponImg, meta.sliceW * weaponStartSlice, 0);
     }
 
     const tex = new THREE.CanvasTexture(canvas);
@@ -240,5 +271,29 @@ export class SpriteStackAssets {
     tex.needsUpdate = true;
     this.composedCharTextures.set(cacheKey, tex);
     return tex;
+  }
+
+  /**
+   * 歩行脚部差分を素体スライスシートの下層へ上書き合成する。
+   * @param ctx オフスクリーンキャンバス描画コンテキスト
+   * @param meta ベース素体メタ情報
+   * @param walkIndex 歩行フレームインデックス
+   */
+  private compositeWalkLegs(ctx: CanvasRenderingContext2D, meta: SpriteStackMetaEntry, walkIndex: number): void {
+    if (walkIndex === 0) return;
+    const walkKey = `characters/walk_${walkIndex}`;
+    const walkImg = this.images.get(walkKey);
+    if (!walkImg) return;
+    const walkMeta = this.getMeta(walkKey);
+    const walkSlices =
+      walkMeta && walkMeta.sliceCount < meta.sliceCount ? walkMeta.sliceCount : Math.floor(meta.sliceCount / 2);
+    const walkWidth = meta.sliceW * walkSlices;
+    ctx.clearRect(0, 0, walkWidth, meta.sliceH);
+    ctx.drawImage(walkImg, 0, 0);
+    if (meta.partColors) {
+      const legs = ctx.getImageData(0, 0, walkWidth, meta.sliceH);
+      recolorPixels(legs.data, meta.partColors);
+      ctx.putImageData(legs, 0, 0);
+    }
   }
 }

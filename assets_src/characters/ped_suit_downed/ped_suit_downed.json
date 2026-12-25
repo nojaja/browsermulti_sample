@@ -1,6 +1,7 @@
 {
   "sprite": {
     "slicer": "legacy",
+    "palette": "ped_suit",
     "frame": {
       "sliceW": 16,
       "sliceH": 20,

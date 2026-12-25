@@ -1,4 +1,6 @@
+import { DOOR_CLOSE_SEC } from '../../domain/vfx/vehicleBoardingMotion';
 import { VEHICLE_SMOKE_HP_RATIO, vehicleHpRatio } from '../../domain/vfx/vehicleDamageVfx';
+import { isBeingDraggedOut } from '../game/BoardingState';
 import { NpcPedestrianActor } from '../game/CharacterActor';
 import {
   PLAYER_COLORS,
@@ -148,7 +150,7 @@ function buildPlayerFlags(p: WorldState['players'] extends Map<string, infer V> 
   return (
     (p.alive ? 1 : 0) |
     (p.vehicleId ? 2 : 0) |
-    (p.stunTimer > 0 ? 4 : 0) |
+    (p.stunTimer > 0 && !isBeingDraggedOut(p.boarding) ? 4 : 0) |
     (!p.alive && p.respawnTimer > 0 ? 8 : 0) |
     (p.loading ? 16 : 0) |
     (p.downed || p.pendingExplosionKill ? 32 : 0)
@@ -180,7 +182,7 @@ function appendPlayerSnapshots(world: WorldState, list: SnapshotEntity[]): void 
 
 /**
  * 車両フラグビットマスク生成
- * 車両の爆発・サイレン・スリップ・タイヤコート・クラクション・乗車中（ヘッドライトの点灯に使う）をビットマスクへ変換する。
+ * 車両の爆発・サイレン・スリップ・タイヤコート・クラクション・乗車中（ヘッドライトの点灯に使う）・ドアの開放をビットマスクへ変換する。
  * appendVehicleSnapshotsの認知的複雑度を10以下に抑えるために実装。
  * @param v 車両エンティティ
  * @returns 圧縮フラグ整数
@@ -192,7 +194,8 @@ function buildVehicleFlags(v: VehicleActor): number {
     (v.skidding ? 4 : 0) |
     ((v.tireCoat & 3) << 3) |
     (v.honking ? 32 : 0) |
-    (v.driverId !== null ? 64 : 0)
+    (v.driverId !== null ? 64 : 0) |
+    (v.doorTimer > DOOR_CLOSE_SEC ? 128 : 0)
   );
 }
 
@@ -255,7 +258,8 @@ function appendProjectileSnapshots(world: WorldState, list: SnapshotEntity[]): v
 function buildPedestrianFlags(ped: NpcPedestrian): number {
   const roleIdx = Math.max(0, PED_ROLES.indexOf(ped.role));
   const hasGun = ped.weaponId !== 'fist' ? 1 : 0;
-  return (ped.alive ? 1 : 0) | (ped.downed || ped.state === 'dead' ? 2 : 0) | ((roleIdx & 0x0f) << 2) | (hasGun << 6);
+  const isLying = (ped.downed || ped.state === 'dead') && !isBeingDraggedOut(ped.boarding);
+  return (ped.alive ? 1 : 0) | (isLying ? 2 : 0) | ((roleIdx & 0x0f) << 2) | (hasGun << 6);
 }
 
 /**
@@ -268,6 +272,8 @@ function buildPedestrianFlags(ped: NpcPedestrian): number {
 function appendPedestrianSnapshots(world: WorldState, list: SnapshotEntity[]): void {
   for (const ped of world.npcManager.pedestrians) {
     if (!ped.alive && !(ped.state === 'dead' && ped.timer > 0)) continue;
+    // 車内にいて見えない間は送らない（player_controls.md §5.5）
+    if (ped.boarding?.pose.hidden) continue;
     list.push({
       numericId: getPedNumericId(ped),
       kind: 3,
@@ -376,6 +382,8 @@ function syncVehiclesFromSnapshot(world: WorldState, entities: SnapshotEntity[])
     v.tireCoat = ((e.flags >> 3) & 3) as TireCoatCode;
     v.honking = (e.flags & 32) !== 0;
     v.lightsOccupied = (e.flags & 64) !== 0;
+    // 開閉の途中の動きは描画側が作るので、開いているかだけを反映する（player_controls.md §5.5）
+    v.doorTimer = (e.flags & 128) !== 0 ? DOOR_CLOSE_SEC * 2 : 0;
   }
 
   for (const [id, v] of world.vehicles.entries()) {
@@ -661,6 +669,8 @@ export interface SyncedVehicleMission {
   destZ: number;
   destYaw: number;
   destKind: VehicleMissionState['destKind'];
+  /** 目的地マーカーの枠（古いリプレイには無い） */
+  marker?: VehicleMissionState['marker'];
   phase: VehicleMissionState['phase'];
 }
 
@@ -772,6 +782,7 @@ function buildSyncedVehicleMissions(world: WorldState): SyncedVehicleMission[] {
       destZ: m.destZ,
       destYaw: m.destYaw,
       destKind: m.destKind,
+      marker: m.marker,
       phase: m.phase,
     });
   }
@@ -803,6 +814,7 @@ function syncVehicleMissions(world: WorldState, missions: SyncedVehicleMission[]
       destZ: m.destZ,
       destYaw: m.destYaw,
       destKind: m.destKind,
+      marker: m.marker,
       distanceMeters: 0,
       npcId: null,
       phase: m.phase,

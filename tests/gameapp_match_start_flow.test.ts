@@ -75,7 +75,10 @@ interface StartAccess {
   lobbyPanel: { addSystemMessage: (text: string) => void } | null;
   hostSessions: TestHostSession[];
   guestEventChannel: { readyState: string; send: (data: string) => void } | null;
-  cameraCtrl: { snapTo: (x: number, y: number) => void } | null;
+  cameraCtrl: {
+    snapTo: (x: number, y: number) => void;
+    startSpawnZoom: (origin: { x: number; y: number; z: number }) => void;
+  } | null;
   spriteRenderer: { assets: { ready: boolean; loadAll: () => Promise<void> } } | null;
   v3SceneReadyPromise: Promise<void>;
   audio: { stopMenuBgm: () => void; preloadNonBgmAssets: () => Promise<void> };
@@ -163,14 +166,15 @@ function recordLoading(app: StartAccess): ProgressLog {
  */
 function stubScene(app: StartAccess, world: WorldState) {
   const snapTo = vi.fn();
+  const startSpawnZoom = vi.fn();
   const createWorld = vi.spyOn(app, 'createMatchWorld').mockReturnValue(world);
   const initScene = vi.spyOn(app, 'initThreeScene').mockImplementation(() => {
-    app.cameraCtrl = { snapTo };
+    app.cameraCtrl = { snapTo, startSpawnZoom };
   });
   const waitAssets = vi.spyOn(app, 'waitForSpriteAssetsReady').mockResolvedValue(undefined);
   const mountHud = vi.spyOn(app, 'mountHud').mockImplementation(() => undefined);
   const loop = vi.spyOn(app, 'startGameLoop').mockImplementation(() => undefined);
-  return { snapTo, createWorld, initScene, waitAssets, mountHud, loop };
+  return { snapTo, startSpawnZoom, createWorld, initScene, waitAssets, mountHud, loop };
 }
 
 /**
@@ -235,6 +239,9 @@ describe('GameApp.startMatchAsGuest の手順', () => {
     expect(s.loop).toHaveBeenCalledTimes(1);
     const g1 = world.players.get('g1')!;
     expect(s.snapTo).toHaveBeenCalledWith(g1.x, g1.y);
+    // 1 チャンク = 200m 四方のマップの中心
+    const z = world.getGroundElevationAt(100, 100);
+    expect(s.startSpawnZoom.mock.calls).toEqual([[{ x: 100, y: 100, z }]]);
   });
 
   it('各段の待ち合わせ（タスク境界・マップ読込・アセット待ち）を飛ばさない', async () => {
@@ -306,6 +313,7 @@ describe('GameApp.startMatchAsGuest の手順', () => {
     const first = world.players.get('p7')!;
     const self = world.players.get('g2')!;
     expect(s.snapTo).toHaveBeenCalledWith(first.x, first.y);
+    expect(s.startSpawnZoom).not.toHaveBeenCalled();
     expect(first.loading).toBe(false);
     expect(self.loading).toBe(true);
   });
@@ -447,7 +455,7 @@ describe('GameApp.startMatchAsHost の手順', () => {
     const loadingAtScene: Record<string, boolean> = {};
     s.initScene.mockImplementation(() => {
       for (const p of world.players.values()) loadingAtScene[p.id] = p.loading;
-      app.cameraCtrl = { snapTo: s.snapTo };
+      app.cameraCtrl = { snapTo: s.snapTo, startSpawnZoom: s.startSpawnZoom };
     });
     const g = hostSession('peer9', OPEN, { guestColorIndex: 4 });
     app.hostSessions = [g];
@@ -478,7 +486,7 @@ describe('GameApp.startMatchAsHost の手順', () => {
     let loadingAtScene: boolean | undefined;
     s.initScene.mockImplementation(() => {
       loadingAtScene = world.players.get('p1')?.loading;
-      app.cameraCtrl = { snapTo: s.snapTo };
+      app.cameraCtrl = { snapTo: s.snapTo, startSpawnZoom: s.startSpawnZoom };
     });
     app.hostSessions = [hostSession('closed', 'closed')];
 

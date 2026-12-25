@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { runBuildAssets, runBuildMap, runImportMap, runLintMap } from '../../scripts/cli_pipeline';
 import { buildRoadNetworkGeometry, evaluateTerrainElevation, placeChunkBlocks } from '../../src/domain/index';
 import {
   type AssetManifest,
@@ -15,7 +16,6 @@ import {
   TERRAIN_CELLS_PER_CHUNK,
 } from '../../src/domain/schema/mapSchema';
 import { MapEditorStore } from '../../src/editor/MapEditorStore';
-import { runBuildAssets, runBuildMap, runImportMap, runLintMap } from '../../scripts/cli_pipeline';
 import { AbstractNpcRunner, canEntitiesCollideByLayer, RegionStreamManager } from '../../src/map/V3RuntimeBridge';
 
 /**
@@ -351,7 +351,7 @@ describe('E2E テストケース & エッジケース検証 (map_e2e_test_and_ed
     expect(store.getProject().spec.chunksX).toBe(2);
   });
 
-  it('E2E-04: 環七規模 (20x30 = 600チャンク) のビルドと3x3簡易プレビューが正しく生成される', () => {
+  it('E2E-04: 環七規模 (20x30 = 600チャンク) のビルドが正しく生成される', () => {
     const huge = createEmptyProject(20, 30);
     huge.nodes = [
       { id: 'n1', x: 1000, y: 1000, z: 0 },
@@ -373,11 +373,6 @@ describe('E2E テストケース & エッジケース検証 (map_e2e_test_and_ed
       },
     ];
     const manifest: AssetManifest = { version: '1.0', items: {} };
-
-    const store = new MapEditorStore(huge);
-    const preview = store.buildSimple3DPreview(5, 5);
-
-    expect(preview.chunks).toHaveLength(9);
 
     const built = runBuildMap(huge, manifest);
     expect(Object.keys(built.regions)).toHaveLength(5 * 8); // ceil(20/4) * ceil(30/4) = 40 regions

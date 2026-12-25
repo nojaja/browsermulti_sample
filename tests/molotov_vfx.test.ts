@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { CameraController } from '../src/game-app/engine/camera/CameraController';
-import { MolotovVfxManager } from '../src/game-app/engine/vfx/MolotovVfx';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { MolotovVfxManager } from '../src/game-app/engine/vfx/MolotovVfx';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
 

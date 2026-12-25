@@ -3,6 +3,7 @@ import {
   type ProceduralBuildingDescriptor,
   type ProceduralBuildingLayer,
 } from './proceduralStructures';
+import { buildingRect, insetPolygonRingUniform } from './structures/PolygonOps';
 
 /**
  * 建物の層の平面多角形（建物メッシュと屋上設備で共有する。visual_update_daytime_tokyo_spec §5.0）
@@ -31,36 +32,7 @@ export function buildFootprintRing(cx: number, cy: number, w: number, d: number,
   if (shape === 'rounded_barrel') {
     return buildRoundedBarrelPolygon(cx, cy, w, d);
   }
-  const hw = w * 0.5;
-  const hd = d * 0.5;
-  return [
-    [cx - hw, cy + hd],
-    [cx + hw, cy + hd],
-    [cx + hw, cy - hd],
-    [cx - hw, cy - hd],
-  ];
-}
-
-/**
- * 多角形リングを重心方向へ指定メートル分インセット（縮小）する
- * @param poly 多角形頂点列
- * @param insetMeters 縮小量 (m)
- * @returns 縮小後の 2D 頂点列
- */
-export function insetPolygonRing(poly: ReadonlyArray<[number, number]>, insetMeters: number): Vec2[] {
-  if (insetMeters <= 0.001) return poly.map(([x, y]) => [x, y]);
-  let cx = 0;
-  let cy = 0;
-  for (const [x, y] of poly) {
-    cx += x;
-    cy += y;
-  }
-  cx /= poly.length;
-  cy /= poly.length;
-  let maxDist = 0.5;
-  for (const [x, y] of poly) maxDist = Math.max(maxDist, Math.hypot(x - cx, y - cy));
-  const scale = Math.max(0.25, 1 - insetMeters / maxDist);
-  return poly.map(([x, y]) => [cx + (x - cx) * scale, cy + (y - cy) * scale]);
+  return buildingRect(cx, cy, w, d);
 }
 
 /**
@@ -90,7 +62,7 @@ export function resolvePartRing(
   part: LayerPart,
 ): Vec2[] {
   if (!layer.customBox && b.footprintPolygon && b.footprintPolygon.length >= 3) {
-    return insetPolygonRing(b.footprintPolygon, layer.insetMeters);
+    return insetPolygonRingUniform(b.footprintPolygon, layer.insetMeters);
   }
   const lw = Math.max(1.2, part.w - layer.insetMeters * 2);
   const ld = Math.max(1.2, part.d - layer.insetMeters * 2);

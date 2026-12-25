@@ -22,7 +22,7 @@ src/
 │
 ├── map/                        # 【マップ構築・描画基盤】Three.js 依存・game 非依存
 │   ├── compiler/               # v3 マップコンパイラ
-│   ├── V3SceneBuilder.ts       # 共通 v3 シーンビルダー
+│   ├── V3SceneBuilder.ts       # 共通 v3 シーンビルダー（組み立ての順序。部品は scene/）
 │   ├── RooftopLayer.ts         # 屋上・航空障害灯レイヤー
 │   ├── DayTimeSlider.ts        # 時刻スライダー UI
 │   ├── SeeThroughShader.ts     # See-Through シェーダ
@@ -37,6 +37,8 @@ src/
 │
 ├── editor/                     # 【マップエディタ】完全ローカル静的Webアプリ（editor.html）
 │   ├── main.ts                 # ナビゲーションドロワー（メタ情報 / 2D編集 / 3D簡易プレビュー / Linter）
+│   ├── Editor2DInput.ts        # 2D編集のマウス・ホイール操作
+│   ├── EditorMapFiles.ts       # ドラフト・JSON・OPFS・配布マップの保存と読み込み
 │   ├── Editor2DRenderer.ts     # 2Dベクター描画
 │   ├── SelectionDetailPanel.ts # 選択要素プロパティ編集パネル
 │   ├── EditorPreviewCamera.ts  # 3D簡易プレビュー用カメラ制御
@@ -44,7 +46,7 @@ src/
 │
 └── game-app/                   # 【ゲーム本体 兼 実ゲームプレビュー】（index.html）
     ├── main.ts                 # エントリポイント（本番 / ?preview=1 実ゲームプレビュー切替）
-    ├── app/                    # GameApp, V3PreviewRunner, PreviewBridge, DebugSeed, HiddenMode, StorageService
+    ├── app/                    # GameApp, V3PreviewRunner, PreviewMobs, PreviewAudio, PreviewBridge, DebugSeed, HiddenMode, StorageService
     ├── engine/                 # 描画・カメラ・音響・VFX（audio/, camera/, world/, lighting/, vfx/, sprite/）
     ├── game/                   # WorldState, WorldActor/VehicleActor/VehiclePool, GameRandom,
     │                           # config/, data/(生成JSON), rules/, systems/(combat/vehicle), npc/
@@ -57,7 +59,9 @@ scripts/                        # 【変換・ビルド・検証 CLI 群】
 ├── generate_assets.mjs         # 4面図PNG→スライスシート・建物アトラス・UIアイコン生成 (assets:generate)
 ├── build_game_data.mjs         # assets_src からゲームパラメータ JSON 集約 (assets:data)
 ├── cli_runner.mjs              # build:assets / convert:v2 / import:map / lint:map / build:map 実行
+├── check_assets.mjs            # public/assets が現在のソースから生成されたかの確認 (assets:check)
 ├── build_v3_maps.mjs           # 本番ビルド用 v3 マップ生成
+├── build_v4_maps.mjs           # 配信用 v4 マップ (public/maps/v4) 生成。dev / build / qa / テスト開始時に実行
 └── qa_runner.mjs               # 一括品質ゲート (npm run qa)
 ```
 

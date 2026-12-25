@@ -38,6 +38,9 @@ describe('DamageAndCrimeResolver: 乗車中ダメージの車両肩代わり', (
     damage.damagePlayer('p1', 30, null);
     expect(v.hp).toBe(230);
     expect(v.lastDamageBy).toBeNull();
+    v.lastDamageBy = 'p2';
+    damage.damagePlayer('p1', 30, null);
+    expect(v.lastDamageBy).toBe('p2');
   });
 
   it('乗車中のパトカー（警官乗車扱い）へのダメージ転送で手配度が Lv.1 に上がる', () => {

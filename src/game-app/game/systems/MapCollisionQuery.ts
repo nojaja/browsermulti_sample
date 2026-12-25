@@ -979,6 +979,31 @@ export class MapCollisionQuery {
   }
 
   /**
+   * 円の外接矩形が重なるすべてのタイルが静的に安全か判定する（タイル境界をまたぐ位置の高速判定）。
+   * タイルの範囲は areCornersBlocked と同じ除算で求め、境界付近の丸めを詳細判定と揃える。
+   * @param wx 中心ワールドX座標
+   * @param wy 中心ワールドY座標
+   * @param radius 衝突半径（1.5m 以下）
+   * @param currentZ 現在のZ高度（省略時は建物判定のみ）
+   * @returns 詳細判定を省いて非遮蔽と確定できる場合は true
+   */
+  private areOverlappedTilesClear(wx: number, wy: number, radius: number, currentZ?: number): boolean {
+    // 旧タイル地形で標高 0m より 0.65m を超えて低い位置は、平地も段差として遮るため詳細判定へ回す
+    if (!this.options.terrain && currentZ !== undefined && !(currentZ >= -0.65)) return false;
+    // NaN の座標は 1 タイルも調べずに安全とみなさないよう、詳細判定（マップ外として遮る）へ回す
+    if (Number.isNaN(wx + wy + radius)) return false;
+    const ts = this.map.tileSize;
+    const x1 = Math.floor((wx + radius) / ts);
+    const y1 = Math.floor((wy + radius) / ts);
+    for (let ty = Math.floor((wy - radius) / ts); ty <= y1; ty++) {
+      for (let tx = Math.floor((wx - radius) / ts); tx <= x1; tx++) {
+        if (!this.isTileStaticallyClear(tx, ty)) return false;
+      }
+    }
+    return true;
+  }
+
+  /**
    * 矩形四隅遮蔽判定。
    * 中心座標と半径からなる4頂点について建物や段差による進入可否を判定する。
    * キャラクターや車両の平面移動時の壁・段差衝突を高速に判定するため。
@@ -996,7 +1021,10 @@ export class MapCollisionQuery {
     const ty0 = Math.floor((wy - radius) * invTs);
     const ty1 = Math.floor((wy + radius) * invTs);
     const sameTile = tx0 === tx1 && ty0 === ty1;
-    if (sameTile && radius <= 1.5 && this.isTileStaticallyClear(tx0, ty0)) {
+    if (
+      radius <= 1.5 &&
+      (sameTile ? this.isTileStaticallyClear(tx0, ty0) : this.areOverlappedTilesClear(wx, wy, radius, currentZ))
+    ) {
       return false;
     }
     if (this.hitsViaductOrBuildingBox(wx, wy, radius, currentZ)) {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { RocketTrailVfx } from '../src/game-app/engine/vfx/RocketTrailVfx';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { RocketTrailVfx } from '../src/game-app/engine/vfx/RocketTrailVfx';
 import { WorldState } from '../src/game-app/game/WorldState';
 
 describe('GTA2風ロケット噴射VFX (RocketTrailVfx)', () => {

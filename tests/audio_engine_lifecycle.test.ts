@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AUDIO_ASSET_PATHS, isLazyAudioKey } from '../src/game-app/engine/audio/audioConfig';
 import { AudioEngine } from '../src/game-app/engine/audio/AudioEngine';
 import { flushPromises } from './helpers/fakeAudio';
 import { installTracedAudio, nodeOf, stubAudioFetch, type TracedAudio, type TracedNode } from './helpers/tracedAudio';
@@ -49,6 +50,13 @@ describe('AudioEngine の初期化と出力バス', () => {
     expect(audio['ctx']).toBe(ctx);
     expect(fake.ofKind('source').filter((s) => s.buffer?.length === 1)).toHaveLength(1);
     expect(fake.fetched).toHaveLength(fetchedCount);
+  });
+
+  it('画面操作のたびに unlock しても、音源の事前読み込みは 1 度だけ始める', () => {
+    const preload = vi.spyOn(audio, 'preloadAssets').mockResolvedValue();
+    audio.unlock();
+    audio.unlock();
+    expect(preload).toHaveBeenCalledTimes(1);
   });
 
   it('停止中の AudioContext だけ resume する', () => {
@@ -168,6 +176,24 @@ describe('AudioEngine の音源読み込み', () => {
     expect(fake.fetched).toEqual([]);
   });
 
+  it('AudioContext の作成前は、遅延読み込み以外の音源のバイト列だけを取得しておく', async () => {
+    const raw = new ArrayBuffer(8);
+    stubAudioFetch(raw);
+    await audio.preloadNonBgmAssets();
+    const keys = [...audio['rawAudioCache'].keys()];
+    expect(keys).toEqual(Object.keys(AUDIO_ASSET_PATHS).filter((key) => !isLazyAudioKey(key)));
+    expect(keys).toContain(COLLISION_KEY);
+    expect(keys).not.toContain('bgm/radio_kirakira');
+    expect(audio['buffers'].size).toBe(0);
+  });
+
+  it('fetch が使えない環境では読み込みに失敗するだけで例外を出さない', async () => {
+    audio['ensureAudioContext']();
+    vi.stubGlobal('fetch', undefined);
+    await expect(audio.preloadAssets()).resolves.toBeUndefined();
+    expect(await audio['loadBuffer'](COLLISION_KEY)).toBe(false);
+  });
+
   it('デコードには取得したバイト列の複製を渡し、元のバイト列はキャッシュに残す', async () => {
     audio['ensureAudioContext']();
     const raw = new ArrayBuffer(8);
@@ -210,9 +236,15 @@ describe('AudioEngine のループ音の一括停止', () => {
     sirenDistance: 10,
     hornActive: true,
     hornDistance: 5,
-    trainActive: true,
-    trainSpeed: 10,
-    trainDistance: 10,
+    train: {
+      id: 'train-1',
+      speed: 10,
+      drive: 'power',
+      distance: 10,
+      pan: 0,
+      structure: { viaduct: true, tunnel: true },
+      dtSec: 0.1,
+    },
     rocketDistance: 10,
     vehicleMusic: [{ track: 'bgm/catch_the_fire', gain: 0.3, pan: 0 }],
     pedSignal: { signalId: null, mode: 'none', distance: 5, dtSec: 0.1 },
@@ -264,12 +296,12 @@ describe('AudioEngine のループ音の一括停止', () => {
       /city_ambience|siren|horn|train|rocket_loop|catch_the_fire/.test(s.buffer?.url ?? ''),
     );
     audio.updateSpatialAmbience({ ...ambience, inGame: false });
-    expect(spatial).toHaveLength(6);
+    expect(spatial).toHaveLength(5);
     for (const s of spatial) {
       expect(s).toMatchObject({ stopped: true, disconnected: true });
     }
     expect(reset).toHaveBeenCalledTimes(1);
-    for (const field of ['ambienceLoop', 'sirenLoop', 'hornLoop', 'trainLoop', 'rocketLoop']) {
+    for (const field of ['ambienceLoop', 'sirenLoop', 'hornLoop', 'rocketLoop']) {
       expect(audio[field as 'sirenLoop']).toBeNull();
     }
   });
@@ -306,9 +338,6 @@ describe('AudioEngine の AudioContext 作成前の呼び出し', () => {
         sirenDistance: Infinity,
         hornActive: true,
         hornDistance: 5,
-        trainActive: false,
-        trainSpeed: 0,
-        trainDistance: Infinity,
       }),
     ).not.toThrow();
     expect(fake.nodes).toEqual([]);

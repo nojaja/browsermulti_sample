@@ -170,6 +170,14 @@ export class PreviewCameraRig {
   }
 
   /**
+   * 自由俯瞰系のモードか（自機を追わないため、X-Ray を使わない）
+   * @returns 自由俯瞰系なら true
+   */
+  isFreeView(): boolean {
+    return !isGameMode(this.mode);
+  }
+
+  /**
    * カメラモード切替
    *
    * 注視点を維持したままモードを切り替え、ゲーム準拠モードでは補間による遠方からのパンを防ぐため即時スナップする。

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PLAYER_CONFIG, WANTED_LEVELS } from '../src/game-app/game/constants';
 import { computeVehicleObbContact, type WorldState } from '../src/game-app/game/WorldState';
 import { TileType } from '../src/map/MapData';
+import { stepUntil } from './helpers/boarding';
 import { findOpenFlatArea } from './helpers/openArea';
 import { stepUntilPoliceDismount } from './helpers/policeDismount';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
@@ -67,7 +68,8 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     // PIN_HOLD の降車遅延（Lv.1〜2: 0.81s）を経て左右から降車する（police_wanted_ai_spec §3.2・§3.4）
     stepUntilPoliceDismount(world, copCar);
     expect(world.npcManager.pedestrians.some((ped) => ped.role === 'cop')).toBe(true);
-    for (let i = 0; i < 120; i++) world.step(1 / 60);
+    // 扉から降りて駆け寄り、扉を開けて引きずり出す (player_controls §5.5)
+    stepUntil(world, () => !p1.alive);
 
     // 逮捕 (BUSTED) が成立し、プレイヤーはリスポーン待機・手配度解除される
     expect(p1.alive).toBe(false);
@@ -100,8 +102,8 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     expect(agents).toHaveLength(2);
     const weaponIds = agents.map((a) => a.weaponId).sort();
     expect(weaponIds).toEqual(['shotgun', 'silenced_smg']);
-    // 停止車両から引きずり出されている
-    expect(p1.vehicleId).toBeNull();
+    // 停止車両から引きずり出される
+    stepUntil(world, () => p1.vehicleId === null);
   });
 
   it('徒歩逃走時、Lv.1〜2の警官は歩行速度より遅く、Lv.3以降は全力疾走相当へ高速化する', () => {
@@ -251,7 +253,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     cop.targetId = p1.id;
 
     // 接近中も停止車両内のプレイヤーへは発砲しない
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 180; i++) {
       world.step(1 / 60);
       if (!p1.alive) break;
     }
@@ -293,20 +295,26 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     expect(swats.filter((s) => s.state === 'arrest')).toHaveLength(1);
     expect(swats.filter((s) => s.state === 'combat')).toHaveLength(3);
 
-    // 車両の向き（南向き）に対して車体外側（X方向オフセット）に出ていること（車体内部に重ならない）
-    for (const s of swats) {
-      expect(Math.abs(s.x - swatVan.x)).toBeGreaterThan(1.0);
-    }
+    // 同じ扉から順に降りる (player_controls §5.5)
+    expect(swats.every((s) => s.boarding?.kind === 'exit')).toBe(true);
 
     // プレイヤーが徒歩で西へ逃げたとき、SWAT隊員は一列縦隊の隊列間隔を保って追尾する
     world.forceExitVehicle(p1.id);
+    p1.boarding = null;
     p1.x = cx - 10;
     p1.y = cy - 6;
+    for (const s of swats) {
+      stepUntil(world, () => s.boarding === null);
+      // 車両の向き（南向き）に対して車体外側（X方向オフセット）に出ていること（車体内部に重ならない）
+      expect(Math.abs(s.x - swatVan.x)).toBeGreaterThan(1.0);
+    }
     for (let i = 0; i < 60; i++) {
       world.step(1 / 60);
     }
-    const aliveSwats = swats.filter((s) => s.alive);
-    expect(aliveSwats).toHaveLength(4);
+    expect(swats.filter((s) => s.alive)).toHaveLength(4);
+    // 縦隊を組むのは射撃役の 3 名（引きずり降ろし役は先行する）
+    const aliveSwats = swats.filter((s) => s.state === 'combat');
+    expect(aliveSwats).toHaveLength(3);
     // 先頭から末尾にかけて縦に並んでいる（隣接隊員間の距離が 0.6m 以上 2.5m 以下）
     for (let k = 1; k < aliveSwats.length; k++) {
       const gap = Math.hypot(aliveSwats[k].x - aliveSwats[k - 1].x, aliveSwats[k].y - aliveSwats[k - 1].y);
@@ -411,7 +419,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     expect(p1.wantedLevel).toBe(1);
   });
 
-  it('停止車両に乗車時、警官が車両の近くにいるが車体に接触していない状態ではBUSTEDにならず、車体に接触してからBUSTEDになる', () => {
+  it('停止車両に乗車時、警官が車両の近くにいるが車体に接触していない状態ではBUSTEDにならず、扉を開けて引きずり出してからBUSTEDになる', () => {
     const world = createShibuyaTestWorld(true);
     const p1 = world.addPlayer('p1', 'Alice', false);
     const spot = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 1 });
@@ -436,11 +444,11 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     expect(p1.alive).toBe(true);
     expect(p1.wantedLevel).toBe(1);
 
-    // 警官が接近して車体に接触すると BUSTED になる
-    for (let i = 0; i < 30; i++) {
-      world.step(1 / 60);
-      if (!p1.alive) break;
-    }
+    // 警官が運転席の扉を開け、プレイヤーを掴むと BUSTED になる (player_controls §5.5)
+    stepUntil(world, () => cop.boarding?.phase === 'openDoor');
+    expect(p1.alive).toBe(true);
+    stepUntil(world, () => cop.boarding?.phase === 'pullNpc');
+    stepUntil(world, () => !p1.alive, 0.3);
     expect(p1.alive).toBe(false);
     expect(p1.wantedLevel).toBe(0);
   });

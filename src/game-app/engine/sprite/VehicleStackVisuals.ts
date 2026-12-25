@@ -7,12 +7,14 @@ import {
   type RailTrack,
   sampleRailTrackAtDistance,
 } from '../../../domain/rail/trainTracks';
+import { computeDoorLayout, doorSwingAngle, stepDoorSwing } from '../../../domain/vfx/vehicleBoardingMotion';
 import {
   tireSparkRate,
   type VehicleDamageEffects,
   vehicleDamageEffects,
   vehicleHpRatio,
 } from '../../../domain/vfx/vehicleDamageVfx';
+import { resolveVehicleDoors } from '../../../domain/vfx/vehicleDoors';
 import { computeVehicleSootAmount } from '../../../domain/vfx/vehicleSoot';
 import { TileType } from '../../../map/MapData';
 import { createRadialAlphaTexture } from '../../../map/ProceduralTextures';
@@ -25,6 +27,7 @@ import {
   RENDER_LAYERS,
   type TimeOfDay,
 } from '../../../shared/LightingShadowSystem';
+import { computePaletteUnit } from '../../game/ActorLook';
 import { VEHICLES, type VehicleCategory } from '../../game/constants';
 import { getVehicleDamageStage, type WorldState } from '../../game/WorldState';
 import type { DynamicLightPool } from '../lighting/DynamicLightPool';
@@ -54,22 +57,8 @@ const SIREN_CATEGORIES: ReadonlySet<VehicleCategory> = new Set<VehicleCategory>(
   'ambulance',
   'firetruck',
 ]);
-/** タクシーの見た目バリアントアセットサフィックス */
-const TAXI_VARIANT_KEYS = ['taxi_yellow', 'taxi_green', 'taxi_orange'] as const;
-
-/**
- * 車両エンティティに対応するスプライトアセットキーを返す。
- * @param category 車両カテゴリ
- * @param variantIndex バリアント番号（taxi の 0〜2）
- * @returns `vehicles/<id>` 形式のアセットキー
- */
-function resolveVehicleAssetKey(category: VehicleCategory, variantIndex = 0): string {
-  if (category === 'taxi') {
-    const idx = Math.abs(Math.trunc(variantIndex)) % TAXI_VARIANT_KEYS.length;
-    return `vehicles/${TAXI_VARIANT_KEYS[idx]}`;
-  }
-  return `vehicles/${category}`;
-}
+/** 車体の横揺れ 1m あたりの向きの揺れ [rad] */
+const SWAY_YAW_PER_METER = 0.35;
 /** 車両の投影シャドウの最大頂点数（矩形 2 つの凸包） */
 const VEHICLE_SHADOW_MAX_POINTS = 8;
 const MAX_TIRE_SMOKES = 256;
@@ -244,11 +233,10 @@ export class VehicleStackVisuals {
    * 非同期アセットロード完了前でも即座に車両を描画し、準備完了後に高精細モデルへ切り替えるため。
    * @param g 車両メッシュグループ
    * @param category 車両カテゴリ
-   * @param variantIndex 見た目バリアント番号（taxi の 0〜2）
    */
-  private upgradeVehicleToSpriteStack(g: THREE.Group, category: VehicleCategory, variantIndex = 0): void {
+  private upgradeVehicleToSpriteStack(g: THREE.Group, category: VehicleCategory): void {
     if (g.userData.usingSpriteStack || !this.assets.ready) return;
-    const key = this.resolveLoadedVehicleAssetKey(category, variantIndex);
+    const key = this.assets.resolvePaletteKey(`vehicles/${category}`, g.userData.paletteUnit as number);
     const tex = this.assets.getTexture(key);
     const meta = this.assets.getMeta(key);
     if (!tex || !meta) return;
@@ -269,20 +257,6 @@ export class VehicleStackVisuals {
     g.userData.usingSpriteStack = true;
     g.userData.damageState = 'normal';
     this.attachVehicleTurretIfNeeded(g, category);
-  }
-
-  /**
-   * 読み込み済みの車両アセットキーを決める。
-   * バリアントのテクスチャ・メタが揃っていなければ車種の基本アセット（`vehicles/<category>`）を使い、
-   * テクスチャ・メタ・ジオメトリ・損傷差分がすべて同じアセットを参照するようにする。
-   * @param category 車両カテゴリ
-   * @param variantIndex 見た目バリアント番号（taxi の 0〜2）
-   * @returns 使用するアセットキー
-   */
-  private resolveLoadedVehicleAssetKey(category: VehicleCategory, variantIndex: number): string {
-    const key = resolveVehicleAssetKey(category, variantIndex);
-    if (this.assets.getTexture(key) && this.assets.getMeta(key)) return key;
-    return `vehicles/${category}`;
   }
 
   /**
@@ -331,10 +305,10 @@ export class VehicleStackVisuals {
    * 指定カテゴリの車両向けにフォールバック積層ボディ・サイレン・ブレーキランプ・運転席ドア・ヘッドライトを構築する。
    * テクスチャ読み込み前でも即座に描画でき、準備完了後にスプライトスタックへ昇格できるようにするため。
    * @param category 車両カテゴリ
-   * @param variantIndex 見た目バリアント番号（taxi の 0〜2）
+   * @param paletteUnit カラーパレットの色違いを選ぶ値（0 以上 1 未満。0 は元の色）
    * @returns 構築された車両メッシュグループ
    */
-  createVehicleStack(category: VehicleCategory, variantIndex = 0): THREE.Group {
+  createVehicleStack(category: VehicleCategory, paletteUnit = 0): THREE.Group {
     const spec = VEHICLES[category];
     const g = new THREE.Group();
     const bodyGroup = new THREE.Group();
@@ -349,7 +323,8 @@ export class VehicleStackVisuals {
     g.userData.category = category;
     // 灯火はテクスチャ読み込み前は物理寸法の前面・後面・屋根に置き、スプライトスタック昇格時にメタの位置へ置き直す
     this.placeVehicleLights(g, category, resolveVehicleLightLayout(undefined, spec, 0));
-    this.upgradeVehicleToSpriteStack(g, category, variantIndex);
+    g.userData.paletteUnit = paletteUnit;
+    this.upgradeVehicleToSpriteStack(g, category);
 
     if (category !== 'train') {
       const damageMarker = new THREE.Mesh(
@@ -362,18 +337,40 @@ export class VehicleStackVisuals {
       g.add(damageMarker);
 
       // 運転席側ドア開閉デルタ用ピボット (vehicle_physics_spec 5.3節)
-      const doorPivot = new THREE.Group();
-      doorPivot.position.set(spec.lengthMeters * 0.15, 0.58, spec.widthMeters * 0.5);
-      const doorPanel = new THREE.Mesh(
-        new THREE.BoxGeometry(spec.lengthMeters * 0.28, 0.42, 0.12),
-        new THREE.MeshLambertMaterial({ color: baseColor.clone().multiplyScalar(0.9) }),
-      );
-      doorPanel.position.set(-spec.lengthMeters * 0.14, 0, 0);
-      doorPivot.add(doorPanel);
-      g.userData.driverDoor = doorPivot;
-      g.add(doorPivot);
+      if (VEHICLES[category].hasDoors !== false) {
+        const doorPivot = this.createDoorPivot(category, 0);
+        // 閉じた扉は車体の絵に描かれているため、開くときだけ見せる
+        doorPivot.visible = false;
+        g.userData.driverDoor = doorPivot;
+        g.add(doorPivot);
+      }
     }
     return g;
+  }
+
+  /**
+   * 前ヒンジのドアを生成する
+   * @param category 車両カテゴリ
+   * @param door ドアの番号（VehicleSpec.doors の並び。0 = 運転席）
+   * @returns ヒンジ位置を原点とするドア
+   */
+  private createDoorPivot(category: VehicleCategory, door: number): THREE.Group {
+    const spec = VEHICLES[category];
+    const target = resolveVehicleDoors(spec)[door];
+    const layout = computeDoorLayout(spec, target);
+    const pivot = new THREE.Group();
+    pivot.position.set(
+      layout.hinge.lx,
+      RENDER_LAYERS.VEHICLE.yOffset + (target.bottom + target.top) / 2,
+      layout.hinge.ly * target.side,
+    );
+    const panel = new THREE.Mesh(
+      new THREE.BoxGeometry(layout.doorLen, target.top - target.bottom, 0.12),
+      new THREE.MeshLambertMaterial({ color: new THREE.Color(spec.colorHex).multiplyScalar(0.9) }),
+    );
+    panel.position.set(-layout.doorLen / 2, 0, 0);
+    pivot.add(panel);
+    return pivot;
   }
 
   /**
@@ -617,7 +614,7 @@ export class VehicleStackVisuals {
     let mesh = this.vehicleMeshes.get(v.id);
     let shadow = this.vehicleShadows.get(v.id);
     if (!mesh) {
-      mesh = this.createVehicleStack(v.category, v.variantIndex);
+      mesh = this.createVehicleStack(v.category, computePaletteUnit(v.id, v.numericId));
       mesh.renderOrder = RENDER_LAYERS.VEHICLE.renderOrder;
       this.vehicleMeshes.set(v.id, mesh);
       this.group.add(mesh);
@@ -631,7 +628,7 @@ export class VehicleStackVisuals {
       this.vehicleShadows.set(v.id, shadow);
       this.group.add(shadow);
     }
-    this.upgradeVehicleToSpriteStack(mesh, v.category, v.variantIndex);
+    this.upgradeVehicleToSpriteStack(mesh, v.category);
     const turretPivot = mesh.userData.turretPivot as THREE.Group | undefined;
     if (turretPivot) {
       turretPivot.rotation.y = -(v.turretAngle - v.angle);
@@ -643,6 +640,7 @@ export class VehicleStackVisuals {
       mesh.userData.lastPoseY !== v.y ||
       mesh.userData.lastPoseZ !== v.z ||
       mesh.userData.lastPoseAngle !== v.angle ||
+      mesh.userData.lastPoseSway !== v.bodySway ||
       mesh.userData.lastPoseSize !== displaySize;
     if (poseChanged) {
       const pose = computeVehicleGroundPoseInto(
@@ -654,9 +652,12 @@ export class VehicleStackVisuals {
         v.z,
         this.poseScratch,
       );
-      mesh.position.set(v.x, pose.y, v.y);
+      // 乗り降りの体重移動・ドアの開閉で、車体を横へわずかに揺らす（player_controls.md §5.5）
+      const sway = v.bodySway;
+      mesh.position.set(v.x - Math.sin(v.angle) * sway, pose.y, v.y + Math.cos(v.angle) * sway);
       // 向き (Y) → 縦の傾き (Z) → 横の傾き (X) の順にローカル軸で回す
-      mesh.rotation.set(pose.roll, -v.angle, pose.pitch, 'YZX');
+      mesh.rotation.set(pose.roll, -v.angle - sway * SWAY_YAW_PER_METER, pose.pitch, 'YZX');
+      mesh.userData.lastPoseSway = sway;
       mesh.userData.lastPoseX = v.x;
       mesh.userData.lastPoseY = v.y;
       mesh.userData.lastPoseZ = v.z;
@@ -680,7 +681,7 @@ export class VehicleStackVisuals {
     // 車両由来の粒子は車両の高さ（路面標高）から出す
     this.vfxPool.setSpawnBaseHeight(v.z);
     this.updateVehicleDamageVisuals(mesh, v, dt);
-    this.updateVehicleLightsAndDoor(mesh, v, world.elapsedSec);
+    this.updateVehicleLightsAndDoor(mesh, v, world.elapsedSec, dt);
 
     this.skidMarks.updateVehicleTrails(v, world, world.elapsedSec);
     this.emitVehicleTireSmoke(v, world);
@@ -730,8 +731,7 @@ export class VehicleStackVisuals {
     const desiredState: 'burned' | 'normal' = v.exploded ? 'burned' : 'normal';
     if (mesh.userData.damageState === desiredState) return;
 
-    const normalKey =
-      (mesh.userData.assetKey as string | undefined) ?? resolveVehicleAssetKey(v.category, v.variantIndex);
+    const normalKey = (mesh.userData.assetKey as string | undefined) ?? `vehicles/${v.category}`;
     // 黒焦げ差分が無い車種は通常テクスチャのまま（色調で焦げを表す）
     const burnedTex = v.exploded ? this.assets.getTexture(`${normalKey}_burned`) : undefined;
     const tex = burnedTex ?? this.assets.getTexture(normalKey);
@@ -950,17 +950,19 @@ export class VehicleStackVisuals {
    * @param mesh 車両グループメッシュ
    * @param v 車両エンティティ
    * @param elapsedSec ワールド経過秒
+   * @param dt 経過時間（秒）
    * @remarks ブレーキランプ、緊急車両サイレン灯、損傷マーカーおよび運転席ドアの開閉角を更新する。
    */
   private updateVehicleLightsAndDoor(
     mesh: THREE.Group,
     v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
     elapsedSec: number,
+    dt: number,
   ): void {
     for (const brake of (mesh.userData.brakeLights as THREE.Mesh[] | undefined) ?? []) brake.visible = v.braking;
 
     this.updateVehicleSirenAndMarker(mesh, v, elapsedSec);
-    this.updateVehicleDriverDoor(mesh, v.doorTimer);
+    this.updateVehicleDoors(mesh, v, dt);
   }
 
   /**
@@ -998,18 +1000,51 @@ export class VehicleStackVisuals {
   }
 
   /**
-   * 運転席ドア開閉アニメーション更新
+   * ドア開閉アニメーション更新
    * @param mesh 車両グループメッシュ
-   * @param doorTimer ドア開閉タイマー
-   * @remarks 4段階ステップ量子化によるドア開閉角度を適用する。
+   * @param v 車両エンティティ
+   * @param dt 経過時間（秒）
+   * @remarks 開閉の進みは描画側で持つ。ゲストは開いているかだけを受け取るため、ホストと同じ動きになる（player_controls.md §5.5）。
    */
-  private updateVehicleDriverDoor(mesh: THREE.Group, doorTimer: number): void {
-    const doorPivot = mesh.userData.driverDoor as THREE.Group | undefined;
-    if (!doorPivot) return;
-    // 閉じている（タイマー 0 以下）ときは開度 0
-    const ratio = Math.min(1, Math.max(0, doorTimer / 0.6));
-    const step = Math.ceil(Math.sin(ratio * Math.PI) * 4) / 4;
-    doorPivot.rotation.y = step * (Math.PI / 3);
+  private updateVehicleDoors(
+    mesh: THREE.Group,
+    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    dt: number,
+  ): void {
+    if (VEHICLES[v.category].hasDoors === false) return;
+    const driverDoor = mesh.userData.driverDoor as THREE.Group | undefined;
+    const prev = (mesh.userData.doorRatio as number | undefined) ?? 0;
+    if (!driverDoor || (prev === 0 && v.doorTimer <= 0)) return;
+
+    const swing = stepDoorSwing(prev, v.doorTimer, dt);
+    // 閉まり始めたら扉を変えない（閉まりきる前に車両側の指定が既定へ戻るため）
+    const openDoors = (swing.closing ? (mesh.userData.openDoors as number | undefined) : v.openDoors) || 1;
+    mesh.userData.doorRatio = swing.ratio;
+    mesh.userData.openDoors = openDoors;
+    const angle = swing.ratio > 0 ? doorSwingAngle(swing) : 0;
+    driverDoor.rotation.y = (openDoors & 1) !== 0 ? angle : 0;
+    driverDoor.visible = driverDoor.rotation.y !== 0;
+    resolveVehicleDoors(VEHICLES[v.category]).forEach(({ side }, door) => {
+      if (door > 0) this.swingExtraDoor(mesh, v.category, door, (openDoors & (1 << door)) !== 0 ? angle * side : 0);
+    });
+  }
+
+  /**
+   * 運転席以外のドアの開閉。使うときに初めて作り、閉じている間は隠す
+   * @param mesh 車両グループメッシュ
+   * @param category 車両カテゴリ
+   * @param door ドアの番号
+   * @param angle 開き角 [rad]（0 = 閉）
+   */
+  private swingExtraDoor(mesh: THREE.Group, category: VehicleCategory, door: number, angle: number): void {
+    const pivots = (mesh.userData.extraDoors ??= {}) as Record<number, THREE.Group>;
+    if (!pivots[door]) {
+      if (angle === 0) return;
+      pivots[door] = this.createDoorPivot(category, door);
+      mesh.add(pivots[door]);
+    }
+    pivots[door].visible = angle !== 0;
+    pivots[door].rotation.y = angle;
   }
 
   /**

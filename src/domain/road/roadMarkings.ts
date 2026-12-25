@@ -6,7 +6,7 @@ import type { TerrainSurface } from '../terrain/terrainSurface';
 import { pointAtDistance } from './centerline';
 import { roadHalfWidth } from './profiles';
 import { DECAL_SURFACE_OFFSET } from './roadDecals';
-import { laneBoundaries, laneCenters } from './roadLanes';
+import { laneBoundaries, laneCenters, laneDashOffsets } from './roadLanes';
 
 /**
  * 東京らしい路面標示・路面の色付き層・中央分離帯の植栽（visual_update_daytime_tokyo_spec §4.1〜§4.4）
@@ -27,6 +27,14 @@ export const ROAD_BASE_COLOR_HEX = 0x4a4c50;
 export const SIDEWALK_BASE_COLOR_HEX = 0x9c9a94;
 /** バス専用レーンの赤茶（sRGB） */
 export const BUS_LANE_COLOR_HEX = 0x6b3a32;
+/** 停止線付近の進路変更禁止（黄色実線）の色（sRGB。日本の規制標示のオレンジイエロー） */
+export const YELLOW_LINE_COLOR_HEX = 0xe5a01d;
+/** 停止線付近の進路変更禁止（黄色実線）の長さ（停止線から手前へ）[m] */
+export const YELLOW_LINE_LENGTH = 30;
+/** 進路変更禁止の黄色実線の半幅（白の車線破線 0.08m を覆う幅）[m] */
+const YELLOW_LINE_HALF_WIDTH = 0.09;
+/** 進路変更禁止の黄色実線の路面からの高さ（区画線 +0.15m の上、デカール +0.17m の下）[m] */
+export const YELLOW_LINE_SURFACE_OFFSET = 0.16;
 const MANHOLE_FRAME_HEX = 0x5b6068;
 const MANHOLE_LID_HEX = 0x2b2e34;
 const CURB_HEX = 0xa8adb3;
@@ -131,7 +139,7 @@ export interface PlacedMarkingShape {
 
 /** 色付きの帯（弧長 s0〜s1、オフセット o0〜o1。色は s0 → s1 で補間） */
 export interface TintStrip {
-  kind: 'grime' | 'bus_lane' | 'bus_stop_curb';
+  kind: 'grime' | 'bus_lane' | 'bus_stop_curb' | 'yellow_lane_line';
   s0: number;
   s1: number;
   o0: number;
@@ -596,6 +604,33 @@ function planGrime(p: EndPlacement): void {
 }
 
 /**
+ * 停止線付近の進路変更禁止（黄色実線。多車線道路の進入側車線境界に停止線から手前 30m）
+ * @param p 文脈
+ */
+function planYellowLines(p: EndPlacement): void {
+  const dashOffsets = laneDashOffsets(p.input.profile);
+  if (dashOffsets.length === 0) return;
+  const segLen = Math.min(YELLOW_LINE_LENGTH, p.input.length / 2 - p.end.stopLineFromMouth);
+  if (segLen < 1) return;
+  const color = srgbHexToLinear(YELLOW_LINE_COLOR_HEX);
+  const far = p.sStop - p.dir * segLen;
+  const s0 = Math.min(far, p.sStop);
+  const s1 = Math.max(far, p.sStop);
+  for (const d of dashOffsets) {
+    const c = -p.dir * d;
+    p.plan.strips.push({
+      kind: 'yellow_lane_line',
+      s0,
+      s1,
+      o0: c - YELLOW_LINE_HALF_WIDTH,
+      o1: c + YELLOW_LINE_HALF_WIDTH,
+      color0: color,
+      color1: color,
+    });
+  }
+}
+
+/**
  * 端 k の白い標示と黒ずみを計画に積む
  * @param input エッジ
  * @param k 端
@@ -619,6 +654,7 @@ function planEndMarkings(input: EdgeMarkingInput, k: 0 | 1, plan: EdgeMarkingPla
   planArrows(p);
   planDiamondsAndZebra(p);
   planGrime(p);
+  planYellowLines(p);
 }
 
 /**
@@ -667,7 +703,8 @@ function planManholes(input: EdgeMarkingInput, plan: EdgeMarkingPlan): void {
   const end = input.length - MANHOLE_END_MARGIN;
   const rnd = seededRandom(`manhole:${input.edgeId}`);
   let s = MANHOLE_END_MARGIN + rnd() * MANHOLE_STEP_MIN;
-  while (s <= end) {
+  // 間隔は MANHOLE_STEP_MIN 以上なので、この本数を超えて置くことはない
+  for (let i = 0; i <= end / MANHOLE_STEP_MIN && s <= end; i++) {
     const { side, width } = sides[Math.floor(rnd() * sides.length) % sides.length];
     const fromCurb = minGap + rnd() * (width - minGap * 2);
     plan.manholes.push({ s, offset: side * (half + fromCurb) });
@@ -851,6 +888,7 @@ function stations(s0: number, s1: number, step: number): number[] {
  */
 function emitStrip(ctx: EmitContext, pts: Vec2[], strip: TintStrip): void {
   const ss = stations(strip.s0, strip.s1, 2);
+  const surfaceOffset = strip.kind === 'yellow_lane_line' ? YELLOW_LINE_SURFACE_OFFSET : TINT_SURFACE_OFFSET;
   /**
    * 弧長 s の色
    * @param s 弧長
@@ -869,8 +907,8 @@ function emitStrip(ctx: EmitContext, pts: Vec2[], strip: TintStrip): void {
     const r0 = offsetPoint(fa, strip.o1);
     const l1 = offsetPoint(fb, strip.o0);
     const r1 = offsetPoint(fb, strip.o1);
-    emitTintTriangle(ctx, l0, r0, l1, ca, ca, cb);
-    emitTintTriangle(ctx, r0, r1, l1, ca, cb, cb);
+    emitTintTriangle(ctx, l0, r0, l1, ca, ca, cb, surfaceOffset);
+    emitTintTriangle(ctx, r0, r1, l1, ca, cb, cb, surfaceOffset);
   }
 }
 

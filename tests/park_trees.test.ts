@@ -15,7 +15,6 @@ import {
 import { buildProceduralEnvironment } from '../src/domain/placement/proceduralStructures';
 import { IN_SHADOW_BRIGHTNESS, SHADOW_DIR, type ShadowField } from '../src/domain/placement/projectedShadow';
 import type { MapProject } from '../src/domain/schema/mapSchema';
-import { GRAPHICS_FEATURE_DEFAULTS, toSceneFeatureOptions } from '../src/shared/GraphicsFeatures';
 import {
   buildParkTreeMesh,
   createTreeGeometry,
@@ -33,6 +32,7 @@ import {
   VEGETATION_SHADOW_ALPHA_TEST,
   WORLD_SHADOW_OPACITY,
 } from '../src/map/WorldShadowBuilder';
+import { GRAPHICS_FEATURE_DEFAULTS, toSceneFeatureOptions } from '../src/shared/GraphicsFeatures';
 import { buildParkTileRoles, createTestMapProject } from './helpers/testMapProject';
 
 /**

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { FlamethrowerVfx } from '../src/game-app/engine/vfx/FlamethrowerVfx';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
+import { FlamethrowerVfx } from '../src/game-app/engine/vfx/FlamethrowerVfx';
 import { WorldState } from '../src/game-app/game/WorldState';
 
 describe('GTA2風 火炎放射器 連続リボンVFX (FlamethrowerVfx)', () => {

@@ -5,6 +5,7 @@
  * 三角形頂点配列として出力する。DOM / Three.js / Node.js API に依存しない。
  */
 
+import { isInsideDeck } from './barrierOpenings';
 import { pushAxisBox, type ViaductDeckOutline } from './viaductStructure';
 
 /** 門型架線柱の設置間隔 [m] */
@@ -22,122 +23,88 @@ const CATENARY_WIRE_HALF_WIDTH = 0.08;
 /** 架線の高さ [m] */
 const CATENARY_WIRE_HEIGHT = 5.4;
 
+/** 架線の厚み（高さ方向） [m] */
+const CATENARY_WIRE_THICKNESS = 0.08;
+/** 複線の架線 2 本の、中央からの距離の床版の幅に対する割合 */
+const CATENARY_WIRE_OFFSET_RATIO = 0.22;
+
+/** 位置 [x, y, 標高] */
+type Point3 = readonly [number, number, number];
+
 /**
- * 2 点（p0 -> p1）を結ぶ直方体ビームを追加する（座標系: [x, z, y]）
+ * 2 点の間を線形補間する
+ * @param a 始点
+ * @param b 終点
+ * @param t 比率
+ * @returns 補間点
+ */
+function mix(a: Point3, b: Point3, t: number): Point3 {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+}
+
+/**
+ * 2 点を結ぶ直方体ビームを追加する（出力の座標系: [x, 標高, y]。両端の面は張らない）
  * @param out 出力配列
- * @param x0 始点 X
- * @param y0 始点 Y
- * @param z0 始点 Z（底面）
- * @param x1 終点 X
- * @param y1 終点 Y
- * @param z1 終点 Z（底面）
+ * @param from 始点（底面）
+ * @param to 終点（底面）
+ * @param lift 両端を持ち上げる高さ [m]
  * @param halfThick 半幅 [m]
  * @param height 高さ [m]
  */
-function pushBeam(
-  out: number[],
-  x0: number,
-  y0: number,
-  z0: number,
-  x1: number,
-  y1: number,
-  z1: number,
-  halfThick: number,
-  height: number,
-): void {
-  const dx = x1 - x0;
-  const dy = y1 - y0;
+function pushBeam(out: number[], from: Point3, to: Point3, lift: number, halfThick: number, height: number): void {
+  const dx = to[0] - from[0];
+  const dy = to[1] - from[1];
   const len = Math.hypot(dx, dy);
   if (len < 1e-4) return;
   const nx = (-dy / len) * halfThick;
   const ny = (dx / len) * halfThick;
-  const ax = x0 + nx;
-  const ay = y0 + ny;
-  const bx = x0 - nx;
-  const by = y0 - ny;
-  const cx = x1 + nx;
-  const cy = y1 + ny;
-  const ex = x1 - nx;
-  const ey = y1 - ny;
+  const [left, right]: Array<[number, number]> = [
+    [nx, ny],
+    [-nx, -ny],
+  ];
+  /**
+   * ビームの角
+   * @param p 端の点
+   * @param side 進行方向の左・右へのずれ
+   * @param h 底面からの高さ
+   * @returns [x, 標高, y]
+   */
+  const corner = (p: Point3, side: [number, number], h: number) => [p[0] + side[0], p[2] + lift + h, p[1] + side[1]];
+  const [a, aTop, b, bTop] = [
+    corner(from, left, 0),
+    corner(from, left, height),
+    corner(from, right, 0),
+    corner(from, right, height),
+  ];
+  const [c, cTop, e, eTop] = [
+    corner(to, left, 0),
+    corner(to, left, height),
+    corner(to, right, 0),
+    corner(to, right, height),
+  ];
+  // 左側面・右側面・上面・下面
+  for (const [p, q, r, s] of [
+    [a, c, cTop, aTop],
+    [e, b, bTop, eTop],
+    [aTop, cTop, eTop, bTop],
+    [b, e, c, a],
+  ]) {
+    out.push(...p, ...q, ...r, ...p, ...r, ...s);
+  }
+}
 
-  out.push(
-    // 左側面
-    ax,
-    z0,
-    ay,
-    cx,
-    z1,
-    cy,
-    cx,
-    z1 + height,
-    cy,
-    ax,
-    z0,
-    ay,
-    cx,
-    z1 + height,
-    cy,
-    ax,
-    z0 + height,
-    ay,
-    // 右側面
-    ex,
-    z1,
-    ey,
-    bx,
-    z0,
-    by,
-    bx,
-    z0 + height,
-    by,
-    ex,
-    z1,
-    ey,
-    bx,
-    z0 + height,
-    by,
-    ex,
-    z1 + height,
-    ey,
-    // 上面
-    ax,
-    z0 + height,
-    ay,
-    cx,
-    z1 + height,
-    cy,
-    ex,
-    z1 + height,
-    ey,
-    ax,
-    z0 + height,
-    ay,
-    ex,
-    z1 + height,
-    ey,
-    bx,
-    z0 + height,
-    by,
-    // 下面
-    bx,
-    z0,
-    by,
-    ex,
-    z1,
-    ey,
-    cx,
-    z1,
-    cy,
-    bx,
-    z0,
-    by,
-    cx,
-    z1,
-    cy,
-    ax,
-    z0,
-    ay,
-  );
+/**
+ * 門型架線柱（左右の支柱と上部横梁）を 1 基追加する
+ * @param out 出力配列
+ * @param left 左の支柱の足元
+ * @param right 右の支柱の足元
+ */
+function pushPortal(out: number[], left: Point3, right: Point3): void {
+  for (const [x, y, z] of [left, right]) {
+    pushAxisBox(out, x, y, CATENARY_POLE_WIDTH, CATENARY_POLE_WIDTH, z, z + CATENARY_POLE_HEIGHT);
+  }
+  const lift = CATENARY_POLE_HEIGHT - CATENARY_BEAM_HEIGHT;
+  pushBeam(out, left, right, lift, CATENARY_BEAM_HALF_DEPTH, CATENARY_BEAM_HEIGHT);
 }
 
 /**
@@ -147,74 +114,36 @@ function pushBeam(
  */
 function emitDeckCatenary(deck: ViaductDeckOutline, out: number[]): void {
   const n = Math.min(deck.left.length, deck.right.length);
-  if (n < 2) return;
-
   let distSincePortal = CATENARY_PORTAL_INTERVAL * 0.5;
   for (let i = 0; i + 1 < n; i++) {
-    const l0 = deck.left[i];
-    const l1 = deck.left[i + 1];
-    const r0 = deck.right[i];
-    const r1 = deck.right[i + 1];
-    const mx0 = (l0[0] + r0[0]) * 0.5;
-    const my0 = (l0[1] + r0[1]) * 0.5;
-    const mz0 = (l0[2] + r0[2]) * 0.5;
-    const mx1 = (l1[0] + r1[0]) * 0.5;
-    const my1 = (l1[1] + r1[1]) * 0.5;
-    const mz1 = (l1[2] + r1[2]) * 0.5;
-    const segLen = Math.hypot(mx1 - mx0, my1 - my0);
-    if (segLen < 1e-4) continue;
+    const [l0, l1, r0, r1] = [deck.left[i], deck.left[i + 1], deck.right[i], deck.right[i + 1]];
+    const from = mix(l0, r0, 0.5);
+    const to = mix(l1, r1, 0.5);
+    const segLen = Math.hypot(to[0] - from[0], to[1] - from[1]);
 
     // 複線分の架線（中央から左右に 2 本）
-    const dx = (r0[0] - l0[0]) * 0.22;
-    const dy = (r0[1] - l0[1]) * 0.22;
-    pushBeam(
-      out,
-      mx0 - dx,
-      my0 - dy,
-      mz0 + CATENARY_WIRE_HEIGHT,
-      mx1 - dx,
-      my1 - dy,
-      mz1 + CATENARY_WIRE_HEIGHT,
-      CATENARY_WIRE_HALF_WIDTH,
-      0.08,
-    );
-    pushBeam(
-      out,
-      mx0 + dx,
-      my0 + dy,
-      mz0 + CATENARY_WIRE_HEIGHT,
-      mx1 + dx,
-      my1 + dy,
-      mz1 + CATENARY_WIRE_HEIGHT,
-      CATENARY_WIRE_HALF_WIDTH,
-      0.08,
-    );
-
-    distSincePortal += segLen;
-    while (distSincePortal >= CATENARY_PORTAL_INTERVAL) {
-      const t = Math.max(0, Math.min(1, 1 - (distSincePortal - CATENARY_PORTAL_INTERVAL) / segLen));
-      const lx = l0[0] + (l1[0] - l0[0]) * t;
-      const ly = l0[1] + (l1[1] - l0[1]) * t;
-      const lz = l0[2] + (l1[2] - l0[2]) * t;
-      const rx = r0[0] + (r1[0] - r0[0]) * t;
-      const ry = r0[1] + (r1[1] - r0[1]) * t;
-      const rz = r0[2] + (r1[2] - r0[2]) * t;
-
-      pushAxisBox(out, lx, ly, CATENARY_POLE_WIDTH, CATENARY_POLE_WIDTH, lz, lz + CATENARY_POLE_HEIGHT);
-      pushAxisBox(out, rx, ry, CATENARY_POLE_WIDTH, CATENARY_POLE_WIDTH, rz, rz + CATENARY_POLE_HEIGHT);
+    for (const ratio of [-CATENARY_WIRE_OFFSET_RATIO, CATENARY_WIRE_OFFSET_RATIO]) {
+      const dx = (r0[0] - l0[0]) * ratio;
+      const dy = (r0[1] - l0[1]) * ratio;
       pushBeam(
         out,
-        lx,
-        ly,
-        lz + CATENARY_POLE_HEIGHT - CATENARY_BEAM_HEIGHT,
-        rx,
-        ry,
-        rz + CATENARY_POLE_HEIGHT - CATENARY_BEAM_HEIGHT,
-        CATENARY_BEAM_HALF_DEPTH,
-        CATENARY_BEAM_HEIGHT,
+        [from[0] + dx, from[1] + dy, from[2]],
+        [to[0] + dx, to[1] + dy, to[2]],
+        CATENARY_WIRE_HEIGHT,
+        CATENARY_WIRE_HALF_WIDTH,
+        CATENARY_WIRE_THICKNESS,
       );
-      distSincePortal -= CATENARY_PORTAL_INTERVAL;
     }
+
+    distSincePortal += segLen;
+    const portals = Math.floor(distSincePortal / CATENARY_PORTAL_INTERVAL);
+    for (const k of Array.from({ length: portals }, (_, i) => i + 1)) {
+      const t = 1 - (distSincePortal - k * CATENARY_PORTAL_INTERVAL) / segLen;
+      const [x, y] = mix(from, to, t);
+      if (deck.portalGaps?.some((gap) => isInsideDeck([x, y], gap))) continue;
+      pushPortal(out, mix(l0, l1, t), mix(r0, r1, t));
+    }
+    distSincePortal %= CATENARY_PORTAL_INTERVAL;
   }
 }
 

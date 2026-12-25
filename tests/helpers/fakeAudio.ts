@@ -102,7 +102,23 @@ export function installFakeAudio(deferred: (url: string) => boolean = () => fals
     }
     /** @returns フィルタ */
     createBiquadFilter() {
-      return node({ type: 'bandpass', frequency: param(), Q: param() });
+      return node({ type: 'bandpass', frequency: param(), Q: param(), gain: param() });
+    }
+    /** @returns コンボルバ */
+    createConvolver() {
+      return node({ buffer: null });
+    }
+    /** @returns 遅延 */
+    createDelay() {
+      return node({ delayTime: param() });
+    }
+    /** @returns チャンネル結合 */
+    createChannelMerger() {
+      return node({});
+    }
+    /** @returns コンプレッサー */
+    createDynamicsCompressor() {
+      return node({ threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() });
     }
     /** @returns パンナー */
     createStereoPanner() {

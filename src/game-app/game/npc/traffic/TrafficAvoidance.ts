@@ -1,6 +1,7 @@
 import { TileType } from '../../../../map/MapData';
 import { VEHICLES } from '../../constants';
 import { steerNpcByFrontWheel } from '../../systems/vehicle/FrontWheelSteering';
+import { isVehicleObbWithinDist } from '../../systems/VehiclePhysicsSystem';
 import type { VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
 import { findVehicleLowerBoundX } from '../LaneDriving';
 import { angleDiff, chooseNextDirectionAngle, getSameDirectionLaneInfo } from '../RoadNavigation';
@@ -12,6 +13,8 @@ const MERGE_CHECK_DISTANCES: readonly number[] = [0, 2.5, 5.5];
 const BLOCKED_CREEP_SPEED = 2;
 /** 経路障害物判定で maxDist の前に走査する固定距離 [m] */
 const PATH_SCAN_FIXED_STEPS: readonly number[] = [2.4, 4.0];
+/** セミトレーラ等の長尺車両をソート済み探索で取りこぼさないための最大半長余裕 [m] */
+const MAX_VEHICLE_HALF_EXTENT = 7.5;
 
 /**
  * NPC車両の障害物回避・迂回・バック制御・道路整列を担当するクラス
@@ -114,6 +117,66 @@ export class TrafficAvoidance {
   }
 
   /**
+   * 2 台の車両が同一の連結トラクタ・セミトレーラペアか判定する
+   * @param v 自車両
+   * @param other 他車両
+   * @returns 連結ペアなら true
+   */
+  private isOwnTrailerPair(v: VehicleActor, other: VehicleActor): boolean {
+    return other.id === v.attachedTrailerId || other.id === v.towingTractorId;
+  }
+
+  /**
+   * 指定座標が他車両の車体（OBB）から minDist 相当の近傍にあるか判定する
+   * セミトレーラ等の長尺車両でも前後端の車体を正しく認識するため、中心距離に加えて OBB 距離も見る。
+   * @param px 判定 X 座標
+   * @param py 判定 Y 座標
+   * @param other 他車両
+   * @param minDist 判定距離閾値
+   * @param minDistSq 判定距離の 2 乗
+   * @returns 近接していれば true
+   */
+  private isPointNearVehicleBody(
+    px: number,
+    py: number,
+    other: VehicleActor,
+    minDist: number,
+    minDistSq: number,
+  ): boolean {
+    const dx = other.x - px;
+    const dy = other.y - py;
+    if (dx * dx + dy * dy < minDistSq) return true;
+    const spec = VEHICLES[other.category];
+    if (!spec || (!spec.isTrailer && spec.lengthMeters <= 6)) return false;
+    const margin = Math.max(0.5, minDist * 0.55);
+    return isVehicleObbWithinDist(px, py, other, margin);
+  }
+
+  /**
+   * 候補車両が指定座標を塞ぐ障害物車両か判定する（自車・除外車両・連結ペアは除外）
+   * @param v 自車両
+   * @param other 候補車両
+   * @param px 判定 X 座標
+   * @param py 判定 Y 座標
+   * @param minDist 判定距離閾値
+   * @param minDistSq 判定距離の 2 乗
+   * @param excludeVehicleId 除外車両 ID
+   * @returns 障害物車両なら true
+   */
+  private isBlockingCandidate(
+    v: VehicleActor,
+    other: VehicleActor,
+    px: number,
+    py: number,
+    minDist: number,
+    minDistSq: number,
+    excludeVehicleId?: string | null,
+  ): boolean {
+    if (other.id === v.id || other.id === excludeVehicleId || this.isOwnTrailerPair(v, other)) return false;
+    return this.isPointNearVehicleBody(px, py, other, minDist, minDistSq);
+  }
+
+  /**
    * X座標ソート済み車両配列から指定座標の近傍車両を二分探索で検索する。
    * @param v 自車両
    * @param px 判定X座標
@@ -132,17 +195,13 @@ export class TrafficAvoidance {
     excludeVehicleId?: string | null,
   ): VehicleActor | null {
     const list = this.caches.sortedVehiclesBuf;
-    const maxX = px + minDist;
-    const start = findVehicleLowerBoundX(list, px - minDist);
+    const scanSpan = minDist + MAX_VEHICLE_HALF_EXTENT;
+    const maxX = px + scanSpan;
+    const start = findVehicleLowerBoundX(list, px - scanSpan);
     for (let i = start; i < list.length; i++) {
       const other = list[i];
       if (other.x > maxX) break;
-      if (other.id === v.id || other.id === excludeVehicleId) continue;
-      const dy = other.y - py;
-      const dx = other.x - px;
-      if (dx * dx + dy * dy < minDistSq) {
-        return other;
-      }
+      if (this.isBlockingCandidate(v, other, px, py, minDist, minDistSq, excludeVehicleId)) return other;
     }
     return null;
   }
@@ -169,12 +228,7 @@ export class TrafficAvoidance {
     }
 
     for (const other of this.world.vehicles.values()) {
-      if (other.id === v.id || other.id === excludeVehicleId) continue;
-      const dx = other.x - px;
-      const dy = other.y - py;
-      if (dx * dx + dy * dy < minDistSq) {
-        return other;
-      }
+      if (this.isBlockingCandidate(v, other, px, py, minDist, minDistSq, excludeVehicleId)) return other;
     }
     return null;
   }
@@ -233,7 +287,10 @@ export class TrafficAvoidance {
     }
     const other = this.findBlockingVehicleNear(v, px, py, 2.0, excludeVehicleId);
     if (!other) return null;
-    const occupied = other.driverId !== null;
+    const towingDriver = other.towingTractorId
+      ? (this.world.vehicles.get(other.towingTractorId)?.driverId ?? null)
+      : null;
+    const occupied = other.driverId !== null || towingDriver !== null;
     const opposite = occupied && Math.abs(angleDiff(other.angle, v.angle)) > Math.PI * 0.6;
     return {
       blocked: true,

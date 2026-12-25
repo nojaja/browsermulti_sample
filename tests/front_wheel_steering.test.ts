@@ -98,12 +98,7 @@ describe('プレイヤー車両の前輪操舵', () => {
     const grip = makeDriveVehicle({ vx: 12 });
     const slide = makeDriveVehicle({ vx: 12 });
     createDriveFixture().ctrl.driveVehicle(makeDrivePlayer(), grip, driveInput(1), DT);
-    createDriveFixture().ctrl.driveVehicle(
-      makeDrivePlayer(),
-      slide,
-      driveInput(1, 0, InputAction.JUMP_HANDBRAKE),
-      DT,
-    );
+    createDriveFixture().ctrl.driveVehicle(makeDrivePlayer(), slide, driveInput(1, 0, InputAction.JUMP_HANDBRAKE), DT);
     expect(grip.vy).toBeGreaterThan(0);
     expect(slide.vy).toBe(0);
     expect(slide.angle).toBeGreaterThan(grip.angle);

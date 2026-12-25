@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
+import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 import { createTestMapProject } from './helpers/testMapProject';
 
 const wreckTestProject = createTestMapProject({

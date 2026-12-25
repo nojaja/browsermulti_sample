@@ -8,9 +8,6 @@ const ambient = {
   inVehicle: false,
   sirenType: 'none',
   sirenDistance: Infinity,
-  trainActive: false,
-  trainSpeed: 0,
-  trainDistance: Infinity,
 } as const;
 
 describe('AudioEngine の再生と停止', () => {
@@ -50,24 +47,37 @@ describe('AudioEngine の再生と停止', () => {
     expect(replacement?.stopped).toBe(true);
   });
 
-  it.each([{ trainActive: false }, { trainSpeed: 0.5 }, { trainDistance: 70 }])(
-    '列車の走行音を速度・距離で更新し、停止条件 %j で止める',
-    async (stop) => {
-      audio.unlock();
-      await flushPromises();
-      const running = { ...ambient, trainActive: true, trainDistance: 35, trainSpeed: 6 };
-      audio.updateSpatialAmbience(running);
-      const source = fake.sources.at(-1);
-      const gain = fake.gains.at(-1);
-      expect(source).toMatchObject({ loop: true, started: true, buffer: { url: 'assets/sfx/train_loop.wav' } });
-      expect(gain?.value).toBeCloseTo(0.06);
-      audio.updateSpatialAmbience({ ...running, trainDistance: 0, trainSpeed: 24 });
-      expect(fake.sources.at(-1)).toBe(source);
-      expect(gain?.value).toBeCloseTo(0.24);
-      audio.updateSpatialAmbience({ ...running, ...stop });
-      expect(source?.stopped).toBe(true);
-    },
-  );
+  it.each([null, { distance: 90 }])('電車の走行音は 1 つのグラフで鳴らし続け、停止条件 %j で止める', (stop) => {
+    audio.unlock();
+    const train = {
+      id: 'train-1',
+      speed: 6,
+      drive: 'power',
+      distance: 35,
+      pan: 0,
+      structure: { viaduct: false, tunnel: false },
+      dtSec: 0.016,
+    } as const;
+    audio.updateSpatialAmbience({ ...ambient, train });
+    const playing = fake.sources.filter((s) => s.loop && !s.stopped);
+    expect(playing.length).toBeGreaterThan(0);
+    const count = fake.sources.length;
+    audio.updateSpatialAmbience({ ...ambient, train: { ...train, distance: 0, speed: 24 } });
+    expect(fake.sources).toHaveLength(count);
+    audio.updateSpatialAmbience({ ...ambient, train: stop && { ...train, ...stop } });
+    expect(playing.every((s) => s.stopped)).toBe(true);
+  });
+
+  it('バス・トラックのエア排気音は、聞こえる距離だけで鳴らす', () => {
+    audio.playVehicleAirBrake('stop', 0, 0);
+    audio.unlock();
+    const before = fake.sources.length;
+    audio.playVehicleAirBrake('stop', 45, 0);
+    expect(fake.sources).toHaveLength(before);
+    audio.playVehicleAirBrake('release', 10, 0.5);
+    expect(fake.sources).toHaveLength(before + 1);
+    expect(fake.sources.at(-1)).toMatchObject({ started: true, loop: false });
+  });
 
   it('クラクションを音源側に定位させ、距離とボタン解放で停止する', async () => {
     audio.unlock();

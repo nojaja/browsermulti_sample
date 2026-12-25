@@ -35,6 +35,7 @@ import {
   updateWorldLightUniforms,
 } from '../src/map/WorldLightShader';
 import { getVegetationShadowMaterial, getWorldShadowMaterial } from '../src/map/WorldShadowBuilder';
+import { readGameAppSource } from './helpers/gameAppSource';
 
 /**
  * マテリアルの onBeforeCompile を、ShaderLib の素のシェーダで実行する
@@ -229,7 +230,7 @@ describe('窓ガラスの照り返しの描画（§7.3）', () => {
 });
 
 describe('ゲーム本体・実ゲームプレビュー・エディタの配線（§7）', () => {
-  const game = fs.readFileSync('src/game-app/app/GameApp.ts', 'utf8');
+  const game = readGameAppSource();
   it('ゲーム本体: 透かし窓より前（事前コンパイルより前）に差し込み、高架下・雲の影を車両・人物へ渡し、毎フレーム更新する', () => {
     expect(game.indexOf('applyWorldLightToGroup(targetGroup')).toBeGreaterThan(0);
     expect(game.indexOf('applyWorldLightToGroup(targetGroup')).toBeLessThan(
@@ -247,7 +248,10 @@ describe('ゲーム本体・実ゲームプレビュー・エディタの配線�
 
   it.each([
     ['src/game-app/main.ts', 'worldLight: toWorldLightOptions(previewFeatures)'],
-    ['src/game-app/app/V3PreviewRunner.ts', 'applyWorldLightToGroup(worldGroup, getWorldLightUniforms(), options.worldLight)'],
+    [
+      'src/game-app/app/V3PreviewRunner.ts',
+      'applyWorldLightToGroup(worldGroup, getWorldLightUniforms(), options.worldLight)',
+    ],
     ['src/game-app/app/V3PreviewRunner.ts', 'updateWorldLightUniforms(getWorldLightUniforms(), worldLightTime'],
     [
       'src/editor/main.ts',

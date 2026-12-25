@@ -9,12 +9,27 @@ export interface RailTrackPoint {
   z?: number;
 }
 
+/** 線路を支える・覆う構造（走行音の響きに使う） */
+export interface RailStructure {
+  /** 高架橋の上か */
+  viaduct: boolean;
+  /** 周りを覆われているか（トンネル・人工地盤の下） */
+  tunnel: boolean;
+}
+
+/** 地上の線路 */
+const GROUND_RAIL_STRUCTURE: RailStructure = { viaduct: false, tunnel: false };
+
 /** 運行対象の鉄道路線定義 */
 export interface RailTrack {
   id: string;
   points: RailTrackPoint[];
   /** 環状線の場合は true、始点・終点を持つ開放線の場合は false */
   closed: boolean;
+  /** 上り・下りの組になる相手の線路 ID（1 本だけの路線には無い。列車は points の順に走る） */
+  pairedTrackId?: string;
+  /** 点 i から次の点までの構造（省略時は地上） */
+  segmentStructures?: RailStructure[];
 }
 
 /** プレイ可能境界（セーフエリア）の判定情報 */
@@ -57,7 +72,8 @@ export function isOutsideSafeArea(x: number, y: number, bounds: RailPlayableBoun
 
 /**
  * 線路とセーフエリア境界から列車の初期スポーン位置・次目標・進行方向を決定する。
- * - 開放線で片端のみセーフエリア外の場合は、外側の端末からスポーンして内側へ向かう。
+ * - 上り・下りの組になる開放線は、線路ごとに走る向きが決まっているため、必ず始点からスポーンする。
+ * - 1 本だけの開放線で片端のみセーフエリア外の場合は、外側の端末からスポーンして内側へ向かう。
  * - 開放線で両端とも外／両端とも内の場合は始点（index 0）からスポーンする。
  * - 環状線の場合は外側のウェイポイントがあればそこからスポーンする。
  * @param track 路線定義
@@ -71,8 +87,8 @@ export function resolveRailSpawn(track: RailTrack, bounds: RailPlayableBounds | 
   }
 
   if (track.closed) {
-    const borderIdx = bounds?.hasBorder ? track.points.findIndex((p) => isOutsideSafeArea(p.x, p.y, bounds)) : -1;
-    const startIndex = Math.max(borderIdx, 0);
+    const outside = track.points.findIndex((p) => isOutsideSafeArea(p.x, p.y, bounds));
+    const startIndex = Math.max(outside, 0);
     return {
       startIndex,
       nextWaypointIndex: (startIndex + 1) % n,
@@ -82,7 +98,7 @@ export function resolveRailSpawn(track: RailTrack, bounds: RailPlayableBounds | 
 
   const startOut = isOutsideSafeArea(track.points[0].x, track.points[0].y, bounds);
   const endOut = isOutsideSafeArea(track.points[n - 1].x, track.points[n - 1].y, bounds);
-  if (!startOut && endOut) {
+  if (!track.pairedTrackId && !startOut && endOut) {
     return {
       startIndex: n - 1,
       nextWaypointIndex: n - 2,
@@ -120,6 +136,32 @@ export function buildRailArcLengths(
 }
 
 /**
+ * 列車が走っている線分の番号を返す（線分 i は点 i から次の点まで）
+ * @param track 路線定義（点は 2 つ以上）
+ * @param nextWaypointIndex 次に目指すウェイポイントインデックス
+ * @param direction 進行方向 (+1 / -1)
+ * @returns 線分の番号
+ */
+function currentSegmentIndex(track: RailTrack, nextWaypointIndex: number, direction: 1 | -1): number {
+  const n = track.points.length;
+  // 順方向なら目指す点の手前、逆方向なら目指す点から始まる線分にいる
+  const seg = direction === 1 ? nextWaypointIndex - 1 : nextWaypointIndex;
+  return track.closed ? (seg + n) % n : Math.max(0, Math.min(n - 2, seg));
+}
+
+/**
+ * 列車が走っている線路の構造（高架・トンネル）を返す
+ * @param track 路線定義（無ければ地上とみなす）
+ * @param nextWaypointIndex 次に目指すウェイポイントインデックス
+ * @param direction 進行方向 (+1 / -1)
+ * @returns 線路の構造
+ */
+export function railStructureAt(track: RailTrack | null, nextWaypointIndex: number, direction: 1 | -1): RailStructure {
+  if (!track?.segmentStructures) return GROUND_RAIL_STRUCTURE;
+  return track.segmentStructures[currentSegmentIndex(track, nextWaypointIndex, direction)] ?? GROUND_RAIL_STRUCTURE;
+}
+
+/**
  * 現在位置と目標ウェイポイントから、先頭車両の路線上での累積距離 [m] を求める。
  * @param track 路線定義
  * @param cumulative 累積距離テーブル
@@ -140,21 +182,15 @@ export function projectTrainArcDistance(
   const n = track.points.length;
   if (n < 2) return 0;
 
-  let segIdx: number;
-  if (track.closed) {
-    segIdx = (nextWaypointIndex - direction + n) % n;
-  } else {
-    segIdx = direction === 1 ? Math.max(0, nextWaypointIndex - 1) : Math.min(n - 2, nextWaypointIndex);
-  }
-
+  const segIdx = currentSegmentIndex(track, nextWaypointIndex, direction);
   const a = track.points[segIdx];
   const b = track.points[(segIdx + 1) % n];
   const vx = b.x - a.x;
   const vy = b.y - a.y;
   const segLenSq = vx * vx + vy * vy;
-  if (segLenSq < 1e-6) return cumulative[segIdx] ?? 0;
+  if (segLenSq < 1e-6) return cumulative[segIdx];
   const t = Math.max(0, Math.min(1, ((x - a.x) * vx + (y - a.y) * vy) / segLenSq));
-  return (cumulative[segIdx] ?? 0) + t * Math.sqrt(segLenSq);
+  return cumulative[segIdx] + t * Math.sqrt(segLenSq);
 }
 
 /**
@@ -170,7 +206,7 @@ export function findRailTrackById(
   trackId: string | null,
 ): RailTrack | null {
   if (tracks && tracks.length > 0) {
-    const matched = trackId ? tracks.find((t) => t.id === trackId) : undefined;
+    const matched = tracks.find((t) => t.id === trackId);
     const candidate = matched && matched.points.length >= 2 ? matched : tracks[0];
     return candidate.points.length >= 2 ? candidate : null;
   }
@@ -225,7 +261,7 @@ export function sampleRailTrackAtDistance(
   const a = track.points[segIdx];
   const b = track.points[(segIdx + 1) % n];
   const segLen = Math.max(1e-6, cumulative[segIdx + 1] - cumulative[segIdx]);
-  const t = Math.max(0, Math.min(1, (d - cumulative[segIdx]) / segLen));
+  const t = (d - cumulative[segIdx]) / segLen;
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const baseAngle = Math.atan2(dy, dx);

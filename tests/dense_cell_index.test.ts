@@ -1,18 +1,16 @@
 /**
  * 接地高さ・当たり判定の高速化で導入した密な空間インデックス
- * （denseCellIndex / triangleGrid / BuildingBucketGrid）の境界条件を検証する。
+ * （denseCellIndex / triangleGrid）の境界条件を検証する。
  * いずれも元の Map 版と同じ結果（範囲外・NaN は「該当なし」、同一セルは登録順）を返すこと。
  */
 import { describe, expect, it } from 'vitest';
-import { buildDenseCellIndex, denseCellAt } from '../src/domain/math/denseCellIndex';
+import { buildDenseCellIndex, cellRangeOf, denseCellAt } from '../src/domain/math/denseCellIndex';
 import {
   TRIANGLE_GRID_METERS,
   TriangleGridBuilder,
   triangleGridContains,
   triangleGridHeightAt,
 } from '../src/domain/road/triangleGrid';
-import { BOX_BUCKET_METERS, BuildingBucketGrid, toBucketCoord } from '../src/game-app/game/systems/BuildingBucketGrid';
-import type { BuildingCollisionBox } from '../src/map/MapData';
 
 /**
  * セル番号 cell に載っている要素番号を登録順に返す
@@ -21,7 +19,7 @@ import type { BuildingCollisionBox } from '../src/map/MapData';
  * @returns 要素番号の配列
  */
 function itemsAt(index: ReturnType<typeof buildDenseCellIndex>, cell: number): number[] {
-  return Array.from(index.cellItems.subarray(index.cellStart[cell], index.cellStart[cell + 1]));
+  return Array.from(index.cellItems.subarray(index.cellStart[cell], index.cellEnd[cell]));
 }
 
 /**
@@ -46,16 +44,28 @@ describe('buildDenseCellIndex / denseCellAt', () => {
     expect(itemsAt(index, denseCellAt(index, -1, 3))).toEqual([]);
   });
 
-  it('格子の外と NaN は -1、要素なしは空の格子になる', () => {
+  it('格子の外と NaN は末尾の空のセル、要素なしは空の格子になる', () => {
     const index = buildDenseCellIndex([{ gx0: 0, gx1: 1, gy0: 0, gy1: 1 }]);
-    expect(denseCellAt(index, -1, 0)).toBe(-1);
-    expect(denseCellAt(index, 2, 0)).toBe(-1);
-    expect(denseCellAt(index, 0, 2)).toBe(-1);
-    expect(denseCellAt(index, Number.NaN, 0)).toBe(-1);
-    expect(denseCellAt(index, 0, Number.NaN)).toBe(-1);
+    const outside: Array<[number, number]> = [
+      [-1, 0],
+      [2, 0],
+      [0, -1],
+      [0, 2],
+      [Number.NaN, 0],
+      [0, Number.NaN],
+    ];
+    for (const [gx, gy] of outside) expect(denseCellAt(index, gx, gy)).toBe(4);
+    expect([itemsAt(index, 3), itemsAt(index, 4)]).toEqual([[0], []]);
+    expect([...index.cellStart]).toEqual([0, 1, 2, 3, 4, 4]);
+    expect([...index.cellEnd]).toEqual([1, 2, 3, 4, 4]);
     const empty = buildDenseCellIndex([]);
     expect(empty.spanX * empty.spanY).toBe(0);
-    expect(denseCellAt(empty, 0, 0)).toBe(-1);
+    expect(itemsAt(empty, denseCellAt(empty, 0, 0))).toEqual([]);
+    expect([[...empty.cellStart], [...empty.cellEnd]]).toEqual([[0], [0]]);
+  });
+
+  it('外接範囲の両端が入るセルまでを範囲とする', () => {
+    expect(cellRangeOf({ minX: -1, maxX: 8, minY: 4, maxY: 15.9 }, 4)).toEqual({ gx0: -1, gx1: 2, gy0: 1, gy1: 3 });
   });
 });
 
@@ -103,72 +113,36 @@ describe('TriangleGrid', () => {
     expect(triangleGridHeightAt(grid, 4, 4)).toBeCloseTo(1);
     expect(triangleGridContains(grid, 4, 4)).toBe(true);
     expect(triangleGridContains(grid, 4.01, 4)).toBe(false);
+    // 残る 2 辺（ちょうど x = 0・y = 0）も内側、わずかでも外れれば外側
+    for (const [x, y] of [
+      [0, 4],
+      [4, 0],
+    ]) {
+      expect(triangleGridHeightAt(grid, x, y)).toBe(1);
+      expect(triangleGridContains(grid, x, y)).toBe(true);
+    }
+    expect(triangleGridContains(grid, 2, -0.01)).toBe(false);
+    expect(triangleGridContains(grid, -0.01, 2)).toBe(false);
+  });
+
+  it('三角形の外接範囲のセルだけに登録する', () => {
+    const builder = new TriangleGridBuilder();
+    builder.add(
+      tri([
+        [-3, 0, 5],
+        [9, 0, 6],
+        [2, 0, 13],
+      ]),
+      0,
+    );
+    // x は -3〜9（セル -1〜2）、y は 5〜13（セル 1〜3）
+    const { minGx, minGy, spanX, spanY } = builder.build().index;
+    expect([minGx, minGy, spanX, spanY]).toEqual([-1, 1, 4, 3]);
   });
 
   it('三角形を 1 枚も持たない格子はどこも該当なし', () => {
     const grid = new TriangleGridBuilder().build();
     expect(triangleGridHeightAt(grid, 0, 0)).toBeNull();
     expect(triangleGridContains(grid, 0, 0)).toBe(false);
-  });
-});
-
-describe('BuildingBucketGrid', () => {
-  /**
-   * 建物矩形を作る
-   * @param minX 最小 X
-   * @param maxX 最大 X
-   * @param minY 最小 Y
-   * @param maxY 最大 Y
-   * @returns 建物矩形
-   */
-  const box = (minX: number, maxX: number, minY: number, maxY: number): BuildingCollisionBox =>
-    ({ minX, maxX, minY, maxY }) as BuildingCollisionBox;
-
-  it('矩形が重なる全バケットへ登録順に入り、範囲外・NaN・空のバケットは undefined', () => {
-    const a = box(-5, 5, 0, 10);
-    const b = box(1, 30, 1, 2);
-    const grid = BuildingBucketGrid.build([a, b]);
-    expect(grid.get(-1, 0)).toEqual([a]);
-    expect(grid.get(0, 0)).toEqual([a, b]);
-    expect(grid.get(1, 0)).toEqual([b]);
-    expect(grid.get(2, 0)).toBeUndefined();
-    expect(grid.get(0, 1)).toBeUndefined();
-    expect(grid.get(Number.NaN, 0)).toBeUndefined();
-    expect(BuildingBucketGrid.build([]).get(0, 0)).toBeUndefined();
-  });
-
-  it('矩形検索は重なる空でないバケットを by → bx の順に集め、出力先を詰め直す', () => {
-    const a = box(-5, 5, 0, 10);
-    const b = box(1, 30, 1, 2);
-    const c = box(0, 1, 25, 26);
-    const grid = BuildingBucketGrid.build([a, b, c]);
-    const out: BuildingCollisionBox[][] = [[a], [b], [c], [a]];
-    expect(grid.listsInRect(-1, 21, 0, 21, out)).toBe(out);
-    expect(out).toEqual([[a], [a, b], [b], [c]]);
-    expect(grid.listsInRect(0, 0, 0, 0, out)).toEqual([[a, b]]);
-    expect(grid.listsInRect(40, 60, 0, 30, out)).toEqual([]);
-    expect(grid.listsInRect(-100, -50, -100, 100, out)).toEqual([]);
-  });
-
-  it('矩形検索は格子の外へはみ出た範囲・無限大・NaN でも格子の中だけを調べて終わる', () => {
-    const a = box(-5, 5, 0, 10);
-    const b = box(1, 30, 1, 2);
-    const grid = BuildingBucketGrid.build([a, b]);
-    const out: BuildingCollisionBox[][] = [];
-    const inf = Number.POSITIVE_INFINITY;
-    expect(grid.listsInRect(-inf, inf, -inf, inf, out)).toEqual([[a], [a, b], [b]]);
-    expect(grid.listsInRect(inf, inf, 0, 1, out)).toEqual([]);
-    expect(grid.listsInRect(-inf, -inf, 0, 1, out)).toEqual([]);
-    expect(grid.listsInRect(0, 1, inf, inf, out)).toEqual([]);
-    expect(grid.listsInRect(Number.NaN, Number.NaN, 0, 1, out)).toEqual([]);
-    expect(grid.listsInRect(0, 1, Number.NaN, Number.NaN, out)).toEqual([]);
-    expect(BuildingBucketGrid.build([]).listsInRect(-inf, inf, -inf, inf, out)).toEqual([]);
-  });
-
-  it('検索側のバケット座標は BOX_BUCKET_METERS 刻みの切り捨て', () => {
-    expect(toBucketCoord(0)).toBe(0);
-    expect(toBucketCoord(BOX_BUCKET_METERS - 0.001)).toBe(0);
-    expect(toBucketCoord(BOX_BUCKET_METERS)).toBe(1);
-    expect(toBucketCoord(-0.001)).toBe(-1);
   });
 });

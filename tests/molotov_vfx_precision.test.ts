@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 import { type MolotovFireZoneSample, MolotovVfxManager } from '../src/game-app/engine/vfx/MolotovVfx';
+import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 
 // 火炎瓶 VFX の配置・アニメーション・火花物理を、乱数を固定して数値で検証する。
 

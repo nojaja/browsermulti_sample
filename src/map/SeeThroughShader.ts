@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { chainShaderInjection } from './ShaderChain';
+import { meshHitsRay } from './TriangleBlockRaycast';
 
 /**
  * See-Through（建物・高架の裏に隠れた自機の視認性確保）
@@ -180,21 +182,12 @@ export function attachSeeThroughShader(material: THREE.Material, uniforms: SeeTh
     }
     return;
   }
-  material.userData.seeThroughAttached = true;
   material.userData.seeThroughUniforms = uniforms;
   const compiledShaders: Array<{ uniforms: Record<string, unknown> }> = [];
   material.userData.seeThroughCompiledShaders = compiledShaders;
 
   // 草の風揺れ・水面など既存の差し込みを消さないよう、先に呼んでから透かし窓を足す（env_water_grass_and_emergency_vfx_spec §1.3）
-  const prevOnBeforeCompile = material.onBeforeCompile.bind(material);
-  const prevCacheKey = material.customProgramCacheKey.bind(material);
-  /**
-   * 頂点・フラグメントシェーダへの透かし窓処理の注入
-   * @param shader コンパイル前のシェーダー
-   * @param renderer レンダラー
-   */
-  material.onBeforeCompile = (shader, renderer) => {
-    prevOnBeforeCompile(shader, renderer);
+  chainShaderInjection(material, 'seeThroughAttached', 'see-through', (shader) => {
     if (
       !shader.vertexShader.includes('#include <project_vertex>') ||
       !shader.fragmentShader.includes('#include <dithering_fragment>')
@@ -214,15 +207,7 @@ export function attachSeeThroughShader(material: THREE.Material, uniforms: SeeTh
         ? shader.fragmentShader.replace(COMMON_INCLUDE, `${COMMON_INCLUDE}\n${SEE_THROUGH_HEADER}`)
         : SEE_THROUGH_HEADER + shader.fragmentShader
     ).replace('#include <dithering_fragment>', SEE_THROUGH_CUTOUT);
-  };
-  /**
-   * See-Through 版を別プログラムとしてキャッシュする（既存のキーと連結して誤共有を防ぐ）
-   * @returns プログラムキャッシュキー
-   */
-  material.customProgramCacheKey = () => `${prevCacheKey()}|see-through`;
-  // 既に描画されてシェーダーがコンパイル済みのマテリアルにも反映させるため、再コンパイルを要求する
-  // （v3 ワールドは地形・道路を先に描画し、モデルの読み込み完了後に適用するため必須）
-  material.needsUpdate = true;
+  });
 }
 
 /**
@@ -268,7 +253,6 @@ const radiusEdge = new THREE.Vector3();
  * @param camera 描画カメラ
  * @param head 自機の判定点（頭付近のワールド座標）
  * @param resW 描画バッファの幅 [px]（devicePixelRatio 込み）
- * @param resH 描画バッファの高さ [px]
  * @param radiusMeters 見せる半径 [m]
  * @returns 半径 [px]
  */
@@ -276,7 +260,6 @@ export function computeCutoutRadiusPx(
   camera: THREE.Camera,
   head: THREE.Vector3,
   resW: number,
-  resH: number,
   radiusMeters = SEE_THROUGH_RADIUS_METERS,
 ): number {
   radiusEdge
@@ -286,7 +269,8 @@ export function computeCutoutRadiusPx(
     .add(head)
     .project(camera);
   radiusCenter.copy(head).project(camera);
-  return Math.hypot(((radiusEdge.x - radiusCenter.x) / 2) * resW, ((radiusEdge.y - radiusCenter.y) / 2) * resH);
+  // カメラの右方向へずらした点は画面の縦位置が変わらないため、横の差だけで距離になる
+  return ((radiusEdge.x - radiusCenter.x) / 2) * resW;
 }
 
 const occlusionRay = new THREE.Raycaster();
@@ -296,20 +280,13 @@ const occlusionHitsBuf: THREE.Intersection[] = [];
 /**
  * 可視かつ遮蔽対象（noOcclusion でない）のメッシュのみに対してレイ交差を判定し、1件でも当たれば即 true を返す。
  * Three.js の intersectObject(..., true) は非表示オブジェクトや草等の InstancedMesh 全インスタンスを走査して重いため、
- * 再帰的に visible と userData.noOcclusion を枝刈りする。
+ * 再帰的に visible と userData.noOcclusion を枝刈りし、統合メッシュは三角形ブロックの外接箱でも枝刈りする。
  * @param node 走査対象ノード
  * @returns 遮蔽物にヒットすれば true
  */
 function hasRayOcclusionHit(node: THREE.Object3D): boolean {
   if (!node.visible || node.userData.noOcclusion) return false;
-  if ((node as THREE.Mesh).isMesh) {
-    occlusionHitsBuf.length = 0;
-    occlusionRay.intersectObject(node, false, occlusionHitsBuf);
-    if (occlusionHitsBuf.length > 0) {
-      occlusionHitsBuf.length = 0;
-      return true;
-    }
-  }
+  if ((node as THREE.Mesh).isMesh && meshHitsRay(node as THREE.Mesh, occlusionRay, occlusionHitsBuf)) return true;
   const children = node.children;
   for (let i = 0; i < children.length; i++) {
     if (hasRayOcclusionHit(children[i])) return true;
@@ -332,8 +309,8 @@ export function detectCameraOcclusion(
   occluders: THREE.Object3D,
 ): boolean {
   const dist = occlusionDir.subVectors(target, cameraPos).length();
-  if (dist <= OCCLUSION_MARGIN_METERS) return false;
   occlusionRay.set(cameraPos, occlusionDir.normalize());
+  // 自機のすぐそばでは長さが 0 以下になり、何にも当たらない
   occlusionRay.far = dist - OCCLUSION_MARGIN_METERS;
   const hit = hasRayOcclusionHit(occluders);
   occlusionHitsBuf.length = 0;

@@ -1,4 +1,9 @@
+import { packCellKey } from '../../../../domain/math/cellGrid';
+import { boardingLocalToWorld, computeDoorLayout } from '../../../../domain/vfx/vehicleBoardingMotion';
+import { resolveVehicleDoors } from '../../../../domain/vfx/vehicleDoors';
+import { isBoardingVehicle } from '../../BoardingState';
 import { VEHICLES } from '../../constants';
+import { beginEnter, stepBoarding } from '../../systems/vehicle/VehicleBoarding';
 import {
   computeVehicleObbContact,
   computeVehiclePedestrianImpactDamage,
@@ -20,6 +25,17 @@ const VEH_GRID_CELL = 8;
 const INV_VEH_GRID_CELL = 1 / VEH_GRID_CELL;
 const DODGE_OFFSETS_POS = [0.42 * Math.PI, -0.42 * Math.PI, 0.72 * Math.PI, -0.72 * Math.PI] as const;
 const DODGE_OFFSETS_NEG = [-0.42 * Math.PI, 0.42 * Math.PI, -0.72 * Math.PI, 0.72 * Math.PI] as const;
+/**
+ * 運転席の扉の外の立ち位置
+ * @param v - 車両
+ * @returns ワールド座標
+ */
+function driverDoorPoint(v: VehicleActor): { x: number; y: number } {
+  const spec = VEHICLES[v.category];
+  const door = resolveVehicleDoors(spec)[0];
+  return boardingLocalToWorld(v, door.side, computeDoorLayout(spec, door).stand);
+}
+
 const NO_VEHICLES: readonly VehicleActor[] = [];
 
 interface ActorCandidate {
@@ -27,16 +43,6 @@ interface ActorCandidate {
   x: number;
   y: number;
   radius: number;
-}
-
-/**
- * 空間グリッドのセル座標を整数キーへ変換する。
- * @param gx セルXインデックス
- * @param gy セルYインデックス
- * @returns 整数キー
- */
-function spatialGridKey(gx: number, gy: number): number {
-  return (gx + 32768) * 65536 + (gy + 32768);
 }
 
 /**
@@ -62,9 +68,7 @@ export class PedestrianSpatialDodge {
    * @returns 車両上面のZ高度（該当なしは null）
    */
   readonly vehicleTopFn = (x: number, y: number, radius = 0.4): number | null => {
-    const nearby = this.vehicleCandidatesAt(x, y);
-    if (nearby.length === 0) return null;
-    return findVehicleTopInList(x, y, radius, nearby);
+    return findVehicleTopInList(x, y, radius, this.vehicleCandidatesAt(x, y));
   };
 
   /**
@@ -76,7 +80,7 @@ export class PedestrianSpatialDodge {
    * @returns セル内の車両一覧（登録なしは空配列）
    */
   vehicleCandidatesAt(x: number, y: number): readonly VehicleActor[] {
-    const key = spatialGridKey(Math.floor(x * INV_VEH_GRID_CELL), Math.floor(y * INV_VEH_GRID_CELL));
+    const key = packCellKey(Math.floor(x * INV_VEH_GRID_CELL), Math.floor(y * INV_VEH_GRID_CELL));
     return this.vehicleGrid.get(key) ?? NO_VEHICLES;
   }
 
@@ -114,7 +118,7 @@ export class PedestrianSpatialDodge {
       cand.y = y;
       cand.radius = radius;
     }
-    const key = spatialGridKey(Math.floor(x * INV_ACTOR_GRID_CELL), Math.floor(y * INV_ACTOR_GRID_CELL));
+    const key = packCellKey(Math.floor(x * INV_ACTOR_GRID_CELL), Math.floor(y * INV_ACTOR_GRID_CELL));
     let bucket = this.actorGrid.get(key);
     if (!bucket) {
       bucket = [];
@@ -173,7 +177,7 @@ export class PedestrianSpatialDodge {
     const gy1 = Math.floor((v.y + pad) * INV_VEH_GRID_CELL);
     for (let gy = gy0; gy <= gy1; gy++) {
       for (let gx = gx0; gx <= gx1; gx++) {
-        const key = spatialGridKey(gx, gy);
+        const key = packCellKey(gx, gy);
         let bucket = this.vehicleGrid.get(key);
         if (!bucket) {
           bucket = [];
@@ -218,6 +222,19 @@ export class PedestrianSpatialDodge {
   }
 
   /**
+   * 生存中の歩行者がジャンプで停車・低速車両の上を飛び越えているか判定する
+   * @param ped 歩行NPC
+   * @param v 車両
+   * @returns 飛び越え中なら true
+   */
+  private isJumpingOverStoppedVehicle(ped: NpcPedestrian, v: VehicleActor): boolean {
+    if (ped.pendingExplosionKill || ped.downed) return false;
+    if (Math.hypot(v.vx, v.vy) >= 2.0) return false;
+    const clearHeight = v.z + Math.min(0.85, VEHICLES[v.category].heightMeters * 0.55);
+    return ped.vz > 0 || ped.z >= clearHeight;
+  }
+
+  /**
    * 単一歩行NPCと単一車両の接触押し出しおよび轢きダメージを処理する
    * 概要: OBB接触時に外周へ押し出し、クールダウン外かつ衝撃ダメージ発生時はノックバックとダメージを与える
    * 理由: 2重ループ内の衝突処理を分離し checkVehiclePedestrianCollisions の複雑度を下げるため
@@ -225,10 +242,9 @@ export class PedestrianSpatialDodge {
    * @param v - 車両エンティティ
    */
   private resolveVehiclePedestrianCollision(ped: NpcPedestrian, v: VehicleActor): void {
-    if (v.category === 'train' || ped.sourceVehicleId === v.id) return;
-    const spec = VEHICLES[v.category];
-    const bound = (spec.lengthMeters + spec.widthMeters) * 0.5 + 0.4;
-    if (Math.abs(ped.x - v.x) > bound || Math.abs(ped.y - v.y) > bound) return;
+    if (ped.sourceVehicleId === v.id || isBoardingVehicle(ped.boarding, v)) return;
+    // 乗るために飛び越えている間や、ジャンプで停車車両の上を越えている間は押し出されない
+    if ((ped.boarding?.pose.rise ?? 0) > 0 || this.isJumpingOverStoppedVehicle(ped, v)) return;
     const contact = computeVehicleObbContact(ped.x, ped.y, 0.4, v);
     if (!contact.hit) return;
 
@@ -304,7 +320,12 @@ export class PedestrianSpatialDodge {
 
     const cosA = Math.cos(baseAngle);
     const sinA = Math.sin(baseAngle);
-    const closestVeh = this.findNearestBlockingVehicle(ped, baseAngle, goalDist, excludeVehicleId, cosA, sinA);
+    const groundZ =
+      typeof this.world.getGroundElevationAt === 'function' ? this.world.getGroundElevationAt(ped.x, ped.y) : 0;
+    const airborne = ped.vz > 0 || ped.z > groundZ + 0.35;
+    const closestVeh = airborne
+      ? null
+      : this.findNearestBlockingVehicle(ped, baseAngle, goalDist, excludeVehicleId, cosA, sinA);
     if (closestVeh) {
       return this.computeVehicleDodgeAngle(ped, closestVeh, baseAngle);
     }
@@ -363,29 +384,6 @@ export class PedestrianSpatialDodge {
    * 歩行NPCの進行方向前方を遮る最寄りの車両を探索する
    * 概要: 現在位置または1.4m前方地点で車両OBBと近接する最寄り車両を返す
    * 理由: 車両障害物探索を分離し steerPedAroundObstacles の複雑度を下げるため
-   * @param ped - 歩行NPC
-   * @param baseAngle - 目標方向角
-   * @param goalDist - 目標までの距離
-   * @param excludeVehicleId - 除外する車両ID
-   * @returns 最寄りの遮蔽車両（なければ null）
-   */
-  /**
-   * 車両が歩行者の前方進路を遮っているか判定する。
-   * @param ped 歩行NPC
-   * @param veh 判定対象車両
-   * @param lookX 前方先読みX座標
-   * @param lookY 前方先読みY座標
-   * @returns 遮っている場合は true
-   */
-  private isVehicleBlockingAhead(ped: NpcPedestrian, veh: VehicleActor, lookX: number, lookY: number): boolean {
-    const spec = VEHICLES[veh.category];
-    const bound = (spec.lengthMeters + spec.widthMeters) * 0.5 + 2.3;
-    if (Math.abs(ped.x - veh.x) > bound || Math.abs(ped.y - veh.y) > bound) return false;
-    return isVehicleObbWithinDist(lookX, lookY, veh, 0.35) || isVehicleObbWithinDist(ped.x, ped.y, veh, 0.25);
-  }
-
-  /**
-   * 歩行NPCの進行方向前方を遮る最寄りの車両を探索する
    * @param ped 歩行NPC
    * @param baseAngle 目標方向角
    * @param goalDist 目標までの距離
@@ -402,22 +400,20 @@ export class PedestrianSpatialDodge {
     cosA = Math.cos(baseAngle),
     sinA = Math.sin(baseAngle),
   ): VehicleActor | null {
-    const nearby = this.vehicleCandidatesAt(ped.x, ped.y);
-    if (nearby.length === 0) return null;
-
     let closestVeh: VehicleActor | null = null;
     const maxDist = Math.min(goalDist, 3.2);
     let closestDistSq = maxDist * maxDist;
     const lookX = ped.x + cosA * 1.4;
     const lookY = ped.y + sinA * 1.4;
 
-    for (const veh of nearby) {
+    for (const veh of this.vehicleCandidatesAt(ped.x, ped.y)) {
       if (veh.id === excludeVehicleId) continue;
       const dx = veh.x - ped.x;
       const dy = veh.y - ped.y;
       const dSq = dx * dx + dy * dy;
       if (dSq >= closestDistSq) continue;
-      if (!this.isVehicleBlockingAhead(ped, veh, lookX, lookY)) continue;
+      if (!isVehicleObbWithinDist(lookX, lookY, veh, 0.35) && !isVehicleObbWithinDist(ped.x, ped.y, veh, 0.25))
+        continue;
       closestDistSq = dSq;
       closestVeh = veh;
     }
@@ -464,14 +460,13 @@ export class PedestrianSpatialDodge {
   private tryUpdateActorBlocker(ped: NpcPedestrian, cosA: number, sinA: number, a: ActorCandidate): void {
     const dx = a.x - ped.x;
     const dy = a.y - ped.y;
-    if (Math.abs(dx) >= this.bestActorDist || Math.abs(dy) >= this.bestActorDist) return;
     const dot = dx * cosA + dy * sinA;
-    if (dot <= 0) return;
     const crossSigned = cosA * dy - sinA * dx;
     if (Math.abs(crossSigned) >= 0.55 + a.radius) return;
     const dSq = dx * dx + dy * dy;
     if (dSq <= 1e-8 || dSq >= this.bestActorDistSq) return;
     const d = Math.sqrt(dSq);
+    // 前方コーンの内側だけを見る（真横と後ろもここで外れる）
     if (dot >= d * COS_ACTOR_CONE) {
       this.bestActorDist = d;
       this.bestActorDistSq = dSq;
@@ -520,7 +515,6 @@ export class PedestrianSpatialDodge {
     cosA = Math.cos(baseAngle),
     sinA = Math.sin(baseAngle),
   ): boolean {
-    if (this.actorGrid.size === 0) return false;
     const maxDist = Math.min(goalDist + 0.6, 2.8);
     this.bestActorDist = maxDist;
     this.bestActorDistSq = maxDist * maxDist;
@@ -534,8 +528,8 @@ export class PedestrianSpatialDodge {
 
     for (let gy = gy0; gy <= gy1; gy++) {
       for (let gx = gx0; gx <= gx1; gx++) {
-        const bucket = this.actorGrid.get(spatialGridKey(gx, gy));
-        if (bucket && bucket.length > 0) {
+        const bucket = this.actorGrid.get(packCellKey(gx, gy));
+        if (bucket) {
           this.scanActorBucketForBlocker(ped, cosA, sinA, bucket, excludeActorId);
         }
       }
@@ -595,17 +589,17 @@ export class PedestrianSpatialDodge {
   }
 
   /**
-   * 車両への搭乗接近処理
-   * 概要: 対象車両の外周付近まで障害物を避けながら接近し、搭乗可能距離に達したか判定する
-   * 理由: 警官の帰還や車泥棒の車両接近ロジックを共通化するため
+   * 車両への搭乗処理
+   * 概要: 対象車両の外周付近まで障害物を避けながら接近し、扉を開けて（運転者がいれば引きずり出して）乗り込む
+   * 理由: 車両を取り返す運転者や車泥棒の乗車を共通化するため
    * @param ped - 歩行者NPC
    * @param targetCar - 目標車両エンティティ
    * @param dt - 経過時間（秒）
-   * @returns 搭乗可能な距離に到達していれば true
+   * @returns 座席に着いたら true
    */
   approachVehicleToEnter(ped: NpcPedestrian, targetCar: VehicleActor, dt: number): boolean {
-    const doorX = targetCar.x + Math.cos(targetCar.angle + Math.PI / 2) * 1.4;
-    const doorY = targetCar.y + Math.sin(targetCar.angle + Math.PI / 2) * 1.4;
+    if (ped.boarding) return this.stepPedestrianEntering(ped, targetCar, dt);
+    const { x: doorX, y: doorY } = driverDoorPoint(targetCar);
     const dx = doorX - ped.x;
     const dy = doorY - ped.y;
     const dist = Math.hypot(dx, dy);
@@ -617,7 +611,25 @@ export class PedestrianSpatialDodge {
       this.world.moveActorOnFoot(ped, Math.cos(moveAngle) * 6.0 * dt, Math.sin(moveAngle) * 6.0 * dt, false);
       return false;
     }
-    return true;
+    return !beginEnter(this.world, ped, targetCar);
+  }
+
+  /**
+   * 歩行者NPCの乗り込む動作の更新
+   * 概要: 動作を 1 ステップ進め、引きずり出す時点で既存の運転者を車外へ出す
+   * 理由: 運転席・乗客席のどちらへ乗るNPCでも同じ動作を使うため
+   * @param ped - 乗り込み中の歩行者NPC
+   * @param car - 対象車両
+   * @param dt - 経過時間（秒）
+   * @returns 座席に着いたら true
+   */
+  stepPedestrianEntering(ped: NpcPedestrian, car: VehicleActor, dt: number): boolean {
+    const event = stepBoarding(this.world, ped, dt);
+    if (event === 'pull' && car.driverId) {
+      if (this.world.players.has(car.driverId)) this.world.forceExitVehicle(car.driverId, 2.0);
+      else this.manager.pedManager.ejectDriverForCarjack(car, ped.id, null);
+    }
+    return event === 'seated';
   }
 
   /**
@@ -647,8 +659,8 @@ export class PedestrianSpatialDodge {
 
   /**
    * プレイヤー車両ドアへの接近および引きずり出し処理
-   * 概要: 運転席ドアへ接近し、十分近ければドアを開放してプレイヤーを強制降車させる
-   * 理由: 警官の逮捕時および車泥棒のカージャック時の降車強制処理を共通化するため
+   * 概要: 運転席ドアへ接近し、十分近ければ扉を開けて引きずり出す動作を始める（player_controls.md §5.5。乗り込みはしない）
+   * 理由: 警官の逮捕と SWAT・エージェントの強制降車で同じ動作を使うため
    * @param ped - 歩行者NPC
    * @param playerVeh - プレイヤーが搭乗中の車両
    * @param targetPlayerId - 対象プレイヤーID
@@ -656,7 +668,7 @@ export class PedestrianSpatialDodge {
    * @param carSurfaceDist - 車両外周までの最短距離
    * @param moveSpeed - 移動速度
    * @param dt - 経過時間（秒）
-   * @returns プレイヤーを強制降車させた場合は true
+   * @returns 接近中・動作を始めたなら false、扉の前に立てずその場で引きずり出すべきなら true
    */
   tryApproachCarDoorAndEject(
     ped: NpcPedestrian,
@@ -668,9 +680,7 @@ export class PedestrianSpatialDodge {
     dt: number,
   ): boolean {
     if (dist <= 2.4 || carSurfaceDist <= 1.1) {
-      playerVeh.doorTimer = Math.max(playerVeh.doorTimer, 0.6);
-      this.world.forceExitVehicle(targetPlayerId);
-      return true;
+      return !beginEnter(this.world, ped, playerVeh, { pullOnly: true, autonomous: true });
     }
     const doorX = playerVeh.x + Math.cos(playerVeh.angle + Math.PI / 2) * 1.1;
     const doorY = playerVeh.y + Math.sin(playerVeh.angle + Math.PI / 2) * 1.1;

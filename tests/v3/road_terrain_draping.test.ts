@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { runLintMap } from '../../scripts/cli_pipeline';
 import { buildProjectTerrainSurface, collectGroundCorridors } from '../../src/domain/road/roadCorridor';
 import {
   buildRoadNetworkGeometry,
@@ -7,7 +8,6 @@ import {
 } from '../../src/domain/road/roadNetwork';
 import type { MapEdge, MapNode } from '../../src/domain/schema/mapSchema';
 import type { TerrainSurface } from '../../src/domain/terrain/terrainSurface';
-import { runLintMap } from '../../scripts/cli_pipeline';
 import { pickCase } from '../road_patterns/roadPatternFixture';
 import { buildSlopePatternProject } from '../slope_patterns/slopePatternFixture';
 

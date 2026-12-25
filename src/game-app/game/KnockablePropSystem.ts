@@ -70,7 +70,7 @@ export class KnockablePropSystem {
   readonly baseZ: Float32Array;
   private readonly grid = new Map<number, number[]>();
   /** 元の場所から動いた配置物の番号 */
-  private readonly displaced: number[] = [];
+  private readonly displaced = new Set<number>();
   /** 近くの配置物の番号（使い回す） */
   private readonly near: number[] = [];
   private readonly body: KnockerBody = { x: 0, y: 0, angle: 0, length: 0, width: 0, vx: 0, vy: 0 };
@@ -110,19 +110,17 @@ export class KnockablePropSystem {
    * @param isHidden 誰からも見えていないか
    */
   step(dt: number, vehicles: Iterable<KnockingVehicle>, isHidden: (x: number, y: number) => boolean): void {
-    if (this.props.length === 0) return;
     const h = Math.min(dt, MAX_STEP_SEC);
     for (const v of vehicles) this.knockByVehicle(v);
     for (const i of this.displaced) stepKnockableProp(this.props[i], h);
-    let reset = false;
     for (const i of this.displaced) {
       const p = this.props[i];
-      if (p.state !== 'resting' || p.restTimer < KNOCKABLE_RESET_SEC) continue;
+      // 止まっている間だけ増え、ぶつかり直すと 0 に戻る
+      if (p.restTimer < KNOCKABLE_RESET_SEC) continue;
       if (!isHidden(p.x, p.y) || !isHidden(p.homeX, p.homeY)) continue;
       resetKnockableProp(p);
-      reset = true;
+      this.displaced.delete(i);
     }
-    if (reset) this.refreshDisplaced();
   }
 
   /**
@@ -132,7 +130,7 @@ export class KnockablePropSystem {
    * @returns 鍵
    */
   private cellKey(cx: number, cy: number): number {
-    return (cx + 32768) * 65536 + (cy + 32768);
+    return cx * 65536 + cy;
   }
 
   /**
@@ -149,13 +147,13 @@ export class KnockablePropSystem {
   }
 
   /**
-   * 点の周りの配置物の番号を this.near に集める（元の場所の格子にある立っている物＋動いた物）
+   * 点の周りの配置物の番号を this.near に集める（元の場所の格子にある物＋動いた物）。
+   * 元の場所の近くへ動いた物は 2 回入るが、飛んでいる物は続けて飛ばないので結果は変わらない
    * @param x X
    * @param y Y
    * @param r 半径
-   * @returns 集めた数
    */
-  private gatherNear(x: number, y: number, r: number): number {
+  private gatherNear(x: number, y: number, r: number): void {
     const near = this.near;
     near.length = 0;
     const x0 = Math.floor((x - r) / GRID_CELL);
@@ -166,24 +164,17 @@ export class KnockablePropSystem {
       for (let cx = x0; cx <= x1; cx++) this.gatherCell(cx, cy);
     }
     for (const i of this.displaced) near.push(i);
-    return near.length;
   }
 
   /**
-   * 1 つの格子の、元の場所に立っている配置物の番号を this.near に足す
+   * 1 つの格子に元の場所がある配置物の番号を this.near に足す
    * @param cx 格子 X
    * @param cy 格子 Y
    */
   private gatherCell(cx: number, cy: number): void {
     const list = this.grid.get(this.cellKey(cx, cy));
     if (!list) return;
-    for (const i of list) if (this.props[i].state === 'home') this.near.push(i);
-  }
-
-  /** 動いた配置物の一覧を作り直す */
-  private refreshDisplaced(): void {
-    this.displaced.length = 0;
-    for (const p of this.props) if (p.state !== 'home') this.displaced.push(p.index);
+    for (const i of list) this.near.push(i);
   }
 
   /**
@@ -201,24 +192,19 @@ export class KnockablePropSystem {
     b.width = v.spec.widthMeters;
     b.vx = v.vx;
     b.vy = v.vy;
-    const n = this.gatherNear(v.x, v.y, (b.length + b.width) * 0.5 + 1.5);
-    let knocked = false;
-    for (let k = 0; k < n; k++) {
-      if (this.knockOne(this.near[k], v.z)) knocked = true;
-    }
-    if (knocked) this.refreshDisplaced();
+    this.gatherNear(v.x, v.y, (b.length + b.width) * 0.5 + 1.5);
+    for (const i of this.near) this.knockOne(i, v.z);
   }
 
   /**
    * this.body の車両が触れていれば 1 つの配置物を飛ばす
    * @param i 配置物の番号
    * @param z 車両の高さ
-   * @returns 飛ばしたら true
    */
-  private knockOne(i: number, z: number): boolean {
+  private knockOne(i: number, z: number): void {
     const p = this.props[i];
-    if (Math.abs(z - this.baseZ[i]) > KNOCK_HEIGHT_TOLERANCE || p.lift > 1.5) return false;
-    if (!vehicleTouchesKnockable(p, this.body)) return false;
-    return knockKnockableProp(p, this.body, this.random(), this.random());
+    if (Math.abs(z - this.baseZ[i]) > KNOCK_HEIGHT_TOLERANCE || p.lift > 1.5) return;
+    if (!vehicleTouchesKnockable(p, this.body)) return;
+    if (knockKnockableProp(p, this.body, this.random(), this.random())) this.displaced.add(i);
   }
 }

@@ -68,18 +68,13 @@ export class EntranceSpawner {
     r2: number,
     isBlocked: (x: number, y: number) => boolean,
   ): EntrancePlacement | null {
-    if (this.entrances.length === 0 || r1 >= ENTRANCE_SPAWN_CHANCE) return null;
-    let n = 0;
-    for (let i = 0; i < this.entrances.length; i++) if (this.eligible(i, x, y, now)) n++;
-    if (n === 0) return null;
-    let k = Math.min(n - 1, Math.floor(r2 * n));
-    for (let i = 0; i < this.entrances.length; i++) {
-      if (!this.eligible(i, x, y, now) || k-- > 0) continue;
-      const e = this.entrances[i];
-      if (isBlocked(e.spawnX, e.spawnY)) return null;
-      this.lastSpawn[i] = now;
-      return e;
-    }
-    return null;
+    if (r1 >= ENTRANCE_SPAWN_CHANCE) return null;
+    const candidates = [...this.entrances.keys()].filter((i) => this.eligible(i, x, y, now));
+    const index = candidates.at(Math.min(candidates.length - 1, Math.floor(r2 * candidates.length)));
+    if (index === undefined) return null;
+    const e = this.entrances[index];
+    if (isBlocked(e.spawnX, e.spawnY)) return null;
+    this.lastSpawn[index] = now;
+    return e;
   }
 }

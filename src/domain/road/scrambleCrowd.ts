@@ -6,6 +6,7 @@
  * 人だまりの位置・渡る向き・歩き出しの遅れは決定論的に決まる。
  */
 
+import { evenPositions } from '../math/cellGrid';
 import { hash2i } from '../math/scalar';
 import type { CrosswalkArea } from './laneNetwork';
 
@@ -37,6 +38,8 @@ export interface CrowdSurfaces {
 export const CORNER_SEARCH_MAX = 45;
 /** 角を探す刻み [m] */
 const CORNER_SEARCH_STEP = 0.5;
+/** 中心から外へ進んで調べる距離の一覧 [m] */
+const CORNER_SEARCH_DISTANCES = evenPositions(CORNER_SEARCH_STEP, CORNER_SEARCH_MAX, CORNER_SEARCH_STEP);
 /** 歩道に当たってから人だまりの中心をさらに奥へ置く距離 [m] */
 export const CORNER_INSET = 1.6;
 /** 1 つの角の人だまりの上限 */
@@ -97,14 +100,12 @@ export function findScrambleCorners(
   for (const angle of diagonals) {
     const c = Math.cos(angle);
     const s = Math.sin(angle);
-    for (let d = CORNER_SEARCH_STEP; d <= CORNER_SEARCH_MAX; d += CORNER_SEARCH_STEP) {
-      if (!surfaces.isSidewalk(cx + c * d, cy + s * d)) continue;
-      const deep = d + CORNER_INSET;
-      const inside = surfaces.isSidewalk(cx + c * deep, cy + s * deep);
-      const r = inside ? deep : d + CORNER_SEARCH_STEP;
-      out.push({ x: cx + c * r, y: cy + s * r, angle });
-      break;
-    }
+    const d = CORNER_SEARCH_DISTANCES.find((r) => surfaces.isSidewalk(cx + c * r, cy + s * r));
+    if (d === undefined) continue;
+    const deep = d + CORNER_INSET;
+    const inside = surfaces.isSidewalk(cx + c * deep, cy + s * deep);
+    const r = inside ? deep : d + CORNER_SEARCH_STEP;
+    out.push({ x: cx + c * r, y: cy + s * r, angle });
   }
   return out;
 }

@@ -7,6 +7,7 @@
  * 当たり判定は既存の配置物（街灯・自販機など）と同じく持たない。
  */
 
+import { evenPositions } from '../math/cellGrid';
 import { finalizeHash01 } from '../math/scalar';
 import { type LaneNetwork, type LanePath, lanePointAt, projectOnLane } from './laneNetwork';
 
@@ -187,12 +188,8 @@ export function getConstructionSites(
   let hit = siteCache.get(net);
   if (!hit) {
     const sites = planConstructionSites(net, area);
-    const closures = new Map<string, LaneClosure[]>();
-    for (const s of sites) {
-      const list = closures.get(s.pathId) ?? [];
-      list.push({ start: s.closureStart, end: s.s1 });
-      closures.set(s.pathId, list);
-    }
+    // 工事現場は 1 つの車線に 1 か所まで
+    const closures = new Map(sites.map((s) => [s.pathId, [{ start: s.closureStart, end: s.s1 }]]));
     hit = { sites, closures };
     siteCache.set(net, hit);
   }
@@ -292,7 +289,7 @@ export function constructionSiteProps(path: LanePath, site: ConstructionSite): C
     const t = i / taperSteps;
     cone(site.closureStart + CONSTRUCTION_TAPER_LENGTH * t, edge + (inner - edge) * t);
   }
-  for (let s = site.s0; s <= site.s1 + 1e-6; s += CONE_SPACING) cone(s, inner);
+  for (const s of evenPositions(site.s0, site.s1, CONE_SPACING)) cone(s, inner);
   for (const s of [site.s0, site.s1]) {
     const p = offsetPoint(path, s, 0);
     out.push({ kind: 'barricade', x: p.x, y: p.y, heading: p.heading, length: 0.5, width: site.laneWidth - 1.2 });

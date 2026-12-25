@@ -14,10 +14,9 @@ export interface ScoreUIState {
  */
 export function updateScoreDisplay(state: ScoreUIState, dt: number): void {
   const diff = state.targetScore - state.displayScore;
-  if (diff === 0) return;
   const speedFactor = Math.min(1, dt * 12);
-  const step = Math.sign(diff) * Math.max(1, Math.ceil(Math.abs(diff) * speedFactor));
-  state.displayScore += Math.abs(step) > Math.abs(diff) ? diff : step;
+  const step = Math.max(1, Math.ceil(Math.abs(diff) * speedFactor));
+  state.displayScore += Math.sign(diff) * Math.min(Math.abs(diff), step);
 }
 
 /**
@@ -87,7 +86,7 @@ export class ScoreHudManager {
  * @returns 表示するハート数（0〜5）
  */
 export function computeHeartCount(hp: number, maxHp = 100): number {
-  if (hp <= 0 || maxHp <= 0) return 0;
+  if (maxHp <= 0) return 0;
   return Math.max(0, Math.min(5, Math.ceil((hp / maxHp) * 5)));
 }
 
@@ -142,47 +141,67 @@ export function resolveHotbarHud(
   vehicle: { vehicleWeapon: string | null; vehicleWeaponAmmo: number } | null,
   vehicleOnly = false,
 ): HotbarSlotItem[] {
-  const hasVehicleWeapon = Boolean(vehicle?.vehicleWeapon);
-  if (vehicleOnly && hasVehicleWeapon && vehicle) {
-    const vw = resolveActiveWeaponHud(weapons[activeWeaponIndex] ?? weapons[0], vehicle);
-    return [
-      {
-        slotIndex: 0,
-        weaponKey: vw.weaponKey,
-        icon: WEAPON_ICON_MAP[vw.weaponKey] ?? '🔫',
-        label: vw.label,
-        ammoText: vw.ammoText,
-        selected: true,
-        isVehicleWeapon: true,
-      },
-    ];
-  }
-  const items: HotbarSlotItem[] = weapons.map((slot, idx) => {
-    const spec = WEAPONS[slot.id];
-    return {
-      slotIndex: idx,
-      weaponKey: slot.id,
-      icon: WEAPON_ICON_MAP[slot.id] ?? '🔫',
-      label: spec.name,
-      ammoText: Number.isFinite(slot.ammo) ? `${Math.max(0, Math.floor(slot.ammo))}` : '∞',
-      selected: !hasVehicleWeapon && idx === activeWeaponIndex,
-      isVehicleWeapon: false,
-    };
-  });
+  const mounted = resolveVehicleWeaponHud(vehicle);
+  const huds = mounted && vehicleOnly ? [] : weapons.map(resolveFootWeaponHud);
+  if (mounted) huds.push(mounted);
+  // 車載武器があれば、常に末尾の車載武器を選択中にする
+  const selectedIndex = mounted ? huds.length - 1 : activeWeaponIndex;
+  return huds.map((hud, slotIndex) => ({
+    ...hud,
+    slotIndex,
+    icon: WEAPON_ICON_MAP[hud.weaponKey] ?? '🔫',
+    selected: slotIndex === selectedIndex,
+  }));
+}
 
-  if (vehicle?.vehicleWeapon) {
-    const vw = resolveActiveWeaponHud(weapons[activeWeaponIndex] ?? weapons[0], vehicle);
-    items.push({
-      slotIndex: items.length,
-      weaponKey: vw.weaponKey,
-      icon: WEAPON_ICON_MAP[vw.weaponKey] ?? '🔫',
-      label: vw.label,
-      ammoText: vw.ammoText,
-      selected: true,
-      isVehicleWeapon: true,
-    });
-  }
-  return items;
+/** 車両搭載兵器の表示名 */
+const VEHICLE_WEAPON_LABELS: Record<string, string> = {
+  machine_gun: 'Vehicle Machine Guns',
+  oil_slick: 'Oil Slick',
+  mine: 'Vehicle Mine',
+  car_bomb: 'Car Bomb',
+};
+
+/**
+ * 残弾数を表示文字列にする
+ * @param ammo 残弾数（無限なら Infinity）
+ * @returns 0 以上の整数、または ∞
+ */
+function formatAmmo(ammo: number): string {
+  return Number.isFinite(ammo) ? `${Math.max(0, Math.floor(ammo))}` : '∞';
+}
+
+/**
+ * 車両搭載兵器の HUD 表示情報を作る
+ * @param vehicle 乗車中の車両情報（徒歩時は null）
+ * @returns HUD 表示用の武器情報（搭載兵器が無ければ null）
+ */
+function resolveVehicleWeaponHud(
+  vehicle: { vehicleWeapon: string | null; vehicleWeaponAmmo: number } | null,
+): ActiveWeaponHud | null {
+  if (!vehicle?.vehicleWeapon) return null;
+  return {
+    weaponKey: vehicle.vehicleWeapon,
+    label: VEHICLE_WEAPON_LABELS[vehicle.vehicleWeapon] ?? vehicle.vehicleWeapon,
+    ammoText: formatAmmo(vehicle.vehicleWeaponAmmo),
+    isVehicleWeapon: true,
+  };
+}
+
+/**
+ * 徒歩時の装備武器の HUD 表示情報を作る
+ * @param slot 武器スロット
+ * @param slot.id 武器ID
+ * @param slot.ammo 残弾数
+ * @returns HUD 表示用の武器情報
+ */
+function resolveFootWeaponHud(slot: { id: WeaponId; ammo: number }): ActiveWeaponHud {
+  return {
+    weaponKey: slot.id,
+    label: WEAPONS[slot.id].name,
+    ammoText: formatAmmo(slot.ammo),
+    isVehicleWeapon: false,
+  };
 }
 
 /**
@@ -199,29 +218,7 @@ export function resolveActiveWeaponHud(
   footWeapon: { id: WeaponId; ammo: number },
   vehicle: { vehicleWeapon: string | null; vehicleWeaponAmmo: number } | null,
 ): ActiveWeaponHud {
-  if (vehicle?.vehicleWeapon) {
-    const labelMap: Record<string, string> = {
-      machine_gun: 'Vehicle Machine Guns',
-      oil_slick: 'Oil Slick',
-      mine: 'Vehicle Mine',
-      car_bomb: 'Car Bomb',
-    };
-    return {
-      weaponKey: vehicle.vehicleWeapon,
-      label: labelMap[vehicle.vehicleWeapon] ?? vehicle.vehicleWeapon,
-      ammoText: Number.isFinite(vehicle.vehicleWeaponAmmo)
-        ? `${Math.max(0, Math.floor(vehicle.vehicleWeaponAmmo))}`
-        : '∞',
-      isVehicleWeapon: true,
-    };
-  }
-  const spec = WEAPONS[footWeapon.id];
-  return {
-    weaponKey: footWeapon.id,
-    label: spec.name,
-    ammoText: Number.isFinite(footWeapon.ammo) ? `${Math.max(0, Math.floor(footWeapon.ammo))}` : '∞',
-    isVehicleWeapon: false,
-  };
+  return resolveVehicleWeaponHud(vehicle) ?? resolveFootWeaponHud(footWeapon);
 }
 
 export type ActiveBuffType = 'armor' | 'double_damage' | 'fast_reload' | 'electro' | 'invuln' | 'invis' | 'hansya';

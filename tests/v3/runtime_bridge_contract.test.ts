@@ -168,6 +168,7 @@ describe('V3グラフとワールド配置の変換', () => {
     ]);
     expect(buildRailEdgePaths(project)).toEqual([
       {
+        edgeId: 'station-track',
         points: [
           { x: 72, y: 35 },
           { x: 71, y: 29 },
@@ -175,6 +176,7 @@ describe('V3グラフとワールド配置の変換', () => {
           { x: 64, y: 24 },
         ],
         closed: false,
+        trackCount: expect.any(Number),
       },
     ]);
   });
@@ -378,6 +380,16 @@ describe('コンパイル結果のバイオーム一覧とキャッシュ複製'
       { id: 'custom_x', name: 'custom' },
     ];
     expect(compileV3ProjectToCityMap(project, 'shibuya').biomeIds).toEqual([...BIOME_LIST, 'custom_x']);
+  });
+
+  it('同じプロジェクトを別のマップ ID でコンパイルしても、前の ID の結果を使い回す', () => {
+    const project = makeProject();
+    const shibuya = compileV3ProjectToCityMap(project, 'shibuya');
+    const shinjuku = compileV3ProjectToCityMap(project, 'shinjuku');
+    // topology は複製せず共有するので、同じ参照ならコンパイルし直していない
+    expect(compileV3ProjectToCityMap(project, 'shibuya').topology).toBe(shibuya.topology);
+    expect(compileV3ProjectToCityMap(project, 'shinjuku').topology).toBe(shinjuku.topology);
+    expect(shinjuku.topology).not.toBe(shibuya.topology);
   });
 
   it('キャッシュから返す複製は建物ボックス・車両出現・塗装・クラッシャーの配列も共有しない', () => {

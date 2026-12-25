@@ -63,7 +63,7 @@ function pushSideSamples(
   const len = polylineLength(base);
   const usable = len - endMargin * 2;
   if (usable < 0) return;
-  const n = Math.max(1, Math.floor(usable / spacing) + 1);
+  const n = Math.floor(usable / spacing) + 1;
   const step = n > 1 ? usable / (n - 1) : 0;
   const sign = side === 'left' ? 1 : -1;
   for (let i = 0; i < n; i++) {

@@ -3,6 +3,7 @@ import { ROAD_WIDTH_METERS } from '../road/profiles';
 import { getProjectTerrainSurface } from '../road/roadCorridor';
 import { getCachedRoadLayout } from '../road/roadLayout';
 import type { MapObjectPlacement, MapProject } from '../schema/mapSchema';
+import { getRiverNetwork } from '../water/riverNetwork';
 
 type RoadLayout = ReturnType<typeof getCachedRoadLayout>;
 
@@ -70,6 +71,7 @@ function roadsideAnchor(
  */
 export function generateDefaultWorldObjects(project: MapProject): MapObjectPlacement[] {
   const placements: MapObjectPlacement[] = [];
+  const river = getRiverNetwork(project.nodes, project.edges);
   const nodeMap = new Map(project.nodes.map((n) => [n.id, n]));
   const layout = getCachedRoadLayout(project.nodes, project.edges);
   for (const edge of project.edges) {
@@ -100,6 +102,8 @@ export function generateDefaultWorldObjects(project: MapProject): MapObjectPlace
     });
     const px = Math.round(midX + nx * (offset + 2.5));
     const py = Math.round(midY + ny * (offset + 2.5));
+    // 橋の外側の水面にはアイテムを置かない
+    if (river?.contains(px, py)) continue;
     placements.push({
       id: `bulk_pk_${edge.id}`,
       kind: 'pickup_weapon',

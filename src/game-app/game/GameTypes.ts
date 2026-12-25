@@ -1,3 +1,4 @@
+import type { VehicleDoor } from '../../domain/vfx/vehicleDoors';
 import type { MapId } from '../../map/MapSpecs';
 import type { WeaponId } from '../../map/MapTypes';
 import type vehiclesData from './data/vehicles.json';
@@ -109,6 +110,8 @@ export interface VehicleSpec {
   engineSound: VehicleEngineSound;
   /** クラクション音プロファイル */
   hornSound: VehicleHornSound;
+  /** 空気ブレーキか（止まったとき・緩めたときにエア排気音を鳴らす） */
+  airBrake?: boolean;
   /** 自然交通スポーンのバケット区分 */
   trafficBucket: VehicleTrafficBucket;
   /** ネットワークスナップショット同期順序（省略時は末尾） */
@@ -117,6 +120,8 @@ export interface VehicleSpec {
   music?: VehicleMusicSpec;
   /** 分離砲塔のアタッチ設定（戦車など） */
   turret?: VehicleTurretSpec;
+  /** 扉の配置（灯火マスク <id>_lights.png の塗りから生成。先頭が運転席の扉。省略時は寸法から決める左右 1 枚ずつ） */
+  doors?: readonly VehicleDoor[];
   /** 牽引車のトレーラ連結設定（トラクタヘッドなど） */
   trailer?: VehicleTrailerSpec;
   /** セミトレーラ（単体走行・乗車不可）かどうか */
@@ -125,6 +130,16 @@ export interface VehicleSpec {
   kingpinOffsetMeters?: number;
   /** セミトレーラの車体中心から後輪（中央軸）までの前方オフセット [m]（後方は負） */
   axleOffsetMeters?: number;
+  /** 乗車中も搭乗者（プレイヤー・NPC）が車外から見えているオープン車両か（電動キックボード等） */
+  openRider?: boolean;
+  /** オープン車両の搭乗者立ち位置オフセット（車体中心からの前方・上方向距離 [m]） */
+  riderOffset?: { forward: number; up: number };
+  /** 扉を持つか（false の場合は扉パネル描画・開閉モーションを省略する） */
+  hasDoors?: boolean;
+  /** 車道を走行する際に車道の一番左寄り（左側端）を通行する車両か */
+  keepLeftEdge?: boolean;
+  /** 電動モーター等の静音車両としてガソリンエンジン音を鳴らさないか */
+  silentEngine?: boolean;
 }
 
 /** 車両の周囲に流す BGM の設定（assets_src/vehicles/<id>/<id>.json の spec.music） */

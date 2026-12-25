@@ -38,6 +38,7 @@
     "skidSize": "huge",
     "engineSound": "truck",
     "hornSound": "truck",
+    "airBrake": true,
     "trafficBucket": "bad_car",
     "syncOrder": 18
   }

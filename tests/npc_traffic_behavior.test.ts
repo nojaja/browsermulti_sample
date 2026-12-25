@@ -4,6 +4,7 @@ import { VEHICLES } from '../src/game-app/game/constants';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
+import { stepUntilSeated } from './helpers/boarding';
 import { findOpenFlatArea } from './helpers/openArea';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 import { createTestMapProject } from './helpers/testMapProject';
@@ -259,9 +260,8 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     expect(prevDriverId).not.toBeNull();
 
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
-    world.step(1 / 60);
+    stepUntilSeated(world, p1, npc);
 
-    expect(p1.vehicleId).toBe(npc.id);
     expect(npc.driverId).toBe('p1');
     expect(npc.isNpc).toBe(false);
     // 元のドライバーが歩行者として路上に排出される
@@ -308,10 +308,10 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     p1.y = 245;
     const startX = 200;
     const startY = 200;
-    // 前方・左斜め前・右斜め前を塞ぎ、後方だけを開ける
-    world.spawnVehicle('truck', startX + 4.2, startY, 0);
-    world.spawnVehicle('truck', startX + 2.0, startY - 3.0, 0);
-    world.spawnVehicle('truck', startX + 2.0, startY + 3.0, 0);
+    // 前方・左斜め前・右斜め前を塞ぎ、後方だけを開ける（後方へトレーラが伸びないよう単体トラクタで配置）
+    world.spawnVehicle('truck', startX + 4.2, startY, 0, false, false);
+    world.spawnVehicle('truck', startX + 2.0, startY - 3.0, 0, false, false);
+    world.spawnVehicle('truck', startX + 2.0, startY + 3.0, 0, false, false);
     const npc = world.npcManager.spawnNpcVehicle('compact', startX, startY, 0);
     npc.aiDriver!.aggression = true; // 即座に回避行動へ入る
 
@@ -437,8 +437,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
 
     // プレイヤーが車を強奪
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
-    world.step(1 / 60);
-    expect(p1.vehicleId).toBe(npcCar.id);
+    stepUntilSeated(world, p1, npcCar);
 
     const ejected = world.npcManager.pedestrians.find((ped) => ped.sourceVehicleId === npcCar.id);
     expect(ejected).toBeDefined();
@@ -463,8 +462,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
 
     // プレイヤーが車を強奪
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
-    world.step(1 / 60);
-    expect(p1.vehicleId).toBe(npcCar.id);
+    stepUntilSeated(world, p1, npcCar);
 
     const ejected = world.npcManager.pedestrians.find((ped) => ped.sourceVehicleId === npcCar.id);
     expect(ejected).toBeDefined();
@@ -490,8 +488,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     const copCar = world.npcManager.spawnNpcVehicle('police', p1.x + 1.5, p1.y, 0, 'police');
 
     world.applyInput('p1', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
-    world.step(1 / 60);
-    expect(p1.vehicleId).toBe(copCar.id);
+    stepUntilSeated(world, p1, copCar);
 
     const ejected = world.npcManager.pedestrians.find((ped) => ped.sourceVehicleId === copCar.id);
     expect(ejected).toBeDefined();
