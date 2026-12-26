@@ -48,6 +48,19 @@ function keepOnlyPedestrian(world: WorldState, keepId: string): void {
   }
 }
 
+/**
+ * 指定車両以外の車両をすべて除去
+ *
+ * 巡回復帰テスト中にランダムスポーンした一般交通車両が直前を塞ぐのを防ぐために使用する。
+ * @param world - 対象の WorldState
+ * @param keepId - 残す車両の ID
+ */
+function keepOnlyVehicle(world: WorldState, keepId: string): void {
+  for (const id of world.vehicles.keys()) {
+    if (id !== keepId) world.vehicles.delete(id);
+  }
+}
+
 describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷・徒歩追尾', () => {
   it('通常パトカーが停止車両の至近距離に詰めると左右から警官が降車し、Lv.1〜3では運転席ドア付近で逮捕(BUSTED)する', () => {
     const world = createShibuyaTestWorld(true);
@@ -132,6 +145,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
 
   it('警察はプレイヤーを逮捕した後、近くに乗ってきたパトカーがあれば再び乗り込んで通常道路走行へ復帰する', () => {
     const world = createShibuyaTestWorld(true);
+    world.vehicles.clear();
     const area = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 2 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = area ? area.x - 2 : 300;
@@ -156,7 +170,11 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
     expect(p1.wantedLevel).toBe(0);
 
     // 逮捕後、警官が乗ってきたパトカーに戻って乗り込み、パトカーが通常巡回 (patrol) で走行すること
-    for (let i = 0; i < 180; i++) world.step(1 / 60);
+    // （ランダムスポーンした一般交通車両が直前を塞いで blocked_honking になるのを避けるため他車両は除外する）
+    for (let i = 0; i < 180; i++) {
+      keepOnlyVehicle(world, copCar.id);
+      world.step(1 / 60);
+    }
     const remainingCops = world.npcManager.pedestrians.filter(
       (ped) => ped.role === 'cop' && ped.sourceVehicleId === copCar.id,
     );

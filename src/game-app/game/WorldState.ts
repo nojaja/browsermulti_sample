@@ -48,6 +48,7 @@ import {
   VehiclePhysicsSystem,
 } from './systems/VehiclePhysicsSystem';
 import { RailVehicle, VehicleActor } from './VehicleActor';
+import { createOccupant, seatNpcDriver } from './VehicleOccupants';
 import { VehiclePool } from './VehiclePool';
 
 export type { WeaponSlot };
@@ -403,8 +404,11 @@ export class WorldState implements IWorldState {
    * @param slot 配置車両スロット
    */
   private spawnPlacedVehicleForSlot(slot: PlacedVehicleSlot): void {
-    // エディタ配置物はトラクタヘッドとセミトレーラを別々に設置できるよう単体スポーンする
-    const v = this.spawnVehicle(slot.category, slot.x, slot.y, slot.angle, false, false);
+    // 二輪バイク等の spawnWithNpcDriver 車両は NPC 運転者を乗せてスポーンする
+    // それ以外のエディタ配置物はトラクタヘッドとセミトレーラを別々に設置できるよう単体スポーンする
+    const v = VEHICLES[slot.category].spawnWithNpcDriver
+      ? this.npcManager.spawnNpcVehicle(slot.category, slot.x, slot.y, slot.angle, undefined, false)
+      : this.spawnVehicle(slot.category, slot.x, slot.y, slot.angle, false, false);
     if (slot.z !== undefined) {
       v.z = slot.z;
     }
@@ -615,6 +619,11 @@ export class WorldState implements IWorldState {
     const z = this.getGroundElevationAt(x, y);
     const v = this.vehiclePool.acquire(category, id, 1000 + seq, x, y, angle, z);
     v.isPoliceNpc = isPoliceNpc;
+    if (v.spec.spawnWithNpcDriver) {
+      v.isNpc = true;
+      v.driverId = `npc_${v.id}`;
+      seatNpcDriver(v, createOccupant(v, seq, 'driver', 'civilian'));
+    }
     this.vehicles.set(id, v);
     const trailerSpec = spawnWithTrailer ? v.spec.trailer : undefined;
     if (trailerSpec) {

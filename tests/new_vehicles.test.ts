@@ -10,8 +10,9 @@ import { applyInterpolatedSnapshot, buildHostSnapshotEntities } from '../src/gam
 import type { MapZone } from '../src/map/MapData';
 
 const ROOT = process.cwd();
+const ATLAS_META_PATH = path.join(ROOT, 'public', 'assets', 'assets_atlas_meta.json');
 const NEW_VEHICLES = ['adtruck', 'kei_truck', 'postvan'] as const;
-const ADDED_VEHICLES = ['ae86', 'ev_delivery_truck', 'luxury_minivan'] as const;
+const ADDED_VEHICLES = ['ae86', 'retro_coupe', 'ev_delivery_truck', 'luxury_minivan', 'proto_bike', 'van'] as const;
 const PROVIDED_WITH_DIMS = [
   'adtruck',
   'ambulance',
@@ -19,8 +20,12 @@ const PROVIDED_WITH_DIMS = [
   'kei_truck',
   'postvan',
   'ae86',
+  'retro_coupe',
+  'sports',
   'ev_delivery_truck',
   'luxury_minivan',
+  'proto_bike',
+  'van',
 ] as const;
 
 /**
@@ -60,8 +65,7 @@ describe('リソース作成チーム提供の新車種 (宣伝トラック・�
   );
 
   it.each(PROVIDED_WITH_DIMS)('%s の物理寸法は提供された 4面図の寸法 (1px = 0.1m) に合わせる', (id) => {
-    const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets', 'assets_atlas_meta.json'), 'utf8'))
-      .assets[`vehicles/${id}`];
+    const meta = JSON.parse(fs.readFileSync(ATLAS_META_PATH, 'utf8')).assets[`vehicles/${id}`];
     const spec = VEHICLES[id as VehicleCategory];
     expect(spec.widthMeters).toBeCloseTo(meta.sliceW / 10, 6);
     expect(spec.lengthMeters).toBeCloseTo(meta.sliceH / 10, 6);
@@ -115,9 +119,7 @@ describe('車両の破損・黒焦げ差分テクスチャは atlas メタから
   });
 
   it('生成した atlas メタに hasDamaged は無く、破損差分の画像も生成されていない', () => {
-    const assets = JSON.parse(
-      fs.readFileSync(path.join(ROOT, 'public', 'assets', 'assets_atlas_meta.json'), 'utf8'),
-    ).assets;
+    const assets = JSON.parse(fs.readFileSync(ATLAS_META_PATH, 'utf8')).assets;
     for (const [key, entry] of Object.entries<{ hasDamaged?: boolean }>(assets)) {
       if (!key.startsWith('vehicles/')) continue;
       const id = key.slice('vehicles/'.length);
@@ -157,5 +159,21 @@ describe('車両の破損・黒焦げ差分テクスチャは atlas メタから
     for (let i = 0; i < 300; i++) badPicked.add(world.npcManager.pickCategoryForZone(badZone, i / 300));
     expect(badPicked.has('ev_delivery_truck')).toBe(true);
     expect(badPicked.has('luxury_minivan')).toBe(true);
+    expect(badPicked.has('van')).toBe(true);
+    expect(goodPicked.has('proto_bike')).toBe(true);
+    expect(goodPicked.has('retro_coupe')).toBe(true);
+  });
+
+  it('カラーバリエーションを持つ更新・新規車種 (sports・kickboard・van) は規定のパレット列数で出力される', () => {
+    const assets = JSON.parse(fs.readFileSync(ATLAS_META_PATH, 'utf8')).assets;
+    expect(assets['vehicles/sports']?.paletteColumns).toBe(2);
+    expect(assets['vehicles/kickboard']?.paletteColumns).toBe(3);
+    expect(assets['vehicles/van']?.paletteColumns).toBe(4);
+    expect(getEngineSoundProfile('retro_coupe')).toBe('sports');
+    expect(getHornSoundProfile('retro_coupe')).toBe('car');
+    expect(getEngineSoundProfile('proto_bike')).toBe('sports');
+    expect(getHornSoundProfile('proto_bike')).toBe('car');
+    expect(getEngineSoundProfile('van')).toBe('sedan');
+    expect(getHornSoundProfile('van')).toBe('car');
   });
 });

@@ -1,0 +1,36 @@
+{
+  "sprite": {
+    "slicer": "cook",
+    "bakeUiIcon": true
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  },
+  "spec": {
+    "name": "80sスポーツクーペ",
+    "maxSpeed": 41,
+    "accel": 31,
+    "turnRate": 3.4,
+    "maxHp": 225,
+    "seats": 4,
+    "massRatio": 0.88,
+    "rearEndStability": 1.9,
+    "brakeFriction": 2.7,
+    "handbrakeSlide": 0.75,
+    "skidThreshold": 0.38,
+    "antiStrength": 1.1,
+    "colorHex": "#f4f4f0",
+    "widthMeters": 2,
+    "lengthMeters": 4.2,
+    "heightMeters": 1.3,
+    "specialAction": "none",
+    "classKey": "standard",
+    "skidSize": "medium",
+    "engineSound": "sports",
+    "hornSound": "car",
+    "trafficBucket": "good_car",
+    "syncOrder": 29
+  }
+}

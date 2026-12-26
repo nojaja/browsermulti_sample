@@ -38,6 +38,7 @@ interface CharacterAppearance {
 
 const WEAPON_PART_FALLBACK: Record<string, string> = {
   fist: 'fist',
+  bike_grip: 'bike_grip',
   pistol: 'pistol',
   dual_pistol: 'dual_pistol',
   smg: 'smg',
@@ -327,7 +328,7 @@ export class CharacterStackVisuals {
       drawZ + RENDER_LAYERS.PED.yOffset,
       actor.y + Math.sin(actor.angle) * netForward,
     );
-    mesh.rotation.y = -actor.angle;
+    mesh.rotation.set(0, -actor.angle, 0, 'YZX');
     mesh.scale.setScalar(actor.invisTimer > 0 ? 0.85 : 1.0);
     this.emitDragLandingDust(mesh, actor);
     this.applyCharacterDownedPose(mesh, isDowned);
@@ -815,10 +816,12 @@ export class CharacterStackVisuals {
     const offset = VEHICLES[v.category]?.riderOffset;
     const forward = offset?.forward ?? 0;
     const up = offset?.up ?? 0;
+    const lean = v.leanAngle;
+    const sideShift = Math.sin(lean) * up;
     return {
-      x: v.x + Math.cos(v.angle) * forward,
-      y: v.y + Math.sin(v.angle) * forward,
-      z: v.z + up,
+      x: v.x + Math.cos(v.angle) * forward - Math.sin(v.angle) * sideShift,
+      y: v.y + Math.sin(v.angle) * forward + Math.cos(v.angle) * sideShift,
+      z: v.z + Math.cos(lean) * up,
     };
   }
 
@@ -844,10 +847,11 @@ export class CharacterStackVisuals {
     const pos = this.computeOpenRiderPosition(veh);
     this.applyCharacterShade(mesh, this.shadeTracker.stepSinglePointShade(actor.id, pos.x, pos.y, pos.z, dt));
     mesh.position.set(pos.x, pos.z + RENDER_LAYERS.PED.yOffset, pos.y);
-    mesh.rotation.y = -veh.angle;
+    mesh.rotation.set(veh.leanAngle, -veh.angle, 0, 'YZX');
     mesh.scale.setScalar(actor.invisTimer > 0 ? 0.85 : 1.0);
     this.applyCharacterDownedPose(mesh, false);
-    this.updateCharacterTexture(mesh, 0, 'fist', world.elapsedSec);
+    const riderWeapon = VEHICLES[veh.category]?.riderPose === 'bike' ? 'bike_grip' : 'fist';
+    this.updateCharacterTexture(mesh, 0, riderWeapon, world.elapsedSec);
     this.applyCharacterWalkMotion(mesh, 0, false, world.elapsedSec, 0);
     this.emitCharacterFireVfx(actor, mesh, dt);
   }
@@ -908,10 +912,11 @@ export class CharacterStackVisuals {
       const pos = this.computeOpenRiderPosition(v);
       this.applyCharacterShade(mesh, this.shadeTracker.stepSinglePointShade(v.id, pos.x, pos.y, pos.z, dt));
       mesh.position.set(pos.x, pos.z + RENDER_LAYERS.PED.yOffset, pos.y);
-      mesh.rotation.y = -v.angle;
+      mesh.rotation.set(v.leanAngle, -v.angle, 0, 'YZX');
       mesh.scale.setScalar(1.0);
       this.applyCharacterDownedPose(mesh, false);
-      this.updateCharacterTexture(mesh, 0, 'fist', world.elapsedSec);
+      const riderWeapon = VEHICLES[v.category]?.riderPose === 'bike' ? 'bike_grip' : 'fist';
+      this.updateCharacterTexture(mesh, 0, riderWeapon, world.elapsedSec);
       this.applyCharacterWalkMotion(mesh, 0, false, world.elapsedSec, 0);
     }
     this.pruneInactiveMeshes(activeIds, this.openRiderMeshes);

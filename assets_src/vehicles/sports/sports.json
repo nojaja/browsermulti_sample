@@ -1,16 +1,20 @@
 {
   "sprite": {
     "slicer": "cook",
-    "generateDamaged": true,
     "bakeUiIcon": true
   },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  },
   "spec": {
-    "name": "スーパーカー（オレンジ）",
-    "seats": 2,
+    "name": "スーパーカー",
     "maxSpeed": 50,
     "accel": 40,
     "turnRate": 3.4,
     "maxHp": 230,
+    "seats": 2,
     "massRatio": 1.05,
     "rearEndStability": 2.1,
     "brakeFriction": 3.3,
@@ -28,10 +32,5 @@
     "hornSound": "car",
     "trafficBucket": "good_car",
     "syncOrder": 2
-  },
-  "credit": {
-    "author": "Project Team",
-    "license": "Original",
-    "attributionRequired": false
   }
 }

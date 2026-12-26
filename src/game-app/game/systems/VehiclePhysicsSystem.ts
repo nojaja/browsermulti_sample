@@ -10,6 +10,7 @@ import { detachTrailerPair, stepAttachedTrailer } from './vehicle/TrailerArticul
 import { TrainRailController } from './vehicle/TrainRailController';
 import { VehicleBuildingCollider } from './vehicle/VehicleBuildingCollision';
 import { VehicleDriveController } from './vehicle/VehicleDriveAndWeapons';
+import { stepVehicleLeanAngle } from './vehicle/VehicleLean';
 import {
   applyVehicleQuadrantDamage,
   computeVehicleObbContact,
@@ -469,6 +470,7 @@ export class VehiclePhysicsSystem {
     }
 
     this.updateVehicleMotionAndTireCoat(v, vehGroundZ, dt);
+    stepVehicleLeanAngle(v, dt);
     followHullWithTurret(v);
     this.updateAttachedTrailer(v, dt);
     this.pairAndExplosionResolver.resolveVehiclePlayerRamming(v);

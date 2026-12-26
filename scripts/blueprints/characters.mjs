@@ -269,6 +269,21 @@ export function buildWeaponArmLayers() {
       },
     },
     {
+      id: 'weapon_bike_grip',
+      zRange: [0, 2],
+      draw: (s, ox) => {
+        // バイク乗車姿勢: 両肩から前方の左右ハンドルグリップ (y=13..15) へ両腕を伸ばして握る
+        fillRect(s, ox + 2, 8, 2, 4, SKIN_SHADOW);
+        fillRect(s, ox + 2, 9, 2, 3, SKIN);
+        fillRect(s, ox + 3, 12, 2, 4, SKIN_SHADOW);
+        fillRect(s, ox + 3, 13, 2, 3, SKIN);
+        fillRect(s, ox + 12, 8, 2, 4, SKIN_SHADOW);
+        fillRect(s, ox + 12, 9, 2, 3, SKIN);
+        fillRect(s, ox + 11, 12, 2, 4, SKIN_SHADOW);
+        fillRect(s, ox + 11, 13, 2, 3, SKIN);
+      },
+    },
+    {
       id: 'weapon_fist_w1',
       zRange: [1, 3],
       draw: (s, ox) => {

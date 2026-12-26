@@ -134,12 +134,15 @@ const EXCLUDED_MISSION_VEHICLE_CATEGORIES: ReadonlySet<VehicleCategory> = new Se
 /** 車種カテゴリ別の報酬倍率 */
 const VEHICLE_CATEGORY_REWARD_MULTIPLIER: Partial<Record<VehicleCategory, number>> = {
   sports: 1.5,
+  proto_bike: 1.4,
   ae86: 1.35,
+  retro_coupe: 1.35,
   taxi: 1.3,
   bus: 1.35,
   truck: 1.25,
   adtruck: 1.0,
   postvan: 1.15,
+  van: 1.1,
   compact: 1.0,
   kei_truck: 1.0,
 };

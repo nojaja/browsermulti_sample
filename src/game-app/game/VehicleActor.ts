@@ -60,6 +60,12 @@ export abstract class VehicleActor extends WorldActor {
   passengerDoor: number | null = null;
   /** 乗り降りの体重移動・扉の開閉による車体の横揺れ [m]（車両の右が正。描画だけに使う） */
   bodySway = 0;
+  /** 二輪車等の左右操作・旋回による車体バンク傾き [rad]（正で右傾き。描画だけに使う） */
+  leanAngle = 0;
+  /** 直近フレームのプレイヤー左右操舵入力（-1..1。二輪車の傾き算出用） */
+  leanSteerInput = 0;
+  /** 前フレームの車体向き [rad]（NPC 旋回時の角速度からバンク角を算出する用） */
+  prevLeanAngleHeading?: number;
   damageMask = 0;
   hitFlashTimer = 0;
   exploded = false;
@@ -215,6 +221,9 @@ export abstract class VehicleActor extends WorldActor {
     this.openDoors = 0;
     this.passengerDoor = null;
     this.bodySway = 0;
+    this.leanAngle = 0;
+    this.leanSteerInput = 0;
+    this.prevLeanAngleHeading = undefined;
     this.damageMask = 0;
     this.hitFlashTimer = 0;
     this.exploded = false;
@@ -250,6 +259,10 @@ export abstract class VehicleActor extends WorldActor {
     this.category = category;
     this.maxHp = VEHICLES[category].maxHp ?? 0;
     this.hp = Math.min(this.hp, this.maxHp);
+    if (!VEHICLES[category].leanMaxRad) {
+      this.leanAngle = 0;
+      this.leanSteerInput = 0;
+    }
   }
 
   /**

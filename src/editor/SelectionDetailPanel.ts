@@ -78,6 +78,9 @@ const VEHICLE_OPTIONS: SelectOptions = [
   ['land_roamer', 'SUV (land_roamer)'],
   ['adtruck', '宣伝トラック (adtruck)'],
   ['ae86', 'AE86 (ae86)'],
+  ['retro_coupe', '80sスポーツクーペ (retro_coupe)'],
+  ['proto_bike', '試験型高速二輪車 (proto_bike)'],
+  ['van', '商用ワンボックスバン (van)'],
 ];
 
 const NODE_OVERRIDE_OPTIONS: SelectOptions = [

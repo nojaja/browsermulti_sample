@@ -522,6 +522,7 @@ export class VehicleDriveController {
       isWaterCannon,
     );
     const steer = this.smoothPlayerSteer(v.id, rawSteer, dt);
+    v.leanSteerInput = steer;
     const handbrake = (input.actions & InputAction.JUMP_HANDBRAKE) !== 0;
 
     const { maxSpd, gearMult } = this.resolveVehicleGearAndMaxSpeed(v, spec.maxSpeed);

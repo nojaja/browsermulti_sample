@@ -4,6 +4,7 @@ import type { MapProject } from '../src/domain/schema/mapSchema';
 import { EditorLayerController } from '../src/editor/EditorLayerController';
 import { MapEditorStore } from '../src/editor/MapEditorStore';
 import { renderMetaInfoPanel } from '../src/editor/MetaInfoPanel';
+import { VEHICLES } from '../src/game-app/game/constants';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { crossRoads } from './helpers/roadGraphWorld';
 import { buildParkTileRoles, createTestMapProject } from './helpers/testMapProject';
@@ -87,9 +88,7 @@ describe('バイオーム定義 (spec.biomes) の車両台数個別設定', () =
     }
 
     const spawned = Array.from(world.vehicles.values()).filter((v) => v.isNpc && v.category !== 'bus');
-    const goodCount = spawned.filter(
-      (v) => v.category === 'sports' || v.category === 'taxi' || v.category === 'ae86',
-    ).length;
+    const goodCount = spawned.filter((v) => VEHICLES[v.category].trafficBucket === 'good_car').length;
     const policeCount = spawned.filter((v) => v.category === 'police').length;
     const hansyaCount = spawned.filter((v) => v.category === 'hansya_car').length;
     const badCount = spawned.length - goodCount - policeCount - hansyaCount;
