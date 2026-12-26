@@ -10,7 +10,7 @@ import {
   PLACEMENT_BLOCK_METERS,
 } from '../../schema/mapSchema';
 import type { TerrainSurface } from '../../terrain/terrainSurface';
-import { type ForestCrown, isForestRimTile, isForestTile, pushForestCrownsInBlock } from '../forestCanopy';
+import { type ForestCrown, isForestTile, pushForestCrownsInBlock } from '../forestCanopy';
 import { type ParkTreeBlockInput, pushParkTreeInBlock } from '../parkTrees';
 import { blockCenter, isClearOfRoads } from '../placement';
 import type { ChunkGridContext, EnvOutputAccumulator, SurfaceKind } from './StructureTypes';
@@ -87,7 +87,7 @@ export function placeParkBlock(
     groundAt: (x, y) => terrainMeshHeight(surface, x, y) + TILE_SURFACE_OFFSET,
   };
   const crowns: ForestCrown[] = [];
-  if (isForestTile(project, gx, gy)) pushForestCrownsInBlock(trees, isForestRimTile(project, gx, gy), crowns);
+  if (isForestTile(project, gx, gy)) pushForestCrownsInBlock(trees, crowns);
   // 道路や川に近くて樹冠を 1 つも置けないタイルは、これまでどおりの芝にする
   const forest = crowns.length > 0;
   const green = smoothGreenColor(wx, wy, project.spec.seed);

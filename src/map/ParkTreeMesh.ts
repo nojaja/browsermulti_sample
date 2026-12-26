@@ -12,6 +12,10 @@ import { attachShellWindShader, type ShellSway, type WindUniform } from './Proce
 
 /** 樹冠の断面の枚数 */
 export const TREE_CANOPY_LAYERS = 8;
+/** 遠くの木で描く断面（上から順。輪郭が変わらないよう、最も太い断面を残す） */
+const FAR_CANOPY_LAYERS: readonly number[] = [7, 6, 4, 2];
+/** 断面を間引き始める、カメラから木のまとまりまでの距離 [m] */
+const FAR_TREE_DISTANCE = 60;
 /** 断面テクスチャ 1 枚の一辺 [px] */
 export const TREE_TEXTURE_CELL = 64;
 /** 断面テクスチャのコマ数（樹冠の断面 + 幹） */
@@ -46,21 +50,19 @@ function latticeHash(x: number, y: number, s: number): number {
  * @param x 位置 X（格子単位）
  * @param y 位置 Y（格子単位）
  * @param s コマ番号
- * @param period 端がつながる周期（格子の数。省略時は繰り返さない）
  * @returns 0..1
  */
-export function valueNoise(x: number, y: number, s: number, period = Infinity): number {
+function valueNoise(x: number, y: number, s: number): number {
   const ix = Math.floor(x);
   const iy = Math.floor(y);
   const fx = x - ix;
   const fy = y - iy;
   const sx = fx * fx * (3 - 2 * fx);
   const sy = fy * fy * (3 - 2 * fy);
-  const [nx, ny] = [ix + 1 === period ? 0 : ix + 1, iy + 1 === period ? 0 : iy + 1];
   const a = latticeHash(ix, iy, s);
-  const b = latticeHash(nx, iy, s);
-  const c = latticeHash(ix, ny, s);
-  const d = latticeHash(nx, ny, s);
+  const b = latticeHash(ix + 1, iy, s);
+  const c = latticeHash(ix, iy + 1, s);
+  const d = latticeHash(ix + 1, iy + 1, s);
   return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
 }
 
@@ -80,7 +82,7 @@ function leafDensity(px: number, py: number, s: number): number {
  * @param k 明るさ（0 = 暗い葉、1 = 明るい葉）
  * @returns RGB（0..255）
  */
-export function leafColor(k: number): [number, number, number] {
+function leafColor(k: number): [number, number, number] {
   const [r, g, b] = LEAF_DARK.map((dark, i) => Math.round(dark + (LEAF_LIGHT[i] - dark) * k));
   return [r, g, b];
 }
@@ -183,12 +185,10 @@ function pushQuad(g: TreeGeometryArrays, corners: number[][], cell: number, shad
 }
 
 /**
- * 木 1 本分のジオメトリ（半径 1・高さ 1 の単位。インスタンス行列で樹冠の半径・木の高さへ拡大する）
- * @returns ジオメトリ
+ * 幹を十字の板 2 枚で足す（樹冠の中まで少し差し込む）
+ * @param g 頂点列
  */
-export function createTreeGeometry(): THREE.BufferGeometry {
-  const g: TreeGeometryArrays = { pos: [], uv: [], col: [], shellT: [], index: [] };
-  // 幹: 十字の板 2 枚（樹冠の中まで少し差し込む）
+function pushTrunk(g: TreeGeometryArrays): void {
   const top = PARK_TREE_CANOPY_BASE + 0.1;
   const w = TRUNK_HALF_WIDTH;
   pushQuad(
@@ -215,6 +215,17 @@ export function createTreeGeometry(): THREE.BufferGeometry {
     0.75,
     0,
   );
+}
+
+/**
+ * 木 1 本分のジオメトリ（半径 1・高さ 1 の単位。インスタンス行列で樹冠の半径・木の高さへ拡大する）
+ * 描く順番の表には、断面 8 枚の並びの後ろに、遠くで使う 4 枚の並びを続けて入れる（頂点は共用する）
+ * @param withTrunk 幹を含めるか
+ * @returns ジオメトリ
+ */
+export function createTreeGeometry(withTrunk = true): THREE.BufferGeometry {
+  const g: TreeGeometryArrays = { pos: [], uv: [], col: [], shellT: [], index: [] };
+  if (withTrunk) pushTrunk(g);
   // 樹冠: 下から上へ水平な断面（下ほど暗く、断面の半径は楕円体）
   for (let l = 0; l < TREE_CANOPY_LAYERS; l++) {
     const t = l / (TREE_CANOPY_LAYERS - 1);
@@ -233,6 +244,10 @@ export function createTreeGeometry(): THREE.BufferGeometry {
       t,
     );
   }
+  // 見下ろすと上の断面が手前になる。手前から描いて、隠れる葉を塗らない（幹は最後）
+  const quads = Array.from({ length: g.index.length / 6 }, (_, i) => g.index.slice(i * 6, i * 6 + 6));
+  const canopyStart = quads.length - TREE_CANOPY_LAYERS;
+  const far = [...FAR_CANOPY_LAYERS.map((l) => quads[canopyStart + l]), ...quads.slice(0, canopyStart).reverse()];
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3));
   // 断面も幹も上向きの法線にして、太陽の当たり方を樹冠全体でそろえる
@@ -242,7 +257,8 @@ export function createTreeGeometry(): THREE.BufferGeometry {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(g.uv, 2));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(g.col, 3));
   geo.setAttribute('aShellT', new THREE.Float32BufferAttribute(g.shellT, 1));
-  geo.setIndex(g.index);
+  geo.setIndex([...quads.reverse(), ...far].flat());
+  geo.setDrawRange(0, g.index.length);
   return geo;
 }
 
@@ -279,24 +295,51 @@ export function getParkTreeMaterial(windUniform: WindUniform): THREE.MeshLambert
 }
 
 /** 葉の色のばらつき（濃い緑・黄みの緑） */
-export const TINT_DEEP = new THREE.Color(0.88, 1, 0.9);
-export const TINT_WARM = new THREE.Color(1.06, 1.03, 0.86);
+const TINT_DEEP = new THREE.Color(0.88, 1, 0.9);
+const TINT_WARM = new THREE.Color(1.06, 1.03, 0.86);
+
+const cameraPositionTmp = new THREE.Vector3();
+
+/**
+ * 描く直前に、カメラからの距離で断面の枚数（8 枚・4 枚）を選ぶ
+ * @param mesh 木のメッシュ
+ */
+function attachFarLayers(mesh: THREE.InstancedMesh): void {
+  const { geometry } = mesh;
+  const nearCount = geometry.drawRange.count;
+  const farCount = (geometry.index?.count ?? 0) - nearCount;
+  mesh.computeBoundingBox();
+  /**
+   * 描く範囲を選ぶ
+   * @param _renderer レンダラー
+   * @param _scene シーン
+   * @param camera 描画カメラ
+   */
+  mesh.onBeforeRender = (_renderer, _scene, camera) => {
+    const distance =
+      mesh.boundingBox?.distanceToPoint(cameraPositionTmp.setFromMatrixPosition(camera.matrixWorld)) ?? 0;
+    if (distance > FAR_TREE_DISTANCE) geometry.setDrawRange(nearCount, farCount);
+    else geometry.setDrawRange(0, nearCount);
+  };
+}
 
 /**
  * 公園の木（1 チャンク分を InstancedMesh 1 個に）
  * 樹冠は自機を隠しうるため透かし窓の遮蔽判定の対象のままにする。
- * @param trees 木の配置
+ * @param trees 木の配置（shade は木ごとの明るさ。省略時は 1）
  * @param windUniform 共有経過時間 uniform
  * @param shadowField 建物・高架の影の場（影の中の木を暗くする）
+ * @param withTrunk 幹を描くか（森の内側の木は、幹が見えないので省く）
  * @returns InstancedMesh（0 本なら null）
  */
 export function buildParkTreeMesh(
-  trees: ParkTreePlacement[],
+  trees: ReadonlyArray<ParkTreePlacement & { shade?: number }>,
   windUniform: WindUniform,
   shadowField?: ShadowField,
+  withTrunk = true,
 ): THREE.InstancedMesh | null {
   if (trees.length === 0) return null;
-  const inst = new THREE.InstancedMesh(createTreeGeometry(), getParkTreeMaterial(windUniform), trees.length);
+  const inst = new THREE.InstancedMesh(createTreeGeometry(withTrunk), getParkTreeMaterial(windUniform), trees.length);
   inst.name = 'parkTreeCanopy';
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
@@ -306,12 +349,16 @@ export function buildParkTreeMesh(
     dummy.scale.set(t.canopyRadius, t.height, t.canopyRadius);
     dummy.updateMatrix();
     inst.setMatrixAt(i, dummy.matrix);
-    color.copy(TINT_DEEP).lerp(TINT_WARM, t.tint);
+    color
+      .copy(TINT_DEEP)
+      .lerp(TINT_WARM, t.tint)
+      .multiplyScalar(t.shade ?? 1);
     if (shadowField?.isShadowedAt(t.x, t.y)) color.multiplyScalar(IN_SHADOW_BRIGHTNESS);
     inst.setColorAt(i, color);
   });
   inst.instanceMatrix.needsUpdate = true;
   if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
   inst.computeBoundingSphere();
+  attachFarLayers(inst);
   return inst;
 }

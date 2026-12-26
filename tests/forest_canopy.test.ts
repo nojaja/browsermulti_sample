@@ -1,21 +1,15 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  buildCanopySurface,
   type ForestCrown,
-  isForestRimTile,
   isForestTile,
+  splitForestRim,
   pushForestCrownsInBlock,
 } from '../src/domain/placement/forestCanopy';
 import { buildProceduralEnvironment } from '../src/domain/placement/proceduralStructures';
 import { IN_SHADOW_BRIGHTNESS, type ShadowField } from '../src/domain/placement/projectedShadow';
-import { type MapProject, PLACEMENT_BLOCKS_PER_CHUNK } from '../src/domain/schema/mapSchema';
-import {
-  buildForestCanopyMesh,
-  createForestTextureData,
-  FOREST_TEXTURE_SIZE,
-  getForestMaterial,
-} from '../src/map/ForestCanopyMesh';
+import type { MapProject } from '../src/domain/schema/mapSchema';
+import { buildParkTreeMesh, createTreeGeometry, TREE_CANOPY_LAYERS } from '../src/map/ParkTreeMesh';
 import { detectCameraOcclusion } from '../src/map/SeeThroughShader';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 import { buildParkTileRoles, createTestMapProject } from './helpers/testMapProject';
@@ -28,7 +22,7 @@ import { buildParkTileRoles, createTestMapProject } from './helpers/testMapProje
 function crownsInTile(isClear?: (x: number, y: number) => boolean): ForestCrown[] {
   const out: ForestCrown[] = [];
   const tile = { cx: 25, cy: 35, size: 10, seed: 7 };
-  pushForestCrownsInBlock({ ...tile, isClear: vi.fn(isClear ?? (() => true)), groundAt: vi.fn(() => 2) }, true, out);
+  pushForestCrownsInBlock({ ...tile, isClear: vi.fn(isClear ?? (() => true)), groundAt: vi.fn(() => 2) }, out);
   return out;
 }
 
@@ -52,8 +46,6 @@ describe('森にするタイル（visual_update_daytime_tokyo_spec §7.2.2）', 
     expect(isForestTile(project, 4, 4)).toBe(true);
     expect(isForestTile(project, 10, 4)).toBe(false);
     expect(isForestTile(project, 7, 5)).toBe(false);
-    expect(isForestRimTile(project, 5, 5)).toBe(false);
-    expect(isForestRimTile(project, 4, 5)).toBe(true);
   });
 
   it('指定のないマップでは森にせず、これまでの木と草を置く', () => {
@@ -101,67 +93,110 @@ describe('樹冠', () => {
     }
     expect(crownsInTile((x) => x < 25)).toHaveLength(2);
   });
+});
 
-  it('面はタイルの中を隙間なく覆い、縁の点を下へ垂らす', () => {
-    const crowns = crownsInTile();
-    const { points, quads } = buildCanopySurface(crowns);
-    const inside = points.filter((p) => Math.abs(p.x - 25) <= 3 && Math.abs(p.y - 35) <= 3);
-    expect(inside.length).toBeGreaterThanOrEqual(9);
-    expect(inside.every((p) => p.covered)).toBe(true);
-    const highest = Math.max(...crowns.map((c) => c.z + c.height));
-    expect(points.every((p) => p.z > 2 && p.z <= highest)).toBe(true);
-    expect(points.some((p) => !p.covered)).toBe(true);
-    // どの四角形にも、覆われた点が 1 つはある
-    expect(quads.every((q) => q.some((i) => points[i].covered))).toBe(true);
-    expect(new Set(points.map((p) => `${p.x},${p.y}`)).size).toBe(points.length);
+describe('森の縁と内側', () => {
+  it('周りの 8 タイルに木のない所がある木だけを縁とする', () => {
+    const crown = crownsInTile()[0];
+    const block = [5, 15, 25, 35].flatMap((x) => [5, 15, 25].map((y) => ({ ...crown, x, y })));
+    const { rim, inner } = splitForestRim(block);
+    expect(inner.map((c) => [c.x, c.y])).toEqual([
+      [15, 15],
+      [25, 15],
+    ]);
+    expect(rim).toHaveLength(10);
+    // 森の中の 1 タイルに木を置けなければ、それに面する木も縁になる
+    const holed = splitForestRim(block.filter((c) => c.x !== 35 || c.y !== 5));
+    expect(holed.inner.map((c) => [c.x, c.y])).toEqual([[15, 15]]);
+    expect(splitForestRim([])).toEqual({ rim: [], inner: [] });
+  });
+
+  it('内側の木は幹を省き、樹冠の形は変えない', () => {
+    const [full, bare] = [createTreeGeometry(), createTreeGeometry(false)];
+    const count = bare.getAttribute('position').count;
+    expect(count).toBe(TREE_CANOPY_LAYERS * 4);
+    expect(bare.drawRange).toEqual({ start: 0, count: TREE_CANOPY_LAYERS * 6 });
+    for (const name of ['position', 'uv', 'color', 'aShellT']) {
+      const [a, b] = [full, bare].map((g) => g.getAttribute(name));
+      expect(Array.from(b.array)).toEqual(Array.from(a.array).slice(-b.array.length));
+    }
+    const mesh = buildParkTreeMesh(crownsInTile(), { value: 0 }, undefined, false);
+    expect(mesh?.geometry.getAttribute('position').count).toBe(count);
   });
 });
 
-describe('森のメッシュ', () => {
-  it('1 タイルあたり 90 三角形以下で、縁だけが透明になり、上を向く', () => {
-    const project = parkMap(Object.keys(buildParkTileRoles(1, 1)), true);
-    const crowns = buildProceduralEnvironment(project).forestCrowns ?? [];
-    const mesh = buildForestCanopyMesh(crowns);
-    if (!mesh) throw new Error('森がない');
-    const triangles = (mesh.geometry.index?.count ?? 0) / 3;
-    const tiles = PLACEMENT_BLOCKS_PER_CHUNK ** 2;
-    expect(crowns.length).toBe(tiles * 4);
-    expect(triangles / tiles).toBeLessThan(90);
-    const color = mesh.geometry.getAttribute('color');
-    expect(color.itemSize).toBe(4);
-    const alphas = new Set(Array.from({ length: color.count }, (_, i) => color.getW(i)));
-    expect(alphas).toEqual(new Set([0, 1]));
-    expect(mesh.geometry.getAttribute('normal').getY(0)).toBeGreaterThan(0);
-    expect(buildForestCanopyMesh([])).toBeNull();
-  });
+describe('森の木の描画', () => {
+  const wind = { value: 3 };
+  /**
+   * 森の木 1 本
+   * @param x X
+   * @param shade 明るさ
+   * @returns 樹冠
+   */
+  const crownAt = (x: number, shade: number): ForestCrown => ({ ...crownsInTile()[0], x, shade });
+  /**
+   * 木の色の緑
+   * @param mesh 木のメッシュ
+   * @param index 番号
+   * @returns 緑
+   */
+  const greenOf = (mesh: THREE.InstancedMesh, index: number): number => {
+    const color = new THREE.Color();
+    mesh.getColorAt(index, color);
+    return color.g;
+  };
 
-  it('建物の影の中では暗くし、下に入った自機の遮蔽物になる', () => {
+  it('隣の木と樹冠が重なる大きさにし、明るさは木ごとに変える', () => {
     const crowns = crownsInTile();
-    const allDark: ShadowField = { polygonCount: 1, isShadowedAt: vi.fn(() => true) };
-    const [lit, dark] = [undefined, allDark].map((field) => buildForestCanopyMesh(crowns, field));
-    if (!lit || !dark) throw new Error('森がない');
-    const [a, b] = [lit, dark].map((m) => m.geometry.getAttribute('color').getX(0));
-    expect(b).toBeCloseTo(a * IN_SHADOW_BRIGHTNESS, 5);
-    lit.updateMatrixWorld();
-    const head = new THREE.Vector3(25, 2.8, 35);
-    expect(detectCameraOcclusion(new THREE.Vector3(25, 40, 45), head, lit)).toBe(true);
+    for (const c of crowns) {
+      // 5m 間隔の木どうしが触れる大きさ
+      expect(c.canopyRadius).toBeGreaterThan(2.5);
+      expect(c.shade).toBeGreaterThan(0.5);
+      expect(c.shade).toBeLessThanOrEqual(1);
+    }
+    expect(new Set(crowns.map((c) => c.shade)).size).toBe(4);
   });
 
-  it('葉のテクスチャは端がつながり、頂点が不透明なら抜けない', () => {
-    const data = createForestTextureData();
-    const size = FOREST_TEXTURE_SIZE;
-    const alphas = data.filter((_, i) => i % 4 === 3);
-    expect(Math.min(...alphas)).toBeGreaterThan(getForestMaterial().alphaTest * 255);
-    /**
-     * 横に隣り合う画素の緑の差の平均
-     * @param x0 左の列
-     * @param x1 右の列
-     * @returns 差
-     */
-    const step = (x0: number, x1: number): number =>
-      Array.from({ length: size }, (_, y) =>
-        Math.abs(data[(y * size + x0) * 4 + 1] - data[(y * size + x1) * 4 + 1]),
-      ).reduce((a, b) => a + b, 0) / size;
-    expect(step(size - 1, 0)).toBeLessThan(step(31, 32) * 2 + 4);
+  it('街路樹と同じ形と材質で描き、明るさと建物の影を色に掛ける', () => {
+    const field: ShadowField = { polygonCount: 1, isShadowedAt: vi.fn((x: number) => x > 50) };
+    const trees = [crownAt(10, 1), crownAt(20, 0.7), crownAt(60, 1)];
+    const mesh = buildParkTreeMesh(trees, wind, field);
+    if (!mesh) throw new Error('木がない');
+    expect(greenOf(mesh, 1)).toBeCloseTo(greenOf(mesh, 0) * 0.7, 5);
+    expect(greenOf(mesh, 2)).toBeCloseTo(greenOf(mesh, 0) * IN_SHADOW_BRIGHTNESS, 5);
+  });
+
+  it('カメラから遠いまとまりは断面 4 枚で描き、近づけば 8 枚に戻す', () => {
+    const camera = new THREE.PerspectiveCamera();
+    for (const [withTrunk, trunk] of [
+      [true, 12],
+      [false, 0],
+    ] as const) {
+      const mesh = buildParkTreeMesh(crownsInTile(), wind, undefined, withTrunk);
+      if (!mesh) throw new Error('木がない');
+      /**
+       * その高さのカメラで描く直前の、描く範囲
+       * @param height カメラの高さ
+       * @returns 描く範囲
+       */
+      const rangeAt = (height: number): { start: number; count: number } => {
+        camera.position.set(25, height, 35);
+        camera.updateMatrixWorld();
+        mesh.onBeforeRender(null as never, null as never, camera, mesh.geometry, null as never, null as never);
+        return { ...mesh.geometry.drawRange };
+      };
+      const near = { start: 0, count: 48 + trunk };
+      expect(rangeAt(50)).toEqual(near);
+      expect(rangeAt(120)).toEqual({ start: 48 + trunk, count: 24 + trunk });
+      expect(rangeAt(26)).toEqual(near);
+    }
+  });
+
+  it('下に入った自機の遮蔽物になる', () => {
+    const mesh = buildParkTreeMesh(crownsInTile(), wind);
+    if (!mesh) throw new Error('木がない');
+    mesh.updateMatrixWorld();
+    const { x, y } = crownsInTile()[0];
+    expect(detectCameraOcclusion(new THREE.Vector3(x, 40, y), new THREE.Vector3(x, 2.8, y), mesh)).toBe(true);
   });
 });

@@ -74,7 +74,14 @@ describe('樹冠の頂点属性', () => {
     expect([color.getX(0), color.getY(8), color.getZ(36)]).toEqual([0.75, expect.closeTo(0.55), 1]);
     expect([wind.getX(4), wind.getX(12), wind.getX(36)]).toEqual([0, expect.closeTo(1 / 7), 1]);
     expect(Array.from(normal.array.slice(-3))).toEqual([0, 1, 0]);
-    expect(Array.from(geometry.index?.array ?? []).slice(-6)).toEqual([36, 37, 38, 36, 38, 39]);
+    // 真上から見て手前の断面から描き、隠れる葉を塗らない（幹は最後）
+    const order = Array.from(geometry.index?.array ?? []);
+    const quads = order.filter((_, i) => i % 6 === 0);
+    expect(quads.slice(0, 10)).toEqual([36, 32, 28, 24, 20, 16, 12, 8, 4, 0]);
+    // 続けて、遠くで使う間引いた断面 4 枚と幹。最も太い断面（下から 3 枚目）を残し、輪郭を変えない
+    expect(quads.slice(10)).toEqual([36, 32, 24, 16, 4, 0]);
+    expect(geometry.drawRange).toEqual({ start: 0, count: 60 });
+    expect(order.slice(0, 6)).toEqual([36, 37, 38, 36, 38, 39]);
   });
 
   it('同じ時刻uniformはマテリアルを共有し、別世界の風は独立して更新できる', () => {

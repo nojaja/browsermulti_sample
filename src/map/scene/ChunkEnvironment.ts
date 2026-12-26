@@ -3,7 +3,7 @@
  */
 import * as THREE from 'three';
 import { planBuildingSignage } from '../../domain/placement/buildingSignage';
-import type { ForestCrown } from '../../domain/placement/forestCanopy';
+import { type ForestCrown, splitForestRim } from '../../domain/placement/forestCanopy';
 import { latticeTowerShadowCasters } from '../../domain/placement/latticeTower';
 import type { LatticeTowerDescriptor } from '../../domain/placement/proceduralStructures';
 import { type ShadowCaster, type ShadowField, buildingShadowCasters } from '../../domain/placement/projectedShadow';
@@ -31,7 +31,6 @@ import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
 import { buildBuildingSignageMesh } from '../BuildingSignageMesh';
 import { buildBusStopPolesGroup, busStopShadowCasters } from '../BusStopMesh';
 import { compactStaticGeometry } from '../CompactGeometry';
-import { buildForestCanopyMesh } from '../ForestCanopyMesh';
 import { buildGiantVisionGlowMesh, buildGiantVisionMesh } from '../GiantVisionMesh';
 import { buildGlassGlareMesh } from '../GlassGlareMesh';
 import { buildLatticeTowerHullMesh, buildLatticeTowerMesh } from '../LatticeTowerMesh';
@@ -92,7 +91,9 @@ interface ChunkEnvBucket {
   grassClumps: PreviewSceneDescriptor['proceduralEnv']['grassClumps'];
   parkTrees: PreviewSceneDescriptor['proceduralEnv']['parkTrees'];
   /** 森の樹冠（visual_update_daytime_tokyo_spec §7.2.2） */
-  forestCrowns: ForestCrown[];
+  forestRim: ForestCrown[];
+  /** 森の内側の木（幹と影を省く） */
+  forestInner: ForestCrown[];
   retainingWalls: PreviewSceneDescriptor['proceduralEnv']['retainingWalls'];
   /** 日除け・のぼり旗（visual_update_daytime_tokyo_spec §9.2） */
   awnings: AwningPlacement[];
@@ -111,6 +112,17 @@ interface ChunkEnvBucket {
   station: StationStructure;
   /** 鉄塔（roppongi_plateau_map §6.2） */
   latticeTowers: LatticeTowerDescriptor[];
+}
+
+/**
+ * 森の木を、縁と内側に分けてチャンクへ振り分ける
+ * @param buckets チャンクバケット
+ * @param crowns 森の木
+ */
+function distributeForest(buckets: Map<string, ChunkEnvBucket>, crowns: readonly ForestCrown[]): void {
+  const { rim, inner } = splitForestRim(crowns);
+  for (const t of rim) getOrCreateChunkBucket(buckets, toChunkIdx(t.x), toChunkIdx(t.y)).forestRim.push(t);
+  for (const t of inner) getOrCreateChunkBucket(buckets, toChunkIdx(t.x), toChunkIdx(t.y)).forestInner.push(t);
 }
 
 /**
@@ -136,7 +148,8 @@ function getOrCreateChunkBucket(buckets: Map<string, ChunkEnvBucket>, cx: number
       riverStrips: [],
       grassClumps: [],
       parkTrees: [],
-      forestCrowns: [],
+      forestRim: [],
+      forestInner: [],
       retainingWalls: [],
       awnings: [],
       entrances: [],
@@ -188,8 +201,7 @@ export function splitEnvByChunk(
     getOrCreateChunkBucket(buckets, toChunkIdx(g.x), toChunkIdx(g.y)).grassClumps.push(g);
   for (const t of env.parkTrees ?? [])
     getOrCreateChunkBucket(buckets, toChunkIdx(t.x), toChunkIdx(t.y)).parkTrees.push(t);
-  for (const t of env.forestCrowns ?? [])
-    getOrCreateChunkBucket(buckets, toChunkIdx(t.x), toChunkIdx(t.y)).forestCrowns.push(t);
+  distributeForest(buckets, env.forestCrowns ?? []);
   for (const rw of env.retainingWalls)
     getOrCreateChunkBucket(buckets, toChunkIdx(rw.x0), toChunkIdx(rw.y0)).retainingWalls.push(rw);
   splitStationsByChunk(buckets, env.stations);
@@ -328,13 +340,12 @@ export function buildChunkGrassGroup(
  */
 function buildChunkParkTrees(bucket: ChunkEnvBucket, assets: ChunkEnvAssets): Array<THREE.Object3D | null> {
   if (!assets.parkTrees) return [];
-  // 街路樹は公園の木と同じメッシュにまとめる（ドローコールを増やさない）
-  const trees = [...bucket.parkTrees, ...bucket.streetTrees];
-  const rim = bucket.forestCrowns.filter((c) => c.isRim);
+  // 街路樹と森の縁の木は公園の木と同じメッシュにまとめる（ドローコールを増やさない）
+  const trees = [...bucket.parkTrees, ...bucket.streetTrees, ...bucket.forestRim];
   return [
-    markSeeThroughKind(buildParkTreeShadowMesh([...trees, ...rim], assets.groundAt), 'ground'),
+    markSeeThroughKind(buildParkTreeShadowMesh(trees, assets.groundAt), 'ground'),
     markSeeThroughKind(buildParkTreeMesh(trees, assets.windUniform, assets.shadowField), 'foliage'),
-    markSeeThroughKind(buildForestCanopyMesh(bucket.forestCrowns, assets.shadowField), 'foliage'),
+    markSeeThroughKind(buildParkTreeMesh(bucket.forestInner, assets.windUniform, assets.shadowField, false), 'foliage'),
   ];
 }
 
