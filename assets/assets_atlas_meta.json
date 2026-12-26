@@ -540,53 +540,559 @@
       "path": "assets/vehicles/compact_slices.png",
       "category": "vehicle",
       "sliceW": 20,
-      "sliceH": 34,
-      "sliceCount": 13,
+      "sliceH": 40,
+      "sliceCount": 15,
       "lights": {
         "head": [
           {
-            "forward": 0.485294,
-            "right": 0.375,
-            "up": 0.307692,
-            "length": 0.029412,
-            "width": 0.15,
-            "height": 0.153846
+            "forward": 0.4625,
+            "right": 0.325,
+            "up": 0.533333,
+            "length": 0.075,
+            "width": 0.25,
+            "height": 0.133333
           },
           {
-            "forward": 0.485294,
-            "right": -0.375,
-            "up": 0.307692,
-            "length": 0.029412,
-            "width": 0.15,
-            "height": 0.153846
+            "forward": 0.4625,
+            "right": -0.325,
+            "up": 0.533333,
+            "length": 0.075,
+            "width": 0.25,
+            "height": 0.133333
           }
         ],
         "tail": [
           {
-            "forward": -0.485294,
-            "right": 0.375,
-            "up": 0.307692,
-            "length": 0.029412,
-            "width": 0.15,
-            "height": 0.153846
+            "forward": -0.4375,
+            "right": 0.35,
+            "up": 0.633333,
+            "length": 0.125,
+            "width": 0.2,
+            "height": 0.333333
           },
           {
-            "forward": -0.485294,
-            "right": -0.375,
-            "up": 0.307692,
-            "length": 0.029412,
-            "width": 0.15,
-            "height": 0.153846
+            "forward": -0.4375,
+            "right": -0.35,
+            "up": 0.633333,
+            "length": 0.125,
+            "width": 0.2,
+            "height": 0.333333
           }
         ],
         "siren": [
           {
-            "forward": 0.014706,
+            "forward": 0,
             "right": -0.025,
-            "up": 1,
-            "length": 0.088235,
+            "up": 1.066667,
+            "length": 0.1,
             "width": 0.35,
-            "height": 0.153846,
+            "height": 0.133333,
+            "pattern": "flash"
+          }
+        ]
+      },
+      "paletteColumns": 5
+    },
+    "vehicles/compact_c1": {
+      "path": "assets/vehicles/compact_c1_slices.png",
+      "category": "vehicle_variant",
+      "sliceW": 20,
+      "sliceH": 40,
+      "sliceCount": 15,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.4625,
+            "right": 0.325,
+            "up": 0.533333,
+            "length": 0.075,
+            "width": 0.25,
+            "height": 0.133333
+          },
+          {
+            "forward": 0.4625,
+            "right": -0.325,
+            "up": 0.533333,
+            "length": 0.075,
+            "width": 0.25,
+            "height": 0.133333
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.4375,
+            "right": 0.35,
+            "up": 0.633333,
+            "length": 0.125,
+            "width": 0.2,
+            "height": 0.333333
+          },
+          {
+            "forward": -0.4375,
+            "right": -0.35,
+            "up": 0.633333,
+            "length": 0.125,
+            "width": 0.2,
+            "height": 0.333333
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": -0.025,
+            "up": 1.066667,
+            "length": 0.1,
+            "width": 0.35,
+            "height": 0.133333,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/compact_c2": {
+      "path": "assets/vehicles/compact_c2_slices.png",
+      "category": "vehicle_variant",
+      "sliceW": 20,
+      "sliceH": 40,
+      "sliceCount": 15,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.4625,
+            "right": 0.325,
+            "up": 0.533333,
+            "length": 0.075,
+            "width": 0.25,
+            "height": 0.133333
+          },
+          {
+            "forward": 0.4625,
+            "right": -0.325,
+            "up": 0.533333,
+            "length": 0.075,
+            "width": 0.25,
+            "height": 0.133333
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.4375,
+            "right": 0.35,
+            "up": 0.633333,
+            "length": 0.125,
+            "width": 0.2,
+            "height": 0.333333
+          },
+          {
+            "forward": -0.4375,
+            "right": -0.35,
+            "up": 0.633333,
+            "length": 0.125,
+            "width": 0.2,
+            "height": 0.333333
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": -0.025,
+            "up": 1.066667,
+            "length": 0.1,
+            "width": 0.35,
+            "height": 0.133333,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/compact_c3": {
+      "path": "assets/vehicles/compact_c3_slices.png",
+      "category": "vehicle_variant",
+      "sliceW": 20,
+      "sliceH": 40,
+      "sliceCount": 15,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.4625,
+            "right": 0.325,
+            "up": 0.533333,
+            "length": 0.075,
+            "width": 0.25,
+            "height": 0.133333
+          },
+          {
+            "forward": 0.4625,
+            "right": -0.325,
+            "up": 0.533333,
+            "length": 0.075,
+            "width": 0.25,
+            "height": 0.133333
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.4375,
+            "right": 0.35,
+            "up": 0.633333,
+            "length": 0.125,
+            "width": 0.2,
+            "height": 0.333333
+          },
+          {
+            "forward": -0.4375,
+            "right": -0.35,
+            "up": 0.633333,
+            "length": 0.125,
+            "width": 0.2,
+            "height": 0.333333
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": -0.025,
+            "up": 1.066667,
+            "length": 0.1,
+            "width": 0.35,
+            "height": 0.133333,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/compact_c4": {
+      "path": "assets/vehicles/compact_c4_slices.png",
+      "category": "vehicle_variant",
+      "sliceW": 20,
+      "sliceH": 40,
+      "sliceCount": 15,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.4625,
+            "right": 0.325,
+            "up": 0.533333,
+            "length": 0.075,
+            "width": 0.25,
+            "height": 0.133333
+          },
+          {
+            "forward": 0.4625,
+            "right": -0.325,
+            "up": 0.533333,
+            "length": 0.075,
+            "width": 0.25,
+            "height": 0.133333
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.4375,
+            "right": 0.35,
+            "up": 0.633333,
+            "length": 0.125,
+            "width": 0.2,
+            "height": 0.333333
+          },
+          {
+            "forward": -0.4375,
+            "right": -0.35,
+            "up": 0.633333,
+            "length": 0.125,
+            "width": 0.2,
+            "height": 0.333333
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": -0.025,
+            "up": 1.066667,
+            "length": 0.1,
+            "width": 0.35,
+            "height": 0.133333,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/crossover_suv": {
+      "path": "assets/vehicles/crossover_suv_slices.png",
+      "category": "vehicle",
+      "sliceW": 22,
+      "sliceH": 46,
+      "sliceCount": 17,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.445652,
+            "right": 0.340909,
+            "up": 0.470588,
+            "length": 0.108696,
+            "width": 0.227273,
+            "height": 0.117647
+          },
+          {
+            "forward": 0.445652,
+            "right": -0.340909,
+            "up": 0.470588,
+            "length": 0.108696,
+            "width": 0.227273,
+            "height": 0.117647
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.423913,
+            "right": 0.318182,
+            "up": 0.588235,
+            "length": 0.108696,
+            "width": 0.272727,
+            "height": 0.117647
+          },
+          {
+            "forward": -0.423913,
+            "right": -0.318182,
+            "up": 0.588235,
+            "length": 0.108696,
+            "width": 0.272727,
+            "height": 0.117647
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.01087,
+            "right": 0,
+            "up": 1,
+            "length": 0.108696,
+            "width": 0.363636,
+            "height": 0.117647,
+            "pattern": "flash"
+          }
+        ]
+      },
+      "paletteColumns": 5
+    },
+    "vehicles/crossover_suv_c1": {
+      "path": "assets/vehicles/crossover_suv_c1_slices.png",
+      "category": "vehicle_variant",
+      "sliceW": 22,
+      "sliceH": 46,
+      "sliceCount": 17,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.445652,
+            "right": 0.340909,
+            "up": 0.470588,
+            "length": 0.108696,
+            "width": 0.227273,
+            "height": 0.117647
+          },
+          {
+            "forward": 0.445652,
+            "right": -0.340909,
+            "up": 0.470588,
+            "length": 0.108696,
+            "width": 0.227273,
+            "height": 0.117647
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.423913,
+            "right": 0.318182,
+            "up": 0.588235,
+            "length": 0.108696,
+            "width": 0.272727,
+            "height": 0.117647
+          },
+          {
+            "forward": -0.423913,
+            "right": -0.318182,
+            "up": 0.588235,
+            "length": 0.108696,
+            "width": 0.272727,
+            "height": 0.117647
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.01087,
+            "right": 0,
+            "up": 1,
+            "length": 0.108696,
+            "width": 0.363636,
+            "height": 0.117647,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/crossover_suv_c2": {
+      "path": "assets/vehicles/crossover_suv_c2_slices.png",
+      "category": "vehicle_variant",
+      "sliceW": 22,
+      "sliceH": 46,
+      "sliceCount": 17,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.445652,
+            "right": 0.340909,
+            "up": 0.470588,
+            "length": 0.108696,
+            "width": 0.227273,
+            "height": 0.117647
+          },
+          {
+            "forward": 0.445652,
+            "right": -0.340909,
+            "up": 0.470588,
+            "length": 0.108696,
+            "width": 0.227273,
+            "height": 0.117647
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.423913,
+            "right": 0.318182,
+            "up": 0.588235,
+            "length": 0.108696,
+            "width": 0.272727,
+            "height": 0.117647
+          },
+          {
+            "forward": -0.423913,
+            "right": -0.318182,
+            "up": 0.588235,
+            "length": 0.108696,
+            "width": 0.272727,
+            "height": 0.117647
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.01087,
+            "right": 0,
+            "up": 1,
+            "length": 0.108696,
+            "width": 0.363636,
+            "height": 0.117647,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/crossover_suv_c3": {
+      "path": "assets/vehicles/crossover_suv_c3_slices.png",
+      "category": "vehicle_variant",
+      "sliceW": 22,
+      "sliceH": 46,
+      "sliceCount": 17,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.445652,
+            "right": 0.340909,
+            "up": 0.470588,
+            "length": 0.108696,
+            "width": 0.227273,
+            "height": 0.117647
+          },
+          {
+            "forward": 0.445652,
+            "right": -0.340909,
+            "up": 0.470588,
+            "length": 0.108696,
+            "width": 0.227273,
+            "height": 0.117647
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.423913,
+            "right": 0.318182,
+            "up": 0.588235,
+            "length": 0.108696,
+            "width": 0.272727,
+            "height": 0.117647
+          },
+          {
+            "forward": -0.423913,
+            "right": -0.318182,
+            "up": 0.588235,
+            "length": 0.108696,
+            "width": 0.272727,
+            "height": 0.117647
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.01087,
+            "right": 0,
+            "up": 1,
+            "length": 0.108696,
+            "width": 0.363636,
+            "height": 0.117647,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/crossover_suv_c4": {
+      "path": "assets/vehicles/crossover_suv_c4_slices.png",
+      "category": "vehicle_variant",
+      "sliceW": 22,
+      "sliceH": 46,
+      "sliceCount": 17,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.445652,
+            "right": 0.340909,
+            "up": 0.470588,
+            "length": 0.108696,
+            "width": 0.227273,
+            "height": 0.117647
+          },
+          {
+            "forward": 0.445652,
+            "right": -0.340909,
+            "up": 0.470588,
+            "length": 0.108696,
+            "width": 0.227273,
+            "height": 0.117647
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.423913,
+            "right": 0.318182,
+            "up": 0.588235,
+            "length": 0.108696,
+            "width": 0.272727,
+            "height": 0.117647
+          },
+          {
+            "forward": -0.423913,
+            "right": -0.318182,
+            "up": 0.588235,
+            "length": 0.108696,
+            "width": 0.272727,
+            "height": 0.117647
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.01087,
+            "right": 0,
+            "up": 1,
+            "length": 0.108696,
+            "width": 0.363636,
+            "height": 0.117647,
             "pattern": "flash"
           }
         ]
@@ -855,6 +1361,287 @@
         ]
       }
     },
+    "vehicles/hatchback": {
+      "path": "assets/vehicles/hatchback_slices.png",
+      "category": "vehicle",
+      "sliceW": 20,
+      "sliceH": 37,
+      "sliceCount": 15,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.432432,
+            "right": 0.325,
+            "up": 0.533333,
+            "length": 0.135135,
+            "width": 0.25,
+            "height": 0.133333
+          },
+          {
+            "forward": 0.432432,
+            "right": -0.325,
+            "up": 0.533333,
+            "length": 0.135135,
+            "width": 0.25,
+            "height": 0.133333
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.445946,
+            "right": 0.35,
+            "up": 0.566667,
+            "length": 0.108108,
+            "width": 0.2,
+            "height": 0.2
+          },
+          {
+            "forward": -0.445946,
+            "right": -0.35,
+            "up": 0.566667,
+            "length": 0.108108,
+            "width": 0.2,
+            "height": 0.2
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.013514,
+            "right": -0.025,
+            "up": 1.066667,
+            "length": 0.108108,
+            "width": 0.35,
+            "height": 0.133333,
+            "pattern": "flash"
+          }
+        ]
+      },
+      "paletteColumns": 5
+    },
+    "vehicles/hatchback_c1": {
+      "path": "assets/vehicles/hatchback_c1_slices.png",
+      "category": "vehicle_variant",
+      "sliceW": 20,
+      "sliceH": 37,
+      "sliceCount": 15,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.432432,
+            "right": 0.325,
+            "up": 0.533333,
+            "length": 0.135135,
+            "width": 0.25,
+            "height": 0.133333
+          },
+          {
+            "forward": 0.432432,
+            "right": -0.325,
+            "up": 0.533333,
+            "length": 0.135135,
+            "width": 0.25,
+            "height": 0.133333
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.445946,
+            "right": 0.35,
+            "up": 0.566667,
+            "length": 0.108108,
+            "width": 0.2,
+            "height": 0.2
+          },
+          {
+            "forward": -0.445946,
+            "right": -0.35,
+            "up": 0.566667,
+            "length": 0.108108,
+            "width": 0.2,
+            "height": 0.2
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.013514,
+            "right": -0.025,
+            "up": 1.066667,
+            "length": 0.108108,
+            "width": 0.35,
+            "height": 0.133333,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/hatchback_c2": {
+      "path": "assets/vehicles/hatchback_c2_slices.png",
+      "category": "vehicle_variant",
+      "sliceW": 20,
+      "sliceH": 37,
+      "sliceCount": 15,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.432432,
+            "right": 0.325,
+            "up": 0.533333,
+            "length": 0.135135,
+            "width": 0.25,
+            "height": 0.133333
+          },
+          {
+            "forward": 0.432432,
+            "right": -0.325,
+            "up": 0.533333,
+            "length": 0.135135,
+            "width": 0.25,
+            "height": 0.133333
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.445946,
+            "right": 0.35,
+            "up": 0.566667,
+            "length": 0.108108,
+            "width": 0.2,
+            "height": 0.2
+          },
+          {
+            "forward": -0.445946,
+            "right": -0.35,
+            "up": 0.566667,
+            "length": 0.108108,
+            "width": 0.2,
+            "height": 0.2
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.013514,
+            "right": -0.025,
+            "up": 1.066667,
+            "length": 0.108108,
+            "width": 0.35,
+            "height": 0.133333,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/hatchback_c3": {
+      "path": "assets/vehicles/hatchback_c3_slices.png",
+      "category": "vehicle_variant",
+      "sliceW": 20,
+      "sliceH": 37,
+      "sliceCount": 15,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.432432,
+            "right": 0.325,
+            "up": 0.533333,
+            "length": 0.135135,
+            "width": 0.25,
+            "height": 0.133333
+          },
+          {
+            "forward": 0.432432,
+            "right": -0.325,
+            "up": 0.533333,
+            "length": 0.135135,
+            "width": 0.25,
+            "height": 0.133333
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.445946,
+            "right": 0.35,
+            "up": 0.566667,
+            "length": 0.108108,
+            "width": 0.2,
+            "height": 0.2
+          },
+          {
+            "forward": -0.445946,
+            "right": -0.35,
+            "up": 0.566667,
+            "length": 0.108108,
+            "width": 0.2,
+            "height": 0.2
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.013514,
+            "right": -0.025,
+            "up": 1.066667,
+            "length": 0.108108,
+            "width": 0.35,
+            "height": 0.133333,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/hatchback_c4": {
+      "path": "assets/vehicles/hatchback_c4_slices.png",
+      "category": "vehicle_variant",
+      "sliceW": 20,
+      "sliceH": 37,
+      "sliceCount": 15,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.432432,
+            "right": 0.325,
+            "up": 0.533333,
+            "length": 0.135135,
+            "width": 0.25,
+            "height": 0.133333
+          },
+          {
+            "forward": 0.432432,
+            "right": -0.325,
+            "up": 0.533333,
+            "length": 0.135135,
+            "width": 0.25,
+            "height": 0.133333
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.445946,
+            "right": 0.35,
+            "up": 0.566667,
+            "length": 0.108108,
+            "width": 0.2,
+            "height": 0.2
+          },
+          {
+            "forward": -0.445946,
+            "right": -0.35,
+            "up": 0.566667,
+            "length": 0.108108,
+            "width": 0.2,
+            "height": 0.2
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.013514,
+            "right": -0.025,
+            "up": 1.066667,
+            "length": 0.108108,
+            "width": 0.35,
+            "height": 0.133333,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
     "vehicles/kei_truck": {
       "path": "assets/vehicles/kei_truck_slices.png",
       "category": "vehicle",
@@ -971,6 +1758,97 @@
     "vehicles/kickboard": {
       "path": "assets/vehicles/kickboard_slices.png",
       "category": "vehicle",
+      "sliceW": 15,
+      "sliceH": 30,
+      "sliceCount": 30,
+      "display": {
+        "widthMeters": 0.6,
+        "lengthMeters": 1.2,
+        "heightMeters": 1.2
+      },
+      "lights": {
+        "head": [
+          {
+            "forward": 0.266667,
+            "right": 0,
+            "up": 0.766667,
+            "length": 0.066667,
+            "width": 0.333333,
+            "height": 0.066667
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.466667,
+            "right": 0,
+            "up": 0.166667,
+            "length": 0.066667,
+            "width": 0.333333,
+            "height": 0.066667
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.016667,
+            "right": 0,
+            "up": 0.266667,
+            "length": 0.1,
+            "width": 0.333333,
+            "height": 0.066667,
+            "pattern": "flash"
+          }
+        ]
+      },
+      "paletteColumns": 3
+    },
+    "vehicles/kickboard_c1": {
+      "path": "assets/vehicles/kickboard_c1_slices.png",
+      "category": "vehicle_variant",
+      "sliceW": 15,
+      "sliceH": 30,
+      "sliceCount": 30,
+      "display": {
+        "widthMeters": 0.6,
+        "lengthMeters": 1.2,
+        "heightMeters": 1.2
+      },
+      "lights": {
+        "head": [
+          {
+            "forward": 0.266667,
+            "right": 0,
+            "up": 0.766667,
+            "length": 0.066667,
+            "width": 0.333333,
+            "height": 0.066667
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.466667,
+            "right": 0,
+            "up": 0.166667,
+            "length": 0.066667,
+            "width": 0.333333,
+            "height": 0.066667
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.016667,
+            "right": 0,
+            "up": 0.266667,
+            "length": 0.1,
+            "width": 0.333333,
+            "height": 0.066667,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/kickboard_c2": {
+      "path": "assets/vehicles/kickboard_c2_slices.png",
+      "category": "vehicle_variant",
       "sliceW": 15,
       "sliceH": 30,
       "sliceCount": 30,
@@ -1255,9 +2133,170 @@
         ]
       }
     },
+    "vehicles/proto_bike": {
+      "path": "assets/vehicles/proto_bike_slices.png",
+      "category": "vehicle",
+      "sliceW": 10,
+      "sliceH": 30,
+      "sliceCount": 11,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.416667,
+            "right": 0.25,
+            "up": 0.590909,
+            "length": 0.033333,
+            "width": 0.1,
+            "height": 0.090909
+          },
+          {
+            "forward": 0.416667,
+            "right": -0.25,
+            "up": 0.590909,
+            "length": 0.033333,
+            "width": 0.1,
+            "height": 0.090909
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.383333,
+            "right": 0,
+            "up": 0.681818,
+            "length": 0.033333,
+            "width": 0.4,
+            "height": 0.090909
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.016667,
+            "right": 0,
+            "up": 1,
+            "length": 0.1,
+            "width": 0.4,
+            "height": 0.181818,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/retro_coupe": {
+      "path": "assets/vehicles/retro_coupe_slices.png",
+      "category": "vehicle",
+      "sliceW": 20,
+      "sliceH": 42,
+      "sliceCount": 13,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.488095,
+            "right": 0.25,
+            "up": 0.192308,
+            "length": 0.02381,
+            "width": 0.1,
+            "height": 0.076923
+          },
+          {
+            "forward": 0.488095,
+            "right": -0.25,
+            "up": 0.192308,
+            "length": 0.02381,
+            "width": 0.1,
+            "height": 0.076923
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.464286,
+            "right": 0.25,
+            "up": 0.461538,
+            "length": 0.02381,
+            "width": 0.2,
+            "height": 0.153846
+          },
+          {
+            "forward": -0.464286,
+            "right": -0.25,
+            "up": 0.461538,
+            "length": 0.02381,
+            "width": 0.2,
+            "height": 0.153846
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": -0.025,
+            "up": 1.076923,
+            "length": 0.095238,
+            "width": 0.35,
+            "height": 0.153846,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
     "vehicles/sports": {
       "path": "assets/vehicles/sports_slices.png",
       "category": "vehicle",
+      "sliceW": 22,
+      "sliceH": 46,
+      "sliceCount": 12,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.456522,
+            "right": 0.318182,
+            "up": 0.416667,
+            "length": 0.043478,
+            "width": 0.181818,
+            "height": 0.166667
+          },
+          {
+            "forward": 0.456522,
+            "right": -0.318182,
+            "up": 0.416667,
+            "length": 0.043478,
+            "width": 0.181818,
+            "height": 0.166667
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.478261,
+            "right": 0.295455,
+            "up": 0.5,
+            "length": 0.043478,
+            "width": 0.227273,
+            "height": 0.166667
+          },
+          {
+            "forward": -0.478261,
+            "right": -0.295455,
+            "up": 0.5,
+            "length": 0.043478,
+            "width": 0.227273,
+            "height": 0.166667
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0.01087,
+            "right": 0,
+            "up": 1.083333,
+            "length": 0.108696,
+            "width": 0.363636,
+            "height": 0.166667,
+            "pattern": "flash"
+          }
+        ]
+      },
+      "paletteColumns": 2
+    },
+    "vehicles/sports_c1": {
+      "path": "assets/vehicles/sports_c1_slices.png",
+      "category": "vehicle_variant",
       "sliceW": 22,
       "sliceH": 46,
       "sliceCount": 12,
@@ -1906,6 +2945,231 @@
             "length": 0.107143,
             "width": 0.333333,
             "height": 0.060606,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/van": {
+      "path": "assets/vehicles/van_slices.png",
+      "category": "vehicle",
+      "sliceW": 20,
+      "sliceH": 47,
+      "sliceCount": 20,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.457447,
+            "right": 0.325,
+            "up": 0.45,
+            "length": 0.085106,
+            "width": 0.25,
+            "height": 0.1
+          },
+          {
+            "forward": 0.457447,
+            "right": -0.325,
+            "up": 0.45,
+            "length": 0.085106,
+            "width": 0.25,
+            "height": 0.1
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.468085,
+            "right": 0.375,
+            "up": 0.55,
+            "length": 0.06383,
+            "width": 0.15,
+            "height": 0.2
+          },
+          {
+            "forward": -0.468085,
+            "right": -0.375,
+            "up": 0.55,
+            "length": 0.06383,
+            "width": 0.15,
+            "height": 0.2
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": -0.025,
+            "up": 1.05,
+            "length": 0.106383,
+            "width": 0.35,
+            "height": 0.1,
+            "pattern": "flash"
+          }
+        ]
+      },
+      "paletteColumns": 4
+    },
+    "vehicles/van_c1": {
+      "path": "assets/vehicles/van_c1_slices.png",
+      "category": "vehicle_variant",
+      "sliceW": 20,
+      "sliceH": 47,
+      "sliceCount": 20,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.457447,
+            "right": 0.325,
+            "up": 0.45,
+            "length": 0.085106,
+            "width": 0.25,
+            "height": 0.1
+          },
+          {
+            "forward": 0.457447,
+            "right": -0.325,
+            "up": 0.45,
+            "length": 0.085106,
+            "width": 0.25,
+            "height": 0.1
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.468085,
+            "right": 0.375,
+            "up": 0.55,
+            "length": 0.06383,
+            "width": 0.15,
+            "height": 0.2
+          },
+          {
+            "forward": -0.468085,
+            "right": -0.375,
+            "up": 0.55,
+            "length": 0.06383,
+            "width": 0.15,
+            "height": 0.2
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": -0.025,
+            "up": 1.05,
+            "length": 0.106383,
+            "width": 0.35,
+            "height": 0.1,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/van_c2": {
+      "path": "assets/vehicles/van_c2_slices.png",
+      "category": "vehicle_variant",
+      "sliceW": 20,
+      "sliceH": 47,
+      "sliceCount": 20,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.457447,
+            "right": 0.325,
+            "up": 0.45,
+            "length": 0.085106,
+            "width": 0.25,
+            "height": 0.1
+          },
+          {
+            "forward": 0.457447,
+            "right": -0.325,
+            "up": 0.45,
+            "length": 0.085106,
+            "width": 0.25,
+            "height": 0.1
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.468085,
+            "right": 0.375,
+            "up": 0.55,
+            "length": 0.06383,
+            "width": 0.15,
+            "height": 0.2
+          },
+          {
+            "forward": -0.468085,
+            "right": -0.375,
+            "up": 0.55,
+            "length": 0.06383,
+            "width": 0.15,
+            "height": 0.2
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": -0.025,
+            "up": 1.05,
+            "length": 0.106383,
+            "width": 0.35,
+            "height": 0.1,
+            "pattern": "flash"
+          }
+        ]
+      }
+    },
+    "vehicles/van_c3": {
+      "path": "assets/vehicles/van_c3_slices.png",
+      "category": "vehicle_variant",
+      "sliceW": 20,
+      "sliceH": 47,
+      "sliceCount": 20,
+      "lights": {
+        "head": [
+          {
+            "forward": 0.457447,
+            "right": 0.325,
+            "up": 0.45,
+            "length": 0.085106,
+            "width": 0.25,
+            "height": 0.1
+          },
+          {
+            "forward": 0.457447,
+            "right": -0.325,
+            "up": 0.45,
+            "length": 0.085106,
+            "width": 0.25,
+            "height": 0.1
+          }
+        ],
+        "tail": [
+          {
+            "forward": -0.468085,
+            "right": 0.375,
+            "up": 0.55,
+            "length": 0.06383,
+            "width": 0.15,
+            "height": 0.2
+          },
+          {
+            "forward": -0.468085,
+            "right": -0.375,
+            "up": 0.55,
+            "length": 0.06383,
+            "width": 0.15,
+            "height": 0.2
+          }
+        ],
+        "siren": [
+          {
+            "forward": 0,
+            "right": -0.025,
+            "up": 1.05,
+            "length": 0.106383,
+            "width": 0.35,
+            "height": 0.1,
             "pattern": "flash"
           }
         ]
@@ -2792,6 +4056,13 @@
     },
     "characters/weapon_fist": {
       "path": "assets/characters/weapon_fist_slices.png",
+      "category": "character_part",
+      "sliceW": 16,
+      "sliceH": 16,
+      "sliceCount": 5
+    },
+    "characters/weapon_bike_grip": {
+      "path": "assets/characters/weapon_bike_grip_slices.png",
       "category": "character_part",
       "sliceW": 16,
       "sliceH": 16,
