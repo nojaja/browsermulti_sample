@@ -5,6 +5,7 @@ import { resolveVehicleDoors } from '../../../../domain/vfx/vehicleDoors';
 import { isBoardingVehicle } from '../../BoardingState';
 import { VEHICLES } from '../../constants';
 import { beginEnter, stepBoarding } from '../../systems/vehicle/VehicleBoarding';
+import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
 import { vehicleObbSurfaceDist } from '../../systems/vehicle/VehicleObbGeometry';
 import {
   computeVehicleObbContact,
@@ -245,7 +246,7 @@ export class PedestrianSpatialDodge {
    */
   private resolveVehiclePedestrianCollision(ped: NpcPedestrian, v: VehicleActor): void {
     // 候補のほとんどは触れていないので、距離だけで先に除き、接触の結果を作らない
-    if (vehicleObbSurfaceDist(ped.x, ped.y, v) >= 0.4) return;
+    if (vehicleObbSurfaceDist(ped.x, ped.y, v) >= 0.4 || isOtherLevel(ped.z, v.z)) return;
     if (ped.sourceVehicleId === v.id || isBoardingVehicle(ped.boarding, v)) return;
     // 乗るために飛び越えている間や、ジャンプで停車車両の上を越えている間は押し出されない
     if ((ped.boarding?.pose.rise ?? 0) > 0 || this.isJumpingOverStoppedVehicle(ped, v)) return;
@@ -414,7 +415,7 @@ export class PedestrianSpatialDodge {
       const dx = veh.x - ped.x;
       const dy = veh.y - ped.y;
       const dSq = dx * dx + dy * dy;
-      if (dSq >= closestDistSq) continue;
+      if (dSq >= closestDistSq || isOtherLevel(ped.z, veh.z)) continue;
       if (!isVehicleObbWithinDist(lookX, lookY, veh, 0.35) && !isVehicleObbWithinDist(ped.x, ped.y, veh, 0.25))
         continue;
       closestDistSq = dSq;

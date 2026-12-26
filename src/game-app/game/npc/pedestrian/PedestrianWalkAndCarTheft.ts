@@ -1,5 +1,6 @@
 import { TileType } from '../../../../map/MapData';
 import { VEHICLES } from '../../constants';
+import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
 import { removePedestrian, seatNpcDriver } from '../../VehicleOccupants';
 import type {
   NpcPedestrian,
@@ -408,7 +409,7 @@ export class PedestrianWalkAndCarTheft {
       if (v.exploded || v.category === 'train' || VEHICLES[v.category].isLawEnforcement) continue;
       if (Math.hypot(v.vx, v.vy) > 18) continue;
       const d = Math.hypot(v.x - ped.x, v.y - ped.y);
-      if (d < bestDist) {
+      if (d < bestDist && !isOtherLevel(ped.z, v.z)) {
         bestDist = d;
         bestVeh = v;
       }

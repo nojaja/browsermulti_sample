@@ -9,6 +9,7 @@ import type {
   VehicleActor,
   IWorldState as WorldState,
 } from '../../WorldTypes';
+import { isAboveStreet } from '../vehicle/VehicleLevels';
 import type { DamageAndCrimeResolver } from './DamageAndCrimeResolver';
 
 /** 爆発・小爆発の「ほぼ中心」とみなす最大半径 [m] */
@@ -91,7 +92,7 @@ export class FireAndExplosionSystem {
     this.world.recentMolotovImpacts.push({ x, y });
     this.spawnFireZone(x, y, radius, 5.0, ownerId, false, 'molotov');
     for (const v of this.world.vehicles.values()) {
-      if (!v.exploded && Math.hypot(v.x - x, v.y - y) <= radius) {
+      if (!v.exploded && Math.hypot(v.x - x, v.y - y) <= radius && !isAboveStreet(this.world, v)) {
         v.onFire = true;
       }
     }
@@ -282,7 +283,7 @@ export class FireAndExplosionSystem {
   private igniteVehiclesInFireZone(fz: FireZone): void {
     for (const v of this.world.vehicles.values()) {
       if (v.exploded || v.onFire) continue;
-      if (Math.hypot(v.x - fz.x, v.y - fz.y) > fz.radius) continue;
+      if (Math.hypot(v.x - fz.x, v.y - fz.y) > fz.radius || isAboveStreet(this.world, v)) continue;
       v.onFire = true;
       if (fz.ownerId && !v.lastDamageBy) v.lastDamageBy = fz.ownerId;
     }
@@ -352,6 +353,7 @@ export class FireAndExplosionSystem {
    * @param impulseBase 吹き飛び基準速度
    * @param ownerId 起爆者ID
    * @param cause キル要因
+   * @param onDeck 高架の上の爆発か
    * @param detail キル詳細キー
    */
   private applyExplosionToPlayers(
@@ -362,10 +364,12 @@ export class FireAndExplosionSystem {
     impulseBase: number,
     ownerId: string | null,
     cause: KillCause,
+    onDeck: boolean,
     detail?: string,
   ): void {
     const coreRadius = computeExplosionCoreRadius(radius);
     for (const p of this.world.players.values()) {
+      if (isAboveStreet(this.world, p) !== onDeck) continue;
       this.applyExplosionToSinglePlayer(p, x, y, radius, coreRadius, maxDamage, impulseBase, ownerId, cause, detail);
     }
   }
@@ -378,6 +382,7 @@ export class FireAndExplosionSystem {
    * @param radius 爆発半径
    * @param maxDamage 最大ダメージ
    * @param ownerId 起爆者ID
+   * @param onDeck 高架の上の爆発か
    */
   private applyExplosionToPedestrians(
     x: number,
@@ -385,12 +390,13 @@ export class FireAndExplosionSystem {
     radius: number,
     maxDamage: number,
     ownerId: string | null,
+    onDeck: boolean,
   ): void {
     const coreRadius = computeExplosionCoreRadius(radius);
     for (const ped of this.world.npcManager.pedestrians) {
       if (!ped.alive) continue;
       const d = Math.hypot(ped.x - x, ped.y - y);
-      if (d > radius) continue;
+      if (d > radius || isAboveStreet(this.world, ped) !== onDeck) continue;
 
       if (d <= coreRadius) {
         if (!ped.pendingExplosionKill) {
@@ -462,6 +468,7 @@ export class FireAndExplosionSystem {
    * @param maxDamage 最大ダメージ
    * @param impulseBase 吹き飛び基準速度
    * @param ownerId 起爆者ID
+   * @param onDeck 高架の上の爆発か
    */
   private applyExplosionToVehicles(
     x: number,
@@ -470,9 +477,10 @@ export class FireAndExplosionSystem {
     maxDamage: number,
     impulseBase: number,
     ownerId: string | null,
+    onDeck: boolean,
   ): void {
     for (const v of this.world.vehicles.values()) {
-      if (v.exploded) continue;
+      if (v.exploded || isAboveStreet(this.world, v) !== onDeck) continue;
       this.applyExplosionToSingleVehicle(v, x, y, radius, maxDamage, impulseBase, ownerId);
     }
   }
@@ -528,7 +536,9 @@ export class FireAndExplosionSystem {
       detail,
     };
     this.world.recentExplosions.push(evt);
-    this.world.npcManager.notifyDangerEvent(x, y, 'explosion', ownerId);
+    // 高架の上の爆発は上だけ、街の爆発は街だけに届く（npc_vehicle_ai.md §7.7）
+    const onDeck = params.z !== undefined && isAboveStreet(this.world, evt);
+    this.world.npcManager.notifyDangerEvent(x, y, 'explosion', ownerId, onDeck);
 
     const impulseByClass: Record<ExplosionClass, number> = {
       EXPLODE_LARGE: 16,
@@ -538,9 +548,9 @@ export class FireAndExplosionSystem {
     };
     const impulseBase = impulseByClass[explosionClass];
 
-    this.applyExplosionToPlayers(x, y, radius, maxDamage, impulseBase, ownerId, cause, detail);
-    this.applyExplosionToPedestrians(x, y, radius, maxDamage, ownerId);
-    this.applyExplosionToVehicles(x, y, radius, maxDamage, impulseBase, ownerId);
+    this.applyExplosionToPlayers(x, y, radius, maxDamage, impulseBase, ownerId, cause, onDeck, detail);
+    this.applyExplosionToPedestrians(x, y, radius, maxDamage, ownerId, onDeck);
+    this.applyExplosionToVehicles(x, y, radius, maxDamage, impulseBase, ownerId, onDeck);
     return evt;
   }
 
@@ -574,7 +584,6 @@ export class FireAndExplosionSystem {
       maxDamage,
       ownerId,
       cause,
-      z: 0,
       overrideRadius: radius,
       detail,
     });

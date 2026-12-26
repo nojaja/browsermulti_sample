@@ -2,6 +2,7 @@ import { findLowerBoundX } from '../../../../domain/math/sortedSearch';
 import { TileType } from '../../../../map/MapData';
 import { VEHICLES } from '../../constants';
 import { steerNpcByFrontWheel } from '../../systems/vehicle/FrontWheelSteering';
+import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
 import { isVehicleObbWithinDist } from '../../systems/VehiclePhysicsSystem';
 import type { VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
 import { angleDiff, chooseNextDirectionAngle, getSameDirectionLaneInfo } from '../RoadNavigation';
@@ -82,7 +83,7 @@ export class TrafficAvoidance {
     const maxX = v.x + pad;
     for (let i = findLowerBoundX(peds, v.x - pad); i < peds.length && peds[i].x <= maxX; i++) {
       const ped = peds[i];
-      if (this.isPointInVehicleCorridor(v, ped.x, ped.y, cos, sin, maxForward)) {
+      if (this.isPointInVehicleCorridor(v, ped.x, ped.y, cos, sin, maxForward) && !isOtherLevel(ped.z, v.z)) {
         return true;
       }
     }
@@ -173,7 +174,7 @@ export class TrafficAvoidance {
     excludeVehicleId?: string | null,
   ): boolean {
     if (other.id === v.id || other.id === excludeVehicleId || this.isOwnTrailerPair(v, other)) return false;
-    return this.isPointNearVehicleBody(px, py, other, minDist, minDistSq);
+    return this.isPointNearVehicleBody(px, py, other, minDist, minDistSq) && !isOtherLevel(v.z, other.z);
   }
 
   /**

@@ -1,5 +1,6 @@
 import { VEHICLES } from '../../constants';
 import type { VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import { isOtherLevel } from './VehicleLevels';
 import { applyVehicleQuadrantDamage, computeVehicleObbContact } from './VehicleObbGeometry';
 
 /**
@@ -83,7 +84,7 @@ export class VehicleBuildingCollider {
     const bound = (spec.lengthMeters + spec.widthMeters) * 0.5 + radius;
     if (Math.abs(actor.x - v.x) > bound || Math.abs(actor.y - v.y) > bound) return;
     const carTopZ = v.z + spec.heightMeters;
-    if (actorZ >= carTopZ - 0.1) return;
+    if (actorZ >= carTopZ - 0.1 || isOtherLevel(actorZ, v.z)) return;
 
     const contact = computeVehicleObbContact(actor.x, actor.y, radius, v);
     if (!contact.hit) return;

@@ -453,6 +453,8 @@ export function createSpawnerHarness(prepare?: (world: TrafficStubWorld) => void
     n += 1;
     return addNpcVehicle(world, `spawned_${n}`, category, x, y, angle);
   });
-  const spawner = new TrafficSpawner(world.asWorld(), manager.asManager(), spawnFn);
+  const spawner = new TrafficSpawner(world.asWorld(), manager.asManager(), spawnFn, (category, at) =>
+    spawnFn(category, at.x, at.y, at.angle),
+  );
   return { world, manager, spawnFn, spawner };
 }

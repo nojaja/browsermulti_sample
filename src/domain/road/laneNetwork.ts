@@ -3,8 +3,8 @@ import { segmentProjectionT, vectorLength } from '../math/scalar';
 import type { MapEdge, MapNode, MapProject } from '../schema/mapSchema';
 import { offsetPolyline, polylineLength, type Vec2 } from './centerline';
 import { planGroundCrosswalks } from './network/JunctionDecals';
-import { laneCenters } from './roadLanes';
-import { type LayoutNode, resolveRoadLayout } from './roadLayout';
+import { isOneway, laneCenters } from './roadLanes';
+import { type LayoutNode, resolveRoadLayout, type RoadLayout } from './roadLayout';
 import { collectTrafficSignalJunctions } from './trafficSignals';
 
 /**
@@ -63,6 +63,10 @@ export interface LanePath {
   /** 同じ方向の左右の車線 */
   leftId: string | null;
   rightId: string | null;
+  /** 高速道路の経路だけ: 各点の地面からの高さの目安 [m]（npc_vehicle_ai.md §7.7） */
+  lifts?: number[];
+  /** 高速道路の合流の接続路だけ: 同じ車線へ入る他の接続路（順番に譲り合う） */
+  mergeIds?: string[];
 }
 
 /** 横断歩道の範囲（歩行者が車道を渡れる場所。npc_vehicle_ai_spec.md §7.6） */
@@ -318,7 +322,7 @@ function connectorPoints(p0: Vec2, t0: Vec2, p3: Vec2, t3: Vec2): Vec2[] {
 }
 
 /** エッジ 1 方向の車線群 */
-interface Approach {
+export interface Approach {
   edge: MapEdge;
   fromNodeId: string;
   toNodeId: string;
@@ -370,6 +374,17 @@ function stopLineS(
 }
 
 /**
+ * 片側の車線の中心（一方通行の高速道路は、両側の車線を同じ向きに使う）
+ * @param edge エッジ
+ * @returns 中心線から進行方向左への距離 [m]（左の車線から順）
+ */
+function edgeLaneCenters(edge: MapEdge): number[] {
+  const centers = laneCenters(edge.roadProfile);
+  if (edge.roadProfile === 'R1_1L' || !isOneway(edge)) return centers;
+  return [...centers, ...centers.map((c) => -c).reverse()];
+}
+
+/**
  * 1 本のエッジの両方向の車線
  * @param edge エッジ
  * @param base トリム後の中心線（from → to）
@@ -383,12 +398,12 @@ function buildEdgeLanes(
   layoutNodes: Map<string, LayoutNode>,
   nodeMap: Map<string, MapNode>,
 ): Approach[] {
-  const centers = laneCenters(edge.roadProfile);
+  const centers = edgeLaneCenters(edge);
   const baseLength = polylineLength(base);
   const forward = { pts: base, from: edge.from, to: edge.to };
   const backward = { pts: [...base].reverse(), from: edge.to, to: edge.from };
   let directions = [forward, backward];
-  if (edge.roadProfile === 'R1_1L') directions = [edge.onewayDirection === 'backward' ? backward : forward];
+  if (isOneway(edge)) directions = [edge.onewayDirection === 'backward' ? backward : forward];
   return directions.map(({ pts, from, to }) => {
     const lanes = centers.map((c, i) =>
       makePath(
@@ -455,7 +470,7 @@ function laneMapping(turn: LaneTurn, nIn: number, nOut: number, degree2: boolean
  * @param laneIndex 流出側車線番号
  * @param paths 追加先
  */
-function connectLanePair(
+export function connectLanePair(
   nodeId: string,
   a: LanePath,
   b: LanePath,
@@ -500,7 +515,7 @@ function connectLanePair(
  * @param degree2 流出先が 2 方向か
  * @param paths 追加先
  */
-function connectApproachPair(
+export function connectApproachPair(
   nodeId: string,
   inc: Approach,
   out: Approach,
@@ -561,23 +576,30 @@ function buildGrid(lanes: LanePath[]): Map<number, Array<[LanePath, number]>> {
  * @param edge エッジ
  * @returns 地上の車道なら true
  */
-function isGroundRoad(edge: MapEdge): boolean {
+export function isGroundRoad(edge: MapEdge): boolean {
   return edge.kind === 'road' && edge.elevationMode === 'ground';
 }
 
 /**
- * 全地上道路エッジからアプローチと車線を収集する
+ * 対象の道路エッジからアプローチと車線を収集する
  * @param nodes ノード
  * @param edges エッジ
  * @param paths 車線マップ
+ * @param layout 道路のレイアウト
+ * @param isTarget 車線を作るエッジか
  * @returns アプローチ配列
  */
-function collectApproaches(nodes: MapNode[], edges: MapEdge[], paths: Map<string, LanePath>): Approach[] {
+export function collectApproaches(
+  nodes: MapNode[],
+  edges: MapEdge[],
+  paths: Map<string, LanePath>,
+  layout: RoadLayout = resolveRoadLayout(nodes, edges),
+  isTarget: (edge: MapEdge) => boolean = isGroundRoad,
+): Approach[] {
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
-  const layout = resolveRoadLayout(nodes, edges);
   const approaches: Approach[] = [];
   for (const edge of edges) {
-    if (!isGroundRoad(edge)) continue;
+    if (!isTarget(edge)) continue;
     const le = layout.edges.get(edge.id);
     if (!le || polylineLength(le.base) < 1) continue;
     for (const ap of buildEdgeLanes(edge, le.base, layout.nodes, nodeMap)) {
@@ -652,6 +674,22 @@ function searchGridSquare(
 }
 
 /**
+ * 最寄りの車線の検索を作る
+ * @param lanes 対象の車線・接続路
+ * @returns 最寄りの車線の検索
+ */
+export function createNearestLane(lanes: LanePath[]): LaneNetwork['nearestLane'] {
+  const grid = buildGrid(lanes);
+  return (x, y, heading, includeConnectors = false) => {
+    for (const square of SEARCH_SQUARES) {
+      const hit = searchGridSquare(grid, x, y, square, heading, includeConnectors);
+      if (hit) return hit;
+    }
+    return null;
+  };
+}
+
+/**
  * 地上の道路の横断歩道を集める
  * @param nodes ノード
  * @param edges 地上の道路のエッジ
@@ -690,7 +728,6 @@ export function buildLaneNetwork(nodes: MapNode[], edges: MapEdge[]): LaneNetwor
     connectNode(node.id, incoming, outgoing, paths);
   }
 
-  const grid = buildGrid([...paths.values()]);
   // 横断歩道は描画と同じ配置（road_geometry_and_junction_spec.md §5）を使う
   const crosswalks = collectCrosswalks(nodes, edges.filter(isGroundRoad));
   const signalNodeIds = new Set(collectTrafficSignalJunctions(nodes, edges).map((s) => s.nodeId));
@@ -700,21 +737,7 @@ export function buildLaneNetwork(nodes: MapNode[], edges: MapEdge[]): LaneNetwor
     nodes: new Map(
       nodes.map((n) => [n.id, { x: n.x, y: n.y, hasTrafficLight: signalNodeIds.has(n.id), override: n.override }]),
     ),
-    /**
-     * 指定座標から最寄りの車線を返す
-     * @param x X 座標
-     * @param y Y 座標
-     * @param heading 進行方向フィルタ
-     * @param includeConnectors 接続路を含めるか
-     * @returns 最寄り車線ヒット
-     */
-    nearestLane(x: number, y: number, heading?: number, includeConnectors = false): LaneHit | null {
-      for (const square of SEARCH_SQUARES) {
-        const hit = searchGridSquare(grid, x, y, square, heading, includeConnectors);
-        if (hit) return hit;
-      }
-      return null;
-    },
+    nearestLane: createNearestLane([...paths.values()]),
   };
 }
 

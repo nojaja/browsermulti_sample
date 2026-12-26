@@ -1,4 +1,5 @@
 import { VEHICLES, type VehicleCategory } from '../../constants';
+import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
 import type { VehicleActor } from '../../VehicleActor';
 import type { IWorldState as WorldState } from '../../WorldTypes';
 
@@ -127,6 +128,7 @@ function isVehicleInFootprint(fp: Obb2D, v: VehicleActor): boolean {
  * @param x スポーン X 座標
  * @param y スポーン Y 座標
  * @param angle スポーン角度 [rad]
+ * @param z スポーンする路面の標高 [m]（指定すると、立体交差の別の段の車両を数えない）
  * @returns 十分な空きスペースがあれば true
  */
 export function hasClearVehicleSpawnSpace(
@@ -135,10 +137,11 @@ export function hasClearVehicleSpawnSpace(
   x: number,
   y: number,
   angle: number,
+  z?: number,
 ): boolean {
   const footprints = buildSpawnFootprints(category, x, y, angle);
   for (const v of world.vehicles.values()) {
-    if (v.exploded || v.category === 'train') continue;
+    if (v.exploded || v.category === 'train' || (z !== undefined && isOtherLevel(z, v.z))) continue;
     for (const fp of footprints) {
       if (isVehicleInFootprint(fp, v)) return false;
     }

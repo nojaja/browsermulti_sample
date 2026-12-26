@@ -4,6 +4,7 @@ import type { EntrancePlacement } from '../../domain/placement/streetDressing';
 import { getProjectParkingLots, getProjectStreetFront } from '../../domain/placement/streetFront';
 import { type RailTrack, resolveRailSpawn } from '../../domain/rail/trainTracks';
 import { getConstructionSites, type LaneClosure } from '../../domain/road/constructionSites';
+import { type ExpresswayLanes, getProjectExpresswayLanes } from '../../domain/road/expresswayLanes';
 import { getProjectLaneNetwork, type LaneNetwork } from '../../domain/road/laneNetwork';
 import { getProjectRoadSurfaces, getProjectWalkSurface, type RoadSurfaceQuery } from '../../domain/road/walkSurface';
 import { type MapProject, projectPlayableBounds } from '../../domain/schema/mapSchema';
@@ -209,6 +210,8 @@ export class WorldState implements IWorldState {
   readonly mapQuery: MapCollisionQuery;
   /** v3 マップの車線ネットワーク（NPC 車両の通常走行が沿う。旧タイルマップは null） */
   readonly laneNetwork: LaneNetwork | null;
+  /** 高速道路（高架）の車線網（高速道路の無いマップは null。npc_vehicle_ai.md §7.7） */
+  readonly expresswayLanes: ExpresswayLanes | null;
   /** 工事で塞いだ車線の区間（車線 ID → 弧長の区間。visual_update_daytime_tokyo_spec §9.2） */
   readonly laneClosures: Map<string, LaneClosure[]>;
   /** スクランブル交差点の群衆の波を作るか（グラフィック機能 crowdWave。ホストが設定する。visual_update_daytime_tokyo_spec §9.3） */
@@ -276,6 +279,7 @@ export class WorldState implements IWorldState {
     const v3Project = options.project ?? getCachedV3MapProject(config.mapId);
     this.vehiclePool = new VehiclePool({ biomes: v3Project?.spec.biomes });
     this.laneNetwork = v3Project ? getProjectLaneNetwork(v3Project) : null;
+    this.expresswayLanes = v3Project ? getProjectExpresswayLanes(v3Project) : null;
     this.laneClosures = initialLaneClosures(this.laneNetwork, v3Project);
     const streetFront = v3Project ? getProjectStreetFront(v3Project) : null;
     this.streetEntrances = streetFront?.entrances ?? [];

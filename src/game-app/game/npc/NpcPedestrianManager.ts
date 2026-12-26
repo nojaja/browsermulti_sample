@@ -12,6 +12,7 @@ import {
 import { CRIME_SCORE_WEIGHTS, WEAPONS, type WeaponId } from '../constants';
 import { distanceToPopulationAnchor } from '../PopulationAnchors';
 import { beginEjected, beginEnter, beginExit, stepBoarding } from '../systems/vehicle/VehicleBoarding';
+import { isAboveStreet } from '../systems/vehicle/VehicleLevels';
 import { computeVehicleObbContact } from '../systems/VehiclePhysicsSystem';
 import { createOccupant, pedRoleOfDriver, placeOutside, seatNpcDriver, seatPassenger } from '../VehicleOccupants';
 import type {
@@ -117,6 +118,13 @@ export class NpcPedestrianManager {
    * @returns 地面高度（メートル）
    */
   private readonly groundElevFn = (x: number, y: number): number => this.world.getGroundElevationAt(x, y);
+  /**
+   * 高架の上にいる歩行者の足元の高さを調べる関数を作る
+   * @param ped 歩行者
+   * @returns 座標から高さを返す関数
+   */
+  private readonly deckElevFn = (ped: NpcPedestrian) => (x: number, y: number) =>
+    this.world.getGroundElevationAt(x, y, ped.z);
   private readonly dodge: PedestrianSpatialDodge;
   private readonly combatAi: PedestrianCombatAi;
   private readonly walkAndCarTheft: PedestrianWalkAndCarTheft;
@@ -392,9 +400,10 @@ export class NpcPedestrianManager {
     placeOutside(ped, {
       x: sideX,
       y: sideY,
-      z: this.world.getGroundElevationAt(sideX, sideY),
+      z: this.world.getGroundElevationAt(sideX, sideY, v.z),
       angle: v.angle + Math.PI / 2,
     });
+    ped.onDeck = isAboveStreet(this.world, ped);
     ped.state = state;
     ped.timer = state === 'flee' ? 6.0 : 4.0;
     ped.sourceVehicleId = v.id;
@@ -467,6 +476,16 @@ export class NpcPedestrianManager {
   }
 
   /**
+   * 歩行者の足元の高さを返す関数を選ぶ（高架の上で降りた人だけ床版に立ち、床版から外れたら街へ戻す）
+   * @param ped - 歩行NPC
+   * @returns 座標から高さを返す関数
+   */
+  private floorElevFn(ped: NpcPedestrian): (x: number, y: number) => number {
+    if (ped.onDeck) ped.onDeck = isAboveStreet(this.world, ped);
+    return ped.onDeck ? this.deckElevFn(ped) : this.groundElevFn;
+  }
+
+  /**
    * 歩行NPC1体のデスポーン・死亡タイマー・物理・AI状態を更新する
    * 概要: 距離デスポーン・死亡処理・Z物理/感電・状態別AIハンドラを順次実行する
    * 理由: ループ本体を分離し updatePedestrians の認知的複雑度を下げるため
@@ -495,7 +514,7 @@ export class NpcPedestrianManager {
     ped.avoidTimer = Math.max(0, (ped.avoidTimer ?? 0) - dt);
     if (this.updatePedestrianBoarding(ped, index, dt)) return;
 
-    const pedGroundZ = ped.updateZPhysics(dt, this.groundElevFn, this.dodge.vehicleTopFn);
+    const pedGroundZ = ped.updateZPhysics(dt, this.floorElevFn(ped), this.dodge.vehicleTopFn);
     if (ped.isWaterSubmerged(pedGroundZ, this.world.getTileAtWorld(ped.x, ped.y) === TileType.WATER)) {
       this.killPedestrian(ped);
       return;

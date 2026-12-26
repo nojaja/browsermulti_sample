@@ -21,9 +21,11 @@ import type {
   IWorldState as WorldState,
 } from '../../WorldTypes';
 import { EntranceSpawner } from '../EntranceSpawner';
+import { isDrivingExpressway } from '../ExpresswayDriving';
 import { snapToLane } from '../LaneDriving';
 import type { NpcDriverRole, NpcPedRole } from '../NpcTypes';
 import { chooseNextDirectionAngle, isOutsidePlayableAndInvisible } from '../RoadNavigation';
+import { ExpresswaySpawner, type ExpresswaySpawnPoint } from './ExpresswaySpawner';
 import { POLICE_DRIVER_ROLES, pickRandomTileAroundAnchor } from './TrafficSteering';
 import { hasClearVehicleSpawnSpace } from './VehicleSpawnClearance';
 
@@ -49,6 +51,24 @@ export type SpawnNpcVehicleFn = (
 ) => VehicleActor;
 
 /**
+ * 最も近い点までの距離
+ * @param from 位置
+ * @param from.x X座標
+ * @param from.y Y座標
+ * @param points 点の一覧
+ * @returns 距離 [m]（点が無ければ Infinity）
+ */
+function nearestDistance(from: { x: number; y: number }, points: ReadonlyArray<{ x: number; y: number }>): number {
+  let bestSq = Infinity;
+  for (const p of points) {
+    const dx = p.x - from.x;
+    const dy = p.y - from.y;
+    bestSq = Math.min(bestSq, dx * dx + dy * dy);
+  }
+  return Math.sqrt(bestSq);
+}
+
+/**
  * 通常交通車両および環境歩行者の動的スポーン・デスポーンを担当するクラス
  */
 export class TrafficSpawner {
@@ -57,6 +77,7 @@ export class TrafficSpawner {
   /** 補充の基準（生存プレイヤーと観測点） */
   private readonly anchorsBuf: Array<WorldObserver & { wantedLevel?: number }> = [];
   private readonly entranceSpawner: EntranceSpawner;
+  private readonly expresswaySpawner: ExpresswaySpawner;
   /**
    * 入口の前が塞がれているか
    * @param x X
@@ -70,12 +91,15 @@ export class TrafficSpawner {
    * @param world - ワールド状態
    * @param manager - NPC車両マネージャー
    * @param spawnNpcVehicle - 車両生成コールバック
+   * @param spawnExpresswayVehicle - 高速道路の車線の上へ車両を生成するコールバック
    */
   constructor(
     private readonly world: WorldState,
     private readonly manager: NpcVehicleManager,
     private readonly spawnNpcVehicle: SpawnNpcVehicleFn,
+    spawnExpresswayVehicle: (category: VehicleCategory, at: ExpresswaySpawnPoint) => VehicleActor,
   ) {
+    this.expresswaySpawner = new ExpresswaySpawner(world, spawnExpresswayVehicle);
     this.entranceSpawner = new EntranceSpawner(world.streetEntrances ?? []);
   }
 
@@ -223,6 +247,7 @@ export class TrafficSpawner {
 
     this.spawnAmbientNpcVehicles(anchor, effectiveZone, biomeSpawn, cycleIdx, maxWanted);
     this.spawnAmbientPedestrians(anchor, effectiveZone, biomeSpawn);
+    if (!effectiveZone || effectiveZone.car_density > 0) this.expresswaySpawner.replenish(anchor);
   }
 
   /**
@@ -253,14 +278,8 @@ export class TrafficSpawner {
    */
   private shouldDespawnNpcVehicle(v: VehicleActor, players: Array<{ x: number; y: number }>): boolean {
     if (v.exploded || !v.isNpc || v.towingTractorId || v.aiDriver?.state === 'responding_emergency') return false;
-    let minDistSq = Infinity;
-    for (const p of players) {
-      const dx = p.x - v.x;
-      const dy = p.y - v.y;
-      const dSq = dx * dx + dy * dy;
-      if (dSq < minDistSq) minDistSq = dSq;
-    }
-    const minDist = Math.sqrt(minDistSq);
+    if (this.expresswaySpawner.hasReachedEnd(v)) return true;
+    const minDist = nearestDistance(v, players);
     const isPoliceUnit = v.isPoliceNpc || (v.aiDriver?.role !== undefined && POLICE_DRIVER_ROLES.has(v.aiDriver.role));
     if (isPoliceUnit) {
       return minDist >= POLICE_DESPAWN_DISTANCE && this.world.isOutsideAllPlayersVisibility(v.x, v.y);
@@ -283,6 +302,15 @@ export class TrafficSpawner {
    * @param maxWanted - プレイヤー最大手配度
    */
   /**
+   * 一般道の台数に数える車か（高速道路の車は別枠。npc_vehicle_ai.md §7.7）
+   * @param v - 車両
+   * @returns 数えるなら true
+   */
+  private isAmbientVehicle(v: VehicleActor): boolean {
+    return v.isNpc === true && !v.exploded && !v.isRoadblock && !isDrivingExpressway(this.world, v);
+  }
+
+  /**
    * 現在の通常NPC車両数と周囲警察車両数を集計する。
    * @returns 通常NPC車両数と警察車両数の組
    */
@@ -290,7 +318,7 @@ export class TrafficSpawner {
     let currentNpcs = 0;
     let ambientPoliceCount = 0;
     for (const v of this.world.vehicles.values()) {
-      if (!v.isNpc || v.exploded || v.isRoadblock) continue;
+      if (!this.isAmbientVehicle(v)) continue;
       if (!v.policeTargetId) currentNpcs++;
       if (v.isPoliceNpc) ambientPoliceCount++;
     }
@@ -398,7 +426,7 @@ export class TrafficSpawner {
     };
     let total = 0;
     for (const v of this.world.vehicles.values()) {
-      if (!v.isNpc || v.exploded || v.isRoadblock) continue;
+      if (!this.isAmbientVehicle(v)) continue;
       if (!v.policeTargetId) total++;
       const bucket = this.classifyTrafficBucket(v.category);
       if (bucket) byBucket[bucket]++;

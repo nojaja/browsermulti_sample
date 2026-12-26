@@ -1,6 +1,7 @@
 import { CoherentXSorter } from '../../../domain/math/coherentSort';
 import type { MapZone } from '../../../map/MapData';
 import type { VehicleCategory } from '../constants';
+import { isAboveStreet } from '../systems/vehicle/VehicleLevels';
 import { createOccupant, pedRoleOfDriver, placeOutside, seatNpcDriver, takePassengers } from '../VehicleOccupants';
 import type {
   NpcPedestrian,
@@ -9,9 +10,11 @@ import type {
   IWorldState as WorldState,
 } from '../WorldTypes';
 import { createCivilianDriverAi } from './civilianDriverAi';
+import { expresswaySpeed, isOnExpressway } from './ExpresswayDriving';
 import { LaneDriver, snapToLane } from './LaneDriving';
 import type { NpcDriverAI, NpcDriverRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
 import { letPassengerOut } from './OccupantExit';
+import type { ExpresswaySpawnPoint } from './traffic/ExpresswaySpawner';
 import { TrafficAvoidance } from './traffic/TrafficAvoidance';
 import { TrafficDriving } from './traffic/TrafficDriving';
 import { TrafficSpawner } from './traffic/TrafficSpawner';
@@ -64,8 +67,12 @@ export class NpcTrafficManager {
   ) {
     // 車線走行はオーバーシュートしない減衰追従で操舵する（§2.2 の高精度レーン追従）
     this.laneDriver = new LaneDriver(world, (v, angle, speed, dt) => steerTowards(v, angle, speed, dt, 1.4, false));
-    this.spawner = new TrafficSpawner(world, manager, (category, x, y, angle, roleOverride, placeOnLane) =>
-      this.spawnNpcVehicle(category, x, y, angle, roleOverride, placeOnLane),
+    this.spawner = new TrafficSpawner(
+      world,
+      manager,
+      (category, x, y, angle, roleOverride, placeOnLane) =>
+        this.spawnNpcVehicle(category, x, y, angle, roleOverride, placeOnLane),
+      (category, at) => this.spawnExpresswayVehicle(category, at),
     );
     this.avoidance = new TrafficAvoidance(world, this.frameCaches);
     this.driving = new TrafficDriving(world, manager, this.laneDriver, this.frameCaches, this.avoidance);
@@ -227,6 +234,23 @@ export class NpcTrafficManager {
   }
 
   /**
+   * 高速道路の車線の上へ一般車を出す（npc_vehicle_ai.md §7.7）
+   * @param category - 車両カテゴリ
+   * @param at - 車線の上の位置・標高・向き
+   * @returns 生成された車両エンティティ
+   */
+  spawnExpresswayVehicle(category: VehicleCategory, at: ExpresswaySpawnPoint): VehicleActor {
+    const v = this.spawnNpcVehicle(category, at.x, at.y, at.angle);
+    v.z = at.z;
+    if (v.aiDriver) v.aiDriver.laneId = at.laneId;
+    // 流れに乗った速さで出す（止まった車が見えない所から現れて、後ろの車が詰まらないように）
+    const speed = expresswaySpeed(this.world, v);
+    v.vx = Math.cos(at.angle) * speed;
+    v.vy = Math.sin(at.angle) * speed;
+    return v;
+  }
+
+  /**
    * 車両の実効最高速度の算出
    * 概要: 車両スペックの基本最高速度に対し、AI上限・命令上書き・巡航制限を加味した実効値を返す
    * 理由: 通常交通が暴走せず安全な巡航速度を保ち、緊急時や命令時に適切な速度を出せるようにするため
@@ -245,16 +269,23 @@ export class NpcTrafficManager {
    * @param y - 発生Y座標
    * @param kind - 危険イベント種別
    * @param sourceId - 発生源エンティティID（任意）
+   * @param onDeck - 高架の上で起きたか（高架の上と街とは互いに気付かない）
    */
-  notifyDangerEvent(x: number, y: number, kind: 'gunshot' | 'explosion' | 'fire', sourceId?: string | null): void {
+  notifyDangerEvent(
+    x: number,
+    y: number,
+    kind: 'gunshot' | 'explosion' | 'fire',
+    sourceId?: string | null,
+    onDeck = false,
+  ): void {
     const radius = kind === 'explosion' ? 32 : 22;
     for (const v of this.world.vehicles.values()) {
       if (!v.isNpc || v.exploded || !v.aiDriver || !v.driverId || v.aiDriver.stayInCar) continue;
-      if (Math.hypot(v.x - x, v.y - y) > radius) continue;
+      if (Math.hypot(v.x - x, v.y - y) > radius || isAboveStreet(this.world, v) !== onDeck) continue;
       this.applyDangerReactionToVehicle(v, v.aiDriver, sourceId ?? null);
     }
 
-    if (kind === 'explosion' || kind === 'fire') {
+    if (!onDeck && (kind === 'explosion' || kind === 'fire')) {
       this.manager.emergencyManager.tryDispatchFiretruck(x, y);
     }
   }
@@ -275,7 +306,8 @@ export class NpcTrafficManager {
     if (!CIVILIAN_PANIC_DRIVER_ROLES.has(ai.role)) return;
 
     ai.aggression = true;
-    if (this.manager.allocateSeq() % 2 === 0) {
+    // 高架の上では歩いて逃げる先が無いので、車のまま走り去る
+    if (this.manager.allocateSeq() % 2 === 0 || isOnExpressway(this.world, v)) {
       ai.state = 'panic_drive';
       ai.stateTimer = 5.0;
     } else {

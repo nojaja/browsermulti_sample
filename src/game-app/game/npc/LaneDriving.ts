@@ -13,7 +13,9 @@ import {
 import type { TrafficLightZone } from '../../../map/MapData';
 import { VEHICLES, type VehicleCategory } from '../constants';
 import { aimFromRearAxle, REAR_AXLE_RATIO } from '../systems/vehicle/FrontWheelSteering';
+import { isOtherLevel } from '../systems/vehicle/VehicleLevels';
 import type { VehicleActor, IWorldState as WorldState } from '../WorldTypes';
+import { canUseExpressway, drivingNetwork, mergeYieldSpeed, nearestDrivingLane } from './ExpresswayDriving';
 import { rightTurnYieldSpeed } from './RightTurnYield';
 import { findTrafficLightAt, getTrafficLightState } from './RoadNavigation';
 
@@ -31,6 +33,8 @@ const LOOKAHEAD_PER_SPEED = 0.45;
 const SNAP_MAX_DIST = 6;
 /** 交差点の何 m 手前で進路を決め、曲がる方向の車線へ寄せるか */
 const ROUTE_DECIDE_DIST = 40;
+/** 高速道路で、分岐の何 m 手前から進路を決めて車線を寄せるか */
+const EXPRESSWAY_ROUTE_DIST = 120;
 /** 前の車を見る距離 [m]・車間 [m] */
 const FOLLOW_SCAN = 14;
 const FOLLOW_GAP = 2.5;
@@ -58,6 +62,8 @@ const TURN_SPEED_RATIO = 0.5;
 const MIN_TURN_SPEED = 5;
 /** 加速度・減速度 [m/s²] */
 const ACCEL = 6;
+/** 高速道路での加速度 [m/s²]（空気抵抗などの減衰に負けず巡航速度へ届く大きさ） */
+const EXPRESSWAY_ACCEL = 14;
 const DECEL = 9;
 /** 停止線の手前の余裕 [m]・信号の無い停止線での一時停止 [s] */
 const STOP_MARGIN = 0.5;
@@ -195,7 +201,7 @@ function isWithinVehicleRange(v: VehicleActor, o: VehicleActor, maxR: number): b
   const lim = maxR + longVehicleExtraRadius(o);
   const dx = o.x - v.x;
   const dy = o.y - v.y;
-  return Math.abs(dy) <= lim && dx * dx + dy * dy <= lim * lim;
+  return Math.abs(dy) <= lim && dx * dx + dy * dy <= lim * lim && !isOtherLevel(v.z, o.z);
 }
 
 /**
@@ -206,6 +212,24 @@ function isWithinVehicleRange(v: VehicleActor, o: VehicleActor, maxR: number): b
  */
 function sideLane(net: LaneNetwork, id: string | null): LanePath | undefined {
   return id ? net.paths.get(id) : undefined;
+}
+
+/**
+ * 終点の何 m 手前で進路を決めるか
+ * @param path 車線
+ * @returns 距離 [m]
+ */
+function routeDistance(path: LanePath): number {
+  return path.lifts ? EXPRESSWAY_ROUTE_DIST : ROUTE_DECIDE_DIST;
+}
+
+/** 次の交差点・分岐での進路の候補 */
+interface RouteOption {
+  edgeId: string;
+  turn: LanePath['turn'];
+  /** その進路へ進める車線（複数あれば最も左）と、その本数 */
+  laneIndex: number;
+  lanes: number;
 }
 
 /** 走っている経路と、その上の位置（弧長 [m]） */
@@ -220,6 +244,17 @@ interface AheadVehicle {
   speed: number;
   /** 運転者のいない車両（駐車車両など） */
   unmanned: boolean;
+}
+
+/**
+ * 次の車線へ進める車種か（街から高速道路へは、入れる車種だけが進む）
+ * @param category 車種
+ * @param from 今の車線
+ * @param to 次の車線
+ * @returns 進めるなら true
+ */
+function canEnterLane(category: VehicleCategory, from: LanePath, to: LanePath): boolean {
+  return !to.lifts || Boolean(from.lifts) || canUseExpressway(category);
 }
 
 /**
@@ -291,13 +326,13 @@ export class LaneDriver {
    * @returns 車線走行を行った場合は true（車線から外れていれば false で従来の操舵に任せる）
    */
   drive(v: VehicleActor, maxSpd: number, dt: number): boolean {
-    const net = this.world.laneNetwork;
+    const net = drivingNetwork(this.world);
     const ai = v.aiDriver;
     if (!net || !ai) return false;
     const found = this.ensurePath(v, net);
     if (!found) return false;
     let { path, s } = this.advancePathIfNeeded(v, net, found);
-    if (path.kind === 'lane' && !ai.laneRouteEdgeId && path.length - s < ROUTE_DECIDE_DIST) {
+    if (path.kind === 'lane' && !ai.laneRouteEdgeId && path.length - s < routeDistance(path)) {
       this.decideRoute(v, net, path);
     }
     ai.laneOvertakeTimer = Math.max(0, (ai.laneOvertakeTimer ?? 0) - dt);
@@ -313,7 +348,7 @@ export class LaneDriver {
     const speed = this.targetSpeed(v, net, path, s, maxSpd, ahead, dt);
     this.trackBlocked(v, speed, ahead, dt);
     const cur = vectorLength(v.vx, v.vy);
-    const next = Math.min(speed, cur + ACCEL * dt);
+    const next = Math.min(speed, cur + (path.lifts ? EXPRESSWAY_ACCEL : ACCEL) * dt);
     // 先読み距離は、車線をなぞる後輪軸から測る（車体中心から測ると長い車ほど内側へ切れ込む）
     const rearS = s - VEHICLES[v.category].lengthMeters * REAR_AXLE_RATIO;
     const rawTarget = this.pointAhead(v, net, path, rearS + Math.max(LOOKAHEAD_MIN, LOOKAHEAD_PER_SPEED * next));
@@ -340,7 +375,7 @@ export class LaneDriver {
     const cur = ai.laneId ? net.paths.get(ai.laneId) : undefined;
     const at = cur && projectOnLane(cur, v.x, v.y);
     if (cur && at && at.dist <= SNAP_MAX_DIST) return { path: cur, s: at.s };
-    const hit = net.nearestLane(v.x, v.y, v.angle);
+    const hit = nearestDrivingLane(this.world, net, v);
     if (!hit || hit.dist > SNAP_MAX_DIST) {
       ai.laneId = null;
       return null;
@@ -380,19 +415,24 @@ export class LaneDriver {
    * 1 本の車線から接続する進路候補をオプションマップへ追加する
    * @param net 車線ネットワーク
    * @param lane 車線
+   * @param category 車種
    * @param options 進路候補マップ
    */
   private addLaneRouteOptions(
     net: LaneNetwork,
     lane: LanePath,
-    options: Map<string, { edgeId: string; turn: LanePath['turn']; laneIndex: number }>,
+    category: VehicleCategory,
+    options: Map<string, RouteOption>,
   ): void {
     for (const id of lane.next) {
       const c = net.paths.get(id);
       const out = c?.kind === 'connector' ? net.paths.get(c.next[0]) : c;
       if (!c || !out?.edgeId) continue;
+      if (!canEnterLane(category, lane, out)) continue;
       const key = `${out.edgeId}|${c.turn}`;
-      if (!options.has(key)) options.set(key, { edgeId: out.edgeId, turn: c.turn, laneIndex: lane.laneIndex });
+      const known = options.get(key);
+      if (known) known.lanes++;
+      else options.set(key, { edgeId: out.edgeId, turn: c.turn, laneIndex: lane.laneIndex, lanes: 1 });
     }
   }
 
@@ -400,19 +440,15 @@ export class LaneDriver {
    * 次の交差点で選択可能な進路候補を収集する
    * @param net 車線ネットワーク
    * @param path 現在の車線
-   * @param keepLeftEdge 左側端走行車両として 0 番車線からの接続のみに限定するか
+   * @param category 車種（左側端を走る車両は 0 番車線からの接続だけに限る）
    * @returns 進路候補一覧
    */
-  private collectRouteOptions(
-    net: LaneNetwork,
-    path: LanePath,
-    keepLeftEdge = false,
-  ): Array<{ edgeId: string; turn: LanePath['turn']; laneIndex: number }> {
-    const options = new Map<string, { edgeId: string; turn: LanePath['turn']; laneIndex: number }>();
+  private collectRouteOptions(net: LaneNetwork, path: LanePath, category: VehicleCategory): RouteOption[] {
+    const options = new Map<string, RouteOption>();
     const lanes = this.siblings(net, path);
-    const targetLanes = keepLeftEdge ? [lanes[0]] : lanes;
+    const targetLanes = VEHICLES[category].keepLeftEdge ? [lanes[0]] : lanes;
     for (const lane of targetLanes) {
-      this.addLaneRouteOptions(net, lane, options);
+      this.addLaneRouteOptions(net, lane, category, options);
     }
     return [...options.values()];
   }
@@ -426,14 +462,16 @@ export class LaneDriver {
   private decideRoute(v: VehicleActor, net: LaneNetwork, path: LanePath): void {
     const ai = v.aiDriver;
     if (!ai) return;
-    const list = this.collectRouteOptions(net, path, Boolean(VEHICLES[v.category].keepLeftEdge));
+    const list = this.collectRouteOptions(net, path, v.category);
     if (list.length === 0) return;
     const straight = list.filter((o) => o.turn === 'straight');
     const pool = this.signalZone(net, path) || straight.length === 0 ? list : straight;
     const pick = pool[Math.min(pool.length - 1, Math.floor(this.world.trafficRandom.next() * pool.length))];
     ai.laneRouteEdgeId = pick.edgeId;
     ai.laneRouteTurn = pick.turn;
-    ai.laneRouteIndex = pick.turn === 'left' || pick.turn === 'right' ? pick.laneIndex : null;
+    // 高速道路の分岐は曲がらないが、分かれる側へは寄っている側の車線からしか入れない
+    const oneLaneOnly = Boolean(path.lifts) && pick.lanes < path.laneCount;
+    ai.laneRouteIndex = pick.turn === 'left' || pick.turn === 'right' || oneLaneOnly ? pick.laneIndex : null;
   }
 
   /**
@@ -443,7 +481,7 @@ export class LaneDriver {
    * @returns 経路 ID（無ければ null）
    */
   private pickNext(v: VehicleActor, path: LanePath): string | null {
-    const net = this.world.laneNetwork;
+    const net = drivingNetwork(this.world);
     if (!net || path.next.length === 0) return null;
     if (path.kind === 'connector') return path.next[0];
     const route = v.aiDriver?.laneRouteEdgeId;
@@ -491,7 +529,7 @@ export class LaneDriver {
       ai.preferRightLane = decidePreferRightLane(() => this.world.trafficRandom.next());
     }
     let desired = ai.preferRightLane ? path.laneCount - 1 : 0;
-    if (ai.laneRouteIndex !== null && ai.laneRouteIndex !== undefined && remaining < ROUTE_DECIDE_DIST) {
+    if (ai.laneRouteIndex !== null && ai.laneRouteIndex !== undefined && remaining < routeDistance(path)) {
       desired = ai.laneRouteIndex;
     } else if ((ai.laneOvertakeTimer ?? 0) > 0) {
       desired = path.laneIndex;
@@ -743,6 +781,7 @@ export class LaneDriver {
       speed,
       this.stopLineSpeed(v, net, path, s, dt),
       rightTurnYieldSpeed(v, net, path, s, dt, this.world.vehicles.values(), this.sortedVehicles),
+      mergeYieldSpeed(v, net, path, s, this.world.vehicles.values()),
     );
   }
 
@@ -824,7 +863,7 @@ export class LaneDriver {
    * @returns あれば true
    */
   private hasFreeSideLane(v: VehicleActor): boolean {
-    const net = this.world.laneNetwork;
+    const net = drivingNetwork(this.world);
     const path = v.aiDriver?.laneId ? net?.paths.get(v.aiDriver.laneId) : undefined;
     if (!net || !path) return false;
     return [path.rightId, path.leftId].some((id) => {

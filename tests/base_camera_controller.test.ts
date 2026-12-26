@@ -11,8 +11,8 @@ import {
 /** 補間が終わりきる長い経過時間 [s] */
 const SETTLE = 1000;
 /** 徒歩・乗車の基準の高さ [m] */
-const ON_FOOT = 20.8 / 1.7;
-const IN_CAR = 36 / 1.7;
+const ON_FOOT = 20.8 / 1.5;
+const IN_CAR = 36 / 1.5;
 
 /** 寄りを始めるマップの中心 */
 const ORIGIN = { x: 0, y: 0, z: 0 };
@@ -190,8 +190,8 @@ describe('追従の補間', () => {
     });
     const peaks = blur.filter((b, i) => i > 0 && b > 0.9 && b > blur[i - 1] && b >= (blur[i + 1] ?? 0));
     expect(peaks).toHaveLength(2);
-    // 止まっている間（1 段につき 0.35 秒）
-    expect(blur.slice(0, 34).every((b) => b === 0)).toBe(true);
+    // 止まっている間（1 段につき 0.15 秒）
+    expect(blur.slice(0, 14).every((b) => b === 0)).toBe(true);
     expect(blur.at(-1)).toBe(0);
     expect(Math.max(...blur)).toBeLessThanOrEqual(1);
   });

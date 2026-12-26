@@ -2,6 +2,7 @@ import { vectorLength } from '../../../domain/math/scalar';
 import { findLowerBoundX } from '../../../domain/math/sortedSearch';
 import { type LaneNetwork, type LanePath, lanePointAt } from '../../../domain/road/laneNetwork';
 import { VEHICLES } from '../constants';
+import { isOtherLevel } from '../systems/vehicle/VehicleLevels';
 import type { VehicleActor } from '../WorldTypes';
 
 /**
@@ -76,7 +77,7 @@ function isPriorityOncomingCandidate(
   crossY: number,
   oncomingHeading: number,
 ): boolean {
-  if (other.id === self.id || other.exploded) return false;
+  if (other.id === self.id || other.exploded || isOtherLevel(self.z, other.z)) return false;
   const dx = crossX - other.x;
   const dy = crossY - other.y;
   // X は呼び出し側で絞り済み。Y も離れていれば、三角関数を使う前に外す

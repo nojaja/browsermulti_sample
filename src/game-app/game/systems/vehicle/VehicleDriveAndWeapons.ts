@@ -7,6 +7,7 @@ import { frontWheelAngle, pullVelocityByFrontWheel, turnAroundRearAxle, yawFromF
 import { updateTankTurretAngle } from './TankTurret';
 import { attachTrailerPair, detachTrailerPair, findReattachableTrailer } from './TrailerArticulation';
 import { beginEjected, beginEnter, beginExit, snapToBoardingPose, stepBoarding } from './VehicleBoarding';
+import { isOtherLevel } from './VehicleLevels';
 import { getVehicleDamageStage, VEHICLE_WRECK_DURATION_SEC, vehicleObbSurfaceDist } from './VehicleObbGeometry';
 
 /** ハンドルを離したとき前輪が直進位置へ戻る速さ（操舵入力の単位で毎秒） */
@@ -97,7 +98,7 @@ export class VehicleDriveController {
     for (const v of this.world.vehicles.values()) {
       if (v.exploded || v.category === 'train' || VEHICLES[v.category].seats < 1 || skipIds?.has(v.id)) continue;
       const surfaceDist = vehicleObbSurfaceDist(p.x, p.y, v);
-      if (surfaceDist < bestDist) {
+      if (surfaceDist < bestDist && !isOtherLevel(p.z, v.z)) {
         bestDist = surfaceDist;
         best = v;
       }

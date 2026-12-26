@@ -135,7 +135,7 @@ export class CombatSystem {
     maxDamage: number,
     ownerId: string | null,
     cause: KillCause = KillCause.WEAPON,
-    z = 0,
+    z?: number,
     overrideRadius?: number,
     detail?: string,
   ): ExplosionEvent {

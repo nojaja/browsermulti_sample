@@ -253,9 +253,17 @@ export class NpcVehicleManager {
    * @param y - 発生Y座標
    * @param kind - 危険イベント種別
    * @param sourceId - 発生源エンティティID（任意）
+   * @param onDeck - 高架の上で起きたか（高架の上と街とは互いに気付かない）
    */
-  notifyDangerEvent(x: number, y: number, kind: 'gunshot' | 'explosion' | 'fire', sourceId?: string | null): void {
-    this.trafficManager.notifyDangerEvent(x, y, kind, sourceId);
+  notifyDangerEvent(
+    x: number,
+    y: number,
+    kind: 'gunshot' | 'explosion' | 'fire',
+    sourceId?: string | null,
+    onDeck = false,
+  ): void {
+    this.trafficManager.notifyDangerEvent(x, y, kind, sourceId, onDeck);
+    if (onDeck) return;
     // 周りの市民も逃げ出す（npc_vehicle_ai_spec.md §7.6）
     this.pedManager.alertPedestriansToDanger(x, y);
   }

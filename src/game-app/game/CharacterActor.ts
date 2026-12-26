@@ -704,6 +704,8 @@ export class NpcPedestrianActor extends CharacterActor {
   missionOwnerId?: string | null;
   /** タクシーで一度目的地降車したNPC（再度タクシーに乗らない） */
   noTaxiBoarding?: boolean;
+  /** 高架の上で車から降り、床版の上を歩いているか（床版から外れると false に戻り、街へ落ちる） */
+  onDeck?: boolean;
   avoidSide?: -1 | 1;
   avoidTimer?: number;
 

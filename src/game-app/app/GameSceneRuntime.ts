@@ -32,6 +32,7 @@ import { getCachedV3MapProject } from '../../map/V3RuntimeBridge';
 import { populateV3SceneGroup, releaseGpuGeometry, updateV3SceneCulling } from '../../map/V3SceneBuilder';
 import { type ExtraLoadArea, V4ChunkSceneStreamer } from '../../map/v4ChunkStreamer';
 import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../../map/WorldLightShader';
+import { SPAWN_ZOOM_DURATION_SEC } from '../../shared/BaseCameraController';
 import { configureGameToneMapping, setupDaylightScene } from '../../shared/DaylightScene';
 import {
   applyDayLookSunLight,
@@ -95,9 +96,9 @@ import { MOBILE_BASE_ZOOM, StorageService } from './StorageService';
 /** v3 マップの See-Through 遮蔽判定（レイキャスト）の間隔 [秒] */
 const V3_OCCLUSION_CHECK_INTERVAL_SEC = 0.1;
 
-/** 開始前に裏で描く視点の数と間隔 [秒]（寄り 2.5 秒が終わる直前まで。終わるとマップの中心を手放してしまうため） */
+/** 開始前に裏で描く視点の数と間隔 [秒]（寄りが終わる直前まで。終わるとマップの中心を手放してしまうため） */
 const PREWARM_VIEW_STEPS = 8;
-const PREWARM_VIEW_STEP_SEC = 0.3;
+const PREWARM_VIEW_STEP_SEC = (SPAWN_ZOOM_DURATION_SEC * 0.96) / PREWARM_VIEW_STEPS;
 
 /** スポーンの寄りを始めるマップの中心で読み込む半径 [m]（高さ 180m から見える範囲） */
 const SPAWN_VIEW_LOAD_RADIUS = 200;

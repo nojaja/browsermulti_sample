@@ -11,6 +11,7 @@ import { type WeaponId } from '../../constants';
 import { nearestPopulationAnchor, type WorldObserver } from '../../PopulationAnchors';
 import { steerNpcByFrontWheel } from '../../systems/vehicle/FrontWheelSteering';
 import { beginEnter, beginExit } from '../../systems/vehicle/VehicleBoarding';
+import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
 import { TransitVehicle } from '../../VehicleActor';
 import {
   createOccupant,
@@ -24,6 +25,7 @@ import type {
   VehicleActor,
   IWorldState as WorldState,
 } from '../../WorldTypes';
+import { expresswaySpeed, isOnExpressway } from '../ExpresswayDriving';
 import type { LaneDriver } from '../LaneDriving';
 import { deployCrewMember, letPassengerOut } from '../OccupantExit';
 import {
@@ -149,11 +151,33 @@ export class TrafficDriving {
     if (ai.state === 'braking_stop' && this.updateBrakingStopVehicle(v, dt)) {
       return;
     }
-    if (this.shouldYieldToNearbySiren(v, dt) || this.updateNpcTransitServiceStop(v, dt)) {
+    if (
+      this.shouldYieldToNearbySiren(v, dt) ||
+      this.driveOnExpressway(v, dt) ||
+      this.updateNpcTransitServiceStop(v, dt)
+    ) {
       return;
     }
 
     this.driveNpcVehicleForward(v, dt);
+  }
+
+  /**
+   * 高速道路の上の車を車線に沿って走らせる（npc_vehicle_ai.md §7.7）
+   * 高架の上は地上のタイルを見る従来の操舵・回避・客扱いができないため、止まるか車線に沿うかだけにする。
+   * @param v - NPC車両
+   * @param dt - 経過時間（秒）
+   * @returns 高速道路の上の車として処理したなら true
+   */
+  private driveOnExpressway(v: AiDrivenVehicle, dt: number): boolean {
+    if (!isOnExpressway(this.world, v)) return false;
+    const ai = v.aiDriver;
+    v.honking = false;
+    ai.avoidanceMode = 'none';
+    ai.laneFallbackTimer = 0;
+    const stops = !ai.aggression && this.avoidance.hasActorAhead(v);
+    if (stops || !this.laneDriver.drive(v, expresswaySpeed(this.world, v), dt)) applyBrakingStop(v, dt);
+    return true;
   }
 
   /**
@@ -700,7 +724,7 @@ export class TrafficDriving {
       if (other.id === v.id || other.exploded || !other.sirenActive) continue;
       const dx = other.x - v.x;
       const dy = other.y - v.y;
-      if (dx * dx + dy * dy < 324) {
+      if (dx * dx + dy * dy < 324 && !isOtherLevel(v.z, other.z)) {
         sirenNear = true;
         break;
       }

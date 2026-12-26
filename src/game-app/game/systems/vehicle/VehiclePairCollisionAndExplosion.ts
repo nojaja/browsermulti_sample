@@ -5,6 +5,7 @@ import { KillCause } from '../../rules/GameRules';
 import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
 import { tryAttachTrailerOnContact } from './TrailerArticulation';
 import type { VehicleBuildingCollider } from './VehicleBuildingCollision';
+import { isOtherLevel } from './VehicleLevels';
 import {
   computeVehicleObbContact,
   computeVehicleObbObbCollision,
@@ -108,7 +109,7 @@ export class VehicleCombatAndPairResolver {
    */
   private isRammablePlayer(v: VehicleActor, target: PlayerEntity, carTopZ: number): boolean {
     if (!target.alive || target.vehicleId || target.id === v.driverId) return false;
-    return target.z < carTopZ - 0.1 && !isBoardingVehicle(target.boarding, v);
+    return target.z < carTopZ - 0.1 && !isOtherLevel(target.z, v.z) && !isBoardingVehicle(target.boarding, v);
   }
 
   /**
@@ -337,7 +338,7 @@ export class VehicleCombatAndPairResolver {
   private resolveVehiclePair(a: VehicleActor, b: VehicleActor): void {
     const dx = b.x - a.x;
     const dy = b.y - a.y;
-    if (dx * dx + dy * dy > 256.0) return;
+    if (dx * dx + dy * dy > 256.0 || isOtherLevel(a.z, b.z)) return;
     // 連結中のトラクタヘッドとセミトレーラ同士はジョイントで拘束しているため衝突解決しない
     if (a.attachedTrailerId === b.id || b.attachedTrailerId === a.id) return;
 

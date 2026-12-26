@@ -1,5 +1,6 @@
 import { KillCause } from '../../rules/GameRules';
 import type { NpcPedestrian, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import { isAboveStreet } from '../vehicle/VehicleLevels';
 import { computeVehicleObbContact } from '../vehicle/VehicleObbGeometry';
 import type { DamageAndCrimeResolver } from './DamageAndCrimeResolver';
 import type { FireAndExplosionSystem } from './FireAndExplosionSystem';
@@ -327,6 +328,7 @@ export class ProjectileSimulator {
     for (const v of this.world.vehicles.values()) {
       if (v.category === 'train' || v.driverId === prj.ownerId) continue;
       if (!computeVehicleObbContact(sx, sy, 0.12, v).hit) continue;
+      if (isAboveStreet(this.world, v) !== (prj.deckZ !== undefined)) continue;
       this.applyProjectileHitToVehicle(prj, v, sx, sy);
       return true;
     }
@@ -350,7 +352,7 @@ export class ProjectileSimulator {
     }
 
     if (prj.explosionRadius > 0 && prj.weaponId !== 'molotov') {
-      const groundZ = this.world.getGroundElevationAt(prj.x, prj.y);
+      const groundZ = this.world.getGroundElevationAt(prj.x, prj.y, prj.deckZ);
       this.fireSystem.dispatchExplosion({
         x: prj.x,
         y: prj.y,

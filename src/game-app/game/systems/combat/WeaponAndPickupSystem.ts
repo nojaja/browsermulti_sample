@@ -3,6 +3,7 @@ import type { CharacterActor } from '../../CharacterActor';
 import { PLAYER_CONFIG, WEAPONS, type WeaponId } from '../../constants';
 import { KillCause } from '../../rules/GameRules';
 import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import { isAboveStreet, isOtherLevel } from '../vehicle/VehicleLevels';
 import type { DamageAndCrimeResolver } from './DamageAndCrimeResolver';
 import type { FireAndExplosionSystem } from './FireAndExplosionSystem';
 
@@ -207,6 +208,7 @@ export class WeaponAndPickupSystem {
       ttl: spec.id === 'grenade' ? 2.2 : 3.0,
       damage: p.doubleDamageTimer > 0 ? spec.damage * 2 : spec.damage,
       explosionRadius: spec.explosionRadius,
+      deckZ: isAboveStreet(this.world, p) ? p.z : undefined,
       isThrowable: true,
       fuseTimer: spec.id === 'grenade' ? 2.2 : undefined,
       killCause: undefined,
@@ -225,6 +227,7 @@ export class WeaponAndPickupSystem {
     const speed = BULLET_SPEED_BY_WEAPON[spec.id] ?? 45;
     const damage = p.doubleDamageTimer > 0 ? spec.damage * 2 : spec.damage;
 
+    const deckZ = isAboveStreet(this.world, p) ? p.z : undefined;
     const isAutoSmg = spec.id === 'smg' || spec.id === 'silenced_smg';
     for (let i = 0; i < spec.pellets; i++) {
       const pelletSpread = spec.pellets > 1 ? (i - (spec.pellets - 1) / 2) * 0.1 : 0;
@@ -243,6 +246,7 @@ export class WeaponAndPickupSystem {
         ttl: spec.rangeMeters / speed,
         damage,
         explosionRadius: spec.explosionRadius,
+        deckZ,
         isThrowable: undefined,
         fuseTimer: undefined,
         killCause: undefined,
@@ -455,7 +459,7 @@ export class WeaponAndPickupSystem {
     connected = this.shockPlayersInCone(shooter, aimAngle, range, maxAngle, dt, connected, maxTargets);
 
     for (const v of this.world.vehicles.values()) {
-      if (v.exploded || connected >= maxTargets) continue;
+      if (v.exploded || connected >= maxTargets || isOtherLevel(shooter.z, v.z)) continue;
       if (this.isPointInCone(shooter.x, shooter.y, aimAngle, v.x, v.y, range, maxAngle)) {
         connected++;
         v.hp = Math.max(1, v.hp - 3 * dt);
@@ -481,7 +485,7 @@ export class WeaponAndPickupSystem {
    */
   private extinguishVehiclesInCone(v: VehicleActor, range: number, coneHalfAngle: number): void {
     for (const other of this.world.vehicles.values()) {
-      if (other.exploded || other.id === v.id) continue;
+      if (other.exploded || other.id === v.id || isOtherLevel(other.z, v.z)) continue;
       if (!this.isPointInCone(v.x, v.y, v.angle, other.x, other.y, range, coneHalfAngle)) continue;
 
       other.onFire = false;
@@ -593,7 +597,7 @@ export class WeaponAndPickupSystem {
       g.x += (dxO / distO) * 5.0 * dt;
       g.y += (dyO / distO) * 5.0 * dt;
     }
-    this.world.resolveActorVehicleBlocking(g, 0.4, 0);
+    this.world.resolveActorVehicleBlocking(g, 0.4, this.world.getGroundElevationAt(g.x, g.y));
 
     if (g.fireCooldown > 0) return;
     const target = this.findNearestGuardTarget(g);
@@ -646,7 +650,7 @@ export class WeaponAndPickupSystem {
    */
   private tryTriggerHazardOnVehicle(h: { kind: string; x: number; y: number; ownerId: string | null }): boolean {
     for (const v of this.world.vehicles.values()) {
-      if (v.exploded || Math.hypot(v.x - h.x, v.y - h.y) >= 2.0) continue;
+      if (v.exploded || Math.hypot(v.x - h.x, v.y - h.y) >= 2.0 || isAboveStreet(this.world, v)) continue;
       if (h.kind === 'oil') {
         // アクセルを離して惰性通過していればスピン回避 (vehicle_physics_spec 4.3節)
         if (v.throttleActive) {

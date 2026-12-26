@@ -309,9 +309,9 @@ describe('GameApp の試合開始 (ホスト/ゲスト) と設定画面反映', 
         slider.value = position;
         slider.dispatchEvent(new Event('input'));
         camera.update(0, 0, 0, 0, false, 10);
-        expect(camera.getHeight()).toBeCloseTo(20.8 / (1.7 * zoom));
+        expect(camera.getHeight()).toBeCloseTo(20.8 / (1.5 * zoom));
         camera.update(0, 0, 10, 0, true, 10);
-        expect(camera.getHeight()).toBeCloseTo(36 / (1.7 * zoom) + 9);
+        expect(camera.getHeight()).toBeCloseTo(36 / (1.5 * zoom) + 9);
         expect(document.querySelector('#lbl-base-zoom')?.textContent).toContain(`${zoom * 100}%`);
       }
 

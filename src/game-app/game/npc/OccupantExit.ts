@@ -1,6 +1,7 @@
 import type { NpcPedestrianActor } from '../CharacterActor';
 import type { WeaponId } from '../constants';
 import { type BoardingOptions, type BoardingWorld, beginExit } from '../systems/vehicle/VehicleBoarding';
+import { isAboveStreet } from '../systems/vehicle/VehicleLevels';
 import type { VehicleActor } from '../VehicleActor';
 import { placeOutside, takePassengers } from '../VehicleOccupants';
 import type { NpcPedRole } from './NpcTypes';
@@ -33,6 +34,7 @@ export function letPassengerOut(
   const x = v.x + Math.cos(angle) * FALLBACK_EXIT_OFFSET_METERS;
   const y = v.y + Math.sin(angle) * FALLBACK_EXIT_OFFSET_METERS;
   placeOutside(ped, { x, y, z: world.getGroundElevationAt(x, y, v.z), angle });
+  ped.onDeck = isAboveStreet(world, ped);
   ped.sourceVehicleId = v.id;
   pedestrians.push(ped);
   beginExit(world, ped, v, { asPassenger: true, hurried: true, ...opts });
@@ -65,6 +67,7 @@ export function deployCrewMember(
     return spawned;
   }
   placeOutside(seated, { ...at, z: world.getGroundElevationAt(at.x, at.y, v.z), angle: v.angle });
+  seated.onDeck = isAboveStreet(world, seated);
   seated.sourceVehicleId = v.id;
   if (weaponId) seated.weaponId = weaponId;
   source.pedestrians.push(seated);
