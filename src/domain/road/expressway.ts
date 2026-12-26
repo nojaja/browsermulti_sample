@@ -21,6 +21,9 @@ import { VIADUCT_BARRIER_WIDTH } from './viaductStructure';
 /** 本線の最高速度 [km/h] */
 export const EXPRESSWAY_SPEED_LIMIT = 60;
 
+/** 地図で高速道路の線を描く色（マップエディタとミニマップで共通） */
+export const EXPRESSWAY_LINE_COLOR = '#39966F';
+
 /** 減速帯と合流の矢印を置く線の最小の長さ [m] */
 const MARKED_LENGTH_MIN = 60;
 /** 合流の矢印: 合流の口元からの距離・傾き [rad]・軸の半幅・矢じりの半幅・長さの半分・矢じりの長さ [m] */
