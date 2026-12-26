@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LanePath } from '../src/domain/road/laneNetwork';
 import { VEHICLES } from '../src/game-app/game/constants';
 import { findTrafficLightAt } from '../src/game-app/game/npc/RoadNavigation';
 import type { VehicleActor } from '../src/game-app/game/WorldState';
+import type { TrafficLightZone } from '../src/map/MapData';
 import { carAt, setupCrossLanes as setup } from './helpers/laneDriverFixture';
 import { CROSS_CENTER as C } from './helpers/roadGraphWorld';
 
@@ -137,6 +138,45 @@ describe('LaneDriver: 同じ車線の前方の車 (findMovingVehicleAhead)', () 
     const me = carAt(ctx.world, ctx.lane0, 40);
     carAt(ctx.world, ctx.lane0, 40 + ahead);
     expect(ctx.driver.findMovingVehicleAhead(me, ctx.net, ctx.lane0, 40) !== null).toBe(found);
+  });
+});
+
+describe('LaneDriver: 車線の先の信号', () => {
+  /**
+   * 信号の一覧を読んだ回数を数えながら、東向き車線の先の信号を 2 回求める
+   * @param signal 交差点に信号を置くか
+   * @param zones 信号の一覧を残すか（false なら、ノードの設定だけから信号を決める）
+   * @returns 2 回の結果と、一覧を読んだ回数
+   */
+  function lookUpTwice(signal: boolean, zones = true) {
+    const ctx = setup(signal);
+    const list = zones ? ctx.world.map.trafficLightZones : [];
+    const read = vi.fn(() => list);
+    Object.defineProperty(ctx.world.map, 'trafficLightZones', { get: read, configurable: true });
+    const driver = ctx.driver as unknown as {
+      signalZone(net: typeof ctx.net, path: typeof ctx.lane0): TrafficLightZone | null;
+    };
+    const results = [driver.signalZone(ctx.net, ctx.lane0), driver.signalZone(ctx.net, ctx.lane0)];
+    return { results, list, reads: read.mock.calls.length };
+  }
+
+  it('交差点の信号は 1 度だけ探し、次からは同じものを返す', () => {
+    const { results, list, reads } = lookUpTwice(true);
+    expect(list).toContain(results[0]);
+    expect(results[1]).toBe(results[0]);
+    expect(reads).toBe(1);
+  });
+
+  it('信号の無い交差点も、無いことを覚えて探し直さない', () => {
+    const { results, reads } = lookUpTwice(false);
+    expect(results).toEqual([null, null]);
+    expect(reads).toBe(1);
+  });
+
+  it('一覧に無くても信号付きのノードなら、既定の 12 秒周期の信号にする', () => {
+    const { results } = lookUpTwice(true, false);
+    expect(results[0]).toEqual({ id: 'node', radius: 14, cycleSec: 12, phaseOffsetSec: 0, x: C, y: C });
+    expect(results[1]).toBe(results[0]);
   });
 });
 

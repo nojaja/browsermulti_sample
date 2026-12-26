@@ -8,7 +8,7 @@ import {
   BUS_STOP_SIGN_WIDTH,
   type BusStopPlacement,
 } from '../domain/road/busStops';
-import { createSignTexture } from './SignCanvas';
+import { buildSignFaceMesh, createSignFaceMaterial, createSignTexture } from './SignCanvas';
 import { boxCorners, type OrientedBox, pushBox, type Sink, sinkToMesh } from './StreetDressingMesh';
 
 /**
@@ -183,26 +183,6 @@ interface SignFace {
   height: number;
 }
 
-/**
- * 表示面の材質を作る（絵を描けない環境では単色）
- * @param map 絵
- * @param plainColor 絵が無いときの色
- * @param alphaTest 透明部分を抜くしきい値
- * @returns 材質
- */
-function createFaceMaterial(
-  map: THREE.Texture | null,
-  plainColor: number,
-  alphaTest: number,
-): THREE.MeshLambertMaterial {
-  return new THREE.MeshLambertMaterial({
-    map,
-    color: map ? 0xffffff : plainColor,
-    side: THREE.DoubleSide,
-    alphaTest,
-  });
-}
-
 let cachedFaces: readonly SignFace[] | null = null;
 
 /**
@@ -214,14 +194,14 @@ function getSignFaces(): readonly SignFace[] {
     {
       name: 'busStopDiscs',
       geometry: new THREE.CircleGeometry(DISC_RADIUS, 20),
-      material: createFaceMaterial(createBusStopDiscTexture(), 0x1f7a3e, 0.2),
+      material: createSignFaceMaterial(createBusStopDiscTexture(), 0x1f7a3e, 0.2, THREE.DoubleSide),
       offset: DISC_THICKNESS * 0.5 + FACE_OFFSET,
       height: DISC_CENTER_Y,
     },
     {
       name: 'busStopPanels',
       geometry: new THREE.PlaneGeometry(PANEL_WIDTH - 0.02, PANEL_HEIGHT - 0.02),
-      material: createFaceMaterial(createBusStopPanelTexture(), 0xeef3ee, 0),
+      material: createSignFaceMaterial(createBusStopPanelTexture(), 0xeef3ee, 0, THREE.DoubleSide),
       offset: PANEL_THICKNESS * 0.5 + FACE_OFFSET,
       height: PANEL_CENTER_Y,
     },
@@ -275,24 +255,15 @@ const FRAME_PARTS: ReadonlyArray<readonly [number, number, number, number, THREE
  * @returns インスタンスのメッシュ
  */
 function buildFaceInstances(stops: readonly BusStopPlacement[], face: SignFace): THREE.InstancedMesh {
-  const mesh = new THREE.InstancedMesh(face.geometry, face.material, stops.length * 2);
-  mesh.name = face.name;
-  const dummy = new THREE.Object3D();
-  const sides = stops.flatMap((stop) => [
-    { stop, angle: stop.poleAngle },
-    { stop, angle: stop.poleAngle + Math.PI },
-  ]);
-  for (const [i, { stop, angle }] of sides.entries()) {
-    const nx = Math.cos(angle);
-    const ny = Math.sin(angle);
-    dummy.position.set(stop.poleX + nx * face.offset, stop.poleZ + face.height, stop.poleY + ny * face.offset);
-    // ワールド座標の法線 (nx, ny) は Three.js では (nx, 0, ny)
-    dummy.rotation.set(0, Math.atan2(nx, ny), 0);
-    dummy.updateMatrix();
-    mesh.setMatrixAt(i, dummy.matrix);
-  }
-  mesh.computeBoundingSphere();
-  return mesh;
+  const places = stops.flatMap((stop) =>
+    [stop.poleAngle, stop.poleAngle + Math.PI].map((angle) => ({
+      x: stop.poleX + Math.cos(angle) * face.offset,
+      y: stop.poleY + Math.sin(angle) * face.offset,
+      z: stop.poleZ + face.height,
+      angle,
+    })),
+  );
+  return buildSignFaceMesh(face.name, face.geometry, face.material, places);
 }
 
 /**

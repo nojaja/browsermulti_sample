@@ -1,8 +1,7 @@
 import * as THREE from 'three';
-import type { DualWaterCellDescriptor, RetainingWallDescriptor } from '../domain/index';
-import { resolveDualGridShoreSegments } from '../domain/placement/dualGridWater';
+import type { DualWaterCellDescriptor } from '../domain/index';
 import type { RiverStrip } from '../domain/water/riverSurface';
-import { type BuildingAtlasMeta, buildRetainingWallsMesh, type WindUniform } from './ProceduralMeshBuilder';
+import type { WindUniform } from './ProceduralMeshBuilder';
 
 /**
  * Dual-Grid 水域の描画（env_water_grass_and_emergency_vfx_spec §3・§4）
@@ -15,13 +14,9 @@ import { type BuildingAtlasMeta, buildRetainingWallsMesh, type WindUniform } fro
 /** 岸・水底レイヤーと水面レイヤーの地形からの高さ [m] */
 const BED_OFFSET_METERS = 0.04;
 const WATER_OFFSET_METERS = 0.07;
-/** 護岸擁壁の水面からの立ち上がり [m] と根元の水側への張り出し [m] */
-const WALL_HEIGHT_ABOVE_WATER = 0.35;
-const WALL_BATTER_METERS = 0.25;
-
 /** dualGridWaterSdf の GLSL 版（負 = 水、半セル = 1、[-1, 1] にクランプ） */
 export const DUAL_GRID_SDF_GLSL = `
-float dualGridBit(float mask, float bit) { return mod(floor(mask / bit), 2.0); }
+float dualGridBit(float mask, float bit) { return mod(floor(floor(mask + 0.5) / bit), 2.0); }
 float dualGridSdf(vec2 p, float mask) {
   float m = floor(mask + 0.5);
   if (m < 0.5) return 1.0;
@@ -57,61 +52,36 @@ float dualGridSdf(vec2 p, float mask) {
   }
   return clamp(d, -1.0, 1.0);
 }
-// p が属する四分区画の隅が陸か（その区画は公園・広場パッドが覆う）
-bool dualGridLandQuadrant(vec2 p, float mask) {
-  float bit = p.x < 0.0 ? (p.y < 0.0 ? 1.0 : 4.0) : (p.y < 0.0 ? 2.0 : 8.0);
-  return dualGridBit(floor(mask + 0.5), bit) < 0.5;
-}
 `;
 
-/** 頂点シェーダ: セル内座標・マスク・陸色・岸の種別・ワールド XZ を渡す */
+/** 頂点シェーダ: セル内座標・マスク・ワールド XZ を渡す */
 const VERTEX_HEADER = `
 attribute vec2 aCell;
 attribute float aMask;
-attribute vec3 aLandColor;
-attribute float aShoreKind;
 varying vec2 vCell;
 varying float vMask;
-varying vec3 vLandColor;
-varying float vShoreKind;
 varying vec2 vWaterXZ;
 `;
 const VERTEX_BODY = `#include <begin_vertex>
 vCell = aCell;
 vMask = aMask;
-vLandColor = aLandColor;
-vShoreKind = aShoreKind;
 vWaterXZ = (modelMatrix * vec4(transformed, 1.0)).xz;
 `;
 const FRAGMENT_HEADER = `
 uniform float uWaterTime;
 varying vec2 vCell;
 varying float vMask;
-varying vec3 vLandColor;
-varying float vShoreKind;
 varying vec2 vWaterXZ;
 ${DUAL_GRID_SDF_GLSL}
 `;
 
-/** 岸・水底レイヤー: 水底（深いほど暗い）→ 岸の帯（公園 = 湿った土、広場 = 縁石）→ 陸色。陸の四分区画の外側はパッドに任せる */
+/** 水底レイヤー: 深いほど暗い。陸側は種別ごとの地面（GroundEdgeMesh.ts）に任せる */
 const BED_COLOR_FRAGMENT = `#include <color_fragment>
 {
   float sdf = dualGridSdf(vCell, vMask);
-  float band = 0.22;
-  vec3 col;
-  if (sdf < 0.0) {
-    float depth = clamp(-sdf, 0.0, 1.0);
-    col = mix(vec3(0.42, 0.38, 0.27), vec3(0.04, 0.12, 0.19), smoothstep(0.0, 0.75, depth));
-  } else if (sdf < band) {
-    float k = sdf / band;
-    vec3 wet = vShoreKind > 0.5 ? vec3(0.5, 0.53, 0.57) : vec3(0.3, 0.24, 0.15);
-    vec3 dry = vShoreKind > 0.5 ? vec3(0.8, 0.82, 0.85) : vec3(0.55, 0.47, 0.3);
-    col = mix(wet, mix(dry, vLandColor, smoothstep(0.55, 1.0, k)), k);
-  } else {
-    if (dualGridLandQuadrant(vCell, vMask)) discard;
-    col = vLandColor;
-  }
-  diffuseColor.rgb = col;
+  if (sdf > 0.03) discard;
+  float depth = clamp(-sdf, 0.0, 1.0);
+  diffuseColor.rgb = mix(vec3(0.42, 0.38, 0.27), vec3(0.04, 0.12, 0.19), smoothstep(0.0, 0.75, depth));
 }
 `;
 
@@ -199,9 +169,6 @@ interface WaterQuad {
   /** 各隅のセル内座標 */
   cells: ReadonlyArray<readonly [number, number]>;
   mask: number;
-  landColorHex: number;
-  /** 岸の種別（1 = 縁石、0 = 湿った土） */
-  shore: number;
 }
 
 /** 表示格子セルの隅のセル内座標 */
@@ -226,8 +193,6 @@ function buildCellQuadGeometry(cells: DualWaterCellDescriptor[], offset: number)
         corners: CELL_CORNERS.map(([u, v], k) => [c.cx + u * h, c.zCorners[k] + offset, c.cy + v * h]),
         cells: CELL_CORNERS,
         mask: c.mask,
-        landColorHex: c.landColorHex,
-        shore: c.mode === 'plaza_wall' ? 1 : 0,
       };
     }),
   );
@@ -261,8 +226,6 @@ function buildRiverGeometry(strips: readonly RiverStrip[], offset: number): THRE
         corners: half.map(([x, y]) => [x, waterZ + offset, y]),
         cells: RIVER_CORNERS,
         mask: RIVER_MASK,
-        landColorHex: 0,
-        shore: 1,
       })),
     ),
   );
@@ -279,20 +242,14 @@ function buildWaterQuadGeometry(quads: readonly WaterQuad[]): THREE.BufferGeomet
   const normal = new Float32Array(n * 12);
   const cell = new Float32Array(n * 8);
   const mask = new Float32Array(n * 4);
-  const land = new Float32Array(n * 12);
-  const shore = new Float32Array(n * 4);
   const index: number[] = [];
-  const c3 = new THREE.Color();
   quads.forEach((q, i) => {
-    c3.setHex(q.landColorHex);
     q.corners.forEach((corner, k) => {
       const vi = i * 4 + k;
       pos.set(corner, vi * 3);
       normal.set([0, 1, 0], vi * 3);
       cell.set(q.cells[k], vi * 2);
       mask[vi] = q.mask;
-      land.set([c3.r, c3.g, c3.b], vi * 3);
-      shore[vi] = q.shore;
     });
     const b = i * 4;
     // NW → SW → SE、NW → SE → NE（上向き法線）
@@ -303,63 +260,27 @@ function buildWaterQuadGeometry(quads: readonly WaterQuad[]): THREE.BufferGeomet
   geo.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
   geo.setAttribute('aCell', new THREE.BufferAttribute(cell, 2));
   geo.setAttribute('aMask', new THREE.BufferAttribute(mask, 1));
-  geo.setAttribute('aLandColor', new THREE.BufferAttribute(land, 3));
-  geo.setAttribute('aShoreKind', new THREE.BufferAttribute(shore, 1));
   geo.setIndex(index);
   geo.computeBoundingSphere();
   return geo;
 }
 
 /**
- * 広場側の岸線に沿って水面から立ち上げる護岸擁壁の記述子
- * @param cells セル記述子
- * @returns 擁壁記述子
- */
-export function collectShoreWalls(cells: DualWaterCellDescriptor[]): RetainingWallDescriptor[] {
-  const walls: RetainingWallDescriptor[] = [];
-  for (const c of cells) {
-    if (c.mode !== 'plaza_wall' || c.mask === 15) continue;
-    const h = c.size * 0.5;
-    const zWater = (c.zCorners[0] + c.zCorners[1] + c.zCorners[2] + c.zCorners[3]) / 4 + WATER_OFFSET_METERS;
-    for (const s of resolveDualGridShoreSegments(c.mask)) {
-      walls.push({
-        x0: c.cx + s.x0 * h,
-        y0: c.cy + s.y0 * h,
-        x1: c.cx + s.x1 * h,
-        y1: c.cy + s.y1 * h,
-        zBottom: zWater - 0.04,
-        zTop: zWater + WALL_HEIGHT_ABOVE_WATER,
-        batterX: s.nx * WALL_BATTER_METERS,
-        batterY: s.ny * WALL_BATTER_METERS,
-      });
-    }
-  }
-  return walls;
-}
-
-/**
- * Dual-Grid 水域の岸・水底メッシュ、水面メッシュ、護岸擁壁メッシュを生成する
+ * Dual-Grid 水域の水底メッシュと水面メッシュを生成する（陸側と岸の縁は GroundEdgeMesh.ts）
  * @param cells 表示格子セル（マスク 1〜15）
- * @param meta 建物アトラスメタデータ（擁壁の UV 用）
- * @param atlasTex 建物アトラステクスチャ
  * @param timeUniform 水面アニメーション用の共有時間 uniform（草の風と共有）
  * @returns 各メッシュ（セル 0 件時は null）
  */
 export function buildDualGridWaterMeshes(
   cells: DualWaterCellDescriptor[],
-  meta: BuildingAtlasMeta | null,
-  atlasTex: THREE.Texture | null,
   timeUniform: WindUniform | null,
-): { bedMesh: THREE.Mesh | null; waterMesh: THREE.Mesh | null; wallMesh: THREE.Mesh | null } {
-  if (cells.length === 0) return { bedMesh: null, waterMesh: null, wallMesh: null };
-  const layers = createWaterLayers(
+): { bedMesh: THREE.Mesh | null; waterMesh: THREE.Mesh | null } {
+  if (cells.length === 0) return { bedMesh: null, waterMesh: null };
+  return createWaterLayers(
     buildCellQuadGeometry(cells, BED_OFFSET_METERS),
     buildCellQuadGeometry(cells, WATER_OFFSET_METERS),
     timeUniform,
   );
-  const walls = collectShoreWalls(cells);
-  const wallMesh = walls.length > 0 ? buildRetainingWallsMesh(walls, meta, atlasTex) : null;
-  return { ...layers, wallMesh };
 }
 
 /**

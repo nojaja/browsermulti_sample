@@ -80,11 +80,13 @@ interface TerrainTriangle {
  * @param surface 地形表面
  * @param sx サブ区画の列
  * @param sy サブ区画の行
- * @returns 地形三角形
+ * @param above 四隅がすべてこれ以下のサブ区画は省く
+ * @returns 地形三角形（省いたときは空）
  */
-function subQuadTriangles(surface: TerrainSurface, sx: number, sy: number): TerrainTriangle[] {
+function subQuadTriangles(surface: TerrainSurface, sx: number, sy: number, above: number): TerrainTriangle[] {
   const s = SUB_CELL_METERS;
   const [nw, ne, sw, se] = surface.subQuadCorners(sx, sy);
+  if (Math.max(nw, ne, sw, se) <= above) return [];
   const x0 = sx * s;
   const y0 = sy * s;
   const x1 = x0 + s;
@@ -151,8 +153,17 @@ function emitClipped(tri: Vec2[], t: TerrainTriangle, offset: number, out: numbe
  * @param c 頂点 C
  * @param offset 地形からの高さ
  * @param out 出力先
+ * @param above これより高い所のあるサブ区画だけを積む（突き抜けを調べるとき用。省略時はすべて積む）
  */
-export function drapeTriangle(surface: TerrainSurface, a: Vec2, b: Vec2, c: Vec2, offset: number, out: number[]): void {
+export function drapeTriangle(
+  surface: TerrainSurface,
+  a: Vec2,
+  b: Vec2,
+  c: Vec2,
+  offset: number,
+  out: number[],
+  above = -Infinity,
+): void {
   const tri: Vec2[] = [a, b, c];
   if (Math.abs(signedArea(tri)) < MIN_AREA) return;
   const { gx0, gx1, gy0, gy1 } = cellRangeOf(pointsBounds(tri), SUB_CELL_METERS);
@@ -164,7 +175,7 @@ export function drapeTriangle(surface: TerrainSurface, a: Vec2, b: Vec2, c: Vec2
   }
   for (let sy = gy0; sy <= gy1; sy++) {
     for (let sx = gx0; sx <= gx1; sx++) {
-      for (const t of subQuadTriangles(surface, sx, sy)) emitClipped(tri, t, offset, out);
+      for (const t of subQuadTriangles(surface, sx, sy, above)) emitClipped(tri, t, offset, out);
     }
   }
 }

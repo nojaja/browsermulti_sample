@@ -99,6 +99,7 @@ export function renderMetaInfoPanel(
     `</div>` +
     `<label>ワールドシード (seed):</label><input id="meta-spec-seed" type="number" value="${spec.seed}" style="${FIELD_INPUT}width:160px;" />` +
     `<label>環状鉄道 (hasCircularTrain):</label><input id="meta-spec-train" type="checkbox"${spec.hasCircularTrain ? ' checked' : ''} style="width:18px;height:18px;" />` +
+    `<label>公園・緑地が並ぶ所を森にする:</label><input id="meta-spec-forest" type="checkbox"${spec.forestParks ? ' checked' : ''} style="width:18px;height:18px;" />` +
     `</div></div>` +
     `<div style="${CARD_STYLE}">` +
     `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">` +
@@ -139,6 +140,7 @@ function bindMetaInputs(container: HTMLElement, layerCtrl: EditorLayerController
   bindSpec('meta-spec-cx', (input) => ({ chunksX: Number(input.value) }));
   bindSpec('meta-spec-cy', (input) => ({ chunksY: Number(input.value) }));
   bindSpec('meta-spec-seed', (input) => ({ seed: Number(input.value) }));
+  bindSpec('meta-spec-forest', (input) => ({ forestParks: input.checked }));
   bindSpec('meta-spec-train', (input) => ({ hasCircularTrain: input.checked }));
 }
 

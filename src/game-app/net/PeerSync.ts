@@ -228,18 +228,20 @@ function appendVehicleSnapshots(world: WorldState, list: SnapshotEntity[]): void
  * 弾丸エンティティのスナップショット構築
  * ワールド内の全プロジェクタイルをバイナリスナップショット配列へ追加する。
  * buildHostSnapshotEntitiesの認知的複雑度を下げ、種別ごとの変換を分離するために実装。
+ * ゲストは真下の地面を基準に描くので、高架の上の弾は床版の高さを足して送る。
  * @param world ワールド状態
  * @param list 出力先スナップショット配列
  */
 function appendProjectileSnapshots(world: WorldState, list: SnapshotEntity[]): void {
   for (const prj of world.projectiles) {
     const weaponIdx = Math.max(0, WEAPON_IDS.indexOf(prj.weaponId));
+    const lift = prj.deckZ === undefined ? 0 : prj.deckZ - world.getGroundElevationAt(prj.x, prj.y);
     list.push({
       numericId: getProjectileNumericId(prj),
       kind: 2,
       x: prj.x,
       y: prj.y,
-      z: prj.z ?? 0.9,
+      z: (prj.z ?? 0.9) + lift,
       angle: Math.atan2(prj.vy, prj.vx),
       vx: prj.vx,
       vy: prj.vy,
@@ -672,8 +674,22 @@ export interface SyncedVehicleMission {
   /** 目的地マーカーの枠（古いリプレイには無い） */
   marker?: VehicleMissionState['marker'];
   phase: VehicleMissionState['phase'];
-  /** バスに乗っている人数（目的地マーカーの色分けに使う。バス以外は無い） */
+  /** バスに乗っている人数（目的地マーカーの色分けと表示に使う。バス以外は無い） */
   onboardPassengerCount?: number;
+  /** バスの乗客の定員（バス以外は無い） */
+  passengerCapacity?: number;
+  /** バスの乗車マーカーを置く停留所 */
+  pickupStop?: VehicleMissionState['pickupStop'];
+  /** 目的地が無い（バスの乗車マーカーだけを出している）ときだけ false */
+  hasDestination?: boolean;
+}
+
+/** 車外から見えるオープン車両（電動キックボード等）を運転している NPC の、外見を決める情報 */
+export interface SyncedOpenRider {
+  vehicleId: string;
+  role: NpcPedestrian['role'];
+  /** 歩行者の同期と同じ数値 ID（乗車中と降車後で同じ色違いになる） */
+  numericId: number;
 }
 
 export interface WorldSyncPayload {
@@ -688,6 +704,8 @@ export interface WorldSyncPayload {
   hazards?: HazardEntity[];
   /** 目的地が確定しているアクティブな車両ミッション一覧（無ければ省略） */
   activeMissions?: SyncedVehicleMission[];
+  /** オープン車両を運転している NPC（いなければ省略） */
+  openRiders?: SyncedOpenRider[];
 }
 
 export interface VfxEventsPayload {
@@ -750,6 +768,7 @@ export function buildWorldSyncPayload(world: WorldState): WorldSyncPayload {
   const fireZones: FireZone[] = world.fireZones.map((fz) => ({ ...fz }));
   const hazards: HazardEntity[] = world.hazards.map((hz) => ({ ...hz }));
   const activeMissions = buildSyncedVehicleMissions(world);
+  const openRiders = buildSyncedOpenRiders(world);
 
   return {
     players,
@@ -761,6 +780,7 @@ export function buildWorldSyncPayload(world: WorldState): WorldSyncPayload {
     fireZones,
     hazards,
     ...(activeMissions.length > 0 ? { activeMissions } : {}),
+    ...(openRiders.length > 0 ? { openRiders } : {}),
   };
 }
 
@@ -772,7 +792,7 @@ export function buildWorldSyncPayload(world: WorldState): WorldSyncPayload {
 function buildSyncedVehicleMissions(world: WorldState): SyncedVehicleMission[] {
   const out: SyncedVehicleMission[] = [];
   for (const m of world.vehicleMissions.activeMissions.values()) {
-    if (!m.hasDestination) continue;
+    if (!m.hasDestination && !m.pickupStop) continue;
     out.push({
       id: m.id,
       vehicleId: m.vehicleId,
@@ -787,9 +807,43 @@ function buildSyncedVehicleMissions(world: WorldState): SyncedVehicleMission[] {
       marker: m.marker,
       phase: m.phase,
       onboardPassengerCount: m.onboardPassengerCount,
+      passengerCapacity: m.passengerCapacity,
+      pickupStop: m.pickupStop,
+      ...(m.hasDestination ? {} : { hasDestination: false }),
     });
   }
   return out;
+}
+
+/**
+ * オープン車両を運転している NPC の外見の情報を同期用配列へ抽出する
+ * @param world ホスト側のワールド状態
+ * @returns 同期用の一覧
+ */
+function buildSyncedOpenRiders(world: WorldState): SyncedOpenRider[] {
+  const out: SyncedOpenRider[] = [];
+  for (const v of world.vehicles.values()) {
+    if (!v.spec.openRider || !v.npcDriver) continue;
+    out.push({ vehicleId: v.id, role: v.npcDriver.role, numericId: getPedNumericId(v.npcDriver) });
+  }
+  return out;
+}
+
+/**
+ * オープン車両を運転している NPC を、ゲスト側の車両へ反映する（降りた後の歩行者と同じ ID にして、外見をそろえる）
+ * @param world ゲスト側のワールド状態
+ * @param riders 同期された NPC の一覧（いなければ undefined）
+ */
+function syncOpenRiders(world: WorldState, riders: SyncedOpenRider[] | undefined): void {
+  const byVehicle = new Map((riders ?? []).map((r) => [r.vehicleId, r]));
+  for (const v of world.vehicles.values()) {
+    const rider = byVehicle.get(v.id);
+    if (!rider) v.npcDriver = null;
+    else if (v.npcDriver?.numericId !== rider.numericId) {
+      const { role, numericId } = rider;
+      v.npcDriver = new NpcPedestrianActor({ id: `ped_${numericId}`, numericId, role, x: v.x, y: v.y });
+    }
+  }
 }
 
 /**
@@ -822,9 +876,11 @@ function syncVehicleMissions(world: WorldState, missions: SyncedVehicleMission[]
       npcId: null,
       phase: m.phase,
       onboardPassengerCount: m.onboardPassengerCount,
+      passengerCapacity: m.passengerCapacity,
+      pickupStop: m.pickupStop,
       phaseElapsedSec: 0,
       lockedHpRatio: null,
-      hasDestination: true,
+      hasDestination: m.hasDestination ?? true,
       avoidPlayerX: null,
       avoidPlayerY: null,
       checkpointsCleared: 0,
@@ -1012,6 +1068,7 @@ export function applyWorldSyncPayload(world: WorldState, payload: WorldSyncPaylo
   syncVehicleWeapons(world, payload.vehicleWeapons);
   syncVehicleDamage(world, payload.vehicleDamage);
   syncVehicleMissions(world, payload.activeMissions);
+  syncOpenRiders(world, payload.openRiders);
   applySyncedCombatants(world, payload.combatants);
 }
 

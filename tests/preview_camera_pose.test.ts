@@ -34,8 +34,8 @@ describe('プレビューの追跡カメラの状態（?pose=）', () => {
   });
 
   it.each([
-    ['walk', 20.8 / 1.7],
-    ['vehicle', 36 / 1.7],
+    ['walk', 20.8 / 1.5],
+    ['vehicle', 36 / 1.5],
     ['vmax', 64],
   ] as const)('%s ではゲーム本体と同じ高さ %d m へズームする（標準・航空写真）', (pose, height) => {
     for (const mode of ['classic', 'aerial'] as const) {
@@ -81,23 +81,22 @@ describe('プレビューの See-Through（ゲーム本体と同じ X-Ray）', (
     return { group, camera, mat };
   }
 
-  it('建物に隠れると遮蔽度が 1 へ上がり、頭の高さ（地面 + 0.8m）と画面位置を渡す', () => {
+  it('建物に隠れると遮蔽度が 1 へ上がり、頭の高さ（地面 + 0.8m）と見せる範囲を渡す', () => {
     const { group, camera, mat } = scene(true);
     const st = createPreviewSeeThrough();
     st.attach(group);
     expect(mat.customProgramCacheKey()).toContain('see-through');
-    for (let i = 0; i < 60; i++) st.update(camera, group, { x: 0, y: 0, z: 2 }, { w: 1280, h: 720 }, 1 / 60);
+    for (let i = 0; i < 60; i++) st.update(camera, group, { x: 0, y: 0, z: 2 }, 1 / 60);
     expect(st.uniforms.uOccludedFactor.value).toBeGreaterThan(0.95);
-    expect(st.uniforms.uPlayerHeadY.value).toBeCloseTo(2 + PREVIEW_HEAD_HEIGHT, 6);
-    expect(st.uniforms.uPlayerScreenPos.value.x).toBeCloseTo(0.5, 2);
-    expect(st.uniforms.uCutoutRadiusPx.value).toBeGreaterThan(0);
+    expect(st.uniforms.uPlayerHead.value.y).toBeCloseTo(2 + PREVIEW_HEAD_HEIGHT, 6);
+    expect(st.uniforms.uReachMeters.value).toBeGreaterThan(0);
   });
 
   it('遮るものが無ければ遮蔽度は 0 のまま', () => {
     const { group, camera } = scene(false);
     const st = createPreviewSeeThrough();
     st.attach(group);
-    for (let i = 0; i < 60; i++) st.update(camera, group, { x: 0, y: 0, z: 0 }, { w: 1280, h: 720 }, 1 / 60);
+    for (let i = 0; i < 60; i++) st.update(camera, group, { x: 0, y: 0, z: 0 }, 1 / 60);
     expect(st.uniforms.uOccludedFactor.value).toBeLessThan(0.01);
   });
 });

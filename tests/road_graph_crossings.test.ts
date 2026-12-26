@@ -103,6 +103,23 @@ describe('交差の検出', () => {
     expect([count(undefined, 0.4), count(0.4), count(undefined, 1), count(1)]).toEqual([1, 1, 0, 0]);
   });
 
+  it('高さの違う高架と、高速道路の連絡路どうしは交差しない', () => {
+    /**
+     * 同じ標高モードの 2 本の交差の数
+     * @param a 1 本目
+     * @param b 2 本目
+     * @returns 交差の数
+     */
+    const count = (a: Partial<MapEdge>, b: Partial<MapEdge>) => findEdgeCrossings(NODES, cross(a, b)).length;
+    const deck = { elevationMode: 'viaduct' } as const;
+    const ramp = { elevationMode: 'ramp' } as const;
+    expect(count(deck, { ...deck, viaductHeightMeters: 10 })).toBe(1);
+    expect(count(deck, { ...deck, viaductHeightMeters: 20 })).toBe(0);
+    expect(count(ramp, ramp)).toBe(1);
+    expect(count({ ...ramp, roadClass: 'expressway' }, ramp)).toBe(0);
+    expect(count(ramp, { ...ramp, roadClass: 'expressway' })).toBe(0);
+  });
+
   it('組み合わせの条件を渡したときは、種類や高さの違いより優先する', () => {
     const edges = cross({}, { kind: 'rail', elevationMode: 'viaduct' });
     expect(findEdgeCrossings(NODES, edges)).toEqual([]);

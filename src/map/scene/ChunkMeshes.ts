@@ -4,8 +4,9 @@
 import * as THREE from 'three';
 import { sleeperColors } from '../RailFinish';
 import { markSidewalkEdges, splitColoredTrianglesByChunk } from '../RoadSurfaceLayers';
+import type { SeeThroughKind } from '../SeeThroughShader';
 import type { GroundHeightFn } from '../WorldShadowBuilder';
-import type { V3ChunkRenderEntry } from './SceneTypes';
+import type { PopulateV3SceneOptions, V3ChunkRenderEntry } from './SceneTypes';
 
 /**
  * チャンクバケット辞書またはエントリ辞書から (cx, cy) のレンダリングエントリを取得・作成する
@@ -179,6 +180,7 @@ export function addTerrainChunkMesh(
   const terrainMesh = new THREE.Mesh(tGeo, material);
   terrainMesh.name = 'terrainMesh';
   terrainMesh.userData.noOcclusion = true;
+  markSeeThroughKind(terrainMesh, 'ground');
   terrainMesh.userData.v3TerrainOrEnv = true;
   ensureChunkEntry(chunkEntries, worldGroup, cx, cy).group.add(terrainMesh);
 }
@@ -220,12 +222,14 @@ export function addChunkedTriangleMesh(
  * @param verts 三角形頂点列 ([x, y, z, ...])
  * @param groundAt 地面高さ取得関数
  * @param minElevatedHeight 高架とみなす地面からの最小高さ [m]
+ * @param onGround 三角形ごとに、地上の道路の路面なら 1（急斜面で高く離れても高架にしない）
  * @returns 地上・スロープ頂点列と高架頂点列
  */
 export function splitRoadTrianglesByElevation(
   verts: Float32Array,
   groundAt: GroundHeightFn,
   minElevatedHeight: number,
+  onGround?: Uint8Array,
 ): { ground: Float32Array; elevated: Float32Array } {
   const ground: number[] = [];
   const elevated: number[] = [];
@@ -233,7 +237,8 @@ export function splitRoadTrianglesByElevation(
     const cx = (verts[i] + verts[i + 3] + verts[i + 6]) / 3;
     const cy = (verts[i + 1] + verts[i + 4] + verts[i + 7]) / 3;
     const cz = (verts[i + 2] + verts[i + 5] + verts[i + 8]) / 3;
-    const target = cy - groundAt(cx, cz) >= minElevatedHeight ? elevated : ground;
+    const isElevated = onGround?.[i / 9] !== 1 && cy - groundAt(cx, cz) >= minElevatedHeight;
+    const target = isElevated ? elevated : ground;
     for (let k = 0; k < 9; k++) target.push(verts[i + k]);
   }
   return { ground: new Float32Array(ground), elevated: new Float32Array(elevated) };
@@ -272,6 +277,18 @@ export const EMPTY_VERTICES = new Float32Array(0);
 const CHUNK_SIZE_METERS = 200;
 
 /**
+ * マップ全域から求め、チャンクの読み込みで使い回す物を作る範囲
+ *
+ * 逐次読込では、後から読み込むチャンクで作り直せないので、最初に全域分を作って待機へ回す。
+ * これを通さずに `chunkKeysFilter` で絞ると、ゲーム本体でだけ、後から読み込んだチャンクの物が欠ける。
+ * @param options 構築する範囲の指定
+ * @returns 作るチャンク（undefined なら全域）
+ */
+export function reusableChunkFilter(options: PopulateV3SceneOptions): Set<string> | undefined {
+  return options.enableStreamCache ? undefined : options.chunkKeysFilter;
+}
+
+/**
  * ワールド座標をチャンクインデックスへ変換する
  * @param coord ワールド座標 (m)
  * @returns チャンクインデックス
@@ -288,6 +305,26 @@ export function toChunkIdx(coord: number): number {
 export function markNoOcclusion<T extends THREE.Object3D | null>(obj: T): T {
   if (obj) obj.userData.noOcclusion = true;
   return obj;
+}
+
+/**
+ * 透かしの面の種類を付けて返す（graphics_shadow_and_occlusion §2.3）
+ * @param obj 対象オブジェクト
+ * @param kind 面の種類
+ * @returns 同じオブジェクト（null の場合は null）
+ */
+export function markSeeThroughKind<T extends THREE.Object3D | null>(obj: T, kind: SeeThroughKind): T {
+  if (obj) obj.userData.seeThroughKind = kind;
+  return obj;
+}
+
+/**
+ * 地面に貼り付く物として、遮蔽の判定から外し、坂道や段差で消えないようにする
+ * @param obj 対象オブジェクト
+ * @returns 同じオブジェクト（null の場合は null）
+ */
+export function markGround<T extends THREE.Object3D | null>(obj: T): T {
+  return markSeeThroughKind(markNoOcclusion(obj), 'ground');
 }
 
 /**

@@ -1,5 +1,8 @@
+import { vectorLength } from '../../../domain/math/scalar';
+import { findLowerBoundX } from '../../../domain/math/sortedSearch';
 import { type LaneNetwork, type LanePath, lanePointAt } from '../../../domain/road/laneNetwork';
 import { VEHICLES } from '../constants';
+import { isOtherLevel } from '../systems/vehicle/VehicleLevels';
 import type { VehicleActor } from '../WorldTypes';
 
 /**
@@ -18,7 +21,7 @@ const YIELD_STOP_MARGIN = 0.5;
 const YIELD_DECEL = 9;
 /** 交差予定点（接続路長に対する比率） */
 const CROSS_POINT_RATIO = 0.55;
-/** 対向直進車を探索する最大半径 [m] */
+/** 対向直進車を探索する、交差予定点からの X・Y それぞれの範囲 [m]（前方 30m・横 12m の範囲を必ず含む） */
 const ONCOMING_SCAN_RADIUS = 34;
 /** 対向向きとみなす角度差の余弦（±40°） */
 const ONCOMING_COS_MIN = Math.cos((40 * Math.PI) / 180);
@@ -29,8 +32,7 @@ const ONCOMING_MAX_LATERAL = 12;
 /** 交差点直前・内部の通過中とみなす距離 [m] と最低速度 [m/s] */
 const IN_JUNCTION_ALONG = 6;
 const IN_JUNCTION_MIN_SPEED = 0.2;
-/** 接近中とみなす最低速度 [m/s] と到達予測時間の上限 [s] */
-const APPROACHING_MIN_SPEED = 0.5;
+/** 接近中とみなす到達予測時間の上限 [s] */
 const APPROACHING_MAX_TTC = 4.0;
 
 /**
@@ -75,10 +77,11 @@ function isPriorityOncomingCandidate(
   crossY: number,
   oncomingHeading: number,
 ): boolean {
-  if (other.id === self.id || other.exploded) return false;
+  if (other.id === self.id || other.exploded || isOtherLevel(self.z, other.z)) return false;
   const dx = crossX - other.x;
   const dy = crossY - other.y;
-  if (dx * dx + dy * dy > ONCOMING_SCAN_RADIUS * ONCOMING_SCAN_RADIUS) return false;
+  // X は呼び出し側で絞り済み。Y も離れていれば、三角関数を使う前に外す
+  if (Math.abs(dy) > ONCOMING_SCAN_RADIUS) return false;
   if (Math.cos(other.angle - oncomingHeading) < ONCOMING_COS_MIN) return false;
   if (isTurningRightAtNode(other, net, nodeId)) return false;
 
@@ -89,9 +92,9 @@ function isPriorityOncomingCandidate(
   const lateral = Math.abs(-dx * oy + dy * ox);
   if (lateral > ONCOMING_MAX_LATERAL) return false;
 
-  const spd = Math.hypot(other.vx, other.vy);
+  const spd = vectorLength(other.vx, other.vy);
   if (along <= IN_JUNCTION_ALONG) return spd >= IN_JUNCTION_MIN_SPEED;
-  return spd >= APPROACHING_MIN_SPEED && along / spd <= APPROACHING_MAX_TTC;
+  return along / spd <= APPROACHING_MAX_TTC;
 }
 
 /**
@@ -116,14 +119,7 @@ function hasPriorityOncomingSorted(
 ): boolean {
   const minX = crossX - ONCOMING_SCAN_RADIUS;
   const maxX = crossX + ONCOMING_SCAN_RADIUS;
-  let lo = 0;
-  let hi = sorted.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    if (sorted[mid].x < minX) lo = mid + 1;
-    else hi = mid;
-  }
-  for (let i = lo; i < sorted.length && sorted[i].x <= maxX; i++) {
+  for (let i = findLowerBoundX(sorted, minX); i < sorted.length && sorted[i].x <= maxX; i++) {
     if (isPriorityOncomingCandidate(self, sorted[i], net, nodeId, crossX, crossY, oncomingHeading)) return true;
   }
   return false;

@@ -6,6 +6,7 @@
   },
   "spec": {
     "name": "SWAT 装甲車",
+    "seats": 8,
     "maxSpeed": 34,
     "aiMaxSpeed": 42,
     "accel": 26,

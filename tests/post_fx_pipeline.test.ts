@@ -1,11 +1,19 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { buildColorGradeLut, COLOR_GRADE_LUT_SIZE, SHOCK_DURATION_SEC } from '../src/shared/PostFxGrade';
 import {
+  buildColorGradeLut,
+  COLOR_GRADE_LUT_SIZE,
+  SHOCK_DURATION_SEC,
+  shockImpulseAt,
+} from '../src/shared/PostFxGrade';
+import {
+  BLOOM_STRENGTH,
+  BLOOM_THRESHOLD,
   createPostFxPipeline,
   isPostFxSupported,
   PostFxPipeline,
   type PostFxRendererPort,
+  VIGNETTE_STRENGTH,
 } from '../src/shared/PostFxPipeline';
 
 type Call = { kind: 'target'; target: THREE.WebGLRenderTarget | null } | { kind: 'render'; scene: THREE.Object3D };
@@ -247,5 +255,271 @@ describe('PostFxPipeline（オフスクリーン描画 + ユーバーパス）',
       expect(uniform.value).toBe(used);
     }
     expect(m.getUberMaterial().fragmentShader).toContain('smoothstep(ZOOM_BLUR_CLEAR_RADIUS, 1.0, length(d) * SQRT2)');
+  });
+});
+
+/** 全画面パス 1 回分の描画の記録 */
+interface PassRecord {
+  target: THREE.WebGLRenderTarget | null;
+  material: THREE.ShaderMaterial;
+  source: THREE.Texture | null | undefined;
+  step: number[] | undefined;
+}
+
+/** 全画面パスごとに、その時点のマテリアルと uniform を控える描画器の代役 */
+class PassRecorder extends FakeRenderer {
+  readonly passes: PassRecord[] = [];
+  readonly compiledMaterials: THREE.Material[] = [];
+
+  /** Bloom の描画先を作れる代役にする */
+  constructor() {
+    super(['EXT_color_buffer_float']);
+  }
+
+  /** @param scene 描画するシーン */
+  override render(scene: THREE.Object3D): void {
+    super.render(scene);
+    const quad = scene.children[0] as THREE.Mesh | undefined;
+    if (!quad) return;
+    const material = quad.material as THREE.ShaderMaterial;
+    this.passes.push({
+      target: this.getRenderTarget(),
+      material,
+      source: material.uniforms.tSrc?.value,
+      step: (material.uniforms.uStep?.value as THREE.Vector2 | undefined)?.toArray(),
+    });
+  }
+
+  /** @param scene コンパイルするシーン */
+  override compile(scene?: THREE.Object3D): void {
+    super.compile();
+    const quad = scene?.children[0] as THREE.Mesh | undefined;
+    if (quad) this.compiledMaterials.push(quad.material as THREE.Material);
+  }
+}
+
+/**
+ * 1 フレーム描いて全画面パスの記録を返す
+ * @param bloom Bloom を使うか
+ * @returns パイプラインと描画器
+ */
+function renderOnce(bloom: boolean): { fx: PostFxPipeline; r: PassRecorder } {
+  const r = new PassRecorder();
+  const fx = createPostFxPipeline(r, { enabled: true, bloom }, 'noon')!;
+  fx.render(new THREE.Scene(), new THREE.PerspectiveCamera());
+  return { fx, r };
+}
+
+describe('PostFxPipeline のパスごとの設定', () => {
+  it('Bloom は輝度抽出 → 横ぼかし → 縦ぼかしの順に 1/4 の描画先を行き来し、結果をユーバーパスへ渡す', () => {
+    const { fx, r } = renderOnce(true);
+    const [bright, blurX, blurY, uber] = r.passes;
+    expect(r.passes).toHaveLength(4);
+    expect(bright.source).toBe(fx.getSceneTarget().texture);
+    expect(blurX.source).toBe(bright.target!.texture);
+    expect(blurX.step).toEqual([1 / 200, 0]);
+    expect(blurY.source).toBe(blurX.target!.texture);
+    expect(blurY.step).toEqual([0, 1 / 150]);
+    expect(blurY.target).toBe(bright.target);
+    expect(blurX.target).not.toBe(bright.target);
+    expect(blurY.material).toBe(blurX.material);
+    expect(uber.target).toBeNull();
+    expect(uber.material).toBe(fx.getUberMaterial());
+    expect(uber.material.uniforms.tBloom.value).toBe(bright.target!.texture);
+    for (const { target } of [bright, blurX]) {
+      expect([target!.width, target!.height]).toEqual([200, 150]);
+      expect([target!.depthBuffer, target!.stencilBuffer]).toEqual([false, false]);
+    }
+  });
+
+  it('輝度抽出のしきい値と標本の間隔は、シーンの描画先の画素に合わせる', () => {
+    const { uSrcTexel, uThreshold, uKnee } = renderOnce(true).r.passes[0].material.uniforms;
+    expect(uSrcTexel.value.toArray()).toEqual([1 / 800, 1 / 600]);
+    expect(uThreshold.value).toBe(BLOOM_THRESHOLD);
+    expect(uKnee.value).toBe(0.08);
+  });
+
+  it('どのパスも頂点・色を出力し、深度とトーンマッピングを使わない', () => {
+    for (const { material } of renderOnce(true).r.passes) {
+      expect(material.vertexShader).toContain('gl_Position = vec4(position.xy, 0.0, 1.0);');
+      expect(material.fragmentShader).toContain('gl_FragColor');
+      expect([material.depthTest, material.depthWrite, material.toneMapped]).toEqual([false, false, false]);
+    }
+  });
+
+  it('ユーバーパスの uniform の初期値', () => {
+    const { fx } = renderOnce(false);
+    const u = fx.getUberMaterial().uniforms;
+    expect(u.tScene.value).toBe(fx.getSceneTarget().texture);
+    expect(u.tBloom.value).toBeNull();
+    expect(u.uTexel.value.toArray()).toEqual([1 / 800, 1 / 600]);
+    expect(u.uAspect.value).toBeCloseTo(4 / 3, 9);
+    expect(u.uShock.value.toArray()).toEqual([0.5, 0.5, 0, 0]);
+    expect(u.uVignette.value).toBe(VIGNETTE_STRENGTH);
+    expect(u.uLutSize.value).toBe(COLOR_GRADE_LUT_SIZE);
+    expect(u.uBloomStrength.value).toBe(BLOOM_STRENGTH);
+    expect(fx.getUberMaterial().defines).toEqual({ FXAA: '' });
+    expect(renderOnce(true).fx.getUberMaterial().defines).toEqual({ FXAA: '', BLOOM: '' });
+    expect(fx.getBloomTargetSize()).toEqual({ width: 0, height: 0 });
+  });
+
+  it('描画先と LUT は線形補間で、ミップマップを作らない', () => {
+    const { fx } = renderOnce(false);
+    const lut = fx.getUberMaterial().uniforms.tLut.value as THREE.DataTexture;
+    for (const t of [lut, fx.getSceneTarget().texture]) {
+      expect([t.minFilter, t.magFilter, t.generateMipmaps]).toEqual([THREE.LinearFilter, THREE.LinearFilter, false]);
+    }
+    expect(lut.version).toBe(1);
+    expect(Array.from(lut.image.data)).toEqual(Array.from(buildColorGradeLut('noon')));
+  });
+
+  it('全画面の三角形は視錐台カリングを受けず、画面全体を覆う', () => {
+    const { r } = renderOnce(false);
+    const last = r.calls.at(-1) as { scene: THREE.Object3D };
+    const quad = last.scene.children[0] as THREE.Mesh;
+    expect(quad.frustumCulled).toBe(false);
+    expect(Array.from(quad.geometry.getAttribute('position').array)).toEqual([-1, -1, 0, 3, -1, 0, -1, 3, 0]);
+  });
+
+  it('描画バッファの大きさが 0 や端数でも、描画先は 1 画素以上の整数になる', () => {
+    const r = new PassRecorder();
+    r.size.set(0, 0);
+    const fx = new PostFxPipeline(r, { bloom: true }, 'noon');
+    expect([fx.getSceneTarget().width, fx.getSceneTarget().height]).toEqual([1, 1]);
+    expect(fx.getBloomTargetSize()).toEqual({ width: 1, height: 1 });
+    r.size.set(1283.7, 721.2);
+    fx.setSize();
+    expect([fx.getSceneTarget().width, fx.getSceneTarget().height]).toEqual([1283, 721]);
+    expect(fx.getBloomTargetSize()).toEqual({ width: 320, height: 180 });
+  });
+
+  it('warmUp は輝度抽出・ぼかし・ユーバーパスを、使うときと同じ描画先でコンパイルする', () => {
+    const { fx, r } = renderOnce(true);
+    const [bright, blur] = r.passes;
+    fx.warmUp(() => undefined);
+    expect(r.compiledMaterials).toEqual([bright.material, blur.material, fx.getUberMaterial()]);
+    expect(r.compiledTargets).toEqual([bright.target, bright.target, null]);
+
+    const plain = renderOnce(false);
+    plain.fx.warmUp(() => undefined);
+    expect(plain.r.compiledMaterials).toEqual([plain.fx.getUberMaterial()]);
+  });
+
+  it('dispose は描画先・マテリアル・LUT・形状をすべて解放する', () => {
+    const { fx, r } = renderOnce(true);
+    const quad = (r.calls.at(-1) as { scene: THREE.Object3D }).scene.children[0] as THREE.Mesh;
+    const resources = [
+      ...r.passes.map((p) => p.material),
+      r.passes[0].target!,
+      r.passes[1].target!,
+      fx.getSceneTarget(),
+      fx.getUberMaterial().uniforms.tLut.value as THREE.DataTexture,
+      quad.geometry,
+    ];
+    const disposed = new Set<unknown>();
+    for (const res of new Set(resources)) {
+      (res as THREE.EventDispatcher<{ dispose: object }>).addEventListener('dispose', () => disposed.add(res));
+    }
+    fx.dispose();
+    expect(disposed.size).toBe(new Set(resources).size);
+    expect(() => renderOnce(false).fx.dispose()).not.toThrow();
+  });
+});
+
+describe('PostFxPipeline の時間帯と衝撃の細かい規則', () => {
+  /**
+   * LUT のテクスチャ
+   * @param fx パイプライン
+   * @returns テクスチャ
+   */
+  function lutOf(fx: PostFxPipeline): THREE.DataTexture {
+    return fx.getUberMaterial().uniforms.tLut.value as THREE.DataTexture;
+  }
+
+  /**
+   * 真上から (10, 20) を見下ろすカメラ
+   * @returns カメラ
+   */
+  function topCamera(): THREE.PerspectiveCamera {
+    const cam = new THREE.PerspectiveCamera(50, 4 / 3, 1, 1000);
+    cam.position.set(10, 100, 20);
+    cam.up.set(0, 0, -1);
+    cam.lookAt(10, 0, 20);
+    cam.updateMatrixWorld(true);
+    return cam;
+  }
+
+  it('割合が 0 なら前の時間帯、1 なら次の時間帯と同じとみなし、時間帯の組が変わっても書き換えない', () => {
+    const fx = new PostFxPipeline(fakeRenderer().r, { bloom: false }, 'noon');
+    fx.setDayBlend({ a: 'noon', b: 'night', t: 1 });
+    const { version } = lutOf(fx);
+    fx.setDayBlend({ a: 'night', b: 'noon', t: 0 });
+    expect(lutOf(fx).version).toBe(version);
+    fx.setDayBlend({ a: 'night', b: 'noon', t: 1 / 64 });
+    expect(lutOf(fx).version).toBe(version + 1);
+    fx.setDayBlend({ a: 'night', b: 'noon', t: 1.2 / 64 });
+    expect(lutOf(fx).version).toBe(version + 1);
+    fx.setDayBlend({ a: 'night', b: 'noon', t: 0.5 });
+    expect(lutOf(fx).version).toBe(version + 2);
+    fx.setDayBlend({ a: 'dusk', b: 'noon', t: 0.5 });
+    expect(lutOf(fx).version).toBe(version + 3);
+  });
+
+  it('割合は 0〜1 に収める', () => {
+    const fx = new PostFxPipeline(fakeRenderer().r, { bloom: false }, 'noon');
+    fx.setDayBlend({ a: 'noon', b: 'night', t: 5 });
+    expect(Array.from(lutOf(fx).image.data)).toEqual(Array.from(buildColorGradeLut('night')));
+    fx.setDayBlend({ a: 'noon', b: 'night', t: -5 });
+    expect(Array.from(lutOf(fx).image.data)).toEqual(Array.from(buildColorGradeLut('noon')));
+  });
+
+  it('時間帯を直接切り替えた後は、同じ補間でも書き直す', () => {
+    const fx = new PostFxPipeline(fakeRenderer().r, { bloom: false }, 'noon');
+    fx.setDayBlend({ a: 'noon', b: 'night', t: 1 });
+    fx.setTimeOfDay('noon');
+    expect(Array.from(lutOf(fx).image.data)).toEqual(Array.from(buildColorGradeLut('noon')));
+    fx.setDayBlend({ a: 'noon', b: 'night', t: 1 });
+    expect(Array.from(lutOf(fx).image.data)).toEqual(Array.from(buildColorGradeLut('night')));
+  });
+
+  it('衝撃の位置は、ワールドの X・Y・高さを画面の 0〜1 へ写す', () => {
+    const fx = new PostFxPipeline(fakeRenderer().r, { bloom: false }, 'noon');
+    const shock = fx.getUberMaterial().uniforms.uShock.value as THREE.Vector4;
+    const cam = topCamera();
+    fx.triggerShock(20, 14, 30, 1);
+    fx.update(0.1, cam);
+    const ndc = new THREE.Vector3(20, 30, 14).project(cam);
+    expect(ndc.x).toBeGreaterThan(0.1);
+    expect(ndc.y).toBeGreaterThan(0.1);
+    expect(shock.x).toBeCloseTo(0.5 + ndc.x / 2, 6);
+    expect(shock.y).toBeCloseTo(0.5 + ndc.y / 2, 6);
+    expect(shock.z).toBeCloseTo(shockImpulseAt(0.1), 9);
+    expect(shock.w).toBeCloseTo(0.1, 9);
+  });
+
+  it('弱まった衝撃より強ければ、後から来た弱い衝撃でも始め直す。強さ 0 は無視する', () => {
+    const fx = new PostFxPipeline(fakeRenderer().r, { bloom: false }, 'noon');
+    const shock = fx.getUberMaterial().uniforms.uShock.value as THREE.Vector4;
+    const cam = topCamera();
+    fx.triggerShock(10, 20, 0, 1);
+    fx.update(0.3, cam);
+    fx.triggerShock(10, 20, 0, 0);
+    fx.update(0, cam);
+    expect(shock.z).toBeCloseTo(shockImpulseAt(0.3), 9);
+    fx.triggerShock(10, 20, 0, 0.5);
+    fx.update(0.1, cam);
+    expect(shock.z).toBeCloseTo(0.5 * shockImpulseAt(0.1), 9);
+    expect(shock.w).toBeCloseTo(0.1, 9);
+  });
+
+  it('終わった衝撃の後は、どんなに弱い衝撃でも出る', () => {
+    const fx = new PostFxPipeline(fakeRenderer().r, { bloom: false }, 'noon');
+    const shock = fx.getUberMaterial().uniforms.uShock.value as THREE.Vector4;
+    fx.triggerShock(10, 20, 0, 1);
+    fx.update(SHOCK_DURATION_SEC + 0.1, topCamera());
+    expect(shock.z).toBe(0);
+    fx.triggerShock(10, 20, 0, 0.1);
+    fx.update(0, topCamera());
+    expect(shock.z).toBeCloseTo(0.1, 9);
   });
 });

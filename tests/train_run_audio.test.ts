@@ -315,9 +315,11 @@ describe('空気ブレーキの排気', () => {
    */
   function run(frames: ReadonlyArray<readonly [boolean, number]>): string[] {
     const tracker = new VehicleAirBrakeTracker();
-    return frames.flatMap(([braking, speed]) =>
-      tracker.update([{ id: 'bus', braking, speed }], 0.1).map((e) => e.kind),
-    );
+    return frames.flatMap(([braking, speed]) => {
+      const kind = tracker.step('bus', braking, speed, 0.1);
+      tracker.endFrame();
+      return kind ?? [];
+    });
   }
 
   it('止まったときと、その後ブレーキを緩めたときに 1 回ずつ鳴らす', () => {
@@ -384,9 +386,44 @@ describe('空気ブレーキの排気', () => {
 
   it('リセット後は、前のブレーキを引き継がない', () => {
     const tracker = new VehicleAirBrakeTracker();
-    tracker.update([{ id: 'bus', braking: true, speed: 12 }], 0.1);
+    tracker.step('bus', true, 12, 0.1);
     tracker.reset();
-    expect(tracker.update([{ id: 'bus', braking: true, speed: 0 }], 0.1)).toEqual([]);
+    expect(tracker.step('bus', true, 0, 0.1)).toBeNull();
+  });
+
+  it('一覧から外れた車両の記録は消し、他の車両の記録は残す', () => {
+    const tracker = new VehicleAirBrakeTracker();
+    tracker.step('bus', true, 12, 0.1);
+    tracker.step('truck', true, 12, 0.1);
+    tracker.endFrame();
+    tracker.step('truck', true, 6, 0.1);
+    tracker.endFrame();
+    expect(tracker.step('bus', true, 0, 0.1)).toBeNull();
+    expect(tracker.step('truck', true, 0, 0.1)).toBe('stop');
+  });
+
+  it('止まったとみなす速度・減速の幅・離したとみなす時間の境目', () => {
+    const tracker = new VehicleAirBrakeTracker();
+    tracker.step('slow', true, 2.9, 0.1);
+    expect(tracker.step('slow', true, 0, 0.1)).toBeNull();
+    tracker.step('fast', true, 3, 0.1);
+    expect(tracker.step('fast', true, 0.6, 0.1)).toBeNull();
+    expect(tracker.step('fast', true, 0.59, 0.1)).toBe('stop');
+    expect(tracker.step('fast', true, 0, 0.1)).toBeNull();
+    expect(tracker.step('fast', false, 0, 0.19)).toBeNull();
+    expect(tracker.step('fast', false, 0, 0.02)).toBe('release');
+    expect(tracker.step('fast', false, 0, 1)).toBeNull();
+  });
+
+  it('踏み直すと離した時間を数え直し、踏んでいる間の最高速度と最低速度の差で決める', () => {
+    const tracker = new VehicleAirBrakeTracker();
+    tracker.step('bus', true, 8, 0.1);
+    tracker.step('bus', false, 8, 0.15);
+    tracker.step('bus', true, 10, 0.1);
+    tracker.step('bus', true, 7, 0.1);
+    tracker.step('bus', true, 9, 0.1);
+    expect(tracker.step('bus', false, 9, 0.15)).toBeNull();
+    expect(tracker.step('bus', false, 0.6, 0.1)).toBe('release');
   });
 
   it('音量は距離で下がり、バス・トラックだけを対象にする', () => {

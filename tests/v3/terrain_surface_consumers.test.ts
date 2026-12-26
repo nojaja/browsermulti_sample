@@ -72,7 +72,9 @@ describe('地形表面の共有（§8）', () => {
 
   it('地形メッシュは公園パッドより奥へ描画されるよう polygonOffsetFactor=2 が設定される', async () => {
     const group = new THREE.Group();
-    await populateV3SceneGroup(group, project, { includePickupMarkers: false });
+    // 素材は全チャンクで共通なので、S07 のチャンクだけを作る
+    const chunkKeysFilter = new Set([`${s07.cx},${s07.cy}`]);
+    await populateV3SceneGroup(group, project, { includePickupMarkers: false, chunkKeysFilter });
     const terrainMats: THREE.MeshLambertMaterial[] = [];
     group.traverse((obj) => {
       if (
@@ -173,8 +175,10 @@ describe('地形表面の共有（§8）', () => {
 
     // 1. 低い側（地面側）からの進入は isPointBlocked でブロックされる（壁として機能）
     expect(world.isPointBlocked(100, wallY + 0.1, 0.4, groundZ)).toBe(true);
-    // 道路上面の高さからはブロックされない
-    expect(world.isPointBlocked(100, wallY + 0.1, 0.4, roadZ)).toBe(false);
+    // 道路の上からは白いガードレールで止まり、その高さを跳び越えれば通れる
+    expect(world.isPointBlocked(100, wallY - 0.3, 0.4, roadZ)).toBe(true);
+    expect(world.isPointBlocked(100, wallY - 0.3, 0.4, roadZ + 1)).toBe(false);
+    expect(world.isPointBlocked(100, wallY - 2, 0.4, roadZ)).toBe(false);
 
     // 2. 車両が低い側から擁壁へ向かって走行しても擁壁で押し戻され、道路下へ侵入できない
     const car = world.spawnVehicle('taxi', 100, wallY + 3.0, -Math.PI / 2);
@@ -185,5 +189,15 @@ describe('地形表面の共有（§8）', () => {
       world.vehiclePhysics.resolveVehicleBuildingCollisions(car);
     }
     expect(car.y).toBeGreaterThan(wallY + 0.5);
+
+    // 3. 道路の上を外へ向かって走る車両は、ガードレールで止まり下へ落ちない
+    const upper = world.spawnVehicle('taxi', 60, wallY - 4, Math.PI / 2);
+    upper.z = roadZ;
+    upper.vy = 12;
+    for (let i = 0; i < 30; i++) {
+      upper.y += upper.vy * (1 / 60);
+      world.vehiclePhysics.resolveVehicleBuildingCollisions(upper);
+    }
+    expect(upper.y).toBeLessThan(wallY - 0.5);
   });
 });

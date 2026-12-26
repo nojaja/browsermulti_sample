@@ -73,24 +73,34 @@ void main() {
 `;
 
 /**
+ * 航空障害灯の大きさ・強さ・点滅の時間を持つ uniform を作る
+ * @param radius 灯の半径 [m]
+ * @param intensity 強さ
+ * @returns uniform
+ */
+export function createAviationLightUniforms(radius: number, intensity: number): AviationLightUniforms {
+  return { uTime: { value: 0 }, uRadius: { value: radius }, uIntensity: { value: intensity } };
+}
+
+/**
  * 航空障害灯の InstancedMesh を作る
  * @param positions 位置 [x, 高さ, y] の列
  * @param radius 灯の半径 [m]（グレアの円板はこの AVIATION_GLARE_SCALE 倍）
  * @param intensity 強さ
+ * @param shared ほかの灯と大きさ・強さ・点滅をそろえる uniform（省略時は専用に作る）
  * @returns InstancedMesh（灯が 0 件なら null）
  */
 export function createAviationLightsMesh(
   positions: ReadonlyArray<readonly [number, number, number]>,
   radius: number,
   intensity: number,
+  shared: AviationLightUniforms = createAviationLightUniforms(radius, intensity),
 ): THREE.InstancedMesh | null {
   if (positions.length === 0) return null;
   const geo = new THREE.CircleGeometry(1, DISC_SEGMENTS);
   geo.rotateX(-Math.PI / 2);
   const uniforms: AviationLightUniforms & { uColor: { value: THREE.Color } } = {
-    uTime: { value: 0 },
-    uRadius: { value: radius },
-    uIntensity: { value: intensity },
+    ...shared,
     uColor: { value: new THREE.Color(AVIATION_LIGHT_HEX) },
   };
   const mat = new THREE.ShaderMaterial({

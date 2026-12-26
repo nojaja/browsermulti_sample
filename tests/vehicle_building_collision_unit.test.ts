@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { BarrierZones } from '../src/domain/road/barrierZones';
 import { VEHICLES } from '../src/game-app/game/constants';
 import type { VehicleActor } from '../src/game-app/game/WorldTypes';
 
@@ -98,6 +99,27 @@ describe('VehicleBuildingCollider: プレイ可能境界クランプ', () => {
     expect([high.x, high.y, high.vx, high.vy]).toEqual([bounds.maxX - pad, bounds.maxY - pad, 0, -2]);
     const inwardLow = clamp({ x: -5, y: 50, vx: 2 });
     expect([inwardLow.x, inwardLow.vx]).toEqual([bounds.minX + pad, 2]);
+  });
+
+  it('立入禁止の柵の内側へ入った車両は、柵の外へ押し戻して柵へ向かう速度だけを消す', () => {
+    const pads: number[] = [];
+    const barriers: BarrierZones = {
+      lines: [],
+      /** @returns 使わない */
+      blocks: () => true,
+      /** @inheritdoc */
+      pushOut: (_x, _y, radius) => {
+        pads.push(radius);
+        return { x: 9, y: 50, nx: -1, ny: 0 };
+      },
+    };
+    const f = createColliderFixture({ playerIds: ['p1'], barriers });
+    const v = makeColliderVehicle({ driverId: 'p1', x: 11, y: 50, vx: 5, vy: 3 });
+    f.collider.clampPlayerVehicleToBounds(v);
+    expect([v.x, v.y, v.vx, v.vy, pads]).toEqual([9, 50, 0, 3, [pad]]);
+    const leaving = makeColliderVehicle({ driverId: 'p1', x: 11, y: 50, vx: -5 });
+    f.collider.clampPlayerVehicleToBounds(leaving);
+    expect(leaving.vx).toBe(-5);
   });
 
   it('ちょうど境界上の車両は速度を保つ', () => {

@@ -12,6 +12,16 @@ export const VIADUCT_BARRIER_HEIGHT = 1.0;
 export const VIADUCT_PILLAR_INTERVAL = 28;
 /** 高架の終点の手前で、橋脚を置かない長さ [m] */
 const VIADUCT_PILLAR_END_MARGIN = 6;
+/** 交差点に掛かる橋脚を、線に沿ってずらして探す最大の距離と刻み [m]（隣の橋脚を追い越さないよう、間隔の半分より短い） */
+const PIER_SHIFT_MAX = 13;
+const PIER_SHIFT_STEP = 1;
+/** 探す順のずらし量 [m]（近い順に、手前・先） */
+const PIER_SHIFTS = Array.from(
+  { length: PIER_SHIFT_MAX / PIER_SHIFT_STEP },
+  (_, i) => (i + 1) * PIER_SHIFT_STEP,
+).flatMap((d) => [-d, d]);
+/** 交差点から脚の中心まで空ける、歩道の外側の距離 [m] */
+const PIER_JUNCTION_MARGIN = 2;
 
 /** 壁高欄の物理判定セグメント */
 export interface ViaductBarrierSegment {
@@ -21,6 +31,8 @@ export interface ViaductBarrierSegment {
   y1: number;
   zBottom: number;
   zTop: number;
+  /** 取付道路を横切る閉鎖壁か（上端が路面のすぐ下にあり、坂を上る車は越えて走る） */
+  underDeck?: boolean;
 }
 
 /**
@@ -60,6 +72,17 @@ export interface GroundRoadRef {
   halfWidth: number;
   hasMedian: boolean;
   sidewalkWidth: number;
+  /** 始点・終点から、交差点（横断歩道まで）とみなす長さ [m]（交差点でない端は 0。省略時は両端とも交差点でない） */
+  junctionEnds?: readonly [number, number];
+}
+
+/** 橋脚を立てる位置 */
+export interface PillarSite {
+  point: Vec2;
+  /** 床版の向き（単位ベクトル） */
+  tangent: Vec2;
+  /** 地面からの床版の高さ [m] */
+  height: number;
 }
 
 type Vec3 = [number, number, number];
@@ -388,7 +411,15 @@ function emitRampCutoffClosure(s: RampSection, outVerts: number[], outBarriers: 
   ]) {
     pushQuad(outVerts, [p[0], zBottom, p[1]], [q[0], zBottom, q[1]], [q[0], zTop, q[1]], [p[0], zTop, p[1]]);
   }
-  outBarriers.push({ x0: s.left[0], y0: s.left[1], x1: s.right[0], y1: s.right[1], zBottom, zTop: s.z - 0.2 });
+  outBarriers.push({
+    x0: s.left[0],
+    y0: s.left[1],
+    x1: s.right[0],
+    y1: s.right[1],
+    zBottom,
+    zTop: s.z - 0.2,
+    underDeck: true,
+  });
 }
 
 /**
@@ -471,14 +502,25 @@ export function emitViaductCornerBarrier(
   }
 }
 
+/** 点から折れ線への投影 */
+interface PolylineProjection {
+  dist: number;
+  closest: Vec2;
+  dir: Vec2;
+  along: number;
+  total: number;
+}
+
 /**
  * 点からポリライン上の最近傍点と接線方向・距離を求める
  * @param p 対象点
  * @param pts ポリライン
- * @returns 最近傍情報
+ * @returns 最近傍情報（along は始点からの長さ、total は全長）
  */
-function projectPointToPolyline(p: Vec2, pts: Vec2[]): { dist: number; closest: Vec2; dir: Vec2 } {
+function projectPointToPolyline(p: Vec2, pts: Vec2[]): PolylineProjection {
   let bestDist = Infinity;
+  let along = 0;
+  let total = 0;
   let bestPt: Vec2 = pts[0];
   let bestDir: Vec2 = [1, 0];
   for (let i = 0; i < pts.length - 1; i++) {
@@ -492,18 +534,36 @@ function projectPointToPolyline(p: Vec2, pts: Vec2[]): { dist: number; closest: 
     const cx = a[0] + dx * t;
     const cy = a[1] + dy * t;
     const d = Math.hypot(p[0] - cx, p[1] - cy);
+    const len = Math.sqrt(lenSq);
     if (d < bestDist) {
       bestDist = d;
       bestPt = [cx, cy];
-      const len = Math.sqrt(lenSq);
       bestDir = [dx / len, dy / len];
+      along = total + len * t;
     }
+    total += len;
   }
-  return { dist: bestDist, closest: bestPt, dir: bestDir };
+  return { dist: bestDist, closest: bestPt, dir: bestDir, along, total };
+}
+
+/**
+ * 地上の交差点（車道・横断歩道・隅の歩道）に掛かる位置か
+ * @param p 脚の中心
+ * @param groundRoads 地上道路参照一覧
+ * @returns 交差点に掛かるなら true
+ */
+function isInJunction(p: Vec2, groundRoads: readonly GroundRoadRef[]): boolean {
+  return groundRoads.some(({ pts, halfWidth, sidewalkWidth, junctionEnds }) => {
+    if (!junctionEnds) return false;
+    const { dist, along, total } = projectPointToPolyline(p, pts);
+    if (dist > halfWidth + sidewalkWidth + PIER_JUNCTION_MARGIN) return false;
+    return along < junctionEnds[0] || total - along < junctionEnds[1];
+  });
 }
 
 /**
  * 各地点の真下の地上道路を調べ、柱式橋脚またはラーメン橋脚を設置する
+ * 交差点に掛かる橋脚は線に沿って前後へずらし、ずらす先が無ければ置かない（road_geometry_and_junction §5）。
  * スロープ（取付道路等）にも対応できるよう、橋脚位置の補間路面標高と地上標高の差が minClearanceMeters 以上の場合のみ設置する。
  * @param pts 高架中心線ポリライン
  * @param zAt 高架路面標高取得関数
@@ -512,6 +572,7 @@ function projectPointToPolyline(p: Vec2, pts: Vec2[]): { dist: number; closest: 
  * @param outVerts 出力先頂点配列
  * @param outPillars 出力先橋脚物理配列
  * @param minClearanceMeters 橋脚を設置する最小路面-地上高低差 [m]（既定 2.0、ramp時は 5.0）
+ * @param planLegs 下段の床版をまたぐ脚の位置（undefined なら通常の橋脚、null なら橋脚を置かない）
  */
 export function emitViaductPillars(
   pts: Vec2[],
@@ -521,6 +582,7 @@ export function emitViaductPillars(
   outVerts: number[],
   outPillars: ViaductPillarBox[],
   minClearanceMeters = 2.0,
+  planLegs?: (site: PillarSite) => [Vec2, Vec2] | null | undefined,
 ): void {
   const cum: number[] = [0];
   for (let i = 1; i < pts.length; i++) {
@@ -533,7 +595,12 @@ export function emitViaductPillars(
   const count = Math.floor((total - VIADUCT_PILLAR_END_MARGIN - first) / VIADUCT_PILLAR_INTERVAL) + 1;
   const positions = Array.from({ length: count }, (_, k) => first + k * VIADUCT_PILLAR_INTERVAL);
   const reqHeight = Math.max(minClearanceMeters, 2.0 + VIADUCT_DECK_THICKNESS);
-  for (const s of positions) {
+  /**
+   * 中心線上の位置に立てる橋脚を決める
+   * @param s 始点からの長さ [m]
+   * @returns 橋脚（高さが足りない・立てる場所が無いなら null）
+   */
+  const planAt = (s: number): Pier | null => {
     const end = cum.findIndex((c) => c >= s);
     const start = end - 1;
     const t = (s - cum[start]) / (cum[end] - cum[start]);
@@ -541,31 +608,85 @@ export function emitViaductPillars(
     const deckZ0 = zAt(pts[start], start);
     const deckZ = deckZ0 + (zAt(pts[end], end) - deckZ0) * t;
     const gz = groundAt(p);
-    if (deckZ - gz >= reqHeight) {
-      placeSinglePillar(p, gz, deckZ - VIADUCT_DECK_THICKNESS, groundRoads, outVerts, outPillars);
-    }
+    if (deckZ - gz < reqHeight) return null;
+    const pillarTop = deckZ - VIADUCT_DECK_THICKNESS;
+    const length = cum[end] - cum[start];
+    const tangent: Vec2 = [(pts[end][0] - pts[start][0]) / length, (pts[end][1] - pts[start][1]) / length];
+    const legs = planLegs?.({ point: p, tangent, height: deckZ - gz });
+    if (legs === null) return null;
+    if (legs) return { feet: legs, zBottoms: [groundAt(legs[0]), groundAt(legs[1])], pillarTop };
+    return planSinglePier(p, gz, pillarTop, groundRoads);
+  };
+  for (const s of positions) {
+    const pier = shiftOutOfJunction(s, total, planAt, groundRoads);
+    if (pier) emitPier(pier, outVerts, outPillars);
   }
 }
 
+/** 立てる橋脚（足が 1 本なら柱式、2 本ならラーメン橋脚） */
+type Pier =
+  | { feet: [Vec2]; size: number; zBottom: number; pillarTop: number }
+  | { feet: [Vec2, Vec2]; zBottoms: [number, number]; pillarTop: number };
+
 /**
- * 1箇所の橋脚（柱式橋脚またはラーメン橋脚）を配置する
+ * 橋脚が交差点に掛かるとき、線に沿って近い順に前後へずらして、掛からない位置を探す
+ * @param s 本来の位置（始点からの長さ）[m]
+ * @param total 線の全長 [m]
+ * @param planAt 位置ごとの橋脚
+ * @param groundRoads 地上道路参照一覧
+ * @returns 橋脚（立てられる位置が無ければ null）
+ */
+function shiftOutOfJunction(
+  s: number,
+  total: number,
+  planAt: (s: number) => Pier | null,
+  groundRoads: readonly GroundRoadRef[],
+): Pier | null {
+  const pier = planAt(s);
+  /**
+   * どの足も交差点に掛からないか
+   * @param candidate 橋脚
+   * @returns 掛からなければ true
+   */
+  const isClear = (candidate: Pier): boolean => !candidate.feet.some((foot) => isInJunction(foot, groundRoads));
+  if (!pier || isClear(pier)) return pier;
+  for (const shift of PIER_SHIFTS) {
+    const at = s + shift;
+    if (at <= 0 || at > total - VIADUCT_PILLAR_END_MARGIN) continue;
+    const moved = planAt(at);
+    if (moved && isClear(moved)) return moved;
+  }
+  return null;
+}
+
+/**
+ * 橋脚を出力する
+ * @param pier 橋脚
+ * @param outVerts 出力先頂点配列
+ * @param outPillars 出力先橋脚物理配列
+ */
+function emitPier(pier: Pier, outVerts: number[], outPillars: ViaductPillarBox[]): void {
+  if ('zBottoms' in pier) {
+    emitPortalPillar(pier.feet, pier.zBottoms, pier.pillarTop, outVerts, outPillars);
+    return;
+  }
+  const { size, zBottom, pillarTop: zTop } = pier;
+  const [[x, y]] = pier.feet;
+  pushAxisBox(outVerts, x, y, size, size, zBottom, zTop);
+  outPillars.push({ x, y, w: size, d: size, zBottom, zTop, kind: 'column' });
+}
+
+/**
+ * 1箇所の橋脚（柱式橋脚またはラーメン橋脚）を、真下の道路に合わせて決める
  * @param p 橋脚基準座標
  * @param gz 地面標高
  * @param pillarTop 橋脚天端標高
  * @param groundRoads 地上道路参照一覧
- * @param outVerts 出力先頂点配列
- * @param outPillars 出力先橋脚物理配列
+ * @returns 橋脚
  */
-function placeSinglePillar(
-  p: Vec2,
-  gz: number,
-  pillarTop: number,
-  groundRoads: GroundRoadRef[],
-  outVerts: number[],
-  outPillars: ViaductPillarBox[],
-): void {
+function planSinglePier(p: Vec2, gz: number, pillarTop: number, groundRoads: GroundRoadRef[]): Pier {
   let hitRoad: GroundRoadRef | null = null;
-  let hitProj: { dist: number; closest: Vec2; dir: Vec2 } | null = null;
+  let hitProj: PolylineProjection | null = null;
   for (const r of groundRoads) {
     const proj = projectPointToPolyline(p, r.pts);
     const totalHalf = r.halfWidth + r.sidewalkWidth;
@@ -577,18 +698,12 @@ function placeSinglePillar(
 
   if (!hitRoad || !hitProj) {
     // 真下に道路が無い場合 → 柱式橋脚
-    pushAxisBox(outVerts, p[0], p[1], 1.8, 1.8, gz, pillarTop);
-    outPillars.push({ x: p[0], y: p[1], w: 1.8, d: 1.8, zBottom: gz, zTop: pillarTop, kind: 'column' });
-    return;
+    return { feet: [p], size: 1.8, zBottom: gz, pillarTop };
   }
 
   if (hitRoad.hasMedian) {
     // 中央分離帯付き道路がある場合 → 分離帯に柱式橋脚
-    const cx = hitProj.closest[0];
-    const cy = hitProj.closest[1];
-    pushAxisBox(outVerts, cx, cy, 1.1, 1.1, gz, pillarTop);
-    outPillars.push({ x: cx, y: cy, w: 1.1, d: 1.1, zBottom: gz, zTop: pillarTop, kind: 'column' });
-    return;
+    return { feet: [hitProj.closest], size: 1.1, zBottom: gz, pillarTop };
   }
 
   // それ以外の道路がある場合 → ラーメン橋脚（地上部の道路外まで伸びる門型構造）
@@ -597,9 +712,28 @@ function placeSinglePillar(
   const spanHalf = hitRoad.halfWidth + hitRoad.sidewalkWidth + 1.5;
   const leftLeg: Vec2 = [hitProj.closest[0] + nx * spanHalf, hitProj.closest[1] + ny * spanHalf];
   const rightLeg: Vec2 = [hitProj.closest[0] - nx * spanHalf, hitProj.closest[1] - ny * spanHalf];
-  const beamBottom = Math.max(gz + 4.5, pillarTop - 1.2);
-  pushAxisBox(outVerts, leftLeg[0], leftLeg[1], 1.2, 1.2, gz, pillarTop);
-  pushAxisBox(outVerts, rightLeg[0], rightLeg[1], 1.2, 1.2, gz, pillarTop);
+  return { feet: [leftLeg, rightLeg], zBottoms: [gz, gz], pillarTop };
+}
+
+/**
+ * 左右の脚を梁で結んだラーメン橋脚を配置する
+ * @param legs 脚の中心
+ * @param zBottoms 脚ごとの足元の標高
+ * @param pillarTop 橋脚天端標高
+ * @param outVerts 出力先頂点配列
+ * @param outPillars 出力先橋脚物理配列
+ */
+function emitPortalPillar(
+  legs: [Vec2, Vec2],
+  zBottoms: [number, number],
+  pillarTop: number,
+  outVerts: number[],
+  outPillars: ViaductPillarBox[],
+): void {
+  const [leftLeg, rightLeg] = legs;
+  const beamBottom = Math.max(Math.max(...zBottoms) + 4.5, pillarTop - 1.2);
+  pushAxisBox(outVerts, leftLeg[0], leftLeg[1], 1.2, 1.2, zBottoms[0], pillarTop);
+  pushAxisBox(outVerts, rightLeg[0], rightLeg[1], 1.2, 1.2, zBottoms[1], pillarTop);
   pushOrientedWall(outVerts, leftLeg, rightLeg, PORTAL_BEAM_HALF_THICK, beamBottom, pillarTop);
   outPillars.push(
     {
@@ -607,11 +741,11 @@ function placeSinglePillar(
       y: leftLeg[1],
       w: 1.2,
       d: 1.2,
-      zBottom: gz,
+      zBottom: zBottoms[0],
       zTop: pillarTop,
       kind: 'portal',
       beam: { toX: rightLeg[0], toY: rightLeg[1], zBottom: beamBottom, halfThick: PORTAL_BEAM_HALF_THICK },
     },
-    { x: rightLeg[0], y: rightLeg[1], w: 1.2, d: 1.2, zBottom: gz, zTop: pillarTop, kind: 'portal' },
+    { x: rightLeg[0], y: rightLeg[1], w: 1.2, d: 1.2, zBottom: zBottoms[1], zTop: pillarTop, kind: 'portal' },
   );
 }

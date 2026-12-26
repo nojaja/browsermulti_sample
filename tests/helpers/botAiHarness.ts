@@ -19,6 +19,7 @@ export interface FakeWorld {
   controlPreset?: 'type1' | 'casual';
   blocked: BlockedPoint[];
   isPointBlocked: (x: number, y: number, r: number, z?: number) => boolean;
+  getGroundElevationAt: (x: number, y: number, z?: number) => number;
   /** テストごとに追加する任意の参照（map / npcManager / vehicleMissions / getTileAtWorld など） */
   [key: string]: unknown;
 }
@@ -71,6 +72,11 @@ export function createBotHarness<I>(options: BotHarnessOptions = {}): BotHarness
       next: () => options.random ?? 0,
     },
     controlPreset: options.preset ?? 'casual',
+    /**
+     * 地面の標高（平らな街）
+     * @returns 0
+     */
+    getGroundElevationAt: () => 0,
     blocked: [],
     /**
      * blocked に登録した座標（と半径）に一致する問い合わせだけを障害物とみなす。

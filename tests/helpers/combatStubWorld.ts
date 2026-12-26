@@ -62,7 +62,9 @@ export class CombatStubWorld {
   };
   randomValue = 0.5;
   groundZ = 0;
-  private wall: { axis: 'x' | 'y'; min: number; max: number } | null = null;
+  /** 街の上に重なる高架の床版（endX より先は床版が無い） */
+  deck: { z: number; endX: number } | null = null;
+  private wall: { axis: 'x' | 'y'; min: number; max: number; z?: number } | null = null;
 
   readonly playerCorpses: IWorldState['playerCorpses'] = [];
   readonly recentScorePopups: IWorldState['recentScorePopups'] = [];
@@ -107,21 +109,27 @@ export class CombatStubWorld {
   }
 
   /**
-   * 地面高度（全域一定）を返す。
-   * @returns groundZ
+   * 地面高度を返す（街は全域一定。高架の近くの高さを渡したときだけ床版の高さ）。
+   * @param x X 座標
+   * @param _y Y 座標
+   * @param z 調べる人・物の高さ
+   * @returns 地面高度
    */
-  getGroundElevationAt(): number {
-    return this.groundZ;
+  getGroundElevationAt(x = 0, _y = 0, z?: number): number {
+    const { deck } = this;
+    return deck && z !== undefined && x < deck.endX && z >= deck.z - 1.5 ? deck.z : this.groundZ;
   }
 
   /**
    * 障害物判定（setWall で設定した帯状の壁だけを判定する）。
    * @param x X 座標
    * @param y Y 座標
+   * @param _radius 半径
+   * @param z 調べる物の高さ
    * @returns 障害物なら true
    */
-  isPointBlocked(x: number, y: number): boolean {
-    if (!this.wall) return false;
+  isPointBlocked(x: number, y: number, _radius?: number, z?: number): boolean {
+    if (!this.wall || (this.wall.z !== undefined && this.wall.z !== z)) return false;
     const v = this.wall.axis === 'x' ? x : y;
     return v >= this.wall.min && v <= this.wall.max;
   }
@@ -131,9 +139,10 @@ export class CombatStubWorld {
    * @param axis 判定する軸
    * @param min 壁の始まり
    * @param max 壁の終わり（既定は無限遠）
+   * @param z 壁のある段の高さ（省略時はどの高さでも当たる）
    */
-  setWall(axis: 'x' | 'y', min: number, max = Infinity): void {
-    this.wall = { axis, min, max };
+  setWall(axis: 'x' | 'y', min: number, max = Infinity, z?: number): void {
+    this.wall = { axis, min, max, z };
   }
 
   /**

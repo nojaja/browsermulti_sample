@@ -256,17 +256,43 @@ function makeSceneTarget(): THREE.WebGLRenderTarget {
   return rt;
 }
 
+/** Bloom の描画先とマテリアル（High のみ。まとめて作り、まとめて解放する） */
+interface BloomPasses {
+  /** 輝度抽出と縦ぼかしの結果（ユーバーパスが読む） */
+  readonly a: THREE.WebGLRenderTarget;
+  /** 横ぼかしの結果 */
+  readonly b: THREE.WebGLRenderTarget;
+  readonly bright: THREE.ShaderMaterial;
+  readonly blur: THREE.ShaderMaterial;
+}
+
+/**
+ * Bloom の描画先とマテリアルを作る
+ * @param scene シーンを描いたテクスチャ
+ * @returns Bloom のパス一式
+ */
+function makeBloomPasses(scene: THREE.Texture): BloomPasses {
+  return {
+    a: makeTarget(false),
+    b: makeTarget(false),
+    bright: makePassMaterial(BRIGHT_FRAG, {
+      tSrc: { value: scene },
+      uSrcTexel: { value: new THREE.Vector2(1, 1) },
+      uThreshold: { value: BLOOM_THRESHOLD },
+      uKnee: { value: BLOOM_KNEE },
+    }),
+    blur: makePassMaterial(BLUR_FRAG, { tSrc: { value: null }, uStep: { value: new THREE.Vector2(1, 0) } }),
+  };
+}
+
 /** オフスクリーン描画 + ユーバーパスのポストエフェクト */
 export class PostFxPipeline {
   private readonly sceneTarget = makeSceneTarget();
-  private readonly bloomA: THREE.WebGLRenderTarget | null;
-  private readonly bloomB: THREE.WebGLRenderTarget | null;
+  private readonly bloom: BloomPasses | null;
   private readonly quadScene = new THREE.Scene();
   private readonly quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly quad: THREE.Mesh;
   private readonly uber: THREE.ShaderMaterial;
-  private readonly brightMat: THREE.ShaderMaterial | null;
-  private readonly blurMat: THREE.ShaderMaterial | null;
   private readonly lutData = new Uint8Array(COLOR_GRADE_LUT_SIZE ** 3 * 4);
   private readonly lutTexture: THREE.DataTexture;
   private readonly bufSize = new THREE.Vector2();
@@ -295,8 +321,7 @@ export class PostFxPipeline {
     this.lutTexture.generateMipmaps = false;
     this.lutTexture.needsUpdate = true;
 
-    this.bloomA = config.bloom ? makeTarget(false) : null;
-    this.bloomB = config.bloom ? makeTarget(false) : null;
+    this.bloom = config.bloom ? makeBloomPasses(this.sceneTarget.texture) : null;
     const defines: Record<string, string> = { FXAA: '' };
     if (config.bloom) defines.BLOOM = '';
     this.uber = new THREE.ShaderMaterial({
@@ -306,7 +331,7 @@ export class PostFxPipeline {
       uniforms: {
         tScene: { value: this.sceneTarget.texture },
         tLut: { value: this.lutTexture },
-        tBloom: { value: this.bloomA?.texture ?? null },
+        tBloom: { value: this.bloom?.a.texture ?? null },
         uTexel: { value: new THREE.Vector2(1, 1) },
         uAspect: { value: 1 },
         uShock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
@@ -320,18 +345,6 @@ export class PostFxPipeline {
       depthWrite: false,
       toneMapped: false,
     });
-    this.brightMat = config.bloom
-      ? makePassMaterial(BRIGHT_FRAG, {
-          tSrc: { value: this.sceneTarget.texture },
-          uSrcTexel: { value: new THREE.Vector2(1, 1) },
-          uThreshold: { value: BLOOM_THRESHOLD },
-          uKnee: { value: BLOOM_KNEE },
-        })
-      : null;
-    this.blurMat = config.bloom
-      ? makePassMaterial(BLUR_FRAG, { tSrc: { value: null }, uStep: { value: new THREE.Vector2(1, 0) } })
-      : null;
-
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     this.quad = new THREE.Mesh(geo, this.uber);
@@ -352,7 +365,7 @@ export class PostFxPipeline {
 
   /** @returns Bloom の描画先の大きさ（Bloom なしは 0） */
   getBloomTargetSize(): { width: number; height: number } {
-    return { width: this.bloomA?.width ?? 0, height: this.bloomA?.height ?? 0 };
+    return { width: this.bloom?.a.width ?? 0, height: this.bloom?.a.height ?? 0 };
   }
 
   /** 描画バッファ（画面の大きさ × devicePixelRatio）に描画先を合わせる。リサイズ・画素比の変更時に呼ぶ */
@@ -363,12 +376,12 @@ export class PostFxPipeline {
     this.sceneTarget.setSize(width, height);
     (this.uber.uniforms.uTexel.value as THREE.Vector2).set(1 / width, 1 / height);
     this.uber.uniforms.uAspect.value = width / height;
-    if (this.bloomA && this.bloomB && this.brightMat) {
+    if (this.bloom) {
       const bw = Math.max(1, Math.floor(width / BLOOM_DOWNSCALE));
       const bh = Math.max(1, Math.floor(height / BLOOM_DOWNSCALE));
-      this.bloomA.setSize(bw, bh);
-      this.bloomB.setSize(bw, bh);
-      (this.brightMat.uniforms.uSrcTexel.value as THREE.Vector2).set(1 / width, 1 / height);
+      this.bloom.a.setSize(bw, bh);
+      this.bloom.b.setSize(bw, bh);
+      (this.bloom.bright.uniforms.uSrcTexel.value as THREE.Vector2).set(1 / width, 1 / height);
     }
   }
 
@@ -416,14 +429,13 @@ export class PostFxPipeline {
   }
 
   /**
-   * 爆発の衝撃（陽炎・色収差）を起こす。進行中の衝撃より弱いものは無視する
+   * 爆発の衝撃（陽炎・色収差）を起こす。進行中の衝撃より弱いものは無視する（強さ 0 は何も起こさない）
    * @param worldX ワールド X（m）
    * @param worldY ワールド Y（m）
    * @param height 高さ（m）
    * @param strength 強さ（0〜1）
    */
   triggerShock(worldX: number, worldY: number, height: number, strength: number): void {
-    if (strength <= 0) return;
     if (strength < this.shockStrength * shockImpulseAt(this.shockElapsed)) return;
     this.shockStrength = strength;
     this.shockElapsed = 0;
@@ -437,17 +449,10 @@ export class PostFxPipeline {
    */
   update(dt: number, camera: THREE.Camera): void {
     const shock = this.uber.uniforms.uShock.value as THREE.Vector4;
-    if (this.shockStrength <= 0) {
-      shock.z = 0;
-      return;
-    }
     this.shockElapsed += dt;
     const impulse = this.shockStrength * shockImpulseAt(this.shockElapsed);
-    if (impulse <= 0) {
-      this.shockStrength = 0;
-      shock.z = 0;
-      return;
-    }
+    shock.z = impulse;
+    if (impulse <= 0) return;
     this.shockProj.copy(this.shockWorld).project(camera);
     shock.set(this.shockProj.x * 0.5 + 0.5, this.shockProj.y * 0.5 + 0.5, impulse, this.shockElapsed);
   }
@@ -461,29 +466,35 @@ export class PostFxPipeline {
     const r = this.renderer;
     r.setRenderTarget(this.sceneTarget);
     r.render(scene, camera);
-    this.renderBloom();
-    r.setRenderTarget(null);
-    this.quad.material = this.uber;
-    r.render(this.quadScene, this.quadCamera);
+    if (this.bloom) this.renderBloom(this.bloom);
+    this.renderPass(this.uber, null);
   }
 
-  /** Bloom の 3 パス（輝度抽出 → 横ぼかし → 縦ぼかし。結果は bloomA） */
-  private renderBloom(): void {
-    if (!this.bloomA || !this.bloomB || !this.brightMat || !this.blurMat) return;
-    const r = this.renderer;
-    const step = this.blurMat.uniforms.uStep.value as THREE.Vector2;
-    this.quad.material = this.brightMat;
-    r.setRenderTarget(this.bloomA);
-    r.render(this.quadScene, this.quadCamera);
-    this.quad.material = this.blurMat;
-    this.blurMat.uniforms.tSrc.value = this.bloomA.texture;
-    step.set(1 / this.bloomA.width, 0);
-    r.setRenderTarget(this.bloomB);
-    r.render(this.quadScene, this.quadCamera);
-    this.blurMat.uniforms.tSrc.value = this.bloomB.texture;
-    step.set(0, 1 / this.bloomA.height);
-    r.setRenderTarget(this.bloomA);
-    r.render(this.quadScene, this.quadCamera);
+  /**
+   * Bloom の 3 パス（輝度抽出 → 横ぼかし → 縦ぼかし。結果は a）
+   * @param bloom Bloom のパス一式
+   */
+  private renderBloom(bloom: BloomPasses): void {
+    const { a, b, bright, blur } = bloom;
+    const step = blur.uniforms.uStep.value as THREE.Vector2;
+    this.renderPass(bright, a);
+    blur.uniforms.tSrc.value = a.texture;
+    step.set(1 / a.width, 0);
+    this.renderPass(blur, b);
+    blur.uniforms.tSrc.value = b.texture;
+    step.set(0, 1 / a.height);
+    this.renderPass(blur, a);
+  }
+
+  /**
+   * 全画面パスを 1 回描く
+   * @param material マテリアル
+   * @param target 描画先（null は画面）
+   */
+  private renderPass(material: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null): void {
+    this.quad.material = material;
+    this.renderer.setRenderTarget(target);
+    this.renderer.render(this.quadScene, this.quadCamera);
   }
 
   /**
@@ -494,9 +505,9 @@ export class PostFxPipeline {
     const r = this.renderer;
     r.setRenderTarget(this.sceneTarget);
     compileScene();
-    if (this.bloomA && this.brightMat && this.blurMat) {
-      r.setRenderTarget(this.bloomA);
-      for (const m of [this.brightMat, this.blurMat]) {
+    if (this.bloom) {
+      r.setRenderTarget(this.bloom.a);
+      for (const m of [this.bloom.bright, this.bloom.blur]) {
         this.quad.material = m;
         r.compile(this.quadScene, this.quadCamera);
       }
@@ -509,11 +520,13 @@ export class PostFxPipeline {
   /** GPU 資源を解放する */
   dispose(): void {
     this.sceneTarget.dispose();
-    this.bloomA?.dispose();
-    this.bloomB?.dispose();
     this.uber.dispose();
-    this.brightMat?.dispose();
-    this.blurMat?.dispose();
+    if (this.bloom) {
+      this.bloom.a.dispose();
+      this.bloom.b.dispose();
+      this.bloom.bright.dispose();
+      this.bloom.blur.dispose();
+    }
     this.lutTexture.dispose();
     this.quad.geometry.dispose();
   }

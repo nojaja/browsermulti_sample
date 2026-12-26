@@ -349,13 +349,14 @@ export class MatchAudioDirector {
    * @param dtSec 経過時間 [s]
    */
   private playVehicleAirBrakes(world: WorldState, local: AudioListenerPosition, dtSec: number): void {
-    const vehicles = [...world.vehicles.values()]
-      .filter((v) => VEHICLES[v.category].airBrake && !v.exploded)
-      .map((v) => ({ id: v.id, braking: v.braking, speed: Math.hypot(v.vx, v.vy), x: v.x, y: v.y }));
-    for (const { vehicle, kind } of this.airBrakes.update(vehicles, dtSec)) {
-      const { distance, pan } = computeSpatialAttenuationAndPan(vehicle.x - local.x, vehicle.y - local.y, 1);
+    for (const v of world.vehicles.values()) {
+      if (!VEHICLES[v.category].airBrake || v.exploded) continue;
+      const kind = this.airBrakes.step(v.id, v.braking, Math.hypot(v.vx, v.vy), dtSec);
+      if (!kind) continue;
+      const { distance, pan } = computeSpatialAttenuationAndPan(v.x - local.x, v.y - local.y, 1);
       this.audio.playVehicleAirBrake(kind, distance, pan);
     }
+    this.airBrakes.endFrame();
   }
 
   /**
@@ -437,7 +438,7 @@ export class MatchAudioDirector {
    */
   private playBlownPlayerScreams(world: WorldState, local: AudioListenerPosition): void {
     for (const p of world.players.values()) {
-      const blown = isPlayerBlownAirborne(p, world.getGroundElevationAt(p.x, p.y));
+      const blown = isPlayerBlownAirborne(p, world.getGroundElevationAt(p.x, p.y, p.z));
       if (blown && !this.blownPlayerIds.has(p.id)) {
         this.audio.playPlayerBlownScream(Math.hypot(p.x - local.x, p.y - local.y));
       }

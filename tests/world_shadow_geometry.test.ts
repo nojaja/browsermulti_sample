@@ -14,6 +14,7 @@ import {
 import type { RooftopShadow } from '../src/domain/placement/rooftopMesh';
 import { FIXED_SUN, MAX_SHADOW_LENGTH_PER_METER } from '../src/domain/vfx/sunPath';
 import { buildGlassGlareMesh } from '../src/map/GlassGlareMesh';
+import { GRASS_VISIBLE_SHAPE } from '../src/map/ProceduralMeshBuilder';
 import { setShadowSun } from '../src/map/SunShadow';
 import {
   buildFootprintAoMesh,
@@ -105,7 +106,7 @@ function clearances(mesh: THREE.InstancedMesh, groundAt: GroundHeightFn): number
  * @returns 草パッチ
  */
 function clump(extra: Partial<GrassClumpPlacement> = {}): GrassClumpPlacement {
-  return { x: 20, y: 30, z: 2, scale: 2, ...extra } as GrassClumpPlacement;
+  return { x: 20, y: 30, z: 2, rotationRad: 0, scale: 2, ...extra } as GrassClumpPlacement;
 }
 
 afterEach(() => setShadowSun(FIXED_SUN));
@@ -273,12 +274,15 @@ describe('植物の円い影', () => {
   it('地面の高さが分からなければ根元の高さに水平に置く', () => {
     const mesh = must(buildGrassShadowMesh([clump({ scaleY: 3 }), clump({ x: 0, y: 0, z: 0 })], 1.5, 0.5));
     const { position, scale } = instance(mesh);
-    const len = 0.5 * 3 * SHADOW_LENGTH_PER_METER;
-    expect(position.x).toBeCloseTo(20 + SHADOW_DIR.x * len, 5);
+    const { centerX, centerZ, diameter, topRatio } = GRASS_VISIBLE_SHAPE;
+    const len = 0.5 * 3 * topRatio * SHADOW_LENGTH_PER_METER;
+    expect(position.x).toBeCloseTo(20 + centerX * 3 + SHADOW_DIR.x * len, 5);
     expect(position.y).toBeCloseTo(2 + SHADOW_GROUND_OFFSET, 5);
-    expect(position.z).toBeCloseTo(30 + SHADOW_DIR.y * len, 5);
-    expect(scale.toArray().map((v) => Number(v.toFixed(5)))).toEqual([2.7, 1, 2.7]);
-    expect(attr(mesh, 'shadowH')).toEqual([1.5, 1]);
+    expect(position.z).toBeCloseTo(30 + centerZ * 3 + SHADOW_DIR.y * len, 5);
+    expect(scale.x).toBeCloseTo(3 * diameter, 5);
+    expect(scale.z).toBeCloseTo(3 * diameter, 5);
+    expect(attr(mesh, 'shadowH')[0]).toBeCloseTo(1.5 * topRatio, 5);
+    expect(attr(mesh, 'shadowH')[1]).toBeCloseTo(topRatio, 5);
     expect(attr(mesh, 'shadowSlope')).toEqual([0, 0, 0, 0]);
     expect(mesh.instanceMatrix.version).toBeGreaterThan(0);
     const normal = mesh.geometry.getAttribute('normal');
@@ -289,7 +293,10 @@ describe('植物の円い影', () => {
     const mesh = must(buildGrassShadowMesh([clump({ scaleY: 3 }), clump()], 1.5, 0.5));
     const radius = mesh.boundingSphere?.radius ?? Number.NaN;
     mesh.computeBoundingSphere();
-    expect(radius).toBeCloseTo((mesh.boundingSphere?.radius ?? Number.NaN) + 1.5 * MAX_SHIFT, 4);
+    expect(radius).toBeCloseTo(
+      (mesh.boundingSphere?.radius ?? Number.NaN) + 1.5 * GRASS_VISIBLE_SHAPE.topRatio * MAX_SHIFT,
+      4,
+    );
   });
 
   it('平らな斜面では、傾きを属性に持ち、板全体が斜面へ重なる', () => {

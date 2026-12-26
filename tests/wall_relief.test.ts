@@ -284,3 +284,146 @@ describe('メッシュ', () => {
     expect(kinds).toContain(kind);
   });
 });
+
+/**
+ * 正面の、手前の面の範囲（面を除いた側面と水平な面は含まない）
+ * @param b 建物
+ * @param pick 面の条件
+ * @returns [左端からの始点, 終点, 下端, 上端, 種]
+ */
+function frontSpans(
+  b: ProceduralBuildingDescriptor,
+  pick: (f: WallRelief['faces'][number]) => boolean,
+): Array<[number, number, number, number, number | undefined]> {
+  return reliefOf(b)
+    .faces.filter(({ points, ...f }) => pick({ points, ...f }) && points.every((p) => Math.abs(p[2] - FRONT) < 1e-6))
+    .filter(({ points }) => new Set(points.map((p) => p[1])).size === 2)
+    .map(({ points, seed }) => {
+      const [xs, zs] = [points.map((p) => p[0] - LEFT), points.map((p) => p[1])];
+      const values = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+      return [...values.map((v) => Number(v.toFixed(4))), seed] as [number, number, number, number, number | undefined];
+    });
+}
+
+describe('正面を覆う看板・ルーバー・打ち放しの割り付け', () => {
+  /**
+   * 看板の面か
+   * @param f 面
+   * @returns 看板なら true
+   */
+  const isSign = (f: WallRelief['faces'][number]): boolean => f.kind === 'sign';
+
+  it('左端に縦の看板、残りを階ごとに違う割合で 2 枚に分ける', () => {
+    // 種は 20000。残りは 1.68〜12m で、看板の間は 0.18m
+    const cut = [0.62, 0.38, 0.5].map((r) => 1.68 + 10.32 * r);
+    const expected = cut.flatMap((middle, i) => {
+      const z = 7.4 + 3.2 * i;
+      return [
+        [1.68, middle - 0.09, z + 0.3, z + 2.9, 1 + i * 2],
+        [middle + 0.09, 12, z + 0.3, z + 2.9, 2 + i * 2],
+        [0, 1.5, z, z + 3.2, 0],
+      ].map((row) => row.map((v) => Number(v.toFixed(4))));
+    });
+    expect(frontSpans(building('signs'), isSign)).toEqual(expected);
+  });
+
+  it('建物の位置で決まる種が奇数なら、縦の看板は右端に付ける', () => {
+    /**
+     * 1 階分の看板の左右の端
+     * @param b 上書きする値
+     * @returns [始点, 終点] の列
+     */
+    const firstFloor = (b: Partial<ProceduralBuildingDescriptor>) =>
+      frontSpans(building('signs', b), isSign)
+        .slice(0, 3)
+        .map(([from, to]) => [from, to]);
+    // 種は 1001 × 7 + 1000 × 13 = 20007（割合 0.38）
+    const left = 10.32 * 0.38;
+    expect(firstFloor({ x: 100.1 })).toEqual([
+      [0, Number((left - 0.09).toFixed(4))],
+      [Number((left + 0.09).toFixed(4)), 10.32],
+      [10.5, 12],
+    ]);
+    // 1000 × 7 + 1001 × 13 = 20013（割合 0.38）、1000 × 7 - 1002 × 13 の絶対値 = 6026（割合 0.62）
+    expect(firstFloor({ y: 100.1 })[0][1]).toBeCloseTo(left - 0.09, 3);
+    expect(firstFloor({ y: -100.2 })[0]).toEqual([1.68, Number((1.68 + 10.32 * 0.62 - 0.09).toFixed(4))]);
+  });
+
+  it.each([
+    [4.9, [[0, 4.9]]],
+    [
+      5,
+      [
+        [1.68, 5],
+        [0, 1.5],
+      ],
+    ],
+    [
+      7.6,
+      [
+        [1.68, 7.6],
+        [0, 1.5],
+      ],
+    ],
+  ])('間口 %fm の看板の分け方', (width, expected) => {
+    const b = building('signs', { w: width });
+    const ring: Array<[number, number]> = [
+      [LEFT, FRONT],
+      [LEFT + width, FRONT],
+      [LEFT + width, BACK],
+      [LEFT, BACK],
+    ];
+    const spans = planWallRelief(b, b.layers[2], ring)
+      .faces.filter(isSign)
+      .slice(0, expected.length)
+      .map(({ points }) => [points[0][0] - LEFT, points[1][0] - LEFT].map((v) => Number(v.toFixed(4))));
+    expect(spans).toEqual(expected);
+  });
+
+  it('ルーバーの羽根は約 0.9m おきに両端まで並び、階の境目に帯が通る', () => {
+    const b = building('louver');
+    const fins = frontSpans(b, (f) => f.kind === 'plain' && f.shade === 0.8);
+    expect(fins).toEqual(
+      Array.from({ length: 14 }, (_, i) => {
+        const from = (11.88 * i) / 13;
+        return [Number(from.toFixed(4)), Number((from + 0.12).toFixed(4)), 7.4, 17, undefined];
+      }),
+    );
+    // 帯は、下げた量 0.5m の 7 割の奥にある
+    const bands = reliefOf(b).faces.filter((f) => f.shade === 0.36 && f.points[0][2] > 100);
+    expect(bands.map((f) => f.kind)).toEqual(['plain', 'plain', 'plain']);
+    bands.forEach(({ points }, i) => {
+      const z = 7.4 + 3.2 * i;
+      const expected = [
+        [LEFT, z, FRONT - 0.35],
+        [RIGHT, z, FRONT - 0.35],
+        [RIGHT, z + 0.3, FRONT - 0.35],
+        [LEFT, z + 0.3, FRONT - 0.35],
+      ];
+      points.forEach((p, k) => p.forEach((v, axis) => expect(v).toBeCloseTo(expected[k][axis], 6)));
+    });
+  });
+
+  it('打ち放しは、階ごとに腰壁と、約 2.8m おきの柱を両端まで並べる', () => {
+    const spans = frontSpans(building('concrete'), (f) => f.kind === 'concrete');
+    expect(spans.slice(0, 6)).toEqual([
+      [0, 12, 7.4, 8.35, undefined],
+      ...Array.from({ length: 5 }, (_, i) => [2.875 * i, 2.875 * i + 0.5, 8.35, 10.6, undefined]),
+    ]);
+    expect(spans).toHaveLength(18);
+  });
+
+  it('下げた範囲の端は柄に合う色でふさぎ、バルコニー以外は上もふさぐ', () => {
+    const ends = (['louver', 'signs', 'concrete'] as const).map((pattern) =>
+      reliefOf(building(pattern))
+        .faces.filter((f) => f.shade === 0.62)
+        .map((f) => f.kind),
+    );
+    expect(ends.map((kinds) => [...new Set(kinds)])).toEqual([['plain'], ['plain'], ['concrete']]);
+    const tops = (['louver', 'signs', 'concrete', 'balcony'] as const).map(
+      (pattern) =>
+        reliefOf(building(pattern)).faces.filter((f) => f.shade === 0.7 && f.points.every((p) => p[1] === 17)).length,
+    );
+    expect(tops).toEqual([2, 1, 2, 0]);
+  });
+});

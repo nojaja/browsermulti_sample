@@ -6,6 +6,7 @@ import { railTrackOffsets } from '../../rail/railLines';
 import type { MapEdge, MapNode } from '../../schema/mapSchema';
 import type { DeckArea } from '../barrierOpenings';
 import { type Vec2, pointAtDistance, shiftAlongTangent } from '../centerline';
+import { type DeckRef, planPortalLegs } from '../expresswayPillars';
 import { ROAD_LANE_COUNT } from '../profiles';
 import type { LayoutEdge, LayoutNode } from '../roadLayout';
 import {
@@ -112,6 +113,7 @@ export function railBranchDecks(
  * @param sinks 出力先シンク
  * @param openings 壁高欄を置かない床版（線路の分岐でつながる相手）
  * @param stations 駅のホームの範囲（壁高欄も門型架線柱も置かない）
+ * @param decks 高速道路の線の ID → 床版（上段の橋脚が下段をよける）
  */
 export function emitElevatedOrRampStructures(
   edge: MapEdge,
@@ -123,6 +125,7 @@ export function emitElevatedOrRampStructures(
   sinks: Sinks,
   openings: readonly DeckArea[] = [],
   stations: readonly DeckArea[] = [],
+  decks?: ReadonlyMap<string, DeckRef>,
 ): void {
   const { viaductVerts, viaductBarriers, viaductDecks, viaductPillars } = sinks;
   const deckCount = viaductDecks.length;
@@ -139,7 +142,10 @@ export function emitElevatedOrRampStructures(
   const isRamp = edge.elevationMode === 'ramp';
   if (isRamp) emitRampSkirts(pts, halfWidth, zAt, groundAt, viaductVerts, viaductBarriers);
   const minClearance = isRamp ? RAMP_PILLAR_MIN_CLEARANCE : undefined;
-  emitViaductPillars(pts, zAt, groundAt, groundRoads, viaductVerts, viaductPillars, minClearance);
+  const others = decks?.has(edge.id) ? [...decks].filter(([id]) => id !== edge.id).map(([, deck]) => deck) : [];
+  emitViaductPillars(pts, zAt, groundAt, groundRoads, viaductVerts, viaductPillars, minClearance, (site) =>
+    planPortalLegs(site, groundRoads, others),
+  );
 }
 
 /**
@@ -174,7 +180,7 @@ export function buildRailEdgeRibbons(
   sinks.road.ribbon(pts, -railBallastHalf, railBallastHalf, ROAD_SURFACE_OFFSET, zAt);
   if (edge.elevationMode === 'ground' && terrain.surface) {
     for (const offset of [railBallastHalf, -railBallastHalf]) {
-      emitEdgeOuterGapWalls(sinks.retainingWalls, terrain.surface, pts, centerZs, offset, ROAD_SURFACE_OFFSET);
+      emitEdgeOuterGapWalls(sinks.retainingWalls, terrain.surface, pts, zAt, offset, ROAD_SURFACE_OFFSET);
     }
   }
   if (edge.elevationMode === 'viaduct' || edge.elevationMode === 'ramp') {

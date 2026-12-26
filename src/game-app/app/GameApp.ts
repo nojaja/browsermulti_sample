@@ -1275,6 +1275,7 @@ export class GameApp extends GameReplayControls {
       const rawDt = Math.min(0.05, rawDtMs / 1000);
       lastTime = now;
       this.fpsOverlay?.update(rawDtMs);
+      this.handleGamepadMenuButton();
 
       const shouldFreeze = this.shouldFreezeSimulation();
       // リプレイが match_end を流してリザルトへ移ったら、このフレームの残りは処理しない
@@ -1311,6 +1312,13 @@ export class GameApp extends GameReplayControls {
     };
     this.backgroundFrames = new BackgroundFrames((now) => runFrame(now, true));
     this.rafId = requestAnimationFrame(frame);
+  }
+
+  /**
+   * ゲームパッドの START で、試合中のポーズメニューを開閉する（Esc キーと同じ動作）
+   */
+  private handleGamepadMenuButton(): void {
+    if (this.input.consumeGamepadMenuPress() && this.matchInProgress) this.togglePauseMenu();
   }
 
   /**

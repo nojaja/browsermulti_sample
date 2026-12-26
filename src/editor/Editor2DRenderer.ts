@@ -1,6 +1,9 @@
 import { resolveWorldObjects } from '../domain/index';
+import { isPavedEdge } from '../domain/rail/railEdge';
 import { edgeStationSpans, platformArea } from '../domain/rail/railStations';
+import { isBarrierEdge } from '../domain/road/barrierZones';
 import { evaluateEdgeCenterline, pointAtDistance, polylineLength } from '../domain/road/centerline';
+import { isOneway } from '../domain/road/roadLanes';
 import {
   CHUNK_METERS,
   getPlayableWorldBounds,
@@ -15,8 +18,9 @@ import {
   EDGE_KIND_COLORS,
   type EditorLayer,
   type EditorLayerController,
+  editorEdgeKind,
   elevationToGrayscaleCss,
-  fromSchemaEdgeKind,
+  newExpresswayFields,
   type SelectedItemDetail,
   TILE_ROLE_COLORS,
 } from './EditorLayerController';
@@ -30,7 +34,7 @@ import {
   NEW_EDGE_ROAD_PROFILE,
 } from './GraphEditOps';
 import { OBJECT_KIND_META } from './objectKindMeta';
-import { tileBlockMaskOf } from './tileBlockMask';
+import { drawZones } from './ZoneRenderer';
 
 const PROFILE_PX_WIDTH: Record<RoadProfileId, number> = {
   R1_1L: 3.5,
@@ -51,6 +55,7 @@ export type EditorDragMode =
   | 'tile_paint'
   | 'tile_rect'
   | 'tile_circle'
+  | 'zone_rect'
   | 'elev_brush';
 
 export type EditorSubTool = 'select' | 'draw' | 'cut';
@@ -118,6 +123,11 @@ export function drawEditor2D(frame: Editor2DFrame): void {
   // タイルレイヤー・配置物レイヤー: 10m配置ブロックの区画役割を背景表示する
   if (dc.activeLayer === 'tile' || dc.activeLayer === 'object') {
     drawTileRoles(dc);
+  }
+  // 区画レイヤー: 区画の枠と、目印の建物の外形
+  if (dc.activeLayer === 'zone') {
+    const id = dc.sel?.kind === 'zone' ? dc.sel.id : undefined;
+    drawZones(dc, id, dc.layerCtrl.zones.landmarkOutlines());
   }
   drawChunkGrid(dc);
   drawGraph(dc);
@@ -256,7 +266,7 @@ function drawElevationCells(dc: DrawContext): void {
 }
 
 /**
- * 処理名: タイル区画ロール描画
+ * 処理名: タイル区画ロール描画（道路・線路・川と重なる区画も、設定された役割の色で塗る）
  * @param dc 描画コンテキスト
  */
 function drawTileRoles(dc: DrawContext): void {
@@ -264,16 +274,13 @@ function drawTileRoles(dc: DrawContext): void {
   const blockPx = PLACEMENT_BLOCK_METERS * zoom;
   const cols = layerCtrl.getTileCols();
   const rows = layerCtrl.getTileRows();
-  const mask = tileBlockMaskOf(dc.project, cols, rows);
   const view = visibleCells(dc, PLACEMENT_BLOCK_METERS, cols, rows);
   for (let by = view.y0; by <= view.y1; by++) {
     for (let bx = view.x0; bx <= view.x1; bx++) {
       const [sx, sy] = dc.toScreen(bx * PLACEMENT_BLOCK_METERS, by * PLACEMENT_BLOCK_METERS);
-      if (!mask.isBlocked(bx, by)) {
-        ctx.fillStyle = TILE_ROLE_COLORS[layerCtrl.getTileRoleAt(bx, by)];
-        ctx.globalAlpha = 0.55;
-        ctx.fillRect(sx, sy, blockPx, blockPx);
-      }
+      ctx.fillStyle = TILE_ROLE_COLORS[layerCtrl.getTileRoleAt(bx, by)];
+      ctx.globalAlpha = 0.55;
+      ctx.fillRect(sx, sy, blockPx, blockPx);
       if (isSelectedTileBlock(dc.sel, bx, by)) {
         ctx.globalAlpha = 1.0;
         ctx.strokeStyle = SELECTED_COLOR;
@@ -449,12 +456,12 @@ function drawEdge(
   const { ctx } = dc;
   const isSelectedEdge = dc.sel?.kind === 'edge' && dc.sel.id === edge.id;
   const isHovered = dc.hoverTarget?.kind === 'edge' && dc.hoverTarget.id === edge.id;
-  const baseColor = isHovered ? HOVER_COLOR : EDGE_KIND_COLORS[fromSchemaEdgeKind(edge.kind)];
+  const baseColor = isHovered ? HOVER_COLOR : EDGE_KIND_COLORS[editorEdgeKind(edge)];
   ctx.strokeStyle = isSelectedEdge ? SELECTED_COLOR : baseColor;
   ctx.lineWidth = Math.max(2, edgeWidthMeters(edge) * dc.zoom) + (isSelectedEdge || isHovered ? 4 : 0);
   strokeConnector(dc, edge.geometryType, a, b, edge.controlPoints);
   drawStationName(dc, edge, a, b);
-  if (edge.roadProfile === 'R1_1L' && !isRiverEdge(edge)) drawOnewayArrow(dc, edge, a, b);
+  if (isOneway(edge) && isPavedEdge(edge)) drawOnewayArrow(dc, edge, a, b);
   if (dc.activeLayer === 'graph') drawEdgeHandles(dc, edge, a, b, isSelectedEdge);
 }
 
@@ -479,9 +486,10 @@ function drawCutMark(dc: DrawContext): void {
 /**
  * 処理名: 線の幅
  * @param edge エッジ
- * @returns 幅 [m]（川は川幅、駅はホームまでの幅）
+ * @returns 幅 [m]（川は川幅、駅はホームまでの幅、立入禁止の柵は細い線）
  */
 function edgeWidthMeters(edge: MapProject['edges'][number]): number {
+  if (isBarrierEdge(edge)) return 1;
   if (isRiverEdge(edge)) return riverWidthOf(edge);
   const [station] = edgeStationSpans(edge, []);
   return station ? platformArea(station).halfWidth * 2 : PROFILE_PX_WIDTH[edge.roadProfile];
@@ -689,6 +697,20 @@ function drawObjects(dc: DrawContext): void {
 }
 
 /**
+ * 処理名: 描いている区画の範囲（タイルにそろえた枠）
+ * @param dc 描画コンテキスト
+ */
+function drawZoneRect(dc: DrawContext): void {
+  const { ctx, dragStartWorld: a, dragCurrWorld: b, zoom } = dc;
+  const { zones } = dc.layerCtrl;
+  const { x0, y0, x1, y1 } = zones.tileRect(a.x, a.y, b.x, b.y);
+  const size = PLACEMENT_BLOCK_METERS;
+  ctx.strokeStyle = zones.getTool() === 'remove' ? '#ef4444' : '#f8fafc';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(...dc.toScreen(x0 * size, y0 * size), (x1 - x0 + 1) * size * zoom, (y1 - y0 + 1) * size * zoom);
+}
+
+/**
  * 処理名: ドラッグ中プレビュー描画
  *
  * 処理概要:
@@ -706,8 +728,10 @@ function drawDragPreview(dc: DrawContext): void {
     // 離した位置が既存線に当たっていれば接続位置まで描く
     const end = dc.hoverTarget ?? dc.dragCurrWorld;
     const type = layerCtrl.getGraphConnectorType();
-    ctx.strokeStyle = EDGE_KIND_COLORS[layerCtrl.getGraphEdgeKind()];
-    ctx.lineWidth = Math.max(2, PROFILE_PX_WIDTH[NEW_EDGE_ROAD_PROFILE] * dc.zoom);
+    const kind = layerCtrl.getGraphEdgeKind();
+    const { roadProfile = NEW_EDGE_ROAD_PROFILE } = newExpresswayFields(kind);
+    ctx.strokeStyle = EDGE_KIND_COLORS[kind];
+    ctx.lineWidth = Math.max(2, PROFILE_PX_WIDTH[roadProfile] * dc.zoom);
     ctx.setLineDash([6, 4]);
     strokeConnector(dc, type, dc.dragStartWorld, end, defaultConnectorControlPoints(type, dc.dragStartWorld, end));
     ctx.setLineDash([]);
@@ -716,6 +740,8 @@ function drawDragPreview(dc: DrawContext): void {
     ctx.beginPath();
     ctx.arc(ax, ay, Math.hypot(bx - ax, by - ay), 0, Math.PI * 2);
     ctx.stroke();
+  } else if (dragMode === 'zone_rect') {
+    drawZoneRect(dc);
   } else if (dragMode === 'tile_rect' || dragMode === 'range_select') {
     const isRange = dragMode === 'range_select';
     ctx.strokeStyle = isRange ? SELECTED_COLOR : '#f8fafc';

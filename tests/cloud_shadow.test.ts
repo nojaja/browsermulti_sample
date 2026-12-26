@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { smoothstep } from '../src/domain/math/scalar';
+import { tiledValueNoise } from '../src/domain/math/valueNoise';
 import {
   CLOUD_NOISE_SIZE,
   CLOUD_SHADOW_DEPTH,
@@ -10,6 +12,7 @@ import {
   cloudStrengthForTimeOfDay,
   DAPPLE_MIN_OPACITY,
   dappledOpacityAt,
+  dappleSwayAt,
   getCloudNoiseData,
   sampleCloudNoise,
 } from '../src/domain/placement/cloudShadow';
@@ -153,5 +156,89 @@ describe('木漏れ日（visual_update_daytime_tokyo_spec §7.2）', () => {
     }
     expect(small).toBeLessThan(0.15);
     expect(moved / 200).toBeGreaterThan(0.02);
+  });
+});
+
+describe('雲の影の値', () => {
+  const N = CLOUD_NOISE_SIZE;
+
+  /**
+   * テクセルの混合値を、値ノイズから直接求める
+   * @param i テクセル X
+   * @param j テクセル Y
+   * @returns 混合値
+   */
+  function texel(i: number, j: number): number {
+    const [x, y] = [i, j].map((v) => ((v % N) + N) % N);
+    const [r, g] = [
+      [16, 11],
+      [8, 29],
+    ].map(([cell, seed]) => Math.round(tiledValueNoise(x, y, cell, N, seed) * 255));
+    return (0.65 * r + 0.35 * g) / 255;
+  }
+
+  it('画素は R に 16 テクセル、G に 8 テクセルの値ノイズを持つ', () => {
+    const data = getCloudNoiseData();
+    for (const [i, j] of [
+      [0, 0],
+      [3, 200],
+      [255, 1],
+      [77, 255],
+    ]) {
+      const k = (j * N + i) * 4;
+      expect(Array.from(data.subarray(k, k + 4))).toEqual([
+        Math.round(tiledValueNoise(i, j, 16, N, 11) * 255),
+        Math.round(tiledValueNoise(i, j, 8, N, 29) * 255),
+        0,
+        255,
+      ]);
+    }
+  });
+
+  it.each([
+    [10, 20],
+    [255, 255],
+    [-1, -300],
+    [600, 130],
+  ])('テクセル (%s, %s) の中心ではその値、隣との間では双線形に混ぜる', (i, j) => {
+    const [a, b, c, d] = [texel(i, j), texel(i + 1, j), texel(i, j + 1), texel(i + 1, j + 1)];
+    expect(sampleCloudNoise((i + 0.5) / N, (j + 0.5) / N)).toBeCloseTo(a, 9);
+    const mixed = 0.7 * 0.6 * a + 0.3 * 0.6 * b + 0.7 * 0.4 * c + 0.3 * 0.4 * d;
+    expect(sampleCloudNoise((i + 0.8) / N, (j + 0.9) / N)).toBeCloseTo(mixed, 9);
+  });
+
+  it('雲は東へ秒速 2.4m・北へ秒速 1.8m で流れる', () => {
+    expect(cloudOffsetAt(10, 'x')).toBeCloseTo(24, 9);
+    expect(cloudOffsetAt(10, 'y')).toBeCloseTo(CLOUD_TILE_METERS - 18, 9);
+    expect(cloudOffsetAt(300, 'x')).toBeCloseTo(720 - CLOUD_TILE_METERS, 9);
+  });
+
+  it('影の濃さは、風で流した位置の 640m 周期のノイズから決め、強さを掛けて暗くする', () => {
+    let partial = 0;
+    for (let i = 0; i < 80; i++) {
+      const [x, y] = [i * 37, i * 91];
+      const n = sampleCloudNoise((x - 24) / 640, (y + 18) / 640);
+      const shadow = smoothstep(0.52, 0.62, n);
+      expect(cloudShadowAt(x, y, 10)).toBeCloseTo(shadow, 6);
+      expect(cloudShadeFactor(x, y, 10, 0.5)).toBeCloseTo(1 - 0.125 * shadow, 6);
+      if (shadow > 0.1 && shadow < 0.9) partial++;
+    }
+    expect(partial).toBeGreaterThan(5);
+  });
+
+  it('葉の揺れは 35cm の幅で、X と Y の周期をずらす', () => {
+    expect(dappleSwayAt(2, 'x')).toBeCloseTo(0.35 * Math.sin(1.8), 9);
+    expect(dappleSwayAt(2, 'y')).toBeCloseTo(0.35 * Math.cos(1.26), 9);
+  });
+
+  it('木漏れ日の濃さは、揺れを足した位置の 48m 周期のノイズで 50〜100% に変える', () => {
+    for (const [x, y] of [
+      [1, 2],
+      [7, 31],
+      [40, 11],
+    ]) {
+      const n = sampleCloudNoise((x + 0.35 * Math.sin(1.8)) / 48, (y + 0.35 * Math.cos(1.26)) / 48);
+      expect(dappledOpacityAt(x, y, 2)).toBeCloseTo(0.5 + 0.5 * smoothstep(0.38, 0.62, n), 9);
+    }
   });
 });

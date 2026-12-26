@@ -158,9 +158,9 @@ export function isScramblePedestrianPhase(tl: TrafficLightZone, elapsedSec: numb
  */
 export function findTrafficLightAt(map: CityMapData, x: number, y: number): TrafficLightZone | null {
   for (const tl of map.trafficLightZones) {
-    if (Math.hypot(tl.x - x, tl.y - y) <= tl.radius) {
-      return tl;
-    }
+    const dx = tl.x - x;
+    const dy = tl.y - y;
+    if (dx * dx + dy * dy <= tl.radius * tl.radius) return tl;
   }
   return null;
 }

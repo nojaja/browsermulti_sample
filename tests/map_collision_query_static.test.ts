@@ -493,7 +493,11 @@ describe('車両用の近傍矩形取得', () => {
     const query = makeQuery(makeMap(), {
       walkSurface: {
         heightAt: vi.fn().mockReturnValue(null),
-        getRetainingWallsNear: vi.fn().mockReturnValue([wall, point]),
+        writeRetainingWallsNear: vi.fn((_x0: number, _x1: number, _y0: number, _y1: number, out: object[]) => {
+          // 3 件目は前の検索の残り（件数の外なので読まれない）
+          out.splice(0, 3, wall, point, wall);
+          return 2;
+        }),
       },
     });
     /**

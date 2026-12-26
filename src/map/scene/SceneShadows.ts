@@ -2,6 +2,7 @@
  * 高架・橋脚の影と、建物・高架が落とす影の場
  */
 import * as THREE from 'three';
+import { latticeTowerShadowCasters } from '../../domain/placement/latticeTower';
 import {
   type ShadowCaster,
   type ShadowField,
@@ -23,6 +24,21 @@ import type { PreviewSceneDescriptor, V3ChunkRenderEntry, V3PreviewRoadCache } f
 export const ELEVATED_SHADOW_MIN_HEIGHT = 2;
 
 /**
+ * 影を落とす床版になりうる車道・歩道（地上の道路の路面は、急斜面で地面から離れていても除く）
+ * @param desc シーン記述子
+ * @returns 三角形頂点列（車道・歩道）
+ */
+function deckSurfaces(desc: PreviewSceneDescriptor): Float32Array[] {
+  const layers = [
+    { verts: desc.roadVertices, onGround: desc.roadOnGround },
+    { verts: desc.sidewalkVertices, onGround: desc.sidewalkOnGround },
+  ];
+  return layers.map(({ verts, onGround }) =>
+    onGround ? verts.filter((_v, i) => onGround[Math.floor(i / 9)] !== 1) : verts,
+  );
+}
+
+/**
  * 高架の床版・高架歩道の投影シャドウ（地面から 2m 以上高い道路・歩道の三角形を地面へ投影）
  * @param worldGroup 追加先
  * @param desc シーン記述子
@@ -35,7 +51,7 @@ export function addElevatedShadows(
   groundAt: GroundHeightFn,
   chunkEntries: Map<string, V3ChunkRenderEntry>,
 ): void {
-  for (const verts of [desc.roadVertices, desc.sidewalkVertices]) {
+  for (const verts of deckSurfaces(desc)) {
     // 頂点ごとの高さで今の太陽へずらす（visual_update_daytime_tokyo_spec §10.6）
     const heights: number[] = [];
     const projected = projectElevatedTrianglesToGround(verts, groundAt, ELEVATED_SHADOW_MIN_HEIGHT, heights);
@@ -86,6 +102,16 @@ function addPillarShadows(
 }
 
 /**
+ * 建物と鉄塔の、影を落とす物体
+ * @param desc シーン記述子
+ * @returns 影を落とす物体
+ */
+function structureShadowCasters(desc: PreviewSceneDescriptor): ShadowCaster[] {
+  const { buildings, latticeTowers = [] } = desc.proceduralEnv;
+  return [...buildings.flatMap(buildingShadowCasters), ...latticeTowers.flatMap(latticeTowerShadowCasters)];
+}
+
+/**
  * 影の場を、建物の影と渡された影（橋脚・高架の床版）から作る
  * @param desc シーン記述子
  * @param others 建物以外の影の多角形
@@ -95,9 +121,9 @@ function shadowFieldWithBuildings(
   desc: PreviewSceneDescriptor,
   others: ReadonlyArray<Array<[number, number]>>,
 ): ShadowField {
-  const buildings = desc.proceduralEnv.buildings
-    .flatMap(buildingShadowCasters)
-    .map((c) => computeProjectedShadowPolygon(c.polygon, c.height, c.baseHeight));
+  const buildings = structureShadowCasters(desc).map((c) =>
+    computeProjectedShadowPolygon(c.polygon, c.height, c.baseHeight),
+  );
   return createShadowField([...buildings, ...others]);
 }
 
@@ -124,7 +150,7 @@ export function buildSceneShadowField(desc: PreviewSceneDescriptor, groundAt: Gr
   const pillars = viaductPillarShadowCasters(desc.viaductPillars).map((c) =>
     computeProjectedShadowPolygon(c.polygon, c.height, c.baseHeight),
   );
-  const decks = [desc.roadVertices, desc.sidewalkVertices].flatMap((verts) =>
+  const decks = deckSurfaces(desc).flatMap((verts) =>
     shadowTrianglePolygons(projectElevatedTrianglesToGround(verts, groundAt, ELEVATED_SHADOW_MIN_HEIGHT)),
   );
   return shadowFieldWithBuildings(desc, [...pillars, ...decks]);
@@ -138,16 +164,16 @@ export function buildSceneShadowField(desc: PreviewSceneDescriptor, groundAt: Gr
  * @returns 影の場（今の太陽 getLiveSun を参照する）
  */
 function buildSceneSunShadowField(desc: PreviewSceneDescriptor, groundAt: GroundHeightFn): ShadowField {
-  const casters = desc.proceduralEnv.buildings.flatMap(buildingShadowCasters);
+  const casters = structureShadowCasters(desc);
   casters.push(...viaductPillarShadowCasters(desc.viaductPillars));
-  for (const verts of [desc.roadVertices, desc.sidewalkVertices]) {
+  for (const verts of deckSurfaces(desc)) {
     casters.push(...elevatedTriangleCasters(verts, groundAt, ELEVATED_SHADOW_MIN_HEIGHT));
   }
   return createSunShadowField(casters, getLiveSun());
 }
 
 /**
- * 影を貼る地面の高さ（地形と地上の車道・歩道の上面の高い方。高架の床版は含まない）
+ * 影を貼る地面の高さ（地上の車道・歩道・道路脇の斜面の上ではその上面、ほかは地形。高架の床版は含まない）
  * @param project マッププロジェクト
  * @returns 地面の高さ
  */

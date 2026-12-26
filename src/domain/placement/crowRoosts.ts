@@ -15,6 +15,8 @@ import { frontagePoint, type SidewalkFrontageSample } from './sidewalkFrontage';
 export const CROW_ROOF_EDGE_INSET = 2.8;
 /** 屋上の止まり場を置く屋根の最小の幅 [m] */
 export const CROW_ROOF_MIN_SIZE = 8;
+/** 止まり場にする屋上の、地面からの高さの上限 [m]（カメラより上や超高層の屋上は画面に映らない） */
+export const CROW_ROOF_MAX_HEIGHT = 60;
 /** 歩道面の高さ（地面から）[m] */
 const SIDEWALK_TOP = 0.15;
 /** 歩道の止まり場の、歩道面からの高さ [m]（点字ブロックの上面 0.012m より上。足元が埋もれないため） */
@@ -31,6 +33,7 @@ function roofRoost(b: ProceduralBuildingDescriptor): CrowRoost | null {
   if (!hasFlatRoof(b)) return null;
   const part = b.collisionParts[0] ?? { x: b.x, y: b.y, w: b.w, d: b.d };
   if (Math.min(part.w, part.d) < CROW_ROOF_MIN_SIZE) return null;
+  if (roofTopZ(b) - b.baseZ > CROW_ROOF_MAX_HEIGHT) return null;
   const setback = b.layers.at(-1)?.setbackMeters ?? 0;
   return { x: part.x + part.w / 2 - setback - CROW_ROOF_EDGE_INSET, y: part.y, z: roofTopZ(b), groundZ: b.baseZ };
 }

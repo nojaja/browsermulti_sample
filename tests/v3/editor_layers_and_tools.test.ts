@@ -541,7 +541,9 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
 
     ctrl.setActiveLayer('object');
     const count = ctrl.bulkPlaceDefaultObjects();
-    expect(count).toBeGreaterThanOrEqual(3); // lamp + vending + pickup_weapon
+    // 道路 1 本につき武器アイテム 1 つ（街灯と自販機は置かない）
+    expect(count).toBeGreaterThanOrEqual(1);
+    expect(store.getProject().objects?.every((o) => o.kind === 'pickup_weapon')).toBe(true);
     expect(store.getProject().objects?.length).toBe(count);
     // 重複実行しても増えない
     expect(ctrl.bulkPlaceDefaultObjects()).toBe(0);

@@ -6,6 +6,24 @@
 const MAX_SHIFTS_PER_ITEM = 8;
 
 /**
+ * ほぼ並んでいる配列を、その場で X 座標の昇順へ直す（安定ソート。一時配列を作らない）
+ * @param items 並べる要素（並びが大きく崩れていると要素数の 2 乗に近い時間がかかる）
+ * @param xOf 要素の X 座標を返す関数
+ */
+export function sortNearlySortedByX<T>(items: T[], xOf: (item: T) => number): void {
+  for (let i = 1; i < items.length; i++) {
+    const item = items[i];
+    const x = xOf(item);
+    let j = i - 1;
+    while (j >= 0 && xOf(items[j]) > x) {
+      items[j + 1] = items[j];
+      j--;
+    }
+    items[j + 1] = item;
+  }
+}
+
+/**
  * 前回の並び順を覚えておき、次の並べ直しをほぼ線形で済ませる X 座標ソート
  *
  * 結果は `items.sort((a, b) => xOf(a) - xOf(b))`（安定ソート）と常に同じ。X が等しい要素は渡された順に並ぶ。

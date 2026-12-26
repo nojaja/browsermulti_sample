@@ -159,7 +159,7 @@ describe('昼の街並み', () => {
         fragmentShader: '#include <color_fragment>',
       } as WebGLProgramParametersWithUniforms;
       mat.onBeforeCompile(shader, {} as WebGLRenderer);
-      expect(shader.fragmentShader.includes('repairCell')).toBe(name === 'road');
+      expect(shader.fragmentShader.includes('repairCell')).toBe(name.startsWith('road'));
     }
     expect(materials.road.customProgramCacheKey()).not.toBe(materials.tint.customProgramCacheKey());
   });

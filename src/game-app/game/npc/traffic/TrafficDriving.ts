@@ -11,13 +11,23 @@ import { type WeaponId } from '../../constants';
 import { nearestPopulationAnchor, type WorldObserver } from '../../PopulationAnchors';
 import { steerNpcByFrontWheel } from '../../systems/vehicle/FrontWheelSteering';
 import { beginEnter, beginExit } from '../../systems/vehicle/VehicleBoarding';
+import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
 import { TransitVehicle } from '../../VehicleActor';
+import {
+  createOccupant,
+  passengerRoomOf,
+  removePedestrian,
+  seatPassenger,
+  takePassengers,
+} from '../../VehicleOccupants';
 import type {
   INpcVehicleManager as NpcVehicleManager,
   VehicleActor,
   IWorldState as WorldState,
 } from '../../WorldTypes';
+import { expresswaySpeed, isOnExpressway } from '../ExpresswayDriving';
 import type { LaneDriver } from '../LaneDriving';
+import { deployCrewMember, letPassengerOut } from '../OccupantExit';
 import {
   angleDiff,
   chooseNextDirectionAngle,
@@ -69,12 +79,24 @@ const NPC_BUS_STOP_DWELL_SEC = 3.0;
 const NPC_TAXI_STOP_INTERVAL_SEC = 16.0;
 /** NPCタクシーの乗降停車時間（秒） */
 const NPC_TAXI_STOP_DWELL_SEC = 2.2;
-/** バス最大乗客数（NPC簡易運用） */
-const NPC_BUS_MAX_PASSENGERS = 12;
+/** NPCタクシーが一度に運ぶ乗客の人数 */
+const NPC_TAXI_MAX_PASSENGERS = 1;
+/** バス停で乗る市民がいないときに乗せる乗客の人数 */
+const NPC_BUS_REFILL_COUNT = 2;
 /** 救急車が現場へ到達できない場合に強制展開へ切り替えるタイムアウト（秒） */
 const AMBULANCE_RESPONSE_TIMEOUT_SEC = 25.0;
 /** 緊急車両が撤収開始後に視界外でデスポーン可能になる経過時間（秒） */
 const EMERGENCY_LEAVING_TIMEOUT_SEC = 15.0;
+
+/**
+ * 路線バス・タクシーの乗客になれる市民か（ミッションの待ち客と、降りたばかりの乗客は除く）
+ * @param ped - 歩行NPC
+ * @returns 乗客になれるなら true
+ */
+function isBoardableCivilian(ped: NpcPedestrian): boolean {
+  if (!ped.alive || ped.downed || ped.role !== 'civilian') return false;
+  return !ped.boarding && !ped.missionOwnerId && !ped.noTaxiBoarding;
+}
 
 /**
  * NPC車両のAI走行ステート・車線ナビゲーション・緊急車両展開・特殊車両ギミックを担当するクラス
@@ -129,11 +151,33 @@ export class TrafficDriving {
     if (ai.state === 'braking_stop' && this.updateBrakingStopVehicle(v, dt)) {
       return;
     }
-    if (this.shouldYieldToNearbySiren(v, dt) || this.updateNpcTransitServiceStop(v, dt)) {
+    if (
+      this.shouldYieldToNearbySiren(v, dt) ||
+      this.driveOnExpressway(v, dt) ||
+      this.updateNpcTransitServiceStop(v, dt)
+    ) {
       return;
     }
 
     this.driveNpcVehicleForward(v, dt);
+  }
+
+  /**
+   * 高速道路の上の車を車線に沿って走らせる（npc_vehicle_ai.md §7.7）
+   * 高架の上は地上のタイルを見る従来の操舵・回避・客扱いができないため、止まるか車線に沿うかだけにする。
+   * @param v - NPC車両
+   * @param dt - 経過時間（秒）
+   * @returns 高速道路の上の車として処理したなら true
+   */
+  private driveOnExpressway(v: AiDrivenVehicle, dt: number): boolean {
+    if (!isOnExpressway(this.world, v)) return false;
+    const ai = v.aiDriver;
+    v.honking = false;
+    ai.avoidanceMode = 'none';
+    ai.laneFallbackTimer = 0;
+    const stops = !ai.aggression && this.avoidance.hasActorAhead(v);
+    if (stops || !this.laneDriver.drive(v, expresswaySpeed(this.world, v), dt)) applyBrakingStop(v, dt);
+    return true;
   }
 
   /**
@@ -175,14 +219,8 @@ export class TrafficDriving {
     );
     if (!atBusStop) return false;
 
-    if (v.passengersCount > 0) {
-      const drop = Math.max(1, Math.min(v.passengersCount, Math.ceil(v.passengersCount * 0.5)));
-      v.passengersCount -= drop;
-    }
-    const board = this.boardNearbyCivilians(v, 3, NPC_BUS_MAX_PASSENGERS);
-    if (board === 0 && v.passengersCount < NPC_BUS_MAX_PASSENGERS) {
-      v.passengersCount = Math.min(NPC_BUS_MAX_PASSENGERS, v.passengersCount + 2);
-    }
+    this.dropPassengers(v, Math.ceil(v.passengers.length * 0.5));
+    if (this.boardNearbyCivilians(v, 3) === 0) this.refillPassengers(v, NPC_BUS_REFILL_COUNT);
     v.aiDriver.boardingDoorTimer = NPC_BUS_STOP_DWELL_SEC;
     this.npcTransitCooldowns.set(v.id, NPC_BUS_STOP_COOLDOWN_SEC);
     applyBrakingStop(v, dt);
@@ -196,11 +234,10 @@ export class TrafficDriving {
    * @returns 停車開始したなら true
    */
   private tryTriggerNpcTaxiStop(v: TransitVehicle & AiDrivenVehicle, dt: number): boolean {
-    if (v.passengersCount > 0) {
-      v.passengersCount = 0;
-    } else {
-      this.boardNearbyCivilians(v, 1, 1);
-      v.passengersCount = 1;
+    if (v.passengers.length > 0) {
+      this.dropPassengers(v, v.passengers.length);
+    } else if (this.boardNearbyCivilians(v, NPC_TAXI_MAX_PASSENGERS, NPC_TAXI_MAX_PASSENGERS) === 0) {
+      this.refillPassengers(v, NPC_TAXI_MAX_PASSENGERS, NPC_TAXI_MAX_PASSENGERS);
     }
     v.aiDriver.boardingDoorTimer = NPC_TAXI_STOP_DWELL_SEC;
     this.npcTransitCooldowns.set(v.id, NPC_TAXI_STOP_INTERVAL_SEC);
@@ -209,18 +246,46 @@ export class TrafficDriving {
   }
 
   /**
-   * 付近の乗車可能な市民NPCを指定人数まで車両へ乗せる。
+   * 乗客本人を、先に乗った人から順に歩道側（左）の扉から降ろす（降りた人は続けて乗らない）。
+   * @param v - 対象車両
+   * @param count - 降ろす人数
+   */
+  private dropPassengers(v: TransitVehicle, count: number): void {
+    takePassengers(v, count).forEach((ped, i) => {
+      ped.noTaxiBoarding = true;
+      letPassengerOut(this.world, this.manager.pedestrians, v, ped, {
+        side: -1,
+        delaySec: i * PASSENGER_BOARD_INTERVAL_SEC,
+      });
+    });
+  }
+
+  /**
+   * 乗る市民が近くにいないとき、乗客が乗っている状態を定員の範囲で作る。
+   * @param v - 対象車両
+   * @param count - 増やす人数
+   * @param limit - 乗客の人数の上限（省略時は車両の定員）
+   */
+  private refillPassengers(v: TransitVehicle, count: number, limit?: number): void {
+    const room = passengerRoomOf(v, this.manager.pedestrians, limit);
+    for (let i = 0; i < Math.min(count, room); i++) {
+      seatPassenger(v, createOccupant(v, this.manager.allocateSeq(), 'passenger'));
+    }
+  }
+
+  /**
+   * 付近の乗車可能な市民NPCを、定員を超えない範囲で車両へ乗せる。
    * @param v - 対象車両
    * @param maxBoard - 今回乗車させる最大人数
-   * @param maxCapacity - 車両の最大定員
+   * @param limit - 乗客の人数の上限（省略時は車両の定員）
    * @returns 実際に応答した市民NPC人数
    */
-  private boardNearbyCivilians(v: TransitVehicle, maxBoard: number, maxCapacity: number): number {
+  private boardNearbyCivilians(v: TransitVehicle, maxBoard: number, limit?: number): number {
+    const count = Math.min(maxBoard, passengerRoomOf(v, this.manager.pedestrians, limit));
     let boarded = 0;
-    while (boarded < maxBoard && v.passengersCount < maxCapacity) {
+    while (boarded < count) {
       const ped = this.findNearbyBoardableCivilian(v.x, v.y, 6.5);
       if (!ped) break;
-      v.passengersCount += 1;
       this.boardPassenger(ped, v, boarded * PASSENGER_BOARD_INTERVAL_SEC);
       boarded += 1;
     }
@@ -530,10 +595,9 @@ export class TrafficDriving {
     v.doorTimer = Math.max(v.doorTimer, 0.4);
     for (const sideOffset of [Math.PI / 2, -Math.PI / 2]) {
       const pos = this.resolveSafeCrewSpawnPoint(v, sideOffset);
-      const ped = this.manager.spawnPedestrian(role, pos.x, pos.y);
+      const ped = deployCrewMember(this.world, this.manager, v, role, pos);
       ped.state = state;
       ped.timer = timer;
-      ped.sourceVehicleId = v.id;
       beginExit(this.world, ped, v, { side: sideOffset > 0 ? 1 : -1, hurried: true });
       // 生成直後の歩行者は目標を持たないため、現場の指定が無ければ未設定のままになる
       ped.targetX = targetX;
@@ -660,7 +724,7 @@ export class TrafficDriving {
       if (other.id === v.id || other.exploded || !other.sirenActive) continue;
       const dx = other.x - v.x;
       const dy = other.y - v.y;
-      if (dx * dx + dy * dy < 324) {
+      if (dx * dx + dy * dy < 324 && !isOtherLevel(v.z, other.z)) {
         sirenNear = true;
         break;
       }
@@ -1096,57 +1160,46 @@ export class TrafficDriving {
 
   /**
    * 特殊車両ギミックの更新
-   * 概要: 爆発していない全車両について、TVバン・バス・タクシー固有の挙動を更新する
-   * 理由: 毎フレーム特殊車両の付帯機能（アンテナ追従・乗客乗降）を同期させるため
-   * @param dt - 経過時間（秒）
+   * 概要: 爆発していない全車両について、TVバン・バス固有の挙動を更新する
+   * 理由: 毎フレーム特殊車両の付帯機能（アンテナ追従・乗客の乗車）を同期させるため
    */
-  updateSpecialVehicleFeatures(dt: number): void {
+  updateSpecialVehicleFeatures(): void {
     const church = this.world.map.facilityZones.find((f) => f.kind === 'church');
     for (const v of this.world.vehicles.values()) {
       if (!v.exploded) {
-        this.updateSingleSpecialVehicle(v, church, dt);
+        this.updateSingleSpecialVehicle(v, church);
       }
     }
   }
 
   /**
-   * 特殊車両1台（TVバン・バス・タクシー）の固有ギミックを更新する
-   * 概要: TVバンの教会追従アンテナ、バスの停留所乗車、タクシーの乗客乗降運賃を処理する
+   * 特殊車両1台（TVバン・バス）の固有ギミックを更新する
+   * 概要: TVバンの教会追従アンテナと、NPC が運転するバスの停留所での乗車を処理する（プレイヤーのバス・タクシーは VehicleMissionSystem が扱う）
    * 理由: ループ本体を分離し updateSpecialVehicleFeatures の複雑度を下げるため
    * @param v - 車両エンティティ
    * @param church - 教会施設ゾーン
-   * @param dt - 経過時間（秒）
    */
-  private updateSingleSpecialVehicle(v: VehicleActor, church: { x: number; y: number } | undefined, dt: number): void {
+  private updateSingleSpecialVehicle(v: VehicleActor, church: { x: number; y: number } | undefined): void {
     if (v.category === 'tv_van' && church) {
       v.antennaAngle = Math.atan2(church.y - v.y, church.x - v.x);
     }
-    const speed = Math.hypot(v.vx, v.vy);
-    if (v.category === 'bus' && speed < 2.5) {
-      this.tryBoardBusPassenger(v);
-    }
-    if (v.category === 'taxi' && !v.isNpc && v.driverId && speed < 1.5) {
-      this.updatePlayerTaxiPassenger(v, dt);
-    }
+    if (v.category === 'bus' && v.isNpc && Math.hypot(v.vx, v.vy) < 2.5) this.tryBoardBusPassenger(v);
   }
 
   /**
    * バス停付近で停車・徐行中のバスに待機市民を乗車させる
-   * 概要: バス停ゾーン内で6m以内の生存一般NPCがいれば乗客数を増やして徒歩エンティティを終了する
+   * 概要: バス停ゾーン内で定員に空きがあり、6m以内に生存一般NPCがいれば乗り込ませる
    * 理由: バス乗車処理を分離し updateSpecialVehicleFeatures の複雑度を下げるため
    * @param v - バス車両
    */
   private tryBoardBusPassenger(v: VehicleActor): void {
-    if (!(v instanceof TransitVehicle)) return;
+    if (passengerRoomOf(v, this.manager.pedestrians) <= 0) return;
     const atBusStop = this.world.map.facilityZones.some(
       (f) => f.kind === 'bus_stop' && Math.hypot(f.x - v.x, f.y - v.y) <= f.radius,
     );
     if (!atBusStop) return;
     const ped = this.findNearbyBoardableCivilian(v.x, v.y, 6.0);
-    if (ped) {
-      v.passengersCount += 1;
-      this.boardPassenger(ped, v);
-    }
+    if (ped) this.boardPassenger(ped, v);
   }
 
   /**
@@ -1157,40 +1210,13 @@ export class TrafficDriving {
    */
   private boardPassenger(ped: NpcPedestrian, v: VehicleActor, delaySec = 0): void {
     const opts = { asPassenger: true, autonomous: true, side: -1, delaySec } as const;
-    if (!beginEnter(this.world, ped, v, opts)) ped.alive = false;
-  }
-
-  /**
-   * プレイヤー運転中のタクシーの乗客乗降・運賃加算を更新する
-   * 概要: 空車時は5m以内の市民を乗せ、5秒停車維持で降車させて150点加算する
-   * 理由: タクシー営業処理を分離し updateSpecialVehicleFeatures の複雑度を下げるため
-   * @param v - タクシー車両
-   * @param dt - 経過時間（秒）
-   */
-  private updatePlayerTaxiPassenger(v: VehicleActor, dt: number): void {
-    if (!(v instanceof TransitVehicle)) return;
-    if (v.passengersCount === 0) {
-      const ped = this.findNearbyBoardableCivilian(v.x, v.y, 5.0);
-      if (ped) {
-        v.passengersCount = 1;
-        v.taxiFareTimer = 5.0;
-        this.boardPassenger(ped, v);
-      }
-      return;
-    }
-    v.taxiFareTimer -= dt;
-    if (v.taxiFareTimer <= 0) {
-      v.passengersCount = 0;
-      v.taxiFareTimer = 0;
-      if (v.driverId) {
-        this.world.rules.addActionPoints(v.driverId, 150);
-      }
-    }
+    if (beginEnter(this.world, ped, v, opts)) return;
+    if (seatPassenger(v, ped)) removePedestrian(this.manager.pedestrians, ped);
   }
 
   /**
    * 指定座標の近くにいる乗車可能な一般市民NPCを検索する
-   * 概要: 生存中・非ダウン・一般市民ロールかつ距離以内の最初の歩行NPCを返す
+   * 概要: 乗客になれる一般市民のうち、距離以内の最初の歩行NPCを返す
    * 理由: バスとタクシーの市民探索ループを共通化し重複と複雑度を排除するため
    * @param x - 基準X座標
    * @param y - 基準Y座標
@@ -1199,7 +1225,7 @@ export class TrafficDriving {
    */
   private findNearbyBoardableCivilian(x: number, y: number, maxDist: number) {
     for (const ped of this.manager.pedestrians) {
-      if (!ped.alive || ped.role !== 'civilian' || ped.downed || ped.boarding) continue;
+      if (!isBoardableCivilian(ped)) continue;
       if (Math.hypot(ped.x - x, ped.y - y) < maxDist) {
         return ped;
       }

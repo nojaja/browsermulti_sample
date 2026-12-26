@@ -78,3 +78,28 @@ describe('時間帯のリアルタイム変化（visual_update_daytime_tokyo_spe
     expect(mid).toBeCloseTo(0.75, 9);
   });
 });
+
+describe('開始時間と時計の決まり', () => {
+  it('保存した開始時間はそのまま使い、知らない値は既定に直す', () => {
+    const known = ['morning', 'noon', 'night', 'none'];
+    expect(known.map(normalizeStartTime)).toEqual(known);
+    for (const v of ['', 'evening', 3, null, undefined]) expect(normalizeStartTime(v)).toBe(DEFAULT_START_TIME);
+  });
+
+  it('5 分で 12 時間進み、日付をまたいで 0〜24 時に収まる', () => {
+    expect(advanceDayClock(6, 300)).toBeCloseTo(18, 9);
+    expect(advanceDayClock(6, 25)).toBeCloseTo(7, 9);
+    expect(advanceDayClock(20, 300)).toBeCloseTo(8, 9);
+    expect(advanceDayClock(3, -100)).toBeCloseTo(23, 9);
+    expect(advanceDayClock(6, 10)).toBeCloseTo(6.4, 9);
+  });
+
+  it('強い方の時間帯は、半分ずつになった時から移る先になる', () => {
+    expect([0, 0.49, 0.5, 1].map((t) => dayBlendDominant({ a: 'noon', b: 'dusk', t }))).toEqual([
+      'noon',
+      'noon',
+      'dusk',
+      'dusk',
+    ]);
+  });
+});

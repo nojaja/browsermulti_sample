@@ -12,10 +12,13 @@ import { IN_SHADOW_BRIGHTNESS, type ShadowField } from '../domain/placement/proj
 import { buildFootprintRing, resolveLayerParts, resolvePartRing } from '../domain/placement/roofRings';
 import { buildRooftopTriangles, type RoofTriangles } from '../domain/placement/rooftopMesh';
 import { hasFlatRoof, type RooftopPlan, roofFinishOf } from '../domain/placement/rooftopPlan';
+import { turnPoint } from '../domain/placement/rooftopRotation';
 import { insetPolygonRingUniform, outwardEdgeNormal } from '../domain/placement/structures/PolygonOps';
+import type { GroundCover } from '../domain/terrain/terrain';
 import { drapeTriangle } from '../domain/terrain/terrainDrape';
 import type { TerrainSurface } from '../domain/terrain/terrainSurface';
 import { facadeStyle, type FacadeStyle, facadeTint, patternStyle, shapeFacadeRing, wallStyle } from './Facade';
+import { applyWallTileRepeat } from './RetainingWallShader';
 import { applyRoadDetail } from './RoadDetailShader';
 import { applyRoofDetails, setRoofDetails } from './RoofDetailShader';
 import { planWallRelief } from './WallPanels';
@@ -60,9 +63,12 @@ export interface GrassSliceOptions {
   shadowField?: ShadowField;
 }
 
-type Vec3 = [number, number, number];
+export type Vec3 = [number, number, number];
 export type Vec2 = [number, number];
 type Rgb = [number, number, number];
+
+/** 擁壁のブロックの絵柄 1 枚（横 2 個 × 縦 4 段）の大きさ [m]。1 個は幅 2m・高さ 1m */
+const WALL_TILE_METERS = 4;
 
 const DEFAULT_UV: FaceUvRect = { u0: 0, v0: 0, u1: 1, v1: 1 };
 
@@ -173,7 +179,7 @@ class GeometryBufferBuilder {
  * @param mul 明度乗数
  * @returns RGB 配列
  */
-function hexToRgb(hex: number, mul = 1.0): Rgb {
+export function hexToRgb(hex: number, mul = 1.0): Rgb {
   const c = new THREE.Color(hex);
   return [Math.min(1, c.r * mul), Math.min(1, c.g * mul), Math.min(1, c.b * mul)];
 }
@@ -836,7 +842,8 @@ function emitRooftopSurfaceOverlays(builder: GeometryBufferBuilder, input: Rooft
     const kind = input.parapets === false ? 0 : roofSurfaceCode(plan);
     for (const ring of plan.rings) {
       if (ring.length < 3 || surfaces.length / 3 + ring.length > input.triangleBudget) continue;
-      emitHorizontalRingCap(builder, ring, plan.z + 0.015, whiteUv, capRgb);
+      const turned = ring.map((p) => turnPoint(plan.turn, p));
+      emitHorizontalRingCap(builder, turned, plan.z + 0.015, whiteUv, capRgb);
       surfaces.push(...Array<number>(ring.length * 3).fill(kind));
     }
   }
@@ -905,7 +912,7 @@ export function buildProceduralRoofsMesh(
  * @param uvRepeatMeters UV 1枚あたりのメートル数（0 以下なら [0, 0]）
  * @returns UV 座標
  */
-function resolvePadUv(x: number, y: number, uvRepeatMeters: number): Vec2 {
+export function resolvePadUv(x: number, y: number, uvRepeatMeters: number): Vec2 {
   return uvRepeatMeters > 0 ? [x / uvRepeatMeters, y / uvRepeatMeters] : [0, 0];
 }
 
@@ -916,6 +923,7 @@ function resolvePadUv(x: number, y: number, uvRepeatMeters: number): Vec2 {
  * @param surface 地形表面
  * @param surfaceOffset 地形からの高さオフセット [m]
  * @param uvRepeatMeters UV 1枚あたりのメートル数
+ * @param cover 道路が覆う範囲（その上に出る部分を切り取る）
  */
 function pushDrapedPad(
   builder: GeometryBufferBuilder,
@@ -923,6 +931,7 @@ function pushDrapedPad(
   surface: TerrainSurface,
   surfaceOffset: number,
   uvRepeatMeters: number,
+  cover?: GroundCover,
 ): void {
   const hw = pad.w * 0.5;
   const hd = pad.d * 0.5;
@@ -933,21 +942,60 @@ function pushDrapedPad(
   const draped: number[] = [];
   drapeTriangle(surface, nw, sw, se, surfaceOffset, draped);
   drapeTriangle(surface, nw, se, ne, surfaceOffset, draped);
+  const visible = cover ? cover.cut(draped, false) : draped;
   const rgb = hexToRgb(pad.colorHex);
-  for (let i = 0; i < draped.length; i += 9) {
-    const a: Vec3 = [draped[i], draped[i + 1], draped[i + 2]];
-    const b: Vec3 = [draped[i + 3], draped[i + 4], draped[i + 5]];
-    const c: Vec3 = [draped[i + 6], draped[i + 7], draped[i + 8]];
-    builder.pushTri(
-      a,
-      b,
-      c,
-      resolvePadUv(a[0], a[2], uvRepeatMeters),
-      resolvePadUv(b[0], b[2], uvRepeatMeters),
-      resolvePadUv(c[0], c[2], uvRepeatMeters),
-      rgb,
-    );
+  for (let i = 0; i < visible.length; i += 9) pushGroundTriangle(builder, visible, i, uvRepeatMeters, rgb);
+}
+
+/**
+ * 地面の三角形を、ワールド座標に固定した模様で積む
+ * @param builder ジオメトリビルダー
+ * @param v 頂点（x, 高さ, y）の並び
+ * @param i 三角形の先頭
+ * @param uvRepeatMeters UV 1 枚あたりのメートル数
+ * @param rgb 頂点カラー
+ */
+function pushGroundTriangle(
+  builder: GeometryBufferBuilder,
+  v: ArrayLike<number>,
+  i: number,
+  uvRepeatMeters: number,
+  rgb: Rgb,
+): void {
+  const [a, b, c] = [0, 3, 6].map((k): Vec3 => [v[i + k], v[i + k + 1], v[i + k + 2]]);
+  const [ua, ub, uc] = [a, b, c].map((p) => resolvePadUv(p[0], p[2], uvRepeatMeters));
+  builder.pushTri(a, b, c, ua, ub, uc, rgb);
+}
+
+/** 道路脇の斜面のうち、色のそろった三角形の並び（terrain_elevation_and_road_draping §6.5） */
+export interface RoadsideSlopeTriangle {
+  /** 頂点（x, 高さ, y を 3 頂点ずつ） */
+  vertices: ArrayLike<number>;
+  colorHex: number;
+}
+
+/**
+ * 道路脇の斜面のメッシュ（広場・公園のパッドと同じ質感）
+ * @param triangles 斜面の三角形
+ * @param tex 広場の舗装の模様（芝の斜面は null）
+ * @returns メッシュ（無ければ null）
+ */
+export function buildRoadsideSlopeMesh(
+  triangles: readonly RoadsideSlopeTriangle[],
+  tex: THREE.Texture | null,
+): THREE.Mesh | null {
+  const builder = new GeometryBufferBuilder();
+  for (const { vertices, colorHex } of triangles) {
+    const rgb = hexToRgb(colorHex);
+    for (let i = 0; i < vertices.length; i += 9) {
+      pushGroundTriangle(builder, vertices, i, tex ? PLAZA_TEXTURE_METERS : 0, rgb);
+    }
   }
+  const geo = builder.build();
+  if (!geo) return null;
+  const mesh = new THREE.Mesh(geo, makeTexturedMat(tex, TILE_PAD_MAT_PARAMS));
+  mesh.name = 'roadsideSlope';
+  return mesh;
 }
 
 /**
@@ -958,6 +1006,7 @@ function pushDrapedPad(
  * @param matParams マテリアルパラメータ
  * @param surface 地形表面（指定時は歩道と同じく地形メッシュへ厳密密着させる）
  * @param surfaceOffset 地形密着時の高さオフセット [m]
+ * @param cover 道路が覆う範囲（その上に出る部分を切り取る）
  * @returns 結合 Mesh（0 件時は null）
  */
 function buildPadsMesh(
@@ -967,11 +1016,12 @@ function buildPadsMesh(
   matParams: THREE.MeshLambertMaterialParameters = {},
   surface?: TerrainSurface,
   surfaceOffset = 0.12,
+  cover?: GroundCover,
 ): THREE.Mesh | null {
   const builder = new GeometryBufferBuilder();
   for (const pad of pads) {
     if (surface) {
-      pushDrapedPad(builder, pad, surface, surfaceOffset, uvRepeatMeters);
+      pushDrapedPad(builder, pad, surface, surfaceOffset, uvRepeatMeters, cover);
       continue;
     }
     const hw = pad.w * 0.5;
@@ -996,8 +1046,11 @@ function buildPadsMesh(
   return new THREE.Mesh(geo, makeTexturedMat(tex, matParams));
 }
 
+/** 広場の舗装の模様 1 枚の長さ [m] */
+export const PLAZA_TEXTURE_METERS = 4;
+
 /** 歩道と同高度（+0.12m）のタイルが歩道と重なった際に Z-fighting を防ぐためのマテリアル設定 */
-const TILE_PAD_MAT_PARAMS: THREE.MeshLambertMaterialParameters = {
+export const TILE_PAD_MAT_PARAMS: THREE.MeshLambertMaterialParameters = {
   polygonOffset: true,
   polygonOffsetFactor: 1,
   polygonOffsetUnits: 1,
@@ -1007,10 +1060,15 @@ const TILE_PAD_MAT_PARAMS: THREE.MeshLambertMaterialParameters = {
  * 公園・緑地の地面パッドを結合 Mesh として生成する
  * @param parkPads 公園パッド記述子配列
  * @param surface 地形表面（指定時は歩道と同じく地形メッシュへ厳密密着させる）
+ * @param cover 道路が覆う範囲（その上に出る部分を切り取る）
  * @returns 公園パッド Mesh（0 件時は null）
  */
-export function buildParkPadsMesh(parkPads: ParkPadDescriptor[], surface?: TerrainSurface): THREE.Mesh | null {
-  return buildPadsMesh(parkPads, null, 0, TILE_PAD_MAT_PARAMS, surface);
+export function buildParkPadsMesh(
+  parkPads: ParkPadDescriptor[],
+  surface?: TerrainSurface,
+  cover?: GroundCover,
+): THREE.Mesh | null {
+  return buildPadsMesh(parkPads, null, 0, TILE_PAD_MAT_PARAMS, surface, undefined, cover);
 }
 
 /**
@@ -1018,14 +1076,16 @@ export function buildParkPadsMesh(parkPads: ParkPadDescriptor[], surface?: Terra
  * @param plazaPads 広場パッド記述子配列
  * @param plazaTex 広場タイル舗装テクスチャ
  * @param surface 地形表面（指定時は歩道と同じく地形メッシュへ厳密密着させる）
+ * @param cover 道路が覆う範囲（その上に出る部分を切り取る）
  * @returns 広場 Mesh（0 件時は null）
  */
 export function buildPlazaPadsMesh(
   plazaPads: ParkPadDescriptor[],
   plazaTex: THREE.Texture | null,
   surface?: TerrainSurface,
+  cover?: GroundCover,
 ): THREE.Mesh | null {
-  return buildPadsMesh(plazaPads, plazaTex, 4.0, TILE_PAD_MAT_PARAMS, surface);
+  return buildPadsMesh(plazaPads, plazaTex, PLAZA_TEXTURE_METERS, TILE_PAD_MAT_PARAMS, surface, undefined, cover);
 }
 
 /**
@@ -1044,12 +1104,38 @@ export function buildWaterPadsMesh(waterPads: ParkPadDescriptor[]): THREE.Mesh |
 }
 
 /**
+ * 擁壁の面を、ブロックの絵柄の枚数で数えた UV で追加する（高さが違ってもブロックの大きさは変わらない）
+ * @param builder ジオメトリビルダー
+ * @param corners 左下・右下・右上・左上
+ * @param us 始点側と終点側の、壁に沿った距離 [m]
+ * @param slant 高さ 1m あたりの、面に沿った長さ（垂直な壁は 1）
+ * @param rgb 頂点カラー
+ */
+function pushBlockQuad(
+  builder: GeometryBufferBuilder,
+  corners: [Vec3, Vec3, Vec3, Vec3],
+  us: Vec2,
+  slant: number,
+  rgb: Rgb,
+): void {
+  const [bl, br, tr, tl] = corners;
+  const base = bl[1];
+  const [uvBl, uvBr, uvTr, uvTl] = corners.map((p, i): Vec2 => {
+    const along = i === 1 || i === 2 ? us[1] : us[0];
+    // 段は標高にそろえ、隣の区間と水平につなげる
+    return [along / WALL_TILE_METERS, (base + (p[1] - base) * slant) / WALL_TILE_METERS];
+  });
+  builder.pushTri(bl, br, tr, uvBl, uvBr, uvTr, rgb);
+  builder.pushTri(bl, tr, tl, uvBl, uvTr, uvTl, rgb);
+}
+
+/**
  * 1 本の擁壁セグメントをビルダーへ追加する
  * @param builder ジオメトリビルダー
  * @param w 擁壁記述子
- * @param wallUv 壁 UV
+ * @param us 始点側と終点側の、壁に沿った距離 [m]
  */
-function emitSingleRetainingWall(builder: GeometryBufferBuilder, w: RetainingWallDescriptor, wallUv: FaceUvRect): void {
+function emitSingleRetainingWall(builder: GeometryBufferBuilder, w: RetainingWallDescriptor, us: Vec2): void {
   const wallRgb: Rgb = [0.95, 0.96, 0.98];
   const railRgb: Rgb = [0.75, 0.8, 0.85];
   const zb0 = w.zBottom;
@@ -1060,11 +1146,13 @@ function emitSingleRetainingWall(builder: GeometryBufferBuilder, w: RetainingWal
   const b1: Vec3 = [w.x1 + w.batterX, zb1, w.y1 + w.batterY];
   const t0: Vec3 = [w.x0, zt0, w.y0];
   const t1: Vec3 = [w.x1, zt1, w.y1];
-  builder.pushQuad(b0, b1, t1, t0, wallUv, wallRgb);
+  const height = Math.max(zt0 - zb0, zt1 - zb1);
+  const slant = height > 0 ? Math.hypot(height, w.batterX, w.batterY) / height : 1;
+  pushBlockQuad(builder, [b0, b1, t1, t0], us, slant, wallRgb);
   if (w.noRail) return;
   const r0: Vec3 = [w.x0, zt0 + 0.65, w.y0];
   const r1: Vec3 = [w.x1, zt1 + 0.65, w.y1];
-  builder.pushQuad(t0, t1, r1, r0, wallUv, railRgb);
+  pushBlockQuad(builder, [t0, t1, r1, r0], us, 1, railRgb);
 }
 
 /**
@@ -1080,18 +1168,23 @@ export function buildRetainingWallsMesh(
   atlasTex: THREE.Texture | null,
 ): THREE.Mesh | null {
   const builder = new GeometryBufferBuilder();
-  const wallUv = resolveModuleFaces(meta, 'retaining_wall').front;
-  for (const w of walls) emitSingleRetainingWall(builder, w, wallUv);
+  let along = 0;
+  for (const [i, w] of walls.entries()) {
+    const prev = walls[i - 1];
+    // 前の区間の続きなら、ブロックの横の位置をつなげる。離れた壁は座標から決め、軸に沿う崖がセルをまたいでもそろえる
+    const start = prev?.x1 === w.x0 && prev.y1 === w.y0 ? along : w.x0 + w.y0;
+    along = start + Math.hypot(w.x1 - w.x0, w.y1 - w.y0);
+    emitSingleRetainingWall(builder, w, [start, along]);
+  }
   const geo = builder.build();
   if (!geo) return null;
-  return new THREE.Mesh(
-    geo,
-    makeTexturedMat(atlasTex, {
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    }),
-  );
+  const mat = makeTexturedMat(atlasTex, {
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  if (atlasTex) applyWallTileRepeat(mat, resolveModuleFaces(meta, 'retaining_wall').front);
+  return new THREE.Mesh(geo, mat);
 }
 
 /**
@@ -1148,6 +1241,16 @@ export interface WindUniform {
 export const GRASS_SHELL_LAYERS = 4;
 /** 1 チャンクで描く草パッチの上限（超過分は決定論的に間引く） */
 export const GRASS_MAX_INSTANCES_PER_CHUNK = 1500;
+/**
+ * 草パッチのうち、実際に草が見えている範囲（板の幅・草の高さを 1 とし、位置は板の中心から）。
+ * grass_shells.png の葉は断面の左上に寄り、上の 2 層はほぼ空なので、板の大きさより小さい。影はこの範囲に合わせる。
+ */
+export const GRASS_VISIBLE_SHAPE = {
+  centerX: -0.22,
+  centerZ: -0.21,
+  diameter: 0.55,
+  topRatio: 0.05 + 0.95 / 3,
+} as const;
 /** grass_shells.png に並ぶ断面の枚数 */
 const GRASS_TEXTURE_SLICES = 16;
 /** 間引いたときの水平スケール補正の上限 */

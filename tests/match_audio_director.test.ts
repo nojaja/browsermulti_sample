@@ -174,4 +174,21 @@ describe('MatchAudioDirector', () => {
     director.updatePlayerAudio(world, local, null, 0.02, null);
     expect(scream.mock.calls).toEqual([[5], [5], [5]]);
   });
+
+  it('高架の上で倒れているだけなら悲鳴を鳴らさず、床版から吹き飛んだときに鳴らす', () => {
+    const { world, local, audio, director } = createMatchAudio();
+    const scream = vi.spyOn(audio, 'playPlayerBlownScream').mockImplementation(() => {});
+    vi.spyOn(audio, 'updateSpatialAmbience').mockImplementation(() => {});
+    vi.spyOn(audio, 'updateEngine').mockImplementation(() => {});
+    vi.spyOn(world, 'getGroundElevationAt').mockImplementation((_x, _y, z) => (z !== undefined && z >= 18.5 ? 20 : 0));
+    const remote = world.addPlayer('remote', 'Remote', false);
+    Object.assign(remote, { x: 103, y: 204, downed: true, z: 20 });
+
+    director.updatePlayerAudio(world, local, null, 0.02, null);
+    expect(scream).not.toHaveBeenCalled();
+
+    remote.z = 23;
+    director.updatePlayerAudio(world, local, null, 0.02, null);
+    expect(scream.mock.calls).toEqual([[5]]);
+  });
 });

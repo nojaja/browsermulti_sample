@@ -179,6 +179,28 @@ describe('ensureSpawnPoints: 危険地点の除去とノード・格子による
     expect(map.spawnPoints).toEqual([...existing, GRID.a, GRID.b]);
   });
 
+  /** 北西と南東に固まった既存地点。最も遠い候補は北東 (GRID.b) と南西 (GRID.c) になる */
+  const twoClusters = [
+    { x: 14, y: 14 },
+    { x: 18, y: 14 },
+    { x: 14, y: 18 },
+    { x: 22, y: 22 },
+    { x: 26, y: 22 },
+    { x: 22, y: 26 },
+  ];
+
+  it('走査順ではなく、最寄りの既存地点までの距離が最も長い候補から加える', () => {
+    const map = spawnMap({ spawnPoints: twoClusters });
+    ensureSpawnPoints(map, projectWithNodes([]), TS);
+    expect(map.spawnPoints).toEqual([...twoClusters, GRID.b, GRID.c]);
+  });
+
+  it('遠くても建物に接する候補は加えず、次に遠い安全な候補を選ぶ', () => {
+    const map = spawnMap({ spawnPoints: twoClusters, tiles: [[1, 7, TileType.BUILDING]] });
+    ensureSpawnPoints(map, projectWithNodes([]), TS);
+    expect(map.spawnPoints).toEqual([...twoClusters, GRID.b, GRID.a]);
+  });
+
   it('既存地点が 8 か所あれば何も加えない', () => {
     const existing = Array.from({ length: 8 }, (_, i) => ({ x: 6 + i * 4, y: 22 }));
     const map = spawnMap({ spawnPoints: existing });

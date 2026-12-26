@@ -47,6 +47,7 @@ interface FakeWorldState {
     } | null;
   };
   isPointBlocked: (x: number, y: number, r: number, z?: number) => boolean;
+  getGroundElevationAt: (x: number, y: number, z?: number) => number;
   getTileAtWorld: (x: number, y: number) => TileType;
 }
 
@@ -79,6 +80,11 @@ function makeHarness(
       next: () => 0,
     },
     controlPreset: opts.preset ?? 'casual',
+    /**
+     * 地面の標高（平らな街）
+     * @returns 0
+     */
+    getGroundElevationAt: () => 0,
     isPointBlocked:
       opts.isPointBlocked ??
       (() => {

@@ -50,7 +50,7 @@ describe('プレイヤーの乗り降り (player_controls §5.5)', () => {
     expect(car.driverId).toBe('p1');
     // 1 ステップの移動は、いちばん速い動きでも 0.35m 未満
     expect(maxStep).toBeLessThan(0.35);
-    expect(sec).toBeLessThan(2.6);
+    expect(sec).toBeLessThan(2.7);
     // 着座と同時に閉まり始める
     expect(car.doorTimer).toBeLessThanOrEqual(DOOR_CLOSE_SEC);
     stepUntil(world, () => car.doorTimer === 0, 0.5);

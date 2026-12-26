@@ -14,6 +14,9 @@ const UINT16_VERTEX_LIMIT = 65536;
 /** 計算の丸めで範囲をわずかに外れた値を、範囲内と見なす幅 */
 const ROUNDING_MARGIN = 1e-4;
 
+/** 色を持つ頂点属性（後の 2 つは、境界の地面の芝と舗装。GroundEdgeMesh.ts） */
+const COLOR_ATTRIBUTES = ['color', 'aParkColor', 'aPlazaColor'] as const;
+
 /** 通常の配列で持つ頂点属性 */
 type PlainAttribute = THREE.BufferAttribute;
 
@@ -172,6 +175,6 @@ export function compactStaticGeometry(root: THREE.Object3D): void {
     if (!mesh.geometry?.getAttribute('position') || mesh.isInstancedMesh) return;
     shareVertices(mesh.geometry);
     quantizeAttribute(mesh.geometry, 'normal', -1, (length) => new Int8Array(length));
-    quantizeAttribute(mesh.geometry, 'color', 0, (length) => new Uint16Array(length));
+    for (const name of COLOR_ATTRIBUTES) quantizeAttribute(mesh.geometry, name, 0, (length) => new Uint16Array(length));
   });
 }

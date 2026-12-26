@@ -1,3 +1,4 @@
+import { vectorLength } from '../../../../domain/math/scalar';
 import { TileType } from '../../../../map/MapData';
 import { PED_WALK_SPEED } from '../../config/npcConfig';
 import type { NpcPedestrian, IWorldState as WorldState } from '../../WorldTypes';
@@ -120,7 +121,7 @@ export class PedestrianRoadEscape {
     }
 
     st.elapsed += dt;
-    const moved = Math.hypot(ped.x - st.anchorX, ped.y - st.anchorY);
+    const moved = vectorLength(ped.x - st.anchorX, ped.y - st.anchorY);
     if (moved >= CLEAR_PROGRESS_METERS) {
       st.anchorX = ped.x;
       st.anchorY = ped.y;

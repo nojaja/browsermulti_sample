@@ -299,7 +299,7 @@ describe('FireAndExplosionSystem: 爆発イベント', () => {
       detail: undefined,
     });
     expect(world.recentExplosions).toEqual([evt]);
-    expect(world.npcManager.notifyDangerEvent).toHaveBeenCalledWith(1, 2, 'explosion', 'p1');
+    expect(world.npcManager.notifyDangerEvent).toHaveBeenCalledWith(1, 2, 'explosion', 'p1', false);
   });
 
   it('triggerExplosion は半径指定・z=0・既定 NORMAL で発火する', () => {

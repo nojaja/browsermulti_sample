@@ -99,6 +99,7 @@ const GAMEPAD_HELP_ROWS: ControlHelpRow[] = [
   [LABEL_SPECIAL, '左トリガー (LT)'],
   [LABEL_WEAPON_SWITCH, 'LB / RB'],
   ['後進（徒歩・車）', 'B'],
+  ['メニュー', 'START'],
 ];
 
 /** マップ設置アイテムの画像ガイド定義 */

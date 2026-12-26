@@ -732,7 +732,11 @@ describe('配置物の層', () => {
   });
 
   it('一括配置は、同じ種類が 2m 以内にある場所を飛ばす', () => {
-    const roads = { nodes: [gnode('A', 50, 100), gnode('B', 550, 100)], edges: [gedge('r', 'A', 'B')] };
+    const rows = [100, 200, 300];
+    const roads = {
+      nodes: rows.flatMap((y) => [gnode(`A${y}`, 50, y), gnode(`B${y}`, 550, y)]),
+      edges: rows.map((y) => gedge(`r${y}`, `A${y}`, `B${y}`)),
+    };
     const first = open('object', roads);
     const total = first.ctrl.bulkPlaceDefaultObjects();
     const auto = first.store.getProject().objects ?? [];

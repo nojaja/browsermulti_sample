@@ -28,6 +28,10 @@ const PILLAR_HEIGHT = 11.5;
 const GROUND_GLOW_Y_OFFSET = 0.022;
 const GROUND_FRAME_Y_OFFSET = 0.038;
 const CHEVRON_BASE_Y = 7.2;
+/** 文字（乗車数/上限）の高さと大きさ [m] */
+const LABEL_Y = 10.2;
+const LABEL_SIZE = 7.5;
+const LABEL_TEXTURE_SIZE = 256;
 /** 水平の板を寝かせる回転 */
 const FLAT_ON_GROUND = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 /** 枠が路面に埋まらないか調べる点（半辺に対する比） */
@@ -198,6 +202,25 @@ function createSparkleTexture(): THREE.CanvasTexture {
   });
 }
 
+/**
+ * マーカーに添える文字を描く（明るい路面の上でも読めるように黒で縁取る）
+ * @param ctx 描画先
+ * @param s 描画先の一辺 [px]
+ * @param text 文字
+ */
+function drawLabel(ctx: CanvasRenderingContext2D, s: number, text: string): void {
+  ctx.clearRect(0, 0, s, s);
+  ctx.font = 'bold 64px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 14;
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+  ctx.strokeText(text, s / 2, s / 2);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillText(text, s / 2, s / 2);
+}
+
 interface SparkleParticleData {
   x: number;
   y: number;
@@ -230,6 +253,9 @@ export class DestinationMarkerVfx {
   private readonly pillarMat: THREE.ShaderMaterial;
   private readonly chevronSprite: THREE.Sprite;
   private readonly chevronMat: THREE.SpriteMaterial;
+  private readonly labelSprite: THREE.Sprite;
+  private readonly labelMat: THREE.SpriteMaterial;
+  private labelText: string | null = null;
   private readonly particlePoints: THREE.Points;
   private readonly particleMat: THREE.PointsMaterial;
   private readonly particlePositions: Float32Array;
@@ -390,6 +416,15 @@ export class DestinationMarkerVfx {
     this.chevronSprite.renderOrder = 14;
     this.group.add(this.chevronSprite);
 
+    // 6. 乗車数/上限の文字（バスだけ。建物に隠れても読めるように手前へ描く）
+    this.labelMat = new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false, fog: false });
+    this.labelSprite = new THREE.Sprite(this.labelMat);
+    this.labelSprite.scale.set(LABEL_SIZE, LABEL_SIZE, 1);
+    this.labelSprite.position.y = LABEL_Y;
+    this.labelSprite.renderOrder = 15;
+    this.labelSprite.visible = false;
+    this.group.add(this.labelSprite);
+
     this.applyPalette();
     this.applyScale();
   }
@@ -411,6 +446,20 @@ export class DestinationMarkerVfx {
     if (kind === this.kind) return;
     this.kind = kind;
     this.applyPalette();
+  }
+
+  /**
+   * マーカーに添える文字を切り替える（同じ文字なら描き直さない）
+   * @param text 文字（出さないなら null）
+   */
+  setLabel(text: string | null): void {
+    if (text === this.labelText) return;
+    this.labelText = text;
+    this.labelSprite.visible = text !== null;
+    if (text === null) return;
+    this.labelMat.map?.dispose();
+    this.labelMat.map = createCanvasTex(LABEL_TEXTURE_SIZE, (ctx, s) => drawLabel(ctx, s, text));
+    this.labelMat.needsUpdate = true;
   }
 
   /**
@@ -742,6 +791,8 @@ export class DestinationMarkerVfx {
     this.pillarMat.dispose();
     this.chevronMat.map?.dispose();
     this.chevronMat.dispose();
+    this.labelMat.map?.dispose();
+    this.labelMat.dispose();
     this.particlePoints.geometry.dispose();
     this.particleMat.map?.dispose();
     this.particleMat.dispose();

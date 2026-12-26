@@ -7,6 +7,7 @@
  */
 
 import { mulberry32 } from '../math/prng';
+import { vectorLength } from '../math/scalar';
 import { BIRD_APPEAR_STAGGER } from './birdSchedule';
 import {
   type CrowPerchFn,
@@ -252,7 +253,7 @@ function walk(b: PigeonBird, roost: CrowRoost, dt: number, rand: () => number, p
   }
   const dx = b.tx - b.x;
   const dy = b.ty - b.y;
-  const d = Math.hypot(dx, dy);
+  const d = vectorLength(dx, dy);
   if (d >= 1e-6) {
     const step = Math.min(d, PIGEON_WALK_SPEED * dt);
     b.x += (dx / d) * step;
@@ -271,7 +272,7 @@ function walk(b: PigeonBird, roost: CrowRoost, dt: number, rand: () => number, p
  * @param dy 向き Y
  */
 function launch(b: PigeonBird, state: 'hop' | 'leave', dx: number, dy: number): void {
-  const len = Math.hypot(dx, dy);
+  const len = vectorLength(dx, dy);
   b.dirX = len > 1e-6 ? dx / len : 1;
   b.dirY = len > 1e-6 ? dy / len : 0;
   b.heading = Math.atan2(b.dirY, b.dirX);

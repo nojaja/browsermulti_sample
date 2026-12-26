@@ -332,7 +332,6 @@ export function computeDropShadowOffset(
  */
 export function quantizeLightBand(intensity: number): number {
   const clamped = Math.max(0, Math.min(1, intensity));
-  if (clamped <= 0) return 0;
   return Math.ceil(clamped ** 0.8 * 6.0) / 6.0;
 }
 
@@ -356,7 +355,6 @@ export function isLightOccludedByBuilding(
   targetY: number,
 ): boolean {
   const dist = Math.hypot(targetX - originX, targetY - originY);
-  if (dist < 0.1) return false;
   const stepSize = map.tileSize * 0.4;
   const steps = Math.ceil(dist / stepSize);
   for (let i = 1; i < steps; i++) {

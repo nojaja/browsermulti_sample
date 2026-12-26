@@ -1,11 +1,20 @@
 import { CoherentXSorter } from '../../../domain/math/coherentSort';
 import type { MapZone } from '../../../map/MapData';
 import type { VehicleCategory } from '../constants';
-import { TransitVehicle } from '../VehicleActor';
-import type { INpcVehicleManager as NpcVehicleManager, VehicleActor, IWorldState as WorldState } from '../WorldTypes';
+import { isAboveStreet } from '../systems/vehicle/VehicleLevels';
+import { createOccupant, pedRoleOfDriver, placeOutside, seatNpcDriver, takePassengers } from '../VehicleOccupants';
+import type {
+  NpcPedestrian,
+  INpcVehicleManager as NpcVehicleManager,
+  VehicleActor,
+  IWorldState as WorldState,
+} from '../WorldTypes';
 import { createCivilianDriverAi } from './civilianDriverAi';
+import { expresswaySpeed, isOnExpressway } from './ExpresswayDriving';
 import { LaneDriver, snapToLane } from './LaneDriving';
 import type { NpcDriverAI, NpcDriverRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
+import { letPassengerOut } from './OccupantExit';
+import type { ExpresswaySpawnPoint } from './traffic/ExpresswaySpawner';
 import { TrafficAvoidance } from './traffic/TrafficAvoidance';
 import { TrafficDriving } from './traffic/TrafficDriving';
 import { TrafficSpawner } from './traffic/TrafficSpawner';
@@ -19,6 +28,13 @@ import {
   steerTowards,
   type TrafficFrameCaches,
 } from './traffic/TrafficSteering';
+
+/** 車両を奪われたとき、同乗していた隊員が奪った相手を追う時間 [秒] */
+const CARJACK_CREW_RETALIATE_SEC = 8.0;
+/** 衝突で投げ出された直後、同じ車両にすぐ轢かれないようにする時間 [秒] */
+const KNOCK_OFF_RAM_GRACE_SEC = 1.0;
+/** 爆発した車両の外に焼死体として残す乗客の上限 */
+const MAX_CHARRED_PASSENGERS = 8;
 
 /**
  * 通常交通車両の動的スポーン/デスポーン、道路ナビゲーション操舵・障害物回避、
@@ -51,8 +67,12 @@ export class NpcTrafficManager {
   ) {
     // 車線走行はオーバーシュートしない減衰追従で操舵する（§2.2 の高精度レーン追従）
     this.laneDriver = new LaneDriver(world, (v, angle, speed, dt) => steerTowards(v, angle, speed, dt, 1.4, false));
-    this.spawner = new TrafficSpawner(world, manager, (category, x, y, angle, roleOverride, placeOnLane) =>
-      this.spawnNpcVehicle(category, x, y, angle, roleOverride, placeOnLane),
+    this.spawner = new TrafficSpawner(
+      world,
+      manager,
+      (category, x, y, angle, roleOverride, placeOnLane) =>
+        this.spawnNpcVehicle(category, x, y, angle, roleOverride, placeOnLane),
+      (category, at) => this.spawnExpresswayVehicle(category, at),
     );
     this.avoidance = new TrafficAvoidance(world, this.frameCaches);
     this.driving = new TrafficDriving(world, manager, this.laneDriver, this.frameCaches, this.avoidance);
@@ -88,8 +108,8 @@ export class NpcTrafficManager {
     this.frameCaches.frameCachesReady = false;
     this.laneDriver.setSortedVehicles(null);
 
-    // 4. タクシー・TVバン等の特殊動作（プレイヤー乗車中含む）
-    this.driving.updateSpecialVehicleFeatures(dt);
+    // 4. 路線バス・TVバン等の特殊動作
+    this.driving.updateSpecialVehicleFeatures();
   }
 
   /** 前ティックの並びを使って歩行者を X 座標順に並べる */
@@ -189,6 +209,7 @@ export class NpcTrafficManager {
     v.hansyaId = gz?.id;
 
     const seq = this.manager.allocateSeq();
+    seatNpcDriver(v, createOccupant(v, seq, 'driver', pedRoleOfDriver(role)));
     v.aiDriver = {
       ...createCivilianDriverAi(),
       role,
@@ -213,6 +234,23 @@ export class NpcTrafficManager {
   }
 
   /**
+   * 高速道路の車線の上へ一般車を出す（npc_vehicle_ai.md §7.7）
+   * @param category - 車両カテゴリ
+   * @param at - 車線の上の位置・標高・向き
+   * @returns 生成された車両エンティティ
+   */
+  spawnExpresswayVehicle(category: VehicleCategory, at: ExpresswaySpawnPoint): VehicleActor {
+    const v = this.spawnNpcVehicle(category, at.x, at.y, at.angle);
+    v.z = at.z;
+    if (v.aiDriver) v.aiDriver.laneId = at.laneId;
+    // 流れに乗った速さで出す（止まった車が見えない所から現れて、後ろの車が詰まらないように）
+    const speed = expresswaySpeed(this.world, v);
+    v.vx = Math.cos(at.angle) * speed;
+    v.vy = Math.sin(at.angle) * speed;
+    return v;
+  }
+
+  /**
    * 車両の実効最高速度の算出
    * 概要: 車両スペックの基本最高速度に対し、AI上限・命令上書き・巡航制限を加味した実効値を返す
    * 理由: 通常交通が暴走せず安全な巡航速度を保ち、緊急時や命令時に適切な速度を出せるようにするため
@@ -231,16 +269,23 @@ export class NpcTrafficManager {
    * @param y - 発生Y座標
    * @param kind - 危険イベント種別
    * @param sourceId - 発生源エンティティID（任意）
+   * @param onDeck - 高架の上で起きたか（高架の上と街とは互いに気付かない）
    */
-  notifyDangerEvent(x: number, y: number, kind: 'gunshot' | 'explosion' | 'fire', sourceId?: string | null): void {
+  notifyDangerEvent(
+    x: number,
+    y: number,
+    kind: 'gunshot' | 'explosion' | 'fire',
+    sourceId?: string | null,
+    onDeck = false,
+  ): void {
     const radius = kind === 'explosion' ? 32 : 22;
     for (const v of this.world.vehicles.values()) {
       if (!v.isNpc || v.exploded || !v.aiDriver || !v.driverId || v.aiDriver.stayInCar) continue;
-      if (Math.hypot(v.x - x, v.y - y) > radius) continue;
+      if (Math.hypot(v.x - x, v.y - y) > radius || isAboveStreet(this.world, v) !== onDeck) continue;
       this.applyDangerReactionToVehicle(v, v.aiDriver, sourceId ?? null);
     }
 
-    if (kind === 'explosion' || kind === 'fire') {
+    if (!onDeck && (kind === 'explosion' || kind === 'fire')) {
       this.manager.emergencyManager.tryDispatchFiretruck(x, y);
     }
   }
@@ -261,7 +306,8 @@ export class NpcTrafficManager {
     if (!CIVILIAN_PANIC_DRIVER_ROLES.has(ai.role)) return;
 
     ai.aggression = true;
-    if (this.manager.allocateSeq() % 2 === 0) {
+    // 高架の上では歩いて逃げる先が無いので、車のまま走り去る
+    if (this.manager.allocateSeq() % 2 === 0 || isOnExpressway(this.world, v)) {
       ai.state = 'panic_drive';
       ai.stateTimer = 5.0;
     } else {
@@ -279,9 +325,34 @@ export class NpcTrafficManager {
   handleCarjack(v: VehicleActor, thiefId: string): void {
     if (!v.aiDriver) return;
     this.manager.pedManager.ejectDriverForCarjack(v, thiefId, thiefId);
+    this.releaseNpcControl(v);
+    // 一般の乗客は乗ったまま運ばれるが、同乗していた隊員は降りて奪った相手に向かう
+    for (const crew of takePassengers(v, undefined, (ped) => ped.role !== 'civilian')) {
+      letPassengerOut(this.world, this.manager.pedestrians, v, crew);
+      crew.state = 'retaliate';
+      crew.timer = CARJACK_CREW_RETALIATE_SEC;
+      crew.targetId = thiefId;
+    }
+  }
+
+  /**
+   * 車両の AI 運転を解除する（運転者が居なくなった・入れ替わったとき）
+   * @param v - 対象車両
+   */
+  private releaseNpcControl(v: VehicleActor): void {
     v.isNpc = false;
     v.aiDriver = undefined;
     v.honking = false;
+  }
+
+  /**
+   * 車両に衝突されたオープン車両（電動キックボード等）から、NPC の乗員を引きずり降ろされた状態で降ろす
+   * @param v - 乗員が乗っていたオープン車両
+   */
+  knockOffRider(v: VehicleActor): void {
+    const ped = this.manager.pedManager.ejectDriverForCarjack(v, '', null);
+    if (ped) ped.vehicleRamCooldown = KNOCK_OFF_RAM_GRACE_SEC;
+    this.releaseNpcControl(v);
   }
 
   /**
@@ -292,28 +363,31 @@ export class NpcTrafficManager {
    */
   handleVehicleExploded(v: VehicleActor): void {
     if (v.driverId && !this.world.players.has(v.driverId)) {
-      const ped = this.manager.pedManager.ejectDriverAsPedestrian(v, 'walk', null);
-      if (ped) {
-        ped.x = v.x;
-        ped.y = v.y;
-        ped.isCharred = true;
-        this.manager.killPedestrian(ped);
-      }
+      const driver = this.manager.pedManager.ejectDriverAsPedestrian(v, 'walk', null);
+      if (driver) this.leaveCharredCorpse(v, driver);
     }
-    if (v instanceof TransitVehicle) {
-      Array.from({ length: Math.min(v.passengersCount, 8) }).forEach(() => {
-        const ped = this.manager.spawnPedestrian('civilian', v.x, v.y);
-        ped.sourceVehicleId = v.id;
-        ped.isCharred = true;
-        this.manager.killPedestrian(ped);
-      });
-      v.passengersCount = 0;
+    for (const ped of takePassengers(v, MAX_CHARRED_PASSENGERS)) {
+      ped.sourceVehicleId = v.id;
+      this.manager.pedestrians.push(ped);
+      this.leaveCharredCorpse(v, ped);
     }
+    v.clearOccupants();
     v.driverId = null;
     v.isNpc = false;
     v.aiDriver = undefined;
     v.honking = false;
     v.sirenActive = false;
+  }
+
+  /**
+   * 爆発した車両の乗員を、車両の位置に焼死体として残す
+   * @param v - 爆発した車両
+   * @param ped - 乗員
+   */
+  private leaveCharredCorpse(v: VehicleActor, ped: NpcPedestrian): void {
+    placeOutside(ped, { x: v.x, y: v.y, z: this.world.getGroundElevationAt(v.x, v.y), angle: ped.angle });
+    ped.isCharred = true;
+    this.manager.killPedestrian(ped);
   }
 
   /**
@@ -348,6 +422,7 @@ export class NpcTrafficManager {
     if (!v || v.exploded) return null;
     if (!v.aiDriver) {
       v.isNpc = true;
+      if (!v.driverId) seatNpcDriver(v, createOccupant(v, this.manager.allocateSeq(), 'driver'));
       v.driverId = v.driverId ?? `npc_${v.id}`;
       v.aiDriver = createCivilianDriverAi();
     }

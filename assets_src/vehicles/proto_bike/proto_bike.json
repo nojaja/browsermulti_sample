@@ -1,0 +1,46 @@
+{
+  "sprite": {
+    "slicer": "cook",
+    "bakeUiIcon": true
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  },
+  "spec": {
+    "name": "試験型高速二輪車",
+    "maxSpeed": 48,
+    "accel": 38,
+    "turnRate": 3.6,
+    "maxHp": 130,
+    "seats": 1,
+    "massRatio": 0.4,
+    "rearEndStability": 1.8,
+    "brakeFriction": 2.9,
+    "handbrakeSlide": 0.72,
+    "skidThreshold": 0.38,
+    "antiStrength": 1.2,
+    "colorHex": "#cc2624",
+    "widthMeters": 1,
+    "lengthMeters": 3,
+    "heightMeters": 1.1,
+    "specialAction": "none",
+    "classKey": "standard",
+    "skidSize": "small",
+    "engineSound": "sports",
+    "hornSound": "car",
+    "trafficBucket": "good_car",
+    "syncOrder": 27,
+    "openRider": true,
+    "riderOffset": {
+      "forward": -0.4,
+      "up": 0
+    },
+    "riderPose": "bike",
+    "hasDoors": false,
+    "keepLeftEdge": true,
+    "leanMaxRad": 0.42,
+    "spawnWithNpcDriver": true
+  }
+}

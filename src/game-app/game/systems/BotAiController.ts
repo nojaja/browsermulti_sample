@@ -9,6 +9,7 @@ import { MISSION_WAIT_PHASES } from './bot/BotVehicleDriving';
 import { SHOT_LOS_RADIUS } from './bot/BotWorldSense';
 import type { LaneBounds } from './BotLaneRouter';
 import { type PathPoint } from './BotPathfinder';
+import { isAboveStreet } from './vehicle/VehicleLevels';
 
 const VEHICLE_EXIT_COOLDOWN_SEC = 4.0;
 
@@ -236,6 +237,8 @@ export class BotAiController extends BotFootMovement {
   private isVehicleAvailableForBot(v: VehicleActor, bounds: LaneBounds | null, allowNpcOccupied: boolean): boolean {
     if (v.exploded || v.category === 'train' || this.isVehicleDangerous(v)) return false;
     if ((this.botStuckVehicleBlacklist.get(v.id) ?? 0) > 0) return false;
+    // 高架の上の車へは、下の道を走る Bot からはたどり着けない
+    if (isAboveStreet(this.world, v)) return false;
     return this.isInsideOptionalBounds(v.x, v.y, bounds) && this.isVehicleClaimable(v, allowNpcOccupied);
   }
 

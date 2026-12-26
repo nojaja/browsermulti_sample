@@ -1,0 +1,36 @@
+{
+  "sprite": {
+    "slicer": "cook",
+    "bakeUiIcon": true
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  },
+  "spec": {
+    "name": "コンパクトハッチバック",
+    "maxSpeed": 31,
+    "accel": 24,
+    "turnRate": 3.4,
+    "maxHp": 200,
+    "seats": 5,
+    "massRatio": 0.8,
+    "rearEndStability": 1.8,
+    "brakeFriction": 2.2,
+    "handbrakeSlide": 0.65,
+    "skidThreshold": 0.45,
+    "antiStrength": 1.4,
+    "colorHex": "#efeee8",
+    "widthMeters": 2,
+    "lengthMeters": 3.7,
+    "heightMeters": 1.5,
+    "specialAction": "none",
+    "classKey": "standard",
+    "skidSize": "small",
+    "engineSound": "sedan",
+    "hornSound": "car",
+    "trafficBucket": "bad_car",
+    "syncOrder": 31
+  }
+}

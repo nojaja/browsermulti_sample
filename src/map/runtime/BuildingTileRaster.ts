@@ -3,8 +3,19 @@
  */
 import { buildProceduralEnvironment, buildRoundedBarrelPolygon, getProjectTerrainSurface } from '../../domain/index';
 import { type Bounds, pointsBounds } from '../../domain/math/bounds';
+import { evenPositions } from '../../domain/math/cellGrid';
 import { closestPointOnSegment } from '../../domain/math/scalar';
+import { latticeTowerLegs } from '../../domain/placement/latticeTower';
+import type { LatticeTowerDescriptor } from '../../domain/placement/proceduralStructures';
 import { buildingSteps, stepOutline } from '../../domain/placement/structures/buildingSteps';
+import {
+  entranceFootprint,
+  entrancePoint,
+  planSubwayEntrances,
+  SUBWAY_ENTRANCE_HEIGHT,
+  SUBWAY_ENTRANCE_LENGTH,
+  SUBWAY_ENTRANCE_WIDTH,
+} from '../../domain/placement/subwayEntrances';
 import { collectGroundDecks } from '../../domain/road/network/RiverBridges';
 import { getCachedRoadLayout } from '../../domain/road/roadLayout';
 import type { MapProject } from '../../domain/schema/mapSchema';
@@ -276,7 +287,11 @@ export function applyBlockCollisions(cityMap: CityMapData, project: MapProject, 
   for (const [i, tile] of cityMap.tiles.entries()) {
     if (tile === TileType.BUILDING) cityMap.tiles[i] = TileType.PARK;
   }
-  const { buildings, waterPads } = buildProceduralEnvironment(project, {
+  const {
+    buildings,
+    waterPads,
+    latticeTowers = [],
+  } = buildProceduralEnvironment(project, {
     includeVisualDetails: false,
   });
   for (const w of waterPads) {
@@ -285,6 +300,43 @@ export function applyBlockCollisions(cityMap: CityMapData, project: MapProject, 
   markRiverTiles(cityMap, project, ts);
   cityMap.buildingBoxes = buildings.flatMap((b) => buildBuildingCollisionBoxes(b));
   for (const b of buildings) markBuildingFootprint(cityMap, b, ts);
+  for (const tower of latticeTowers) applyLatticeLegs(cityMap, tower, ts);
+  applySubwayEntrances(cityMap, project, ts);
+}
+
+/**
+ * 地下鉄の出入口を当たり判定に加える（roppongi_plateau_map §6.4）
+ * @param cityMap コンパイル済みマップ
+ * @param project マッププロジェクト
+ * @param ts 1 タイルのメートル数
+ */
+function applySubwayEntrances(cityMap: CityMapData, project: MapProject, ts: number): void {
+  if (!project.objects?.some((o) => o.kind === 'subway_entrance')) return;
+  const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
+  for (const e of planSubwayEntrances(project, (x, y) => surface?.meshHeightAt(x, y) ?? 0)) {
+    const polygon = entranceFootprint(e);
+    (cityMap.buildingBoxes ??= []).push({ ...pointsBounds(polygon), topZ: e.z + SUBWAY_ENTRANCE_HEIGHT, polygon });
+    // 幅がタイルより狭い所も当たるよう、内側を 1m おきにたどって建物のタイルにする
+    for (const along of evenPositions(-SUBWAY_ENTRANCE_LENGTH / 2, SUBWAY_ENTRANCE_LENGTH / 2, 0.8)) {
+      for (const across of [-SUBWAY_ENTRANCE_WIDTH / 2, 0, SUBWAY_ENTRANCE_WIDTH / 2]) {
+        markBuildingTileAtWorld(cityMap, ...entrancePoint(e, along, across), ts);
+      }
+    }
+  }
+}
+
+/**
+ * 鉄塔の脚だけを当たり判定に加える（脚の間は通れる。roppongi_plateau_map §6.2）
+ * @param cityMap コンパイル済みマップ
+ * @param tower 鉄塔
+ * @param ts 1 タイルのメートル数
+ */
+function applyLatticeLegs(cityMap: CityMapData, tower: LatticeTowerDescriptor, ts: number): void {
+  const { parts, topZ } = latticeTowerLegs(tower);
+  for (const { x, y, polygon } of parts) {
+    (cityMap.buildingBoxes ??= []).push({ ...pointsBounds(polygon), topZ, polygon });
+    for (const [px, py] of [...polygon, [x, y]]) markBuildingTileAtWorld(cityMap, px, py, ts);
+  }
 }
 
 /**

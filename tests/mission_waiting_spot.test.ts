@@ -29,6 +29,63 @@ const oneSided = surfacesOf(
 const frame = { x: 0, y: 0, yaw: 0, size: 13 };
 const free = vi.fn(() => true);
 
+/** 枠の端から 8m 先が、横へ探す刻み（0.6m から 0.5m おき）にちょうど重なる枠の大きさ */
+const SIZE_AT_STEP = 12.2;
+
+/** 斜めの道の枠 */
+const tilted = { x: 100, y: 250, yaw: 0.6, size: 13 };
+
+/**
+ * 枠の中心から見た位置へ直す
+ * @param p ワールド座標
+ * @returns [車道に沿った距離, 横への距離]（無ければ null）
+ */
+function toLocal(p: { x: number; y: number } | null): [number, number] | null {
+  if (!p) return null;
+  const [dx, dy] = [p.x - tilted.x, p.y - tilted.y];
+  const [c, s] = [Math.cos(tilted.yaw), Math.sin(tilted.yaw)];
+  /**
+   * 計算の誤差を除く
+   * @param v 値
+   * @returns 100 万分の 1 で丸めた値
+   */
+  const round = (v: number) => Math.round(v * 1e6) / 1e6 + 0;
+  return [round(dx * c + dy * s), round(dy * c - dx * s)];
+}
+
+/**
+ * 枠の中心から見た位置で決まる条件
+ * @param test 条件
+ * @returns ワールド座標で調べる関数
+ */
+function localTest(test: (along: number, across: number) => boolean): (x: number, y: number) => boolean {
+  return (x, y) => test(...toLocal({ x, y })!);
+}
+
+/**
+ * 斜めの道の路面（車道は中心から 7m 以内）
+ * @param isSidewalk 横への距離から歩道かを決める条件
+ * @returns どこでも立てる路面
+ */
+function localQuery(isSidewalk: (across: number) => boolean) {
+  const surfaces = surfacesOf(
+    localTest((along, across) => Math.hypot(along, across) < 7),
+    localTest((_along, across) => isSidewalk(across)),
+  );
+  return { surfaces, canStand: localTest(() => true) };
+}
+
+/**
+ * 斜めの道で歩道を探す
+ * @param query 路面
+ * @param across 目的地の横へのずれ [m]
+ * @returns 枠の中心から見た立ち位置
+ */
+function sidewalkFrom(query: ReturnType<typeof localQuery>, across: number): [number, number] | null {
+  const dest = { x: tilted.x - Math.sin(tilted.yaw) * across, y: tilted.y + Math.cos(tilted.yaw) * across };
+  return toLocal(findSidewalkSpot(query, tilted, dest));
+}
+
 describe('目的地で待つ NPC の立ち位置', () => {
   it('目的地の車線がある側の歩道の、縁石から離れた所に立たせる', () => {
     const spot = findSidewalkSpot({ surfaces: oneSided, canStand: free }, frame, { x: 0, y: -4 });
@@ -50,6 +107,78 @@ describe('目的地で待つ NPC の立ち位置', () => {
     expect(findSidewalkSpot({ surfaces, canStand: free }, frame, { x: 0, y: 4 })).toBeNull();
     expect(Math.abs(findOffRoadSpot({ surfaces, canStand: free }, frame)?.y ?? 0)).toBeGreaterThanOrEqual(6.5);
     expect(findOffRoadSpot({ surfaces, canStand: vi.fn(() => false) }, frame)).toBeNull();
+  });
+
+  it('斜めの道でも、目的地の車線の側から、近い順に前後へ探す', () => {
+    const query = localQuery((across) => Math.abs(across) >= 6.3 && Math.abs(across) < 9.5);
+    expect(sidewalkFrom(query, 4)).toEqual([0, 7.1]);
+    expect(sidewalkFrom(query, -4)).toEqual([0, -7.1]);
+    // 中心線の上は、ごくわずかな誤差なら同じ側にそろえる
+    expect(sidewalkFrom(query, -0.005)).toEqual([0, 7.1]);
+    expect(sidewalkFrom(query, -0.02)).toEqual([0, -7.1]);
+    expect(sidewalkFrom({ ...query, canStand: localTest((along) => Math.abs(along) > 3) }, 4)).toEqual([4, 7.1]);
+    expect(sidewalkFrom({ ...query, canStand: localTest((along) => along < -3) }, 4)).toEqual([-4, 7.1]);
+  });
+
+  it('車道に沿って 24m、枠の外 8m までの歩道を探す', () => {
+    const near = localQuery((across) => Math.abs(across) >= 6.3);
+    expect(sidewalkFrom({ ...near, canStand: localTest((along) => along > 23) }, 4)).toEqual([24, 7.1]);
+    expect(sidewalkFrom({ ...near, canStand: localTest((along) => along > 25) }, 4)).toBeNull();
+    // 枠の端は 6.5m なので 14.5m まで
+    expect(
+      sidewalkFrom(
+        localQuery((across) => across >= 13.4),
+        4,
+      ),
+    ).toEqual([0, 14.1]);
+    expect(
+      sidewalkFrom(
+        localQuery((across) => across >= 13.6),
+        4,
+      ),
+    ).toBeNull();
+  });
+
+  it('車道の外は、車道の真横から一周 16 方向を、近い順に 30m まで探す', () => {
+    const query = localQuery(() => false);
+    const all = Array.from({ length: 16 }, (_, i) => Math.PI / 2 + (i * Math.PI) / 8);
+    const wrong = all.filter((angle, i) => {
+      const [along, across] = [Math.cos(angle) * 8, Math.sin(angle) * 8];
+      // 手前の方向から順に、立てない場所にしていく
+      const blocked = all.slice(0, i).map((a) => [Math.cos(a) * 8, Math.sin(a) * 8]);
+      const canStand = localTest((x, y) => blocked.every(([bx, by]) => Math.hypot(x - bx, y - by) > 0.1));
+      const spot = toLocal(findOffRoadSpot({ ...query, canStand }, tilted));
+      return !spot || Math.hypot(spot[0] - along, spot[1] - across) > 1e-6;
+    });
+    expect(wrong).toEqual([]);
+    /**
+     * 決めた距離より遠くだけに立てるときの立ち位置
+     * @param min 距離 [m]
+     * @returns 立ち位置
+     */
+    const far = (min: number) =>
+      toLocal(findOffRoadSpot({ ...query, canStand: localTest((x, y) => Math.hypot(x, y) > min) }, tilted));
+    expect(far(29)).toEqual([0, 30]);
+    expect(far(31)).toBeNull();
+  });
+
+  it.each([
+    ['右', 1, 7.1],
+    ['左', 1.6, -7.1],
+  ])('目的地がどちら側かは、東西と南北のずれを道の向きで合わせて決める（%s側）', (_label, dx, across) => {
+    // 南へ 1m ずれたまま東へ動くと、斜めの道の中心線を横切って反対側になる
+    const query = localQuery((a) => Math.abs(a) >= 6.3 && Math.abs(a) < 9.5);
+    const spot = findSidewalkSpot(query, tilted, { x: tilted.x + dx, y: tilted.y + 1 });
+    expect(toLocal(spot)).toEqual([0, across]);
+  });
+
+  it('探す範囲は、ちょうど枠の端から 8m・24m の地点を含む', () => {
+    const beyond = localQuery((a) => a >= 13.4);
+    expect(toLocal(findSidewalkSpot(beyond, { ...tilted, size: SIZE_AT_STEP }, tilted))).toEqual([0, 14.1]);
+    const canStand = localTest((x, y) => Math.hypot(x, y) > 29);
+    // 枠の端 6m + 24m = 30m
+    const spot = findOffRoadSpot({ ...localQuery(() => false), canStand }, { ...tilted, size: 12 });
+    expect(toLocal(spot)).toEqual([0, 30]);
   });
 
   it('実際の道路では、交差点を含むどの車線の目的地でも、大型車でも、歩道の上になる', () => {

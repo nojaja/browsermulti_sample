@@ -64,6 +64,11 @@ describe('ヘッドライトの点灯状態（visual_update_daytime_tokyo_spec �
     expect(vehicleHeadlightMode(car('p1', false, FLASHER), 12, p * 0.5)).toBe('small');
   });
 
+  it('パッシングする車両は番号だけで決まり、どの端末でも同じになる', () => {
+    const flashers = Array.from({ length: 24 }, (_, i) => i).filter((i) => isHighBeamFlasher(i));
+    expect(flashers).toEqual([5, 6, 8, 9, 15, 16, 19, 21, 22, 23]);
+  });
+
   it('状態ごとの見た目: 前方照射の有無と長さ・横幅・強さ・テールの照り返し', () => {
     expect(HEADLIGHT_MODE_LOOK.off).toEqual({ head: false, headLength: 1, headWidth: 1, headGain: 1, tail: 0 });
     expect(HEADLIGHT_MODE_LOOK.small).toEqual({

@@ -188,8 +188,10 @@ describe('道路ギャップ擁壁の近傍検索', () => {
       meshHeightAt: () => 0,
     };
     const index = buildWalkSurfaceIndex([], flat, [], [], undefined, [wall]);
-    expect(index.getRetainingWallsNear?.(5, 6, -1, 1)).toEqual([wall]);
-    expect(index.getRetainingWallsNear?.(500, 501, 500, 501)).toEqual([]);
+    const near: unknown[] = [];
+    expect(index.writeRetainingWallsNear(5, 6, 1, 2, near as [])).toBe(1);
+    expect(near).toEqual([wall]);
+    expect(index.writeRetainingWallsNear(500, 501, 500, 501, [])).toBe(0);
     const inf = Number.POSITIVE_INFINITY;
     for (const [x, y] of [
       [inf, 0],
@@ -198,7 +200,7 @@ describe('道路ギャップ擁壁の近傍検索', () => {
       [0, -inf],
       [Number.NaN, 0],
     ]) {
-      expect(index.getRetainingWallsNear?.(x - 2, x + 2, y - 2, y + 2)).toEqual([]);
+      expect(index.writeRetainingWallsNear(x - 2, x + 2, y - 2, y + 2, [])).toBe(0);
     }
   });
 });

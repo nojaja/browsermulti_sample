@@ -416,6 +416,51 @@ describe('火炎放射', () => {
   });
 });
 
+describe('高架の上の戦闘の表示', () => {
+  const DECK = 20;
+
+  it('弾・発砲・血・放水・炎は、真下の街ではなく起きた段に出す', () => {
+    h.world.projectiles.push({ id: 'r', weaponId: 'rocket', x: 1, y: 2, z: 1, vx: 3, vy: 4, deckZ: DECK });
+    h.projectiles();
+    expect(h.calls.rocket.syncRockets.mock.calls[0][0][0].z).toBe(DECK + 1);
+
+    h.world.recentShots.push({ playerId: 'p', weaponId: 'pistol', x: 0, y: 0, angle: 0, deckZ: DECK });
+    h.world.recentBloodSparks.push({ x: 1, y: 2, dirX: 1, dirY: 0, isFatal: true, isCharred: false, deckZ: DECK });
+    h.world.recentWaterJets.push({ x: 1, y: 2, angle: 0, rangeMeters: 14, deckZ: DECK });
+    h.world.fireZones.push(
+      { id: 'm', source: 'molotov', x: 1, y: 2, radius: 3, ttl: 1, maxTtl: 2, deckZ: DECK },
+      { id: 'f', source: 'fire', x: 1, y: 2, radius: 3, ttl: 1, maxTtl: 2, deckZ: DECK },
+    );
+    h.events(0.05);
+    expect(h.calls.muzzle.spawnMuzzleFlash.mock.calls[0][0].z).toBe(DECK + 0.65);
+    expect(h.calls.decals.addBloodPool.mock.calls).toEqual([[1, 2, DECK]]);
+    expect(h.calls.molotov.syncFireZones.mock.calls[0][0][0].groundZ).toBe(DECK);
+    expect(h.calls.lights.spawnLight.mock.calls.map(([l]) => l.z)).toEqual([DECK + 0.75, DECK + 0.7, DECK + 0.7]);
+    const bases = h.calls.pool.setSpawnBaseHeight.mock.calls.map(([z]) => z);
+    expect(bases.filter((z) => z === DECK).length).toBeGreaterThanOrEqual(4);
+    expect(bases.at(-1)).toBeNull();
+  });
+
+  it('火炎放射は撃つ人の足元の段から出す', () => {
+    h.world.getGroundElevationAt.mockImplementation((_x, _y, z) => (z >= DECK - 1.5 ? DECK : GROUND));
+    const weapons = [{ id: 'flamethrower' }];
+    h.world.players.set('p', {
+      alive: true,
+      vehicleId: null,
+      weapons,
+      activeWeaponIndex: 0,
+      x: 0,
+      y: 0,
+      z: DECK,
+      angle: 0,
+    });
+    h.world.recentShots.push({ playerId: 'p', weaponId: 'flamethrower', x: 0, y: 0 });
+    h.events();
+    h.stream(0.01);
+    expect(h.calls.flame.emit.mock.calls[0][0].y).toBeCloseTo(DECK + 0.65);
+  });
+});
+
 describe('点光源', () => {
   it('光の一覧を先頭から割り当て、余った点光源は消す', () => {
     const lamps = h.group.children.filter((c) => c instanceof THREE.PointLight);
@@ -529,7 +574,7 @@ describe('燃えている路面', () => {
     h.events(0);
     expect(state()).toEqual([[true], 2]);
     expect(pool.spawnFireZoneFlame.mock.calls[0]).toEqual([1, 2, 3, true]);
-    expect(lights.spawnLight.mock.calls[0]).toEqual([{ x: 1, y: 2, z: 0.7, kind: 'fire', ttl: 0.16 }]);
+    expect(lights.spawnLight.mock.calls[0]).toEqual([{ x: 1, y: 2, z: GROUND + 0.7, kind: 'fire', ttl: 0.16 }]);
     h.events(0.03);
     expect(state()).toEqual([[true], 2]);
     h.events(0.03);

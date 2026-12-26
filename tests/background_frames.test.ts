@@ -68,6 +68,23 @@ describe('画面が隠れている間のフレーム', () => {
     expect(onFrame).not.toHaveBeenCalled();
   });
 
+  it('作られたときに画面が隠れていれば、すぐに進め始める', () => {
+    frames?.dispose();
+    setHidden(true);
+    frames = new BackgroundFrames(onFrame);
+    vi.advanceTimersByTime(500);
+    expect(onFrame.mock.calls.length).toBeGreaterThan(20);
+  });
+
+  it('片付けると、ウィンドウと文書の見張りをすべて外す', () => {
+    const removed = [vi.spyOn(window, 'removeEventListener'), vi.spyOn(document, 'removeEventListener')];
+    frames?.dispose();
+    expect(removed.map((spy) => spy.mock.calls.map(([type]) => type))).toEqual([
+      ['blur', 'focus'],
+      ['visibilitychange'],
+    ]);
+  });
+
   it('Worker を使える環境では Worker の合図で進め、戻ると Worker を終わらせる', () => {
     const terminate = vi.fn();
     const workers: Array<{ onmessage?: () => void; terminate: () => void }> = [];
@@ -82,7 +99,15 @@ describe('画面が隠れている間のフレーム', () => {
     setHidden(true);
     window.dispatchEvent(new Event('blur'));
     expect(workers).toHaveLength(1);
-    vi.advanceTimersByTime(200);
+    const [url, options] = vi.mocked(Worker).mock.calls[0];
+    expect(String(url)).toMatch(/\/frameTicker\.worker\.ts(\?|$)/);
+    expect(options).toEqual({ type: 'module' });
+    frames?.noteFrame();
+    vi.advanceTimersByTime(99);
+    workers[0].onmessage?.();
+    expect(onFrame).not.toHaveBeenCalled();
+    // ちょうど 100ms 止まったら進める
+    vi.advanceTimersByTime(1);
     workers[0].onmessage?.();
     expect(onFrame).toHaveBeenCalledTimes(1);
     setHidden(false);

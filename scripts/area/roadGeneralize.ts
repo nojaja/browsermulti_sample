@@ -85,7 +85,10 @@ export function simplifyLine(points: Vec[], tolerance: number): Vec[] {
     if (d > worst) [worst, index] = [d, i];
   }
   if (worst <= tolerance) return [points[0], last];
-  return [...simplifyLine(points.slice(0, index + 1), tolerance).slice(0, -1), ...simplifyLine(points.slice(index), tolerance)];
+  return [
+    ...simplifyLine(points.slice(0, index + 1), tolerance).slice(0, -1),
+    ...simplifyLine(points.slice(index), tolerance),
+  ];
 }
 
 /** 塗りつぶし用の格子 */
@@ -161,7 +164,8 @@ class Mask {
           let turns = 0;
           for (let k = 0; k < 8; k++) if (!n[k] && n[(k + 1) % 8]) turns++;
           if (turns !== 1) continue;
-          const [a, b] = pass === 0 ? [n[0] * n[2] * n[4], n[2] * n[4] * n[6]] : [n[0] * n[2] * n[6], n[0] * n[4] * n[6]];
+          const [a, b] =
+            pass === 0 ? [n[0] * n[2] * n[4], n[2] * n[4] * n[6]] : [n[0] * n[2] * n[6], n[0] * n[4] * n[6]];
           if (a === 0 && b === 0) remove.push(i);
         }
         for (const i of remove) this.data[i] = 0;
@@ -252,7 +256,11 @@ function collapseShortEdges(graph: LineGraph, minLength: number): void {
   for (;;) {
     let best: GraphEdge | undefined;
     for (const e of graph.edges) {
-      if (e.from !== e.to && dist(graph.nodes[e.from], graph.nodes[e.to]) < minLength && lineLength(e.points) < minLength * 1.6) {
+      if (
+        e.from !== e.to &&
+        dist(graph.nodes[e.from], graph.nodes[e.to]) < minLength &&
+        lineLength(e.points) < minLength * 1.6
+      ) {
         if (!best || lineLength(e.points) < lineLength(best.points)) best = e;
       }
     }
@@ -413,7 +421,12 @@ export function joinStrokes(lines: readonly SourceLine[]): SourceLine[] {
       if (k === i || pool[k].points.length < 2) continue;
       const end = a[a.length - 1];
       const candidate = pool[k].points;
-      const b = dist(candidate[0], end) < 0.5 ? candidate : dist(candidate[candidate.length - 1], end) < 0.5 ? [...candidate].reverse() : null;
+      const b =
+        dist(candidate[0], end) < 0.5
+          ? candidate
+          : dist(candidate[candidate.length - 1], end) < 0.5
+            ? [...candidate].reverse()
+            : null;
       if (!b) continue;
       const turn = Math.abs(angle(a[a.length - 2], end) - angle(b[0], b[1]));
       if (Math.min(turn, Math.PI * 2 - turn) > Math.PI / 6) continue;
@@ -427,7 +440,12 @@ export function joinStrokes(lines: readonly SourceLine[]): SourceLine[] {
 }
 
 /** 細街路のうち、既にある道から離れて並ぶ長い通りだけを選ぶ */
-export function selectMinorStreets(majors: readonly SourceLine[], minors: readonly SourceLine[], spacing: number, minLength: number): Vec[][] {
+export function selectMinorStreets(
+  majors: readonly SourceLine[],
+  minors: readonly SourceLine[],
+  spacing: number,
+  minLength: number,
+): Vec[][] {
   // 向きを変えて 2 回つなぎ、両端とも伸ばす
   const once = joinStrokes(minors).map((l) => ({ ...l, points: [...l.points].reverse() }));
   const strokes = joinStrokes(once).filter((s) => lineLength(s.points) >= minLength);
@@ -439,7 +457,12 @@ export function selectMinorStreets(majors: readonly SourceLine[], minors: readon
     const box = pointsBounds(points);
     const near = accepted.filter((l) => {
       const b = pointsBounds(l);
-      return b.minX - spacing < box.maxX && b.maxX + spacing > box.minX && b.minY - spacing < box.maxY && b.maxY + spacing > box.minY;
+      return (
+        b.minX - spacing < box.maxX &&
+        b.maxX + spacing > box.minX &&
+        b.minY - spacing < box.maxY &&
+        b.maxY + spacing > box.minY
+      );
     });
     const free = samples.filter((p) => near.every((l) => lineDistance(p, l) > spacing)).length;
     if (free / samples.length < 0.55) continue;
@@ -450,7 +473,12 @@ export function selectMinorStreets(majors: readonly SourceLine[], minors: readon
 }
 
 /** 道路の線を、上下線をまとめた道路グラフにする */
-export function buildRoadGraph(majors: readonly SourceLine[], minors: readonly SourceLine[], extent: Extent, playable: Extent): LineGraph {
+export function buildRoadGraph(
+  majors: readonly SourceLine[],
+  minors: readonly SourceLine[],
+  extent: Extent,
+  playable: Extent,
+): LineGraph {
   const mask = new Mask(extent);
   for (const m of majors) mask.paint(m.points, 13);
   mask.fillHoles(1500);
@@ -484,11 +512,14 @@ export function buildTrunkLine(lines: readonly Vec[][], extent: Extent, playable
     const cost = graph.nodes.map(() => Infinity);
     const via: Array<GraphEdge | undefined> = graph.nodes.map(() => undefined);
     cost[start] = 0;
-    for (let changed = true; changed; ) {
+    for (let changed = true; changed;) {
       changed = false;
       for (const e of graph.edges) {
         const len = lineLength(e.points);
-        for (const [a, b] of [[e.from, e.to], [e.to, e.from]]) {
+        for (const [a, b] of [
+          [e.from, e.to],
+          [e.to, e.from],
+        ]) {
           if (cost[a] + len < cost[b] - 1e-6) {
             cost[b] = cost[a] + len;
             via[b] = e;
@@ -500,7 +531,10 @@ export function buildTrunkLine(lines: readonly Vec[][], extent: Extent, playable
     return { cost, via };
   };
   const farthest = (cost: number[]): number =>
-    cost.reduce((best, c, i) => (Number.isFinite(c) && c > (Number.isFinite(cost[best]) ? cost[best] : -1) ? i : best), 0);
+    cost.reduce(
+      (best, c, i) => (Number.isFinite(c) && c > (Number.isFinite(cost[best]) ? cost[best] : -1) ? i : best),
+      0,
+    );
   // 途切れた断片ではなく、最も長くつながる塊を選ぶ
   let best: Vec[] = [];
   for (let s = 0; s < graph.nodes.length; s++) {

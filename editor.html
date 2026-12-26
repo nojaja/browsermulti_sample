@@ -251,6 +251,7 @@
           <button id="layer-graph" class="active">Graph (交通網)</button>
           <button id="layer-chunk">Chunk (バイオーム)</button>
           <button id="layer-tile">Tile (区画役割)</button>
+          <button id="layer-zone">Zone (区画・目印の建物)</button>
           <button id="layer-elevation">Elevation (地形標高)</button>
           <button id="layer-object">Object (配置物)</button>
           <span style="color:#475569;">|</span>
@@ -262,11 +263,18 @@
             <span class="graph-place"><button data-place-kind="sidewalk" style="border-color:#10b981;">歩道配置</button></span>
             <span class="graph-place"><button data-place-kind="railway" style="border-color:#f59e0b;">鉄道配置</button></span>
             <span class="graph-place"><button data-place-kind="river" style="border-color:#3b82f6;">河川配置</button></span>
+            <span class="graph-place"><button data-place-kind="barrier" title="囲った内側へ入れなくする柵。始点まで戻して囲う" style="border-color:#f43f5e;">立入禁止柵配置</button></span>
             <span id="graph-place-label" style="color:#94a3b8;"></span>
           </span>
           <div id="connector-menu" class="connector-menu">
             <button data-connector="line">直線コネクタ</button>
             <button data-connector="spline">曲線コネクタ</button>
+            <button data-connector="line" data-only-for="road" data-place-as="expressway" style="border-color:#39966F;">高速道路・上段（直線コネクタ）</button>
+            <button data-connector="spline" data-only-for="road" data-place-as="expressway" style="border-color:#39966F;">高速道路・上段（曲線コネクタ）</button>
+            <button data-connector="line" data-only-for="road" data-place-as="expressway_lower" style="border-color:#39966F;">高速道路・下段（直線コネクタ）</button>
+            <button data-connector="spline" data-only-for="road" data-place-as="expressway_lower" style="border-color:#39966F;">高速道路・下段（曲線コネクタ）</button>
+            <button data-connector="line" data-only-for="road" data-place-as="expressway_ramp" style="border-color:#39966F;">高速道路の出入口・連絡路（直線コネクタ）</button>
+            <button data-connector="spline" data-only-for="road" data-place-as="expressway_ramp" style="border-color:#39966F;">高速道路の出入口・連絡路（曲線コネクタ）</button>
             <button data-connector="line" data-only-for="railway" data-place-as="station" style="border-color:#f97316;">駅（直線コネクタ）</button>
             <button data-connector="spline" data-only-for="railway" data-place-as="station" style="border-color:#f97316;">駅（曲線コネクタ）</button>
           </div>
@@ -299,6 +307,13 @@
             <button data-tile-mode="circle">円錐塗りつぶし</button>
             <button data-tile-mode="fill">塗りつぶし</button>
           </div>
+          <span id="toolbar-zone" style="display:none;gap:4px;align-items:center;">
+            <button data-zone-tool="area" title="ドラッグした範囲を新しい区画にする">区画配置</button>
+            <button data-zone-tool="landmark" title="ドラッグした範囲を 1 棟の大きな建物の敷地にする">目印の建物配置</button>
+            <button data-zone-tool="add" title="選択中の区画に、ドラッグした範囲のタイルを加える">タイル追加</button>
+            <button data-zone-tool="remove" title="選択中の区画から、ドラッグした範囲のタイルを取り除く">タイル削除</button>
+            <span style="color:#94a3b8;">白枠: できあがる建物 / 赤い破線: 建たない敷地</span>
+          </span>
           <span id="toolbar-elevation" style="display:none;gap:4px;align-items:center;">
             <button data-elev-shape="ellipse" class="active">円錐(楕円)ブラシ</button>
             <button data-elev-shape="rect">矩形ブラシ</button>
@@ -331,10 +346,9 @@
                 <button data-obj-kind="pickup_health" style="border-color:#22c55e;">回復アイテム</button>
                 <button data-obj-kind="pickup_armor" style="border-color:#38bdf8;">アーマー</button>
                 <button data-obj-kind="pickup_powerup" style="border-color:#a855f7;">パワーアップ</button>
-                <button data-obj-kind="lamp" style="border-color:#facc15;">街灯</button>
-                <button data-obj-kind="vending" style="border-color:#0ea5e9;">自販機</button>
                 <button data-obj-kind="paint_shop" style="border-color:#eab308;">塗装修理</button>
                 <button data-obj-kind="crusher" style="border-color:#dc2626;">クラッシャー</button>
+                <button data-obj-kind="subway_entrance" style="border-color:#2563eb;">地下鉄出入口</button>
                 <button data-obj-kind="vehicle" style="border-color:#f97316;">車両（テスト）</button>
               </div>
               <h2>一括操作</h2>

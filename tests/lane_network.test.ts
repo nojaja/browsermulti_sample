@@ -7,6 +7,7 @@ import {
   laneBounds,
   lanePointAt,
   projectOnLane,
+  projectOnLaneWithin,
 } from '../src/domain/road/laneNetwork';
 import { laneBoundaries, laneCenters, laneDashOffsets } from '../src/domain/road/roadLanes';
 import { buildRoadNetworkGeometry } from '../src/domain/road/roadNetwork';
@@ -260,7 +261,9 @@ function naiveProject(path: LanePath, x: number, y: number): { s: number; dist: 
     const dy = b[1] - a[1];
     const len2 = dx * dx + dy * dy;
     const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / len2)) : 0;
-    const hit = { s: path.cum[i] + t * Math.sqrt(len2), dist: Math.hypot(x - (a[0] + dx * t), y - (a[1] + dy * t)) };
+    const ex = x - (a[0] + dx * t);
+    const ey = y - (a[1] + dy * t);
+    const hit = { s: path.cum[i] + t * Math.sqrt(len2), dist: Math.sqrt(ex * ex + ey * ey) };
     if (hit.dist < best.dist) best = hit;
   }
   return best;
@@ -276,6 +279,39 @@ describe('経路への射影と外接矩形による粗い除外（前方車両�
     for (const p of paths) {
       for (const [x, y] of samples) expect(projectOnLane(p, x, y)).toEqual(naiveProject(p, x, y));
     }
+  });
+
+  it('上限付きの射影は、最寄り点が上限より近いときだけ、素朴な実装と同じ弧長・距離を返す', () => {
+    const out = { s: -1, dist: -1 };
+    const counts = { near: 0, far: 0 };
+    for (const p of paths) {
+      for (const [x, y] of samples) {
+        const want = naiveProject(p, x, y);
+        const near = want.dist < 5;
+        expect(projectOnLaneWithin(p, x, y, 5, out)).toBe(near);
+        expect(out).toEqual(near ? want : { s: 0, dist: 5 });
+        counts[near ? 'near' : 'far']++;
+      }
+    }
+    expect(Math.min(counts.near, counts.far)).toBeGreaterThan(0);
+  });
+
+  it('上限ちょうどの距離は範囲外とし、同じ近さの区間が並ぶときは手前の区間を選ぶ', () => {
+    const base = paths[0];
+    // コの字: (5, 5) はどの辺からも 5m
+    const points: Array<[number, number]> = [
+      [0, 0],
+      [10, 0],
+      [10, 10],
+      [0, 10],
+    ];
+    const u: LanePath = { ...base, points, cum: [0, 10, 20, 30], length: 30 };
+    const out = { s: -1, dist: -1 };
+    expect(projectOnLaneWithin(u, 5, 5, 5, out)).toBe(false);
+    expect(out).toEqual({ s: 0, dist: 5 });
+    expect(projectOnLaneWithin(u, 5, 5, 5.01, out)).toBe(true);
+    expect(out).toEqual({ s: 5, dist: 5 });
+    expect(projectOnLane({ ...u, points: [[0, 0]], cum: [0], length: 0 }, 3, 4)).toEqual({ s: 0, dist: Infinity });
   });
 
   it('外接矩形は経路の全点を含む最小の範囲で、2 回目以降は同じ値を返す', () => {

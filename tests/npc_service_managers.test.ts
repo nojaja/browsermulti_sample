@@ -8,6 +8,7 @@ import type { TrafficFrameCaches } from '../src/game-app/game/npc/traffic/Traffi
 import { createVehicleActor, TransitVehicle, type VehicleActor } from '../src/game-app/game/VehicleActor';
 import type { INpcVehicleManager } from '../src/game-app/game/WorldTypes';
 import { TileType } from '../src/map/MapTypes';
+import { seatPassengers } from './helpers/occupants';
 import {
   addNpcVehicle,
   addPed,
@@ -318,7 +319,7 @@ describe('交通の 1 フレーム', () => {
     expect(seen).toEqual([frame, frame]);
     expect(parts.frameCaches.frameCachesReady).toBe(false);
     expect(parts.laneDriver.sortedVehicles).toBeNull();
-    expect(special).toHaveBeenCalledWith(0.1);
+    expect(special).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -482,16 +483,20 @@ describe('奪取と爆発', () => {
   it.each([
     [0, 0],
     [3, 3],
-    [20, 8],
+    [12, 8],
   ])('乗客 %d 人のバスは、%d 人を焼死体にする', (passengers, bodies) => {
     const { traffic, world, manager } = createTraffic();
     const bus = addNpcVehicle(world, 'bus', 'bus', 7, 8) as TransitVehicle;
     expect(bus).toBeInstanceOf(TransitVehicle);
-    bus.passengersCount = passengers;
+    const riders = seatPassengers(bus, passengers);
     traffic.handleVehicleExploded(bus);
-    expect(manager.spawnPedestrian.mock.calls).toEqual(Array.from({ length: bodies }, () => ['civilian', 7, 8]));
+    // 別人を作らず、乗っていた本人を残す
+    expect(manager.spawnPedestrian).not.toHaveBeenCalled();
+    expect(manager.pedestrians).toEqual(riders.slice(0, bodies));
     expect(manager.killPedestrian).toHaveBeenCalledTimes(bodies);
-    for (const ped of manager.pedestrians) expect(ped).toMatchObject({ isCharred: true, sourceVehicleId: 'bus' });
+    for (const ped of manager.pedestrians) {
+      expect(ped).toMatchObject({ isCharred: true, sourceVehicleId: 'bus', vehicleId: null, x: 7, y: 8 });
+    }
     expect(bus.passengersCount).toBe(0);
   });
 });

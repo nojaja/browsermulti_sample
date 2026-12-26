@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildRoadNetworkGeometry, evaluateEdgeCenterline, getProjectTerrainSurface } from '../../src/domain/index';
+import { evaluateEdgeCenterline, getProjectTerrainSurface } from '../../src/domain/index';
 import { collectRetainingWalls } from '../../src/domain/placement/proceduralStructures';
+import { buildProjectRoadGeometry } from '../../src/domain/road/projectRoads';
 import { computeViaductCrossingRaises } from '../../src/domain/road/viaductHeight';
 import type { MapEdge, MapNode, MapProject } from '../../src/domain/schema/mapSchema';
 import type { PreviewDescriptorCache } from '../../src/map/runtime/PreviewSceneDescriptor';
@@ -398,14 +399,8 @@ describe('buildPreviewSceneDescriptor: プレビュー記述子', () => {
 
   it('道路の擁壁をプロシージャル環境の擁壁へ加える', () => {
     const full = buildSlopePatternProject();
-    const project = { ...full, ...pickCase(full, 'S04_straight_along_ridge') };
-    const road = buildRoadNetworkGeometry(
-      project.nodes,
-      project.edges,
-      project.terrainCells,
-      project.spec.chunksX,
-      getProjectTerrainSurface(project),
-    );
+    const project = { ...full, ...pickCase(full, 'J11_cross_steep_hill') };
+    const road = buildProjectRoadGeometry(project, getProjectTerrainSurface(project));
     expect(road.retainingWalls.length).toBeGreaterThan(0);
     const descriptor = buildPreviewSceneDescriptor(project, new Set(['0,0']));
     expect(descriptor.proceduralEnv.retainingWalls).toEqual(expect.arrayContaining(road.retainingWalls));
@@ -415,7 +410,7 @@ describe('buildPreviewSceneDescriptor: プレビュー記述子', () => {
 describe('buildPreviewSceneDescriptorInSlices: 区切りながら作るプレビュー記述子', () => {
   it('擁壁は一括で作った場合と同じで、同じキャッシュで作り直しても増えない', async () => {
     const full = buildSlopePatternProject();
-    const project = { ...full, ...pickCase(full, 'S04_straight_along_ridge') };
+    const project = { ...full, ...pickCase(full, 'J11_cross_steep_hill') };
     const cliffs = collectRetainingWalls(project, getProjectTerrainSurface(project));
     expect(cliffs.length).toBeGreaterThan(0);
     const filter = new Set(['0,0']);

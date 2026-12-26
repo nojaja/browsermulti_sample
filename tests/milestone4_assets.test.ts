@@ -16,6 +16,17 @@ describe('Milestone 4: ライセンス台帳 & Sprite Stacking スライス生�
     expect(report.attributions.some((a) => a.sourceName === 'Three.js')).toBe(true);
   });
 
+  it('PLATEAU を使ったデータは、出典名に自治体と年度を入れ、加工して作成したことを出典・URL とともに記す', () => {
+    const raw = readFileSync(resolve(process.cwd(), 'assets/assets_manifest.csv'), 'utf-8');
+    const plateau = parseAssetsManifest(raw).filter((e) => /plateau/i.test(Object.values(e).join()));
+    expect(plateau.length).toBeGreaterThan(0);
+    for (const { sourceName, author, sourceUrl, notes, attributionRequired } of plateau) {
+      expect(sourceName).toMatch(/^PLATEAU 3D都市モデル（.+[都道府県市区町村]、\d{4}年度）$/);
+      expect(notes).toContain(`「${sourceName}」（${author}）（${sourceUrl}）を加工して作成`);
+      expect(attributionRequired).toBe(true);
+    }
+  });
+
   it('重複した asset_path がある場合はバリデーションが失敗する', () => {
     const dupCsv = [
       'asset_path,category,source_name,source_url,author,license_type,attribution_required,modification_allowed,notes',

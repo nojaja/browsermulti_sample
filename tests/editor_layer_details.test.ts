@@ -87,8 +87,11 @@ describe('表示名と色', () => {
   });
 
   it('線の種類・区画の役割の色は、それぞれの中で見分けられる', () => {
-    for (const colors of [Object.values(EDGE_KIND_COLORS), Object.values(TILE_ROLE_COLORS)]) {
-      expect(colors.filter((c) => !/^#[0-9a-f]{6}$/.test(c))).toEqual([]);
+    // 高速道路は、上段・下段・出入口とも同じ色にする
+    const { expressway_ramp: ramp, expressway_lower: lower, ...lines } = EDGE_KIND_COLORS;
+    expect([ramp, lower]).toEqual([lines.expressway, lines.expressway]);
+    for (const colors of [Object.values(lines), Object.values(TILE_ROLE_COLORS)]) {
+      expect(colors.filter((c) => !/^#[0-9a-f]{6}$/i.test(c))).toEqual([]);
       expect(new Set(colors).size).toBe(colors.length);
     }
   });

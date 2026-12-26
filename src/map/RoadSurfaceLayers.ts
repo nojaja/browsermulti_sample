@@ -148,6 +148,17 @@ export function splitColoredTrianglesByChunk(
 }
 
 /**
+ * 車道の頂点を、歩道のマテリアルごとに境界の判定用として覚える
+ * @param materials 歩道のマテリアル
+ * @param roadVertices 分割前の車道頂点
+ */
+function registerRoadEdges(materials: readonly THREE.Material[], roadVertices: Float32Array): void {
+  const keys = new Set<string>();
+  for (let i = 0; i < roadVertices.length; i += 3) keys.add(edgeKey(roadVertices, i));
+  for (const material of materials) roadEdges.set(material, keys);
+}
+
+/**
  * 車道・歩道・色付き層のマテリアルを作り、路面ディテールを差し込む
  * @param detail 路面ディテール（省略時は差し込まない）
  * @param roadVertices 分割前の車道頂点。歩道との境界判定に用いる
@@ -159,27 +170,32 @@ export function createRoadLayerMaterials(
 ): {
   road: THREE.MeshLambertMaterial;
   sidewalk: THREE.MeshLambertMaterial;
+  /** 高架の車道（透かしの種類が地上と違うので、マテリアルを分ける） */
+  roadElevated: THREE.MeshLambertMaterial;
+  /** 高架の歩道 */
+  sidewalkElevated: THREE.MeshLambertMaterial;
   tint: THREE.MeshLambertMaterial;
 } {
-  const road = new THREE.MeshLambertMaterial({ color: ROAD_BASE_COLOR_HEX, side: THREE.DoubleSide });
-  const sidewalk = new THREE.MeshLambertMaterial({
-    color: SIDEWALK_BASE_COLOR_HEX,
-    side: THREE.DoubleSide,
-    polygonOffset: true,
-    // 傾きに比例する補正は俯瞰時に 12mm 上の点字ブロックを覆う。
-    polygonOffsetFactor: 0,
-    polygonOffsetUnits: -1,
-  });
+  const [road, roadElevated] = [0, 1].map(
+    () => new THREE.MeshLambertMaterial({ color: ROAD_BASE_COLOR_HEX, side: THREE.DoubleSide }),
+  );
+  const [sidewalk, sidewalkElevated] = [0, 1].map(
+    () =>
+      new THREE.MeshLambertMaterial({
+        color: SIDEWALK_BASE_COLOR_HEX,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        // 傾きに比例する補正は俯瞰時に 12mm 上の点字ブロックを覆う。
+        polygonOffsetFactor: 0,
+        polygonOffsetUnits: -1,
+      }),
+  );
   const tint = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   if (detail) {
-    if (roadVertices) {
-      const keys = new Set<string>();
-      for (let i = 0; i < roadVertices.length; i += 3) keys.add(edgeKey(roadVertices, i));
-      roadEdges.set(sidewalk, keys);
-    }
-    applyRoadDetail(road, { ...detail, asphalt: true });
-    applyRoadDetail(sidewalk, { ...detail, tileGrid: true });
+    if (roadVertices) registerRoadEdges([sidewalk, sidewalkElevated], roadVertices);
+    for (const material of [road, roadElevated]) applyRoadDetail(material, { ...detail, asphalt: true });
+    for (const material of [sidewalk, sidewalkElevated]) applyRoadDetail(material, { ...detail, tileGrid: true });
     applyRoadDetail(tint, detail);
   }
-  return { road, sidewalk, tint };
+  return { road, sidewalk, roadElevated, sidewalkElevated, tint };
 }

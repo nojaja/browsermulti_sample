@@ -183,6 +183,7 @@ export interface StubNpcManager {
   respect: number;
   reserve: number;
   peekSeq: ReturnType<typeof vi.fn>;
+  allocateSeq: ReturnType<typeof vi.fn>;
   getRespect: ReturnType<typeof vi.fn>;
   getHansyaZoneAt: ReturnType<typeof vi.fn>;
   spawnPedestrian: ReturnType<typeof vi.fn>;
@@ -207,6 +208,10 @@ export function createStubNpcManager(): StubNpcManager {
     respect: 0,
     reserve: 0,
     peekSeq: vi.fn(() => m.seq),
+    allocateSeq: vi.fn(() => {
+      m.seq += 1;
+      return m.seq;
+    }),
     getRespect: vi.fn(() => m.respect),
     getHansyaZoneAt: vi.fn(() => null),
     spawnPedestrian: vi.fn((role: NpcPedRole, x: number, y: number, hansyaId?: string, weaponId?: string) => {
@@ -448,6 +453,8 @@ export function createSpawnerHarness(prepare?: (world: TrafficStubWorld) => void
     n += 1;
     return addNpcVehicle(world, `spawned_${n}`, category, x, y, angle);
   });
-  const spawner = new TrafficSpawner(world.asWorld(), manager.asManager(), spawnFn);
+  const spawner = new TrafficSpawner(world.asWorld(), manager.asManager(), spawnFn, (category, at) =>
+    spawnFn(category, at.x, at.y, at.angle),
+  );
   return { world, manager, spawnFn, spawner };
 }

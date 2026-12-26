@@ -5,14 +5,21 @@ import { RAIL_TRACK_SPACING } from '../../rail/railLines';
 import type { MapEdge, RetainingWallDescriptor } from '../../schema/mapSchema';
 import type { TerrainSurface } from '../../terrain/terrainSurface';
 import { type Vec2, offsetPolyline } from '../centerline';
+import type { DeckFittings } from '../deckFittings';
+import type { ExpresswaySign } from '../expressway';
+import type { DeckRef } from '../expresswayPillars';
 import { ROAD_LANE_COUNT } from '../profiles';
 import type { JunctionKind } from '../roadLayout';
 import type { EdgeMarkingMeshes } from '../roadMarkings';
 import type { ViaductBarrierSegment, ViaductDeckOutline, ViaductPillarBox } from '../viaductStructure';
+import type { WallGuardrail } from './WallGuardrails';
 
 export interface ProceduralRoadMeshData {
   layer1RoadVertices: Float32Array;
   layer1SidewalkVertices: Float32Array;
+  /** 車道・歩道の三角形ごとに、地上の道路の路面なら 1（急斜面で地形から高く離れても高架とみなさない） */
+  layer1RoadOnGround: Uint8Array;
+  layer1SidewalkOnGround: Uint8Array;
   layer2LineVertices: Float32Array;
   /** 鉄道の枕木メッシュ頂点 */
   railSleeperVertices?: Float32Array;
@@ -47,12 +54,32 @@ export interface ProceduralRoadMeshData {
   }>;
   /** 道路横断面水平化により外縁と地形の間に生じたギャップを埋める擁壁 */
   retainingWalls: RetainingWallDescriptor[];
+  /** 段差 65cm 未満の外縁から地面へなじませる斜面（terrain_elevation_and_road_draping §6.5） */
+  roadsideSlopeVertices: Float32Array;
+  /** 段差 65cm 以上の擁壁の上の白いガードレールと、その当たり判定（同 §6.6） */
+  wallGuardrails: WallGuardrail[];
+  guardrailBarriers: ViaductBarrierSegment[];
   /** 川の護岸の当たり判定（描画は viaductStructureVertices に含む。river_and_bridge §5） */
   riverBankWalls?: RetainingWallDescriptor[];
+  /** 高速道路の標識（road_geometry_and_junction §9.7） */
+  expresswaySigns?: ExpresswaySign[];
+  /** 高架道路の防音壁と照明柱（無ければ省略。同 §9.8） */
+  deckFittings?: DeckFittings;
   warnings: Array<{ code: string; nodeId?: string; edgeId?: string; x: number; y: number }>;
 }
 
 export type Decal = ProceduralRoadMeshData['layer3DecalPlacements'][number];
+
+/** 道路の外縁の 1 区間 */
+export interface RoadOutline {
+  p0: Vec2;
+  p1: Vec2;
+  /** 外縁の上面の高さ */
+  z0: number;
+  z1: number;
+  /** 道路の外が p0→p1 の左（法線 (-dy, dx) の側）なら 1、右なら -1 */
+  side: 1 | -1;
+}
 
 /** 層の高さ（road_geometry_and_junction_spec §3） */
 export const ROAD_SURFACE_OFFSET = 0.05;
@@ -65,10 +92,32 @@ export { MEDIAN_PROFILES } from '../roadLanes';
 
 /** 地形の参照情報（省略時は平坦＝ノード標高補間） */
 export interface TerrainRef {
+  /** 高速道路の線の ID → 床版（上段の橋脚が下段をよけるための参照） */
+  expresswayDecks?: ReadonlyMap<string, DeckRef>;
   /** 地形表面（地上の層はこれに密着させる。terrain_elevation_and_road_draping_spec §6） */
   surface?: TerrainSurface;
   /** 川底の標高（川の外は null。川が無ければ省略。river_and_bridge §4） */
   riverBedAt?: (x: number, y: number) => number | null;
+  /** 縦断をならす高架（無ければ省略。road_geometry_and_junction §9.6） */
+  deck?: DeckProfile;
+}
+
+/** 縦断をならす高架の情報 */
+export interface DeckProfile {
+  /** ならす高架がつながるノード */
+  nodeIds: ReadonlySet<string>;
+  /** 高架の高さの基準にする、ならした地面の標高 */
+  groundAt: (p: Vec2) => number;
+  /** 取付道路の地上側の口元（取付道路のエッジ ID → 口元。交差点が無ければ含めない） */
+  landings: ReadonlyMap<string, RampLanding>;
+}
+
+/** 取付道路が地上の交差点に着く口元 */
+export interface RampLanding {
+  mouth: Vec2;
+  halfWidth: number;
+  /** 交差点の路面標高 */
+  level: GroundNodeLevel;
 }
 
 /**
@@ -92,6 +141,21 @@ export function holdBackwards(center: Vec2[], edge: Vec2[]): Vec2[] {
 /** 三角形頂点を [x, 高さ, y] で積むバッファ */
 export class TriangleSink {
   readonly data: number[] = [];
+  /** 三角形ごとに、地上の道路の路面なら 1（markOnGround を呼んだ所まで） */
+  readonly onGround: number[] = [];
+
+  /**
+   * 前回の呼び出しより後に積んだ三角形が、地上の道路の路面かを記録する
+   * @param isOnGround 三角形の重心 → 地上の道路の路面か
+   */
+  markOnGround(isOnGround: (x: number, y: number) => boolean): void {
+    const { data, onGround } = this;
+    for (let i = onGround.length * 9; i < data.length; i += 9) {
+      const x = (data[i] + data[i + 3] + data[i + 6]) / 3;
+      const y = (data[i + 2] + data[i + 5] + data[i + 8]) / 3;
+      onGround.push(isOnGround(x, y) ? 1 : 0);
+    }
+  }
 
   /**
    * 三角形を 1 枚追加する
@@ -141,6 +205,8 @@ export interface Sinks {
   viaductPillars: ViaductPillarBox[];
   viaductDecks: ViaductDeckOutline[];
   retainingWalls: RetainingWallDescriptor[];
+  /** 地上の道路の外縁（すべての路面を積んだ後で、斜面と擁壁にする） */
+  outlines: RoadOutline[];
 }
 
 /**
@@ -161,6 +227,7 @@ export function createSinks(): Sinks {
     viaductPillars: [],
     viaductDecks: [],
     retainingWalls: [],
+    outlines: [],
   };
 }
 

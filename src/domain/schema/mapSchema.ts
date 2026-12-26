@@ -109,8 +109,11 @@ export type RailStationForm = 'elevated' | 'overtrack';
 
 export interface MapEdge {
   id: string;
-  /** `station` は線路の一種で、線の全長が駅になる（rail_station §2） */
-  kind: 'road' | 'rail' | 'station' | 'sidewalk' | 'river';
+  /**
+   * `station` は線路の一種で、線の全長が駅になる（rail_station §2）。
+   * `barrier` は立入禁止の柵で、囲った内側へ入れなくする（map_architecture_and_editor の「立入禁止の柵」）
+   */
+  kind: 'road' | 'rail' | 'station' | 'sidewalk' | 'river' | 'barrier';
   from: string;
   to: string;
   geometryType: EdgeGeometryKind;
@@ -118,6 +121,16 @@ export interface MapEdge {
   elevationMode: EdgeElevationMode;
   /** 高架橋 (viaduct) の地形からのオフセット高さ (m)。最小 10m・10m 区切り（省略時は 10m） */
   viaductHeightMeters?: number;
+  /** 高架道路の縦断。`smooth` = 地形の起伏をならす（省略時は地形に沿う。road_geometry_and_junction §9.6） */
+  deckProfile?: 'smooth';
+  /** 道路の種類。`expressway` = 高速道路（専用の標示・標識を付ける。省略時は一般道。road_geometry_and_junction §9.7） */
+  roadClass?: 'expressway';
+  /** 高架道路の左右に防音壁を立てるか（省略時は壁高欄だけ。road_geometry_and_junction §9.8） */
+  soundWall?: true;
+  /** 高架道路・取付道路に照明柱を立てるか（省略時は立てない。同 §9.8） */
+  deckLights?: true;
+  /** 高速道路の出入口の名前。取付道路 (ramp) のときだけ案内標識に出す */
+  interchangeName?: string;
   customHeightMeters?: number;
   /** 川幅 (m)。kind が 'river' のときだけ使う（省略時は 20m。river_and_bridge §2） */
   riverWidthMeters?: number;
@@ -134,7 +147,10 @@ export interface MapEdge {
 }
 
 /** 街並み（事務所・商業ビルの型の選び方。building_variety §1） */
-export type Streetscape = 'electric_town' | 'hillside';
+export type Streetscape = 'electric_town' | 'hillside' | 'nightlife' | 'business_tower';
+
+/** 密度 1 の区画に建てる建物の型（roppongi_plateau_map §6.2） */
+export type LandmarkDesignId = 'mega_tower' | 'slab_tower' | 'lattice_tower';
 
 export interface ZoningArea {
   id: string;
@@ -142,12 +158,21 @@ export interface ZoningArea {
   biome: string;
   archetype: string;
   heightMultiplier: number;
+  /** 建ぺい率（0〜1）。記録用で、建物の生成には使わない（map_architecture_and_editor §2.2） */
   density: number;
   seed: number;
   polygon: Array<[number, number]>;
   fixedBlueprintId?: string;
   /** 街並み（省略時は標準の建物だけを使う） */
   streetscape?: Streetscape;
+  /** 結合の密度（0〜1）。1 は区画のつながったタイルをすべて 1 棟にする（省略時は従来の結合。roppongi_plateau_map §6.2） */
+  mergeDensity?: number;
+  /** 建物の向き [度]（密度 1 の区画だけ。省略時は最寄りの道路に沿わせる） */
+  rotationDeg?: number;
+  /** 建物の高さ [m]（密度 1 の区画だけ。省略時は高さ倍率から決める） */
+  heightMeters?: number;
+  /** 建物の型（密度 1 の区画だけ。省略時は用途から決める） */
+  buildingDesign?: LandmarkDesignId;
 }
 
 export interface TerrainCell {
@@ -176,6 +201,7 @@ export type MapObjectKind =
   | 'vending'
   | 'paint_shop'
   | 'crusher'
+  | 'subway_entrance'
   | 'vehicle';
 
 export type MapObjectHeightMode = 'terrain' | 'manual';
@@ -190,6 +216,8 @@ export interface MapObjectPlacement {
   heightMode?: MapObjectHeightMode;
   subKind?: string;
   weaponId?: string;
+  /** 駅名（「駅」は付けない）。kind が 'subway_entrance' のときだけ使う */
+  stationName?: string;
 }
 
 export interface BiomeDefinition {
@@ -233,6 +261,8 @@ export interface MapSpecMeta {
   seed: number;
   hasCircularTrain: boolean;
   hasBorderPadding?: boolean;
+  /** 公園・緑地のタイルが並ぶ所を森にするか（省略時はまばらな木。visual_update_daytime_tokyo_spec §7.2.2） */
+  forestParks?: boolean;
   biomes: BiomeDefinition[];
 }
 

@@ -1,6 +1,6 @@
 import { type Bounds, pointsBounds } from '../math/bounds';
 import { insertIntoCells, packCellKey } from '../math/cellGrid';
-import { centeredRectPolygon } from '../math/scalar';
+import { centeredRectPolygon, pointInPolygon } from '../math/scalar';
 import type { ProceduralBuildingDescriptor } from './proceduralStructures';
 import { buildingSteps, stepOutline } from './structures/buildingSteps';
 
@@ -18,6 +18,8 @@ import { buildingSteps, stepOutline } from './structures/buildingSteps';
 export const SHADOW_DIR = { x: -Math.SQRT1_2, y: -Math.SQRT1_2 } as const;
 /** 高さ 1m あたりの影の長さ [m] */
 export const SHADOW_LENGTH_PER_METER = 0.55;
+/** 建物・鉄塔が影を落とす高さの上限 [m]（超高層の影が街区をいくつも覆って暗くならないように） */
+export const MAX_SHADOW_CASTER_HEIGHT = 120;
 
 /** 影の向きと長さ（太陽の状態。domain/vfx/sunPath の SunState と同じ形） */
 export interface ShadowSunLike {
@@ -102,6 +104,17 @@ export function computeProjectedShadowPolygon(
 }
 
 /**
+ * 影を落とす物体の高さを上限までに詰める（上限より上だけの物は除く）
+ * @param casters 影を落とす物体
+ * @returns 詰めた物体
+ */
+export function limitShadowCasterHeight(casters: readonly ShadowCaster[]): ShadowCaster[] {
+  return casters
+    .filter((c) => (c.baseHeight ?? 0) < MAX_SHADOW_CASTER_HEIGHT)
+    .map((c) => (c.height > MAX_SHADOW_CASTER_HEIGHT ? { ...c, height: MAX_SHADOW_CASTER_HEIGHT } : c));
+}
+
+/**
  * 建物の影を落とす物体（段と当たり矩形ごと。台形等は footprintPolygon、角を斜めに切った rounded_barrel は描画・当たり判定と同じ 8 角形）と高さ
  * 高さ = 段の上端（最上段は屋根の高さを足す）。後退した段は baseHeight から上だけが影を落とす（building_variety §4）。
  * @param b 建物記述子
@@ -109,13 +122,14 @@ export function computeProjectedShadowPolygon(
  */
 export function buildingShadowCasters(b: ProceduralBuildingDescriptor): ShadowCaster[] {
   const steps = buildingSteps(b.layers);
-  return steps.flatMap(({ setback, zBottom, zTop }, i): ShadowCaster[] => {
+  const casters = steps.flatMap(({ setback, zBottom, zTop }, i): ShadowCaster[] => {
     const roof = i === steps.length - 1 ? (b.roofHeight ?? 0) : 0;
     const range = { height: Math.max(0, zTop) + roof, ...(i > 0 ? { baseHeight: zBottom } : {}) };
     const { polygon, parts } = stepOutline(b, setback);
     if (parts) return parts.map((p) => ({ polygon: centeredRectPolygon(p.x, p.y, p.w, p.d), ...range }));
     return [{ polygon: b.footprintPolygon ? convexHull2D(polygon) : polygon, ...range }];
   });
+  return limitShadowCasterHeight(casters);
 }
 
 /**
@@ -307,25 +321,6 @@ interface ShadowPolygonEntry extends Bounds {
 }
 
 /**
- * 点が多角形の中か（交差数判定。巻き方向は問わない）
- * @param poly 多角形
- * @param x 点 X
- * @param y 点 Y
- * @returns 中なら true
- */
-export function pointInPolygon(poly: ReadonlyArray<[number, number]>, x: number, y: number): boolean {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const xi = poly[i][0];
-    const yi = poly[i][1];
-    const xj = poly[j][0];
-    const yj = poly[j][1];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
-
-/**
  * AABB チェック付きで点が影多角形エントリ内に含まれるか判定する。
  * @param e 影多角形エントリ
  * @param x ワールド X
@@ -334,7 +329,7 @@ export function pointInPolygon(poly: ReadonlyArray<[number, number]>, x: number,
  */
 function isPointInShadowEntry(e: ShadowPolygonEntry, x: number, y: number): boolean {
   if (x < e.minX || x > e.maxX || y < e.minY || y > e.maxY) return false;
-  return pointInPolygon(e.poly, x, y);
+  return pointInPolygon(x, y, e.poly);
 }
 
 /**

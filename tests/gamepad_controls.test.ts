@@ -54,6 +54,30 @@ describe('ゲームパッドで操作中かどうか', () => {
   });
 });
 
+describe('START ボタン', () => {
+  it('押した瞬間だけ知らせ、押し続けても繰り返さず、離して押し直すとまた知らせる', () => {
+    const input = inputOf('casual');
+    expect(input.consumeGamepadMenuPress()).toBe(false);
+    pad.buttons[9].pressed = true;
+    expect(input.consumeGamepadMenuPress()).toBe(true);
+    expect(input.isGamepadInUse()).toBe(true);
+    expect(input.consumeGamepadMenuPress()).toBe(false);
+    pad.buttons[9].pressed = false;
+    expect(input.consumeGamepadMenuPress()).toBe(false);
+    pad.buttons[9].pressed = true;
+    expect(input.consumeGamepadMenuPress()).toBe(true);
+  });
+
+  it('ゲームパッドが無ければ何も知らせない', () => {
+    vi.stubGlobal('navigator', {});
+    expect(inputOf('casual').consumeGamepadMenuPress()).toBe(false);
+  });
+
+  it('操作ガイドに載せる', () => {
+    expect(getGamepadHelpRows()).toContainEqual(['メニュー', 'START']);
+  });
+});
+
 describe.each<ControlPreset>(['type1', 'casual'])('コントローラ操作（%s）', (preset) => {
   it('左スティックは画面の方向へ直接動かし、進む方向を向く', () => {
     pad.axes = [0, 0.8, 0, 0];

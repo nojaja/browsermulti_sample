@@ -10,7 +10,7 @@ import {
 } from '../domain/placement/projectedShadow';
 import { ROOFTOP_SHADOW_OPACITY, type RooftopShadow } from '../domain/placement/rooftopMesh';
 import { MAX_SHADOW_LENGTH_PER_METER } from '../domain/vfx/sunPath';
-import { selectGrassInstancesForBudget } from './ProceduralMeshBuilder';
+import { GRASS_VISIBLE_SHAPE, selectGrassInstancesForBudget } from './ProceduralMeshBuilder';
 import { createRadialAlphaTexture } from './ProceduralTextures';
 import { chainShaderInjection } from './ShaderChain';
 import { applySunShadow, getSunShadowUniforms, registerSunStrength } from './SunShadow';
@@ -86,6 +86,23 @@ export function getWorldShadowMaterial(): THREE.MeshBasicMaterial {
   return sharedShadowMaterial;
 }
 
+/** 切り抜きの判定の後に、残った画素の濃さを一定にするチャンク */
+const ALPHA_TEST_CHUNK = '#include <alphatest_fragment>';
+
+/**
+ * 円の縁の半透明を切り抜きの判定だけに使い、残った画素はすべて同じ濃さにする。
+ * 1 画素 1 回しか描かないため、薄い縁が先に描かれると、重なった影の中に縁の線が明るく残る。
+ * @param material 植物の影のマテリアル
+ */
+function attachFlatShadowAlpha(material: THREE.Material): void {
+  chainShaderInjection(material, 'flatShadowAlphaAttached', 'flatShadowAlpha', (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      ALPHA_TEST_CHUNK,
+      `${ALPHA_TEST_CHUNK}\ndiffuseColor.a = opacity;`,
+    );
+  });
+}
+
 /**
  * 植物（草むら）の影の共有マテリアル（円形の alphaTest で縁を切る。半透明の縁はステンシルを汚すため使わない）
  * 建物影と別のマテリアルにして、木漏れ日（visual_update_daytime_tokyo_spec §7.2）の変調をこの影だけに掛ける。
@@ -104,6 +121,7 @@ export function getVegetationShadowMaterial(): THREE.MeshBasicMaterial {
     map: tex,
     alphaTest: VEGETATION_SHADOW_ALPHA_TEST,
   });
+  attachFlatShadowAlpha(sharedGrassShadowMaterial);
   applySunShadow(sharedGrassShadowMaterial, true);
   return sharedGrassShadowMaterial;
 }
@@ -443,6 +461,26 @@ function buildDiscShadowInstances(discs: DiscShadow[], groundAt?: GroundHeightFn
 }
 
 /**
+ * 草パッチ 1 つの円い影（見えている草の真下に、見えている高さの分だけずらして置く。shadow_sfx_and_casual_controls_spec §1.3）
+ * @param c 草パッチ
+ * @param widthMeters 草パッチの幅 [m]
+ * @param heightMeters 草の高さ [m]
+ * @returns 円い影
+ */
+function grassDiscShadow(c: GrassClumpPlacement, widthMeters: number, heightMeters: number): DiscShadow {
+  const { centerX, centerZ, diameter, topRatio } = GRASS_VISIBLE_SHAPE;
+  const width = widthMeters * c.scale;
+  const [cos, sin] = [Math.cos(c.rotationRad), Math.sin(c.rotationRad)];
+  return {
+    x: c.x + (centerX * cos + centerZ * sin) * width,
+    y: c.y + (centerZ * cos - centerX * sin) * width,
+    z: c.z,
+    casterHeight: heightMeters * (c.scaleY ?? c.scale) * topRatio,
+    size: width * diameter,
+  };
+}
+
+/**
  * 草パッチごとの円形の影（草の高さに応じて太陽と反対へずらす）
  * @param clumps 草パッチ
  * @param widthMeters 草パッチの幅 [m]
@@ -460,14 +498,7 @@ export function buildGrassShadowMesh(
 ): THREE.InstancedMesh | null {
   const selected = selectGrassInstancesForBudget(clumps, maxInstances);
   return buildDiscShadowInstances(
-    selected.map((c) => ({
-      x: c.x,
-      y: c.y,
-      z: c.z,
-      // 草本体に隠れないよう、草の高さいっぱいの長さでずらす（shadow_sfx_and_casual_controls_spec §1.3）
-      casterHeight: heightMeters * (c.scaleY ?? c.scale),
-      size: widthMeters * c.scale * 0.9,
-    })),
+    selected.map((c) => grassDiscShadow(c, widthMeters, heightMeters)),
     groundAt,
   );
 }

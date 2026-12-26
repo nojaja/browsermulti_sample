@@ -6,6 +6,7 @@ import {
   getProjectTerrainSurface,
   resolveWorldObjects,
 } from '../../src/domain/index';
+import { getRoadFootprint } from '../../src/domain/road/groundFootprint';
 import { type MapProject, TERRAIN_CELLS_PER_CHUNK } from '../../src/domain/schema/mapSchema';
 import { buildPreviewSceneDescriptor } from '../../src/map/V3RuntimeBridge';
 
@@ -243,7 +244,7 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     expect(resolveEdgeEffectiveMode({ elevationMode: 'custom', customHeightMeters: 1 }, 0)).toBe('ground');
   });
 
-  it('9. 横方向斜面上を通る道路の左右端頂点がそれぞれの地形標高に追従し地形の下に埋まらないこと', () => {
+  it('9. 横方向斜面上を通る道路の路面が、それぞれの地点の地形に追従し、描画する地形の下に埋まらないこと', () => {
     const project = createUnifiedTestProject();
     // x方向に進む道路 (y=60) に対し、y=50 に z=12m の山がある横傾斜地形
     project.nodes = [
@@ -255,20 +256,20 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
     project.edges[0].elevationMode = 'ground';
 
     const road = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.spec.chunksX);
-    const surface = getProjectTerrainSurface(project);
-    // 左端・右端の頂点で高さが異なる (横傾斜に追従している) ため、異なるY値が複数存在すること
+    const footprint = getRoadFootprint(road);
+    const land = buildTerrainChunkMeshVertices(project, 0, 0, getProjectTerrainSurface(project), footprint);
+    // 路面の高さは地点ごとの地形で決まるため、異なるY値が複数存在すること
     const ySet = new Set<number>();
     for (let i = 0; i < road.layer1RoadVertices.length; i += 3) {
       const vx = road.layer1RoadVertices[i];
       const vy = road.layer1RoadVertices[i + 1];
-      const vz = road.layer1RoadVertices[i + 2];
-      if (Math.abs(vx - 50) < 15) {
-        ySet.add(Number(vy.toFixed(2)));
-        // 路面頂点は各地点の描画地形メッシュ標高より上にあること (地形に埋まらない)
-        const groundZ = surface.meshHeightAt(vx, vz);
-        expect(vy).toBeGreaterThan(groundZ);
-      }
+      if (Math.abs(vx - 50) < 15) ySet.add(Number(vy.toFixed(2)));
     }
     expect(ySet.size).toBeGreaterThan(2);
+    // 描画する地形は、路面の範囲では路面より下にあること
+    for (let i = 0; i < land.length; i += 9) {
+      const [x, z, y] = [0, 1, 2].map((k) => (land[i + k] + land[i + k + 3] + land[i + k + 6]) / 3);
+      expect(z).toBeLessThan(footprint.heightAt(x, y) ?? Infinity);
+    }
   });
 });

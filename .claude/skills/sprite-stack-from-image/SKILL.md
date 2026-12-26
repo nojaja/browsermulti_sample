@@ -113,7 +113,7 @@ description: "添付画像（写真・イラスト・4面図・完成品スラ�
 新車種は下記の近いボディタイプから写して調整する。
 - **寸法の換算:** 表中の外形 `W / L / H` [px] は **1px = 0.1m**（幅 `W` はミラー込み・左右対称の偶数 px）。`spec` には各値を `÷ 10` して `widthMeters` / `lengthMeters` / `heightMeters` に記入する
 - **既存アセットとの幅バランス:** 既存の軽・セダン系アセット（幅 26px 目安）は実寸より幅広にデフォルメされているため、既存車種と並べた際の見栄えを揃える場合は乗用車の `W` を `+2〜4px` 広げて調整する
-- **パラメータ項目の意味:** `maxSpeed`/`accel` = 最高速・加速、`turnRate` = 旋回、`maxHp` = 耐久、`massRatio` = 質量比、`rearEndStability`/`brakeFriction` = 後部安定・ブレーキ、`handbrakeSlide`/`skidThreshold`/`antiStrength` = 滑り・横滑りしきい値・アンチ強度、`colorHex` = 代表色（ミニマップ等）、`specialAction` = `none` / `siren` / `siren_heal` / `water_cannon` / `armored` / `rail` / `cannon` / `turret`
+- **パラメータ項目の意味:** `maxSpeed`/`accel` = 最高速・加速、`turnRate` = 旋回、`maxHp` = 耐久、`seats` = 運転者を含む乗車可能人数（必須。運転席の無い荷台は 0）、`massRatio` = 質量比、`rearEndStability`/`brakeFriction` = 後部安定・ブレーキ、`handbrakeSlide`/`skidThreshold`/`antiStrength` = 滑り・横滑りしきい値・アンチ強度、`colorHex` = 代表色（ミニマップ等）、`specialAction` = `none` / `siren` / `siren_heal` / `water_cannon` / `armored` / `rail` / `cannon` / `turret`
 
 ##### 乗用車（軽自動車〜普通車）
 

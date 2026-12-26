@@ -134,6 +134,21 @@ describe('絵が無い間の人型と影', () => {
     expect(upward(shadow)).toBeCloseTo(1, 6);
   });
 
+  it('影は人物がいる段に落とし、同じ場所で下の段へ落ちたら下の地面へ移す', () => {
+    const DECK = 20;
+    s.ground.mockImplementation((_x: number, _y: number, z?: number) =>
+      z !== undefined && z >= DECK - 1.5 ? DECK : GROUND,
+    );
+    s.player.z = DECK;
+    s.step();
+    const shadow = s.characters.playerShadows.get('p') as THREE.Mesh;
+    expect(shadow.position.y).toBeCloseTo(DECK + RENDER_LAYERS.SHADOW.yOffset, 6);
+
+    s.player.z = GROUND;
+    s.step();
+    expect(shadow.position.y).toBeCloseTo(GROUND + RENDER_LAYERS.SHADOW.yOffset, 6);
+  });
+
   it('プレイヤーの色と絵は番号順に一巡して使い、死体も同じにする', () => {
     for (let i = 0; i < 13; i++) {
       const p = new PlayerActor({ id: `q${i}`, name: 'Q', isBot: false, colorIndex: i, x: 0, y: 0, z: 0 });
@@ -414,7 +429,7 @@ describe('炎上', () => {
     ]);
     s.step(0.06);
     expect(flame).toHaveBeenCalledTimes(2);
-    expect(light.mock.calls[0]).toEqual([{ x: 10, y: 20, z: 0.8, kind: 'fire', ttl: 0.14 }]);
+    expect(light.mock.calls[0]).toEqual([{ x: 10, y: 20, z: GROUND + 0.8, kind: 'fire', ttl: 0.14 }]);
     s.player.alive = false;
     s.player.respawnTimer = 1;
     s.step(1);

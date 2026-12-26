@@ -92,7 +92,15 @@ const LANES_PER_SIDE: Record<RoadProfileId, number> = { R1_1L: 1, R1_2L: 1, R2_4
 /** 矢印の種類 */
 export type ArrowKind = 'straight' | 'straight_left' | 'straight_right' | 'right';
 /** 白い標示の種類 */
-export type MarkingShapeKind = 'stop_text' | `arrow_${ArrowKind}` | 'diamond' | 'median_zebra' | 'bus_stop';
+export type MarkingShapeKind =
+  | 'stop_text'
+  | `arrow_${ArrowKind}`
+  | 'diamond'
+  | 'median_zebra'
+  | 'bus_stop'
+  | 'merge_arrow'
+  | 'curve_zebra'
+  | 'slow_bars';
 
 /** エッジの端の情報 */
 export interface EdgeEndContext {
@@ -482,7 +490,7 @@ function incomingDir(input: EdgeMarkingInput, k: 0 | 1): 1 | -1 | null {
  * @param dir 中心線に対する向き
  * @returns オフセット列
  */
-function laneOffsets(profile: RoadProfileId, dir: 1 | -1): number[] {
+export function laneOffsets(profile: RoadProfileId, dir: 1 | -1): number[] {
   return laneCenters(profile).map((c) => -dir * c);
 }
 
@@ -848,7 +856,7 @@ function emitTintTriangle(
 }
 
 /**
- * 白い標示 1 件を出す
+ * 標示 1 件を出す（色があれば色付き層、無ければ白い層）
  * @param ctx 文脈
  * @param pts 中心線
  * @param shape 標示
@@ -863,8 +871,9 @@ function emitShape(ctx: EmitContext, pts: Vec2[], shape: PlacedMarkingShape): vo
       origin[0] + right[0] * x + fwd[0] * y,
       origin[1] + right[1] * x + fwd[1] * y,
     ]);
-    for (let i = 1; i + 1 < w.length; i++)
+    for (let i = 1; i + 1 < w.length; i++) {
       emitFlatTriangle(ctx, ctx.out.white, w[0], w[i], w[i + 1], DECAL_SURFACE_OFFSET);
+    }
   }
 }
 

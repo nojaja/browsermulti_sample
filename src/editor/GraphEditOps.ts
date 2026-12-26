@@ -6,6 +6,7 @@ import {
   roadWarningSeverity,
 } from '../domain/index';
 import { isRailEdge } from '../domain/rail/railEdge';
+import { BARRIER_NOT_CLOSED, findOpenBarrierNodes } from '../domain/road/barrierZones';
 import {
   CHUNK_METERS,
   type EdgeElevationMode,
@@ -136,7 +137,7 @@ export function edgeHandles(edge: MapEdge, a: Point, b: Point): EdgeHandle[] {
  * 処理名: 静的検証の指摘収集
  *
  * 処理概要:
- * 未接続ノードと道路生成警告（地形がある場合は崖スロープ化を含む）を列挙し、エッジ・ノードを指す警告には選択対象を付ける
+ * 未接続ノード・囲われていない立入禁止の柵・道路生成警告（地形がある場合は崖スロープ化を含む）を列挙し、エッジ・ノードを指す警告には選択対象を付ける
  *
  * 実装理由:
  * Linter パネルのクリックで該当要素を選択状態にするため
@@ -155,6 +156,16 @@ export function collectLinterIssues(p: MapProject): LinterIssue[] {
       y: n.y,
       target: { kind: 'node', id: n.id },
     }));
+  for (const { id, x, y } of findOpenBarrierNodes(p.nodes, p.edges)) {
+    issues.push({
+      severity: 'error',
+      code: BARRIER_NOT_CLOSED,
+      msg: `立入禁止の柵が囲われていません。端をつないで輪にしてください: ${id}`,
+      x,
+      y,
+      target: { kind: 'node', id },
+    });
+  }
   const surface = p.terrainCells.length > 0 ? getProjectTerrainSurface(p) : undefined;
   for (const w of collectRoadWarnings(p.nodes, p.edges, surface)) {
     issues.push({

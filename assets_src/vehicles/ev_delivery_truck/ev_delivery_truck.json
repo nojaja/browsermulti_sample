@@ -10,6 +10,7 @@
   },
   "spec": {
     "name": "EV宅配トラック",
+    "seats": 2,
     "maxSpeed": 28,
     "accel": 22,
     "turnRate": 2,

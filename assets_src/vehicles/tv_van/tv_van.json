@@ -6,6 +6,7 @@
   },
   "spec": {
     "name": "TV中継車",
+    "seats": 5,
     "maxSpeed": 28,
     "accel": 21,
     "turnRate": 1.9,

@@ -4,11 +4,37 @@
 import { nearestPointOnEdge, splitEdgeAtPoint } from '../../domain/index';
 import { networkKind } from '../../domain/rail/railEdge';
 import { edgeStationSpans } from '../../domain/rail/railStations';
+import { canHaveDeckLights, canHaveSoundWall } from '../../domain/road/deckFittings';
 import { findMergePair } from '../../domain/road/edgeMerge';
 import type { MapEdge, MapNode, MapProject } from '../../domain/schema/mapSchema';
 import { isRiverEdge, riverWidthOf } from '../../domain/water/riverNetwork';
 import type { GraphHoverTarget } from '../GraphEditOps';
-import { type SelectedItemDetail, fromSchemaEdgeKind } from './LayerTypes';
+import { type EdgeKind, type SelectedItemDetail, editorEdgeKind, toSchemaEdgeKind } from './LayerTypes';
+
+/**
+ * 処理名: 高速道路の本線か
+ * @param kind 線の種類
+ * @returns 上段か下段の本線なら true
+ */
+export function isDeckKind(kind: EdgeKind): boolean {
+  return kind === 'expressway' || kind === 'expressway_lower';
+}
+
+/**
+ * 処理名: 線どうしがつながるか
+ *
+ * 処理概要:
+ * 同じ種類どうしがつながる（駅は線路とつながる）。高速道路の本線は同じ段の本線と出入口・連絡路につながり、出入口・連絡路はすべての道路とつながる
+ * @param kind 配置する線の種類
+ * @param edge 相手の線
+ * @returns つながるなら true
+ */
+function connects(kind: EdgeKind, edge: MapEdge): boolean {
+  if (networkKind(toSchemaEdgeKind(kind)) !== networkKind(edge.kind)) return false;
+  const other = editorEdgeKind(edge);
+  if (isDeckKind(kind)) return other === kind || other === 'expressway_ramp';
+  return kind !== 'road' || !isDeckKind(other);
+}
 
 /**
  * 処理名: グラフ要素のヒット判定
@@ -31,7 +57,7 @@ export function hitGraph(
   wx: number,
   wy: number,
   hitRadius: number,
-  kind?: MapEdge['kind'],
+  kind?: EdgeKind,
 ): GraphHoverTarget | null {
   const accepts = kind ? new Set(acceptingNodeIds(p, kind)) : null;
   const nodes = accepts ? p.nodes.filter((n) => accepts.has(n.id)) : p.nodes;
@@ -73,7 +99,7 @@ export function hitEdge(
   wx: number,
   wy: number,
   hitRadius: number,
-  kind?: MapEdge['kind'],
+  kind?: EdgeKind,
 ): GraphHoverTarget | null {
   let best: GraphHoverTarget | null = null;
   let bestDist = hitRadius;
@@ -81,7 +107,7 @@ export function hitEdge(
   for (const e of p.edges) {
     const a = nodeMap.get(e.from);
     const b = nodeMap.get(e.to);
-    if (!a || !b || (kind && networkKind(e.kind) !== networkKind(kind))) continue;
+    if (!a || !b || (kind && !connects(kind, e))) continue;
     const hit = nearestPointOnEdge(e, a, b, [wx, wy]);
     if (hit.distance <= bestDist) {
       bestDist = hit.distance;
@@ -92,21 +118,24 @@ export function hitEdge(
 }
 
 /**
- * 指定種別の線を接続できるノード（その種別の線が接続している、または何も接続していないノード）
+ * 指定種別の線を接続できるノード（つながる線が接続している、または何も接続していないノード。
+ * 高速道路と一般道のように、同じ道路でもつながらない線が接続しているノードは除く）
  * @param p ノードとエッジ
  * @param kind エッジ種別
  * @returns 接続できるノード ID
  */
-export function acceptingNodeIds(p: Pick<MapProject, 'nodes' | 'edges'>, kind: MapEdge['kind']): string[] {
+export function acceptingNodeIds(p: Pick<MapProject, 'nodes' | 'edges'>, kind: EdgeKind): string[] {
+  const network = networkKind(toSchemaEdgeKind(kind));
   const used = new Set<string>();
   const same = new Set<string>();
+  const blocked = new Set<string>();
   for (const e of p.edges) {
     for (const id of [e.from, e.to]) {
       used.add(id);
-      if (networkKind(e.kind) === networkKind(kind)) same.add(id);
+      if (networkKind(e.kind) === network) (connects(kind, e) ? same : blocked).add(id);
     }
   }
-  return p.nodes.filter((n) => same.has(n.id) || !used.has(n.id)).map((n) => n.id);
+  return p.nodes.filter((n) => !blocked.has(n.id) && (same.has(n.id) || !used.has(n.id))).map((n) => n.id);
 }
 
 /**
@@ -134,13 +163,19 @@ export function resolveEndpoint(
   y: number,
   hitRadius: number,
   newNodeId: string,
-  kind: MapEdge['kind'],
+  kind: EdgeKind,
   defaultOverride?: MapNode['override'],
 ): Pick<MapProject, 'nodes' | 'edges'> & { nodeId: string } {
   const hit = hitGraph(g, x, y, hitRadius, kind);
   if (hit?.kind === 'node') return { ...g, nodeId: hit.id };
   if (hit?.kind === 'edge') {
     const split = splitEdgeAtPoint(g, hit.id, [hit.x, hit.y], newNodeId);
+    const deck = g.edges.find((e) => e.id === hit.id);
+    if (split && deck && isDeckKind(editorEdgeKind(deck))) {
+      // 高速道路の分岐・合流は交差点にしない
+      const nodes = split.nodes.map((n): MapNode => (n.id === split.nodeId ? { ...n, override: 'none' } : n));
+      return { ...split, nodes };
+    }
     if (split) return split;
   }
   const newNode: MapNode = {
@@ -167,6 +202,27 @@ export function nodeDetail(edges: readonly MapEdge[], node: MapNode): SelectedIt
 }
 
 /**
+ * 処理名: 道路の種類の選択詳細
+ * @param edge エッジ
+ * @returns 道路の種類・縦断・防音壁・照明柱・出入口の名前のうち、線に合う項目
+ */
+function roadClassDetail(
+  edge: MapEdge,
+): Pick<
+  Extract<SelectedItemDetail, { kind: 'edge' }>,
+  'roadClass' | 'deckProfile' | 'soundWall' | 'deckLights' | 'interchangeName'
+> {
+  if (edge.kind !== 'road') return {};
+  return {
+    roadClass: edge.roadClass ?? 'street',
+    ...(edge.elevationMode === 'viaduct' && { deckProfile: edge.deckProfile ?? 'follow' }),
+    ...(canHaveSoundWall(edge) && { soundWall: edge.soundWall === true }),
+    ...(canHaveDeckLights(edge) && { deckLights: edge.deckLights === true }),
+    ...(editorEdgeKind(edge) === 'expressway_ramp' && { interchangeName: edge.interchangeName ?? '' }),
+  };
+}
+
+/**
  * 処理名: エッジ選択詳細
  * @param edge エッジ
  * @returns 右パネル表示用の選択アイテム
@@ -176,7 +232,7 @@ export function edgeDetail(edge: MapEdge): SelectedItemDetail {
   return {
     kind: 'edge',
     id: edge.id,
-    edgeKind: fromSchemaEdgeKind(edge.kind),
+    edgeKind: editorEdgeKind(edge),
     geometryType: edge.geometryType,
     roadProfile: edge.roadProfile,
     onewayDirection: edge.onewayDirection,
@@ -187,6 +243,7 @@ export function edgeDetail(edge: MapEdge): SelectedItemDetail {
     customHeightMeters: edge.customHeightMeters,
     ...(isRiverEdge(edge) ? { riverWidthMeters: riverWidthOf(edge) } : {}),
     ...(station ? { stationName: station.name, stationForm: station.form } : {}),
+    ...roadClassDetail(edge),
     sidewalkLeft: edge.sidewalkLeft,
     sidewalkRight: edge.sidewalkRight,
   };

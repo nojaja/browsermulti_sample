@@ -5,6 +5,7 @@
   },
   "spec": {
     "name": "E235系 山手線",
+    "seats": 150,
     "maxSpeed": 28,
     "accel": 10,
     "turnRate": 0,

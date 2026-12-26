@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Vec2 } from '../src/domain/road/centerline';
-import { emitEdgeOuterGapWalls, emitJunctionCornerGapWalls } from '../src/domain/road/network/GapWalls';
+import { emitEdgeOuterGapWalls } from '../src/domain/road/network/GapWalls';
+import { emitJunctionOutlines } from '../src/domain/road/network/JunctionSurfaces';
 import {
   computeRailBallastHalfWidth,
   type GroundNodeLevel,
@@ -157,7 +158,7 @@ describe('路面と地形の段差をふさぐ壁', () => {
   function walls(centerZs: number[], ground = 0, pts = LINE): RetainingWallDescriptor[] {
     const out: RetainingWallDescriptor[] = [];
     const surface = { meshHeightAt: vi.fn(() => ground) } as unknown as TerrainSurface;
-    emitEdgeOuterGapWalls(out, surface, pts, centerZs, 2, 0.5);
+    emitEdgeOuterGapWalls(out, surface, pts, (_p, i) => centerZs[i], 2, 0.5);
     return out;
   }
 
@@ -185,7 +186,7 @@ describe('路面と地形の段差をふさぐ壁', () => {
       [16, 28],
     ];
     // 縁は (8.4, 21.2)→(14.4, 29.2)、地面は 4.2m→7.2m、路面は 5.2m→4.2m
-    emitEdgeOuterGapWalls(out, surface, pts, [4.7, 3.7], 2, 0.5);
+    emitEdgeOuterGapWalls(out, surface, pts, (_p, i) => [4.7, 3.7][i], 2, 0.5);
     const want = [
       [8.4, 21.2, 9.9, 23.2, 4.2, 5.2, 4.95, 4.95],
       [9.9, 23.2, 14.4, 29.2, 4.95, 4.95, 4.2, 7.2],
@@ -201,23 +202,32 @@ describe('路面と地形の段差をふさぐ壁', () => {
     expect(walls([5], 0, [[0, 0]])).toEqual([]);
   });
 
-  it('交差点の角では、歩道の外縁の区間ごとに、歩道の上面と地面の間をふさぐ', () => {
-    // 路面は x が 1m 進むと 0.1m 上がる。地面は高さ 0
+  it('交差点の角では、歩道の外縁の区間ごとに、上面の高さと道路の外の向きを記録する', () => {
+    // 路面は x が 1m 進むと 0.1m 上がる。車道は外縁の下（y が小さい側）にある
     const outer: Vec2[] = [
       [10, 0],
       [20, 5],
       [30, 0],
     ];
-    const ln = { sidewalkCorners: [{ inner: [], outer }] } as unknown as LayoutNode;
+    const inner = outer.map(([x, y]): Vec2 => [x, y - 3]);
     const level = { zAt: vi.fn((p: Vec2) => p[0] * 0.1) } as unknown as GroundNodeLevel;
-    const sinks = { retainingWalls: [] as RetainingWallDescriptor[] } as Sinks;
-    emitJunctionCornerGapWalls(ln, { meshHeightAt: vi.fn(() => 0) } as unknown as TerrainSurface, level, sinks);
-    const got = sinks.retainingWalls.map((w) => [w.x0, w.y0, w.x1, w.y1, w.zBottom, w.zTop, w.zBottom1, w.zTop1]);
     const h = SIDEWALK_SURFACE_OFFSET;
-    expect(got).toEqual([
-      [10, 0, 20, 5, 0, 1 + h, 0, 2 + h],
-      [20, 5, 30, 0, 0, 2 + h, 0, 3 + h],
+    /**
+     * 記録された外縁
+     * @param corner 角
+     * @returns 外縁
+     */
+    const outlinesOf = (corner: LayoutNode['sidewalkCorners'][number]): Sinks['outlines'] => {
+      const sinks = { outlines: [] as Sinks['outlines'] } as Sinks;
+      emitJunctionOutlines({ sidewalkCorners: [corner] } as unknown as LayoutNode, level, sinks);
+      return sinks.outlines;
+    };
+    expect(outlinesOf({ inner, outer })).toEqual([
+      { p0: [10, 0], p1: [20, 5], z0: 1 + h, z1: 2 + h, side: 1 },
+      { p0: [20, 5], p1: [30, 0], z0: 2 + h, z1: 3 + h, side: 1 },
     ]);
+    const reversed = outlinesOf({ inner: [...inner].reverse(), outer: [...outer].reverse() });
+    expect(reversed.map((o) => o.side)).toEqual([-1, -1]);
   });
 });
 

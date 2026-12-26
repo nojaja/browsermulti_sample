@@ -12,6 +12,7 @@ import type { GroundNodeLevel, TerrainRef } from '../src/domain/road/network/Net
 import type { LayoutEdge } from '../src/domain/road/roadLayout';
 import type { MapEdge } from '../src/domain/schema/mapSchema';
 import type { TerrainSurface } from '../src/domain/terrain/terrainSurface';
+import { flatMeshPart } from './helpers/meshTerrain';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 
 /** 道路の中心から外縁までの距離 [m]（車道 3.25 + 歩道 2.5 / 4.5、複線の道床 3.2 + 0.4） */
@@ -27,7 +28,14 @@ type Height = (x: number, y: number) => number;
  * @returns 地形
  */
 function terrainOf(heightAt: Height): TerrainRef {
-  return { surface: { heightAt, meshHeightAt: heightAt } as unknown as TerrainSurface };
+  return {
+    surface: {
+      heightAt: heightAt,
+      meshHeightAt: heightAt,
+      // 三角形の切り分けには、十分に低い平面を返す（ここでは標本点の扱いだけを確かめる）
+      ...flatMeshPart(-99),
+    } as unknown as TerrainSurface,
+  };
 }
 
 /**
@@ -195,15 +203,15 @@ describe('地形に沿わない道路の高さ', () => {
 });
 
 describe('地上の道路の高さ', () => {
-  it.each<[string, Partial<MapEdge>, number]>([
-    ['左の歩道の外縁', {}, LEFT],
-    ['左の半分', {}, LEFT / 2],
-    ['中央', {}, 0],
-    ['右の半分', {}, -RIGHT / 2],
-    ['右の歩道の外縁', {}, -RIGHT],
-    ['線路の道床の左端', { kind: 'rail' }, RAIL],
-    ['線路の道床の右端', { kind: 'rail' }, -RAIL],
-  ])('横断面の最も高い所に合わせる（%s）', (_label, extra, at) => {
+  it.each<[string, Partial<MapEdge>, number, number]>([
+    ['左の歩道の外縁', {}, LEFT, 2.5],
+    ['左の半分', {}, LEFT / 2, 2.5],
+    ['中央', {}, 0, 2.5],
+    ['右の半分', {}, -RIGHT / 2, 2.5],
+    ['右の歩道の外縁', {}, -RIGHT, 2.5],
+    ['線路の道床の左端', { kind: 'rail' }, RAIL, 5],
+    ['線路の道床の右端', { kind: 'rail' }, -RAIL, 5],
+  ])('道路は横断面の低い方と高い方の平均、線路は高い方に合わせる（%s）', (_label, extra, at, want) => {
     /**
      * 道路に沿った高さ 5m の細い盛り上がり
      * @param _x X
@@ -215,7 +223,7 @@ describe('地上の道路の高さ', () => {
     const { centerZs } = profileOf({ edge, height: bump });
     expectHeights(
       centerZs,
-      Array.from({ length: 11 }, () => 5),
+      Array.from({ length: 11 }, () => want),
     );
   });
 
@@ -226,40 +234,8 @@ describe('地上の道路の高さ', () => {
     expectHeights(profileOf({ from: high, to: high, len: 12 }).centerZs, [8, 0, 8]);
   });
 
-  it('交差点が地形より低くても、地形には潜らせない', () => {
-    expectHeights(profileOf({ from: level(() => -3) }).centerZs, heights({}));
-  });
-
-  describe('6m ごとの点の間にある尾根', () => {
-    const J = level(() => 0);
-    /**
-     * 高さ 3m の細い尾根
-     * @param at 尾根の X
-     * @returns 地形の高さ
-     */
-    const ridge =
-      (at: number): Height =>
-      (x) =>
-        Math.abs(x - at) < 0.1 ? 3 : 0;
-
-    it.each<[string, number, Omit<ProfileCase, 'height'>, Record<number, number>]>([
-      ['両端を同じだけ上げる', 2, {}, { 0: 3, 1: 3 }],
-      ['交差点の口元は動かさず、反対の端を 2 倍まで上げる', 2, { from: J }, { 1: 6 }],
-      ['口元から遠い尾根なら、届く分だけ上げる', 4, { from: J }, { 1: 4.5 }],
-      ['終点の口元も動かさない', 58, { to: J }, { 9: 6 }],
-      ['終点の口元から遠い尾根', 56, { to: J }, { 9: 4.5 }],
-      ['途中の区間は、交差点があっても両端を上げる', 32, { from: J, to: J }, { 5: 3, 6: 3 }],
-    ])('%s', (_label, at, c, expected) => {
-      expectHeights(profileOf({ ...c, height: ridge(at) }).centerZs, heights(expected));
-    });
-
-    it('尾根は 2m ごとに調べ、その間だけの細い尾根では上げない', () => {
-      expectHeights(profileOf({ height: ridge(33) }).centerZs, heights({}));
-    });
-
-    it('両端とも口元なら、どちらも動かさない', () => {
-      expectHeights(profileOf({ from: J, to: J, len: 6, height: ridge(2) }).centerZs, [0, 0]);
-    });
+  it('交差点が地形より低い所でも、同じように交差点の高さへなめらかに移る', () => {
+    expectHeights(profileOf({ from: level(() => -3) }).centerZs, heights({ 0: -3, 1: -2.05078125, 2: -0.46875 }));
   });
 });
 
@@ -273,8 +249,18 @@ describe('道路の横方向の傾き', () => {
     [[9, -2], -0.2 * (1 - (9 / 16) ** 2 * (3 - 18 / 16))],
     [[20, 2], 0],
   ])('交差点の傾きへ、口元から 16m の間でなめらかに合わせる（%j）', (p, z) => {
-    expect(profileOf({ from: tilted }).surfaceAt?.(p)).toBeCloseTo(z, 9);
-    expect(profileOf({ to: tilted }).surfaceAt?.([60 - p[0], p[1]])).toBeCloseTo(z, 9);
+    /**
+     * 中心線との高さの差（地面より低い面は全体が持ち上がるので、傾きだけを見る）
+     * @param c 条件
+     * @param x 口元からの位置
+     * @returns 高さの差
+     */
+    const tiltOf = (c: ProfileCase, x: number): number => {
+      const { surfaceAt } = profileOf(c);
+      return (surfaceAt?.([x, p[1]]) ?? NaN) - (surfaceAt?.([x, 0]) ?? NaN);
+    };
+    expect(tiltOf({ from: tilted }, p[0])).toBeCloseTo(z, 9);
+    expect(tiltOf({ to: tilted }, 60 - p[0])).toBeCloseTo(z, 9);
   });
 
   it('交差点につながらない道路や、地形の無い道路は傾けない', () => {

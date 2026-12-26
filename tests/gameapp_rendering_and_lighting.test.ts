@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameApp } from '../src/game-app/app/GameApp';
-import { createSeeThroughUniforms } from '../src/map/SeeThroughShader';
+import { createSeeThroughUniforms, type SeeThroughState } from '../src/map/SeeThroughShader';
 import { createDayLook } from '../src/shared/DayLook';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
@@ -62,11 +62,7 @@ interface RenderingLightingAccess {
   mountCrows: (worldGroup: THREE.Group, seed: number) => void;
   updateNightLights: (local: unknown) => void;
   updateHeightHaze: () => void;
-  updateV3SeeThrough: (
-    head: THREE.Vector3,
-    screen: { x: number; y: number; depth: number; resX: number; resY: number },
-    rawDt: number,
-  ) => void;
+  updateV3SeeThrough: (head: THREE.Vector3, screen: Omit<SeeThroughState, 'occluded'>, rawDt: number) => void;
 }
 
 /**
@@ -221,7 +217,8 @@ describe('GameApp の描画・昼夜サイクル・ライティング・透視�
     app.v3WorldGroup = new THREE.Group();
     app.v3SeeThrough = createSeeThroughUniforms();
     app.v3OcclusionTimer = 0.01;
-    app.updateV3SeeThrough(new THREE.Vector3(0, 1, 0), { x: 0.5, y: 0.5, depth: 10, resX: 800, resY: 600 }, 0.05);
+    const head = new THREE.Vector3(0, 1, 0);
+    app.updateV3SeeThrough(head, { head, radiusMeters: 14, nearCutMeters: 0 }, 0.05);
     expect(app.v3OcclusionTimer).toBeGreaterThan(0.01);
   });
 });

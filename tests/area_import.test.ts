@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { checkAreaOutput, readAll } from '../scripts/area/areaFiles';
 import { type CityGmlBuilding, parseBuildingXml, readBuildings, readTerrainPoints } from '../scripts/area/citygml';
 import { type AreaConfig, buildTerrainGrid, createAreaFrame, importArea } from '../scripts/area/importArea';
+import { fillMissingBuildings, joinRing, toBuilding } from '../scripts/area/osmBuildings';
 import {
   buildRoadGraph,
   buildTrunkLine,
@@ -105,6 +107,76 @@ describe('CityGML の読み取り', () => {
         [35.3, 139.4, 6],
       ]);
     }
+  });
+});
+
+describe('取り込みの入出力', () => {
+  it('複数の地形ファイルを順に読み、1 ファイルだけの指定も受ける', async () => {
+    /**
+     * ファイル名の文字を順に流す
+     * @param file ファイル名
+     * @returns 文字の列
+     */
+    const read = (file: string) => stream([...file]);
+    expect(await collect(readAll(['ab', 'c'], read))).toEqual(['a', 'b', 'c']);
+    expect(await collect(readAll('ab', read))).toEqual(['a', 'b']);
+  });
+
+  it('既にあるマップは、強制の指定がなければ上書きしない', () => {
+    expect(() => checkAreaOutput('area.json', true, false)).toThrow('--force');
+    expect(() => checkAreaOutput('area.json', true, true)).not.toThrow();
+    expect(() => checkAreaOutput('area.json', false, false)).not.toThrow();
+  });
+});
+
+describe('OSM の建物による補完', () => {
+  /**
+   * 正方形の外形を作る
+   * @param x 左上 X
+   * @param y 左上 Y
+   * @param size 一辺
+   * @returns 外形
+   */
+  const square = (x: number, y: number, size: number): Array<[number, number]> => [
+    [x, y],
+    [x + size, y],
+    [x + size, y + size],
+    [x, y + size],
+  ];
+
+  it('既にある建物と重ならないものだけを加える', () => {
+    const existing = [{ footprint: square(0, 0, 40) }];
+    const inside = { footprint: square(10, 10, 5) };
+    const around = { footprint: square(-30, -30, 100) };
+    const apart = { footprint: square(60, 0, 20) };
+    expect(fillMissingBuildings(existing, [inside, around, apart])).toEqual([...existing, apart]);
+  });
+
+  it('高さ・階数・用途をタグと名前から読む', () => {
+    const ring = square(0, 0, 10);
+    expect(toBuilding({ building: 'yes', name: '中央合同庁舎第2号館', height: '99.6' }, ring)).toEqual({
+      footprint: ring,
+      height: 99.6,
+      storeys: undefined,
+      usage: '421',
+    });
+    expect(toBuilding({ building: 'office', 'building:levels': '8' }, ring)).toMatchObject({
+      storeys: 8,
+      usage: '401',
+    });
+    expect(toBuilding({ building: 'yes', height: 'x' }, ring)).toMatchObject({ height: undefined, usage: undefined });
+  });
+
+  it('向きがそろわない線をつないで 1 つの輪にする', () => {
+    const [a, b, c, d] = square(0, 0, 10);
+    expect(
+      joinRing([
+        [a, b],
+        [d, c, b],
+        [d, a],
+      ]),
+    ).toEqual([a, b, c, d]);
+    expect(joinRing([])).toEqual([]);
   });
 });
 
@@ -327,6 +399,108 @@ describe('地域の取り込み', () => {
     const at = (x: number, y: number) => grid.elevations[(y / 10) * grid.cols + x / 10];
     expect(at(200, 400)).toBeCloseTo(20, 0);
     expect(at(600, 400)).toBeCloseTo(4, 0);
+  });
+
+  it('地区のバイオームを標高の区分より優先し、池は指定したときだけ取り込む', async () => {
+    const corners: Array<[number, number]> = [
+      [200, 200],
+      [400, 200],
+      [400, 400],
+      [200, 400],
+    ];
+    const polygon = corners.map(([x, y]) => unprojectGeoPoint(frame.geo, frame.rect, x, y));
+    const count = elements.length;
+    way(
+      [
+        [600, 200],
+        [640, 200],
+        [640, 240],
+        [600, 240],
+        [600, 200],
+      ],
+      { natural: 'water' },
+    );
+    way(
+      [
+        [660, 200],
+        [670, 200],
+        [670, 210],
+        [660, 210],
+        [660, 200],
+      ],
+      { natural: 'water' },
+    );
+    const withPonds = elements.splice(count);
+    /**
+     * 地区と池を含めて取り込む
+     * @param extra 設定の差分
+     * @returns マップ
+     */
+    const run = async (extra: Partial<AreaConfig>) =>
+      (
+        await importArea({
+          config: { ...config, ...extra },
+          osm: { elements: [...elements, ...withPonds] },
+          buildings: [],
+          terrainPoints: terrain(),
+          biomes: [],
+        })
+      ).project;
+    const districts = [{ name: '繁華街', polygon, biome: 'shibuya_neon' }];
+    const project = await run({ districts, ponds: true });
+    // 境界チャンク (0,0) は、最も近いプレイ可能チャンク (1,1) に合わせる
+    expect(project.chunkBiomes).toMatchObject({
+      '0,0': 'shibuya_neon',
+      '1,1': 'shibuya_neon',
+      '1,2': 'bunkyo_hill',
+      '2,1': 'akiba_rail',
+    });
+    expect(project.tileRoles).toMatchObject({ '60,20': 'water', '63,23': 'water' });
+    expect(project.tileRoles?.['66,20']).not.toBe('water');
+    const plain = await run({});
+    expect(Object.values(plain.tileRoles ?? {})).not.toContain('water');
+    expect(plain.chunkBiomes?.['1,1']).toBe('bunkyo_hill');
+  });
+
+  it('PLATEAU にない建物を、指定したときだけ OSM から補う', async () => {
+    const count = elements.length;
+    way(
+      [
+        [500, 560],
+        [560, 560],
+        [560, 620],
+      ],
+      {},
+    );
+    way(
+      [
+        [560, 620],
+        [500, 620],
+        [500, 560],
+      ],
+      {},
+    );
+    const outer = elements.filter((e, i) => i >= count && e.type === 'way');
+    const members = outer.map((e) => ({ type: 'way', ref: e.id, role: 'outer' }));
+    elements.push({ type: 'relation', id: 'r', members, tags: { building: 'yes', name: '試験庁舎', height: '40' } });
+    const extra = elements.splice(count);
+    /**
+     * 建物を補う指定で取り込む
+     * @param osmBuildings 補うか
+     * @returns 結果
+     */
+    const run = (osmBuildings: boolean) =>
+      importArea({
+        config: { ...config, osmBuildings },
+        osm: { elements: [...elements, ...extra] },
+        buildings: [],
+        terrainPoints: terrain(),
+        biomes: [],
+      });
+    const [filled, plain] = [await run(true), await run(false)];
+    expect(filled.report.buildings).toBe(1);
+    expect(filled.project.tileRoles?.['53,58']).toBe('office');
+    expect(plain.report.buildings).toBe(0);
   });
 
   it('道路・線路・川・駅・地形・バイオームをマップへ反映する', async () => {

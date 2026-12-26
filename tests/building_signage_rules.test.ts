@@ -331,3 +331,37 @@ describe('店舗の帯看板', () => {
     expect(distinct(narrow)).toEqual([4.51]);
   });
 });
+
+describe('看板の決まり方', () => {
+  it.each([
+    ['広い商業', COMMERCIAL, 30, 30],
+    ['中くらいの商業', COMMERCIAL, 12, 18],
+    ['狭い商業', COMMERCIAL, 7, 14],
+    ['事務所', OFFICE, 18, 26],
+  ] as const)('%s: 種類・位置・大きさ・柄は、建物の位置と壁の番号だけで決まる', (_, kind, w, height) => {
+    const rows = rowOfBuildings(kind, w, height, 14).flatMap((b, i) =>
+      planBuildingSignage([{ ...b, x: b.x + i * 0.7, y: b.y + i * 1.3 }], SURFACES).map((s) =>
+        [s.kind, s.x - b.x, s.y - b.y, s.zBottom, s.zTop, s.width, s.variant]
+          .map((v) => (typeof v === 'number' ? Math.round(v * 100) / 100 + 0 : v))
+          .join(' '),
+      ),
+    );
+    expect(rows).toMatchSnapshot();
+  });
+
+  it('中層を看板で覆った正面には、画面も、覆った所に掛かる帯看板も付けない', () => {
+    const covered = rowOfBuildings(COMMERCIAL, 20, 24, 80).map((b) => ({
+      ...b,
+      facingRad: Math.PI / 2,
+      layers: [{ ...b.layers[1] }, { ...b.layers[0], zBottom: BASE_Z + 6, height: 18, wallPattern: 'signs' as const }],
+    }));
+    const front = covered.flatMap((b) => planBuildingSignage([b], SURFACES).filter((s) => s.y > b.y));
+    expect(front.filter((s) => s.kind === 'led_vision')).toEqual([]);
+    const banners = front.filter((s) => s.kind === 'facade_banner');
+    expect(banners.length).toBeGreaterThan(30);
+    for (const s of banners) expect(s.zTop).toBeLessThanOrEqual(BASE_Z + 6);
+    // 反対側の壁は覆われていないので、画面が付く
+    const back = covered.flatMap((b) => planBuildingSignage([b], SURFACES).filter((s) => s.y < b.y));
+    expect(back.some((s) => s.kind === 'led_vision')).toBe(true);
+  });
+});

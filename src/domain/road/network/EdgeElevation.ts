@@ -1,10 +1,11 @@
+import { smoothstep } from '../../math/scalar';
 /**
  * エッジの標高モードと、地形・高架・取付道路の路面の高さ
  */
 import type { MapEdge } from '../../schema/mapSchema';
 import type { Vec2 } from '../centerline';
 import { type ViaductCrossingRaise, normalizeViaductHeight, viaductCrossingRaiseAt } from '../viaductHeight';
-import type { TerrainRef } from './NetworkTypes';
+import type { RampLanding, TerrainRef } from './NetworkTypes';
 
 export const VIADUCT_HEIGHT_OFFSET_METERS = 10.0;
 
@@ -86,6 +87,54 @@ export function computeRampOffsets(edge: MapEdge, edgesByNode: Map<string, MapEd
 }
 
 /**
+ * 縦断をならす指定のある高架道路か
+ * @param edge エッジ
+ * @returns ならすなら true
+ */
+export function isSmoothDeck(edge: MapEdge): boolean {
+  return edge.kind === 'road' && edge.elevationMode === 'viaduct' && edge.deckProfile === 'smooth';
+}
+
+/** 取付道路の地上側の口元で、交差点の高さから地面の高さへ戻す長さ [m] */
+const LANDING_BLEND_METERS = 24;
+
+/**
+ * 取付道路の下の地面の標高（地上側の口元では交差点の舗装に合わせる）
+ * @param landing 地上側の口元（無ければ地面のまま）
+ * @param p 位置
+ * @param ground 地面の標高
+ * @returns 標高
+ */
+function rampGroundZ(landing: RampLanding | undefined, p: Vec2, ground: number): number {
+  if (!landing) return ground;
+  const distance = Math.hypot(p[0] - landing.mouth[0], p[1] - landing.mouth[1]) - landing.halfWidth;
+  const share = 1 - smoothstep(0, LANDING_BLEND_METERS, distance);
+  return share === 0 ? ground : ground + (landing.level.zAt(p) - ground) * share;
+}
+
+/**
+ * 高架・取付道路の高さの基準にする標高（縦断をならす高架ではならした地面、ほかは地面）
+ *
+ * 取付道路は、ならす高架につながる端に近いほど、ならした地面に寄せる。
+ * @param edge エッジ
+ * @param terrain 地形
+ * @param p 位置
+ * @param fallbackZ 地形が無い場合の標高
+ * @param t 始点→終点の割合 (0..1)
+ * @returns 標高
+ */
+function deckBaseZ(edge: MapEdge, terrain: TerrainRef, p: Vec2, fallbackZ: number, t: number): number {
+  const ground = groundZ(terrain, p[0], p[1], fallbackZ);
+  const { deck } = terrain;
+  if (!deck) return ground;
+  const isRamp = edge.elevationMode === 'ramp';
+  const [from, to] = [edge.from, edge.to].map((id) => Number(isRamp ? deck.nodeIds.has(id) : isSmoothDeck(edge)));
+  const share = from + (to - from) * t;
+  const base = isRamp ? rampGroundZ(deck.landings.get(edge.id), p, ground) : ground;
+  return share === 0 ? base : base + (deck.groundAt(p) - base) * share;
+}
+
+/**
  * エッジの路面標高（標高モードを反映）
  * @param edge エッジ
  * @param terrain 地形
@@ -107,14 +156,15 @@ export function edgeSurfaceZ(
 ): number {
   if (edge.elevationMode === 'viaduct') {
     return (
-      groundZ(terrain, p[0], p[1], fallbackZ) +
+      deckBaseZ(edge, terrain, p, fallbackZ, t) +
       normalizeViaductHeight(edge.viaductHeightMeters) +
       viaductCrossingRaiseAt(crossingRaises, p)
     );
   }
   if (edge.elevationMode === 'ramp') {
-    const off = rampOffsets[0] + (rampOffsets[1] - rampOffsets[0]) * Math.max(0, Math.min(1, t));
-    return groundZ(terrain, p[0], p[1], fallbackZ) + off;
+    const ratio = Math.max(0, Math.min(1, t));
+    const off = rampOffsets[0] + (rampOffsets[1] - rampOffsets[0]) * ratio;
+    return deckBaseZ(edge, terrain, p, fallbackZ, ratio) + off;
   }
   if (edge.elevationMode === 'custom') return edge.customHeightMeters ?? fallbackZ;
   return groundZ(terrain, p[0], p[1], fallbackZ);
@@ -152,7 +202,8 @@ export function isCustomLevelJunction(armEdges: MapEdge[]): boolean {
 export function junctionSurfaceZ(armEdges: MapEdge[], terrain: TerrainRef, p: Vec2, fallbackZ: number): number {
   if (isElevatedJunction(armEdges)) {
     const offset = Math.max(VIADUCT_HEIGHT_OFFSET_METERS, nodeViaductOffset(armEdges));
-    return groundZ(terrain, p[0], p[1], fallbackZ) + offset;
+    const base = terrain.deck && armEdges.some(isSmoothDeck) ? terrain.deck.groundAt(p) : undefined;
+    return (base ?? groundZ(terrain, p[0], p[1], fallbackZ)) + offset;
   }
   if (isCustomLevelJunction(armEdges)) {
     return armEdges.reduce((s, e) => s + (e.customHeightMeters ?? fallbackZ), 0) / armEdges.length;

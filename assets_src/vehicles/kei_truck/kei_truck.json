@@ -10,6 +10,7 @@
   },
   "spec": {
     "name": "軽トラック",
+    "seats": 2,
     "maxSpeed": 31,
     "accel": 24,
     "turnRate": 3.4,

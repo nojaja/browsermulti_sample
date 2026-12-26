@@ -11,7 +11,7 @@
 2. **標高変化量 (`ELEVATION_STEP_METERS`)**
    - `src/map/MapTypes.ts` の `ELEVATION_STEP_METERS` を `1.5` から `0.5` へ変更し、より滑らかな地形表現を可能にする。
 3. **自動生成オブジェクトの廃止 (`src/domain/placement/objects.ts`)**
-   - 街灯・信号機・自販機・武器アイテムの自動生成ロジックおよび `suppressedObjectIds` を完全廃止し、すべて `objects`（エディタの Object レイヤー手動配置）へ一本化。
+   - 街灯・信号機・自販機・武器アイテムの自動生成ロジックおよび `suppressedObjectIds` を完全廃止し、すべて `objects`（エディタの Object レイヤー手動配置）へ一本化。街灯・自販機は、その後エディタの配置ボタンと一括配置からも外した（[map_architecture_and_editor.md](./map_architecture_and_editor.md) §2・§3）。
 4. **エディタ機能の拡充 (`src/editor/`)**
    - ミニ表示対応ナビゲーションドロワーによる「メタ情報編集」「2D編集」「3D簡易プレビュー」の切り替え。
    - メタ情報編集ビュー（`spec`・`biomes`・`style` の編集）とヘッダのサイズ入力廃止。
@@ -78,7 +78,7 @@
 1. **エディタ 3D 簡易プレビューの回転方向・角度変更時ズーム維持**
    - 上半分/下半分のカーソル位置に応じたヨー符号調整と標準チルト符号によりマウス移動と直感的に一致する回転を実現し、`free` モードのカメラ距離を `freeHeight` 一定（球面座標）として角度変更によるズーム変動をなくす。
 2. **スマホ表示時のビル X-Ray（See-Through）修正**
-   - `SeeThroughShader` の `uPlayerDepth` / `uPlayerScreenPos` / `uResolution` / `vSeeThroughWorldY` 等に `highp` 精度を明示してモバイル GPU の 16-bit 精度不足による深度比較破綻を解消し、`getDrawingBufferSize` 参照およびカメラ行列更新の即時反映を行う。
+   - `SeeThroughShader` の `uPlayerHead` / `vSeeThroughWorld` 等に `highp` 精度を明示してモバイル GPU の 16-bit 精度不足による深度比較破綻を解消し、`getDrawingBufferSize` 参照およびカメラ行列更新の即時反映を行う。
 3. **カジュアル操作時の非攻撃時向き制御**
    - 攻撃（`FIRE` / `SPECIAL`）入力時のみ `MOUSE_AIM` でカーソル・タッチ方向を向き、非攻撃時は移動方向を向く。
 4. **Bot の斜め壁・狭い道・進行方向車両への対応**
