@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateDefaultWorldObjects } from '../src/domain/placement/objects';
-import { collectTrafficSignalJunctions } from '../src/domain/road/trafficSignals';
+import { getCachedRoadLayout, type LayoutNode } from '../src/domain/road/roadLayout';
+import { collectTrafficSignalJunctions, isSignalizedJunction } from '../src/domain/road/trafficSignals';
 import type { MapEdge, MapNode, MapProject } from '../src/domain/schema/mapSchema';
 import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
 
@@ -86,5 +87,88 @@ describe('信号機のプロシージャル生成化と配置物レイヤー廃�
     expect(cityMap.trafficLightZones).toHaveLength(1);
     expect(cityMap.trafficLightZones[0].x).toBe(100);
     expect(cityMap.trafficLightZones[0].y).toBe(100);
+  });
+});
+
+describe('信号を置く交差点の決まり', () => {
+  /**
+   * 十字路のうち、残す道の本数と種類を変えて信号の交差点を求める
+   * @param change プロジェクトの変更
+   * @returns 信号の交差点
+   */
+  function junctionsOf(change: (p: MapProject) => void) {
+    const p = createJunctionProject(true);
+    change(p);
+    return collectTrafficSignalJunctions(p.nodes, p.edges);
+  }
+
+  it('車道が 3 本以上つながり、どれも地上の交差点だけに置く', () => {
+    /**
+     * 1 本の道の種類を変えた交差点に信号を置くか
+     * @param elevationMode 1 本目の高さの決め方
+     * @param kind 1 本目の種類
+     * @returns [4 本の交差点, 3 本の交差点]
+     */
+    const arm = (elevationMode: MapEdge['elevationMode'], kind: MapEdge['kind'] = 'road') => {
+      const node = createJunctionProject(true).nodes[0];
+      const { edges } = createJunctionProject(true);
+      edges[0] = { ...edges[0], elevationMode, kind };
+      const layoutNode = { kind: 'junction', arms: edges.map((e) => ({ edgeId: e.id })) } as unknown as LayoutNode;
+      const map = new Map(edges.map((e) => [e.id, e]));
+      return [
+        isSignalizedJunction(node, layoutNode, map),
+        isSignalizedJunction(node, { ...layoutNode, arms: layoutNode.arms.slice(0, 3) }, map),
+      ];
+    };
+    expect(arm('ground')).toEqual([true, true]);
+    expect(arm('viaduct')).toEqual([false, false]);
+    expect(arm('ramp')).toEqual([false, false]);
+    expect(arm('custom')).toEqual([true, true]);
+    // 1 本が線路なら、残りの車道の本数で決める
+    expect(arm('viaduct', 'rail')).toEqual([true, false]);
+  });
+
+  it('信号の範囲は、交差点の口までの距離 + 6m（通常 14m、スクランブル 22m 以上）', () => {
+    const [normal] = junctionsOf(() => undefined);
+    const [scramble] = junctionsOf((p) => {
+      p.nodes[0].override = 'scramble';
+    });
+    const [far] = junctionsOf((p) => {
+      p.nodes[0].override = 'scramble';
+      for (const e of p.edges) e.roadProfile = 'R4_6L_MED';
+    });
+    /**
+     * 交差点の口までの最大の距離に 6m を足した半径
+     * @param p プロジェクト
+     * @returns 半径 [m]
+     */
+    const layoutRadius = (p: MapProject) => {
+      const arms = getCachedRoadLayout(p.nodes, p.edges).nodes.get('J')?.arms ?? [];
+      return Math.ceil(Math.max(...arms.map((a) => Math.hypot(a.mouth[0] - 100, a.mouth[1] - 100))) + 6);
+    };
+    const plain = createJunctionProject(true);
+    expect(normal).toMatchObject({ nodeId: 'J', x: 100, y: 100, isScramble: false });
+    expect(normal.radius).toBe(Math.max(14, layoutRadius(plain)));
+    expect(normal.radius).toBeGreaterThan(14);
+    expect(scramble).toMatchObject({ isScramble: true });
+    expect(scramble.radius).toBeGreaterThanOrEqual(22);
+    expect(far.radius).toBeGreaterThanOrEqual(scramble.radius);
+  });
+
+  it('環状交差点・曲がり角・信号なしの指定には置かず、位相はノードの並び順で 0 秒と 6 秒を交互にする', () => {
+    expect(junctionsOf((p) => (p.nodes[0].override = 'roundabout'))).toEqual([]);
+    expect(junctionsOf((p) => (p.nodes[0].hasTrafficLight = false))).toEqual([]);
+    const { nodes, edges } = createJunctionProject(true);
+    const arms = edges.map((e) => ({ edgeId: e.id }));
+    const corner = { kind: 'dead_end', arms } as unknown as LayoutNode;
+    expect(isSignalizedJunction(nodes[0], corner, new Map(edges.map((e) => [e.id, e])))).toBe(false);
+    const phases = [0, 1, 2, 3].map(
+      (index) =>
+        junctionsOf((p) => {
+          const [junction] = p.nodes.splice(0, 1);
+          p.nodes.splice(index, 0, junction);
+        })[0].phaseOffsetSec,
+    );
+    expect(phases).toEqual([0, 6, 0, 6]);
   });
 });

@@ -17,8 +17,8 @@ import {
 import { standardDesign } from '../src/domain/placement/structures/buildings/standardDesigns';
 import type { Streetscape } from '../src/domain/schema/mapSchema';
 import { balconyFaces, recessBalconies } from '../src/map/BalconyMesh';
-import { facadeStyle, wallStyle } from '../src/map/Facade';
-import { PATTERN_KIND } from '../src/map/FacadePatterns';
+import { facadeStyle, patternStyle, wallStyle } from '../src/map/Facade';
+import { PATTERN_FRAGMENT, PATTERN_KIND } from '../src/map/FacadePatterns';
 import { buildProceduralBuildingsMesh } from '../src/map/ProceduralMeshBuilder';
 import { createTestMapProject } from './helpers/testMapProject';
 
@@ -94,12 +94,26 @@ describe('窓のない側面', () => {
     ['隣まで 2.6m を超える', [{ x: 108.7 }], []],
     ['隣が側面の 6 割も隠さない', [{ x: 106.4, y: 104 }], []],
     ['背面にだけ棟がある', [{ y: 91 }], []],
+    ['奥行の短い隣が、南へずれて半分だけ隠す', [{ x: 106.4, y: 97, d: 6 }], []],
+    ['奥行の長い隣が、南へずれて半分だけ隠す', [{ x: 106.4, y: 90, d: 20 }], []],
   ])('%s', (_label, others, expected) => {
     expect(blindSidesWith(others)).toEqual(expected);
   });
 
   it('東西を向く建物では、南北の側面を見る', () => {
     expect(blindSidesWith([{ y: 108.4 }, { x: 106.4 }], 0)).toEqual([[0, 1]]);
+  });
+
+  it('ちょうど 6 割を隠す隣は、側面をふさいでいるとみなす', () => {
+    const b = building({ d: 10 });
+    markBlindSides([b, building({ x: 106.4, y: 104, d: 10 })]);
+    expect(b.blindSides).toEqual([[1, 0]]);
+  });
+
+  it('幅が隣との間隔より狭い建物でも、自分自身を隣と数えない', () => {
+    const b = building({ w: 2 });
+    markBlindSides([b]);
+    expect(b.blindSides).toEqual([]);
   });
 
   it('対象外の型には記録しない', () => {
@@ -113,6 +127,7 @@ describe('窓のない側面', () => {
     expect(isBlindWall(b, 1, 0)).toBe(true);
     expect(isBlindWall(b, Math.SQRT1_2, Math.SQRT1_2)).toBe(false);
     expect(isBlindWall({}, 1, 0)).toBe(false);
+    expect(isBlindWall({ blindSides: [[0, 1]] }, 0, 1)).toBe(true);
   });
 });
 
@@ -165,6 +180,34 @@ describe('型ごとの柄', () => {
   it('標準の型の層には、柄の項目を付けない', () => {
     const layers = standardDesign('mansion_building').buildLayers('flat_parapet', { ...site, hash: 1 });
     expect(layers.some((l) => 'wallPattern' in l)).toBe(false);
+  });
+});
+
+describe('柄の番号とシェーダの対応', () => {
+  const kinds = Object.keys(PATTERN_KIND) as Array<keyof typeof PATTERN_KIND>;
+
+  it('柱間は柄の見た目に合う実寸にする', () => {
+    expect(Object.fromEntries(kinds.map((k) => [k, patternStyle(k, 9)]))).toEqual({
+      balcony: { kind: 7, pitch: 3, tint: 9 },
+      tile: { kind: 8, pitch: 2.2, tint: 9 },
+      blind: { kind: 9, pitch: 2.5, tint: 9 },
+      rail: { kind: 10, pitch: 1.5, tint: 9 },
+      concrete: { kind: 11, pitch: 1.8, tint: 9 },
+      sign: { kind: 12, pitch: 1.2, tint: 9 },
+    });
+  });
+
+  it('シェーダは柄の番号ごとに別の描き方をし、どの柄でも窓の範囲を書き込む', () => {
+    const [entry, ...branches] = [...PATTERN_FRAGMENT.matchAll(/if\(vFacade\.z ([<>]) ([\d.]+)\)/g)].map(
+      ([, op, limit]) =>
+        (kind: number): boolean =>
+          op === '<' ? kind < Number(limit) : kind > Number(limit),
+    );
+    const numbers = kinds.map((k) => PATTERN_KIND[k]);
+    expect([6, ...numbers].map(entry)).toEqual([false, ...numbers.map(() => true)]);
+    expect(new Set(numbers.map((n) => branches.findIndex((matches) => matches(n)))).size).toBe(numbers.length);
+    expect(PATTERN_FRAGMENT).toContain('facadeMask = window;');
+    expect(PATTERN_FRAGMENT.split('{')).toHaveLength(PATTERN_FRAGMENT.split('}').length);
   });
 });
 
@@ -311,6 +354,56 @@ describe('バルコニーの立体', () => {
       balconyFaces(recessBalconies(r, Math.PI / 2).strips[0], 10, 3.2, () => false).length;
     // 18m = 6 戸 → 仕切り 2 か所 × 3 面
     expect(count(wide) - count(ring)).toBe(6);
+  });
+
+  it('仕切り板は戸の境目に厚さ 10cm で立て、手すりの内側から窓の壁まで、床から天井まで届く', () => {
+    const wide = ring.map(([x, y]): [number, number] => [100 + (x - 100) * 3, y]);
+    const [strip] = recessBalconies(wide, Math.PI / 2).strips;
+    const faces = balconyFaces(strip, 10, 3.2, () => false).slice(-6);
+    const range = [0, 1, 2].map((axis) => {
+      const values = faces.flatMap((f) => f.points.map((p) => Number(p[axis].toFixed(3))));
+      return [...new Set(values)].sort((p, q) => p - q);
+    });
+    // 18m を 6 戸に分けた、2 戸目と 4 戸目の境目
+    expect(range).toEqual([
+      [96.95, 97.05, 102.95, 103.05],
+      [10.16, 13.2],
+      [102.8, 103.86],
+    ]);
+    expect(faces.map((f) => [f.kind, f.shade])).toEqual([
+      ['plain', 0.86],
+      ['plain', 0.46],
+      ['plain', 0.46],
+      ['plain', 0.86],
+      ['plain', 0.46],
+      ['plain', 0.46],
+    ]);
+    const shallow = { ...strip, depth: 0.05 };
+    const ys = balconyFaces(shallow, 10, 3.2, () => false)
+      .slice(-6)
+      .flatMap((f) => f.points.map((p) => p[2]));
+    expect(Math.min(...ys)).toBeCloseTo(103.86, 9);
+  });
+
+  it('床と天井は奥まった面として暗くし、手すりは床の厚さより上だけ内側を描く', () => {
+    const [strip] = recessBalconies(ring, Math.PI / 2).strips;
+    const [floor, ceiling, outer, cap, inner] = balconyFaces(strip, 10, 3.2, () => false);
+    /**
+     * 面の高さの範囲・塗り方・明るさ
+     * @param f 面
+     * @returns 並べた値
+     */
+    const summary = (f: typeof floor) => {
+      const zs = f.points.map((p) => Number(p[1].toFixed(3)));
+      return [Math.min(...zs), Math.max(...zs), f.kind, f.shade];
+    };
+    expect([floor, ceiling, outer, cap, inner].map(summary)).toEqual([
+      [10.16, 10.16, 'plain', 0.34],
+      [13.2, 13.2, 'plain', 0.2],
+      [10, 11.15, 'rail', 1],
+      [11.15, 11.15, 'plain', 0.86],
+      [10.16, 11.15, 'plain', 0.3],
+    ]);
   });
 
   it('メッシュの窓の壁は奥へ下がり、手すりは元の外周に残る', () => {

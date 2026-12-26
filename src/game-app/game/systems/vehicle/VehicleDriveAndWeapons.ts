@@ -4,13 +4,17 @@ import { InputAction, type PlayerInputState } from '../../../input/InputManager'
 import { VEHICLES, WANTED_LEVELS, WEAPONS } from '../../constants';
 import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
 import { frontWheelAngle, pullVelocityByFrontWheel, turnAroundRearAxle, yawFromFrontWheel } from './FrontWheelSteering';
+import { laneAssistSteer } from './LaneAssist';
 import { updateTankTurretAngle } from './TankTurret';
 import { attachTrailerPair, detachTrailerPair, findReattachableTrailer } from './TrailerArticulation';
 import { beginEjected, beginEnter, beginExit, snapToBoardingPose, stepBoarding } from './VehicleBoarding';
+import { deckLevelOf, isOtherLevel } from './VehicleLevels';
 import { getVehicleDamageStage, VEHICLE_WRECK_DURATION_SEC, vehicleObbSurfaceDist } from './VehicleObbGeometry';
 
 /** ハンドルを離したとき前輪が直進位置へ戻る速さ（操舵入力の単位で毎秒） */
 const STEER_RETURN_PER_SEC = 9;
+/** 旋回のあと路面へ合わせ直す高さの差の上限 [m]（これより大きければ段差とみなす） */
+const TURN_GROUND_FOLLOW = 0.3;
 
 /**
  * プレイヤーの車両乗降・カージャック・操舵入力・ドリフト状態・車載武装発射を制御するコントローラ。
@@ -95,9 +99,9 @@ export class VehicleDriveController {
     let bestDist = BOARD_RANGE;
     const skipIds = p.isBot ? p.deliveredVehicleIds : undefined;
     for (const v of this.world.vehicles.values()) {
-      if (v.exploded || v.category === 'train' || VEHICLES[v.category].isTrailer || skipIds?.has(v.id)) continue;
+      if (v.exploded || v.category === 'train' || VEHICLES[v.category].seats < 1 || skipIds?.has(v.id)) continue;
       const surfaceDist = vehicleObbSurfaceDist(p.x, p.y, v);
-      if (surfaceDist < bestDist) {
+      if (surfaceDist < bestDist && !isOtherLevel(p.z, v.z)) {
         bestDist = surfaceDist;
         best = v;
       }
@@ -224,6 +228,7 @@ export class VehicleDriveController {
     best.isPoliceNpc = false;
     best.policeTargetId = null;
     best.driverId = p.id;
+    best.npcDriver = null;
     best.doorTimer = 0.4;
     p.vehicleId = best.id;
     p.pendingExit = false;
@@ -500,8 +505,9 @@ export class VehicleDriveController {
    * @param v 運転中の車両
    * @param input プレイヤー入力状態
    * @param dt 経過時間（秒）
+   * @param laneAssist 車線維持の補正を掛けるか（人が運転するとき）
    */
-  private applyVehicleDriveSteering(v: VehicleActor, input: PlayerInputState, dt: number): void {
+  private applyVehicleDriveSteering(v: VehicleActor, input: PlayerInputState, dt: number, laneAssist: boolean): void {
     const spec = VEHICLES[v.category];
     const specialHeld = (input.actions & InputAction.SPECIAL) !== 0;
     const isWaterCannon = spec.specialAction === 'water_cannon';
@@ -521,6 +527,7 @@ export class VehicleDriveController {
       isWaterCannon,
     );
     const steer = this.smoothPlayerSteer(v.id, rawSteer, dt);
+    v.leanSteerInput = steer;
     const handbrake = (input.actions & InputAction.JUMP_HANDBRAKE) !== 0;
 
     const { maxSpd, gearMult } = this.resolveVehicleGearAndMaxSpeed(v, spec.maxSpeed);
@@ -545,7 +552,9 @@ export class VehicleDriveController {
       this.turnTrackedVehicle(v, steer * turnMult, forwardSpeed, dt);
       updateTankTurretAngle(v, input, dt);
     } else {
-      this.turnByFrontWheel(v, steer, turnMult, isDrifting || handbrake, dt);
+      const rearSliding = isDrifting || handbrake;
+      const assist = laneAssist && !rearSliding ? laneAssistSteer(this.world, v, steer, forwardSpeed) : 0;
+      this.turnByFrontWheel(v, steer + assist, turnMult, rearSliding, dt);
     }
 
     const clampedSpd = Math.hypot(v.vx, v.vy);
@@ -573,7 +582,19 @@ export class VehicleDriveController {
     const wheelAngle = frontWheelAngle(steer, rollSpeed, spec, turnMult);
     const yaw = yawFromFrontWheel(wheelAngle, rollSpeed, spec.lengthMeters, dt);
     turnAroundRearAxle(v, yaw, spec.lengthMeters);
+    if (yaw !== 0) this.keepOnGroundAfterTurn(v);
     if (!rearSliding) pullVelocityByFrontWheel(v, yaw);
+  }
+
+  /**
+   * 旋回で車体の中心が動いた分だけ、坂の路面へ高さを合わせ直す（vehicle_physics §3.3.1）。
+   * 合わせないと路面からわずかに浮き、落下が始まって坂で跳ねる。段差の外へ出たときは合わせない。
+   * @param v 運転中の車両
+   */
+  private keepOnGroundAfterTurn(v: VehicleActor): void {
+    if (v.vz !== 0) return;
+    const groundZ = this.world.getGroundElevationAt(v.x, v.y, v.z);
+    if (Math.abs(v.z - groundZ) <= TURN_GROUND_FOLLOW) v.z = groundZ;
   }
 
   /**
@@ -642,6 +663,7 @@ export class VehicleDriveController {
       ttl: 0.6,
       damage: 18,
       explosionRadius: 0,
+      deckZ: deckLevelOf(this.world, v),
     });
   }
 
@@ -733,7 +755,7 @@ export class VehicleDriveController {
       return;
     }
 
-    this.applyVehicleDriveSteering(v, input, dt);
+    this.applyVehicleDriveSteering(v, input, dt, !p.isBot);
 
     const spec = VEHICLES[v.category];
     const specialHeld = (input.actions & InputAction.SPECIAL) !== 0;
@@ -839,8 +861,10 @@ export class VehicleDriveController {
 
     const startX = pivotX + cosT * muzzleFwd - sinT * muzzleRight;
     const startY = pivotY + sinT * muzzleFwd + cosT * muzzleRight;
-    // 弾の高さは地面から測るため、車体の標高から砲口の真下の標高を引く（坂や高架でも砲口に合う）
-    const muzzleHeight = Math.max(0.3, v.z + muzzleUp - this.world.getGroundElevationAt(startX, startY));
+    // 弾の高さは足元の床から測るため、車体の標高から床の標高を引く（街の坂では砲口の真下で測る）
+    const deckZ = deckLevelOf(this.world, v);
+    const floorZ = deckZ ?? this.world.getGroundElevationAt(startX, startY);
+    const muzzleHeight = Math.max(0.3, v.z + muzzleUp - floorZ);
     const speed = 38;
     const weaponSpec = WEAPONS.rocket;
 
@@ -858,6 +882,7 @@ export class VehicleDriveController {
       ttl: weaponSpec.rangeMeters / speed,
       damage: weaponSpec.damage,
       explosionRadius: weaponSpec.explosionRadius,
+      deckZ,
       isThrowable: undefined,
       fuseTimer: undefined,
       killCause: undefined,
@@ -870,6 +895,7 @@ export class VehicleDriveController {
       angle: a,
       isSilenced: false,
       muzzleHeight,
+      deckZ,
     });
   }
 }

@@ -205,14 +205,27 @@ describe('路面と地形の段差の壁', () => {
     expect(spots.map(([x, y]) => isRetainingWallBlocked(x, y, 1, 0.5))).toEqual([true, true, true, true]);
   });
 
-  it('矩形の近くの壁を、区切りをまたぐ壁も 1 回だけ返す', () => {
+  it('矩形の近くの壁を出力先の先頭から書き出し、区切りをまたぐ壁は区切りの数だけ数える', () => {
     const far = { ...WALL, x0: 200, x1: 240, y0: 100, y1: 100 };
-    const { getRetainingWallsNear } = buildWalkSurfaceIndex([], FLAT, [], [], undefined, [WALL, far]);
-    expect(getRetainingWallsNear(0, 60, 0, 60)).toEqual([WALL]);
-    expect(getRetainingWallsNear(0, 210, 0, 100)).toEqual([WALL, far]);
-    expect(getRetainingWallsNear(205, 206, 99, 101)).toEqual([far]);
-    expect(getRetainingWallsNear(205, 206, 40, 41)).toEqual([]);
-    expect(getRetainingWallsNear(120, 130, 99, 101)).toEqual([]);
+    const { writeRetainingWallsNear } = buildWalkSurfaceIndex([], FLAT, [], [], undefined, [WALL, far]);
+    /**
+     * 矩形の近くの壁（出力先には前の結果が残っている）
+     * @param rect 最小 X・最大 X・最小 Y・最大 Y
+     * @returns 書き出された壁
+     */
+    function near(...rect: [number, number, number, number]): unknown[] {
+      const out = Array.from({ length: 40 }, () => far);
+      const count = writeRetainingWallsNear(...rect, out);
+      expect(out).toHaveLength(40);
+      return out.slice(0, count);
+    }
+    const all = near(0, 210, 0, 100);
+    expect(new Set(near(0, 60, 0, 60))).toEqual(new Set([WALL]));
+    expect([...new Set(all)]).toEqual([WALL, far]);
+    expect(all.filter((w) => w === WALL).length).toBeGreaterThan(1);
+    expect(near(205, 206, 99, 101)).toEqual([far]);
+    expect(near(205, 206, 40, 41)).toEqual([]);
+    expect(near(120, 130, 99, 101)).toEqual([]);
   });
 });
 

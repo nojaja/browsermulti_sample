@@ -114,6 +114,15 @@ describe('点字ブロックの並べ方', () => {
     ]);
   });
 
+  it.each([
+    ['2 枚なら置かない', 17.5, []],
+    ['3 枚なら置く', 16.5, [17, 18, 19]],
+  ])('いちばん最後の並びも、%s', (_label, from, expected) => {
+    // 右側（北）の歩道の東の端だけを歩道とみなす。ここが全体の最後の並びになる
+    const surfaces = { isSidewalk: vi.fn((x: number, y: number) => y < 100 && x > from) };
+    expect(planTactilePaving(eastWest(0, 20), surfaces, FLAT).map((t) => near(t.x))).toEqual(expected);
+  });
+
   it('車道に少しでも掛かるブロックだけを抜く', () => {
     const isRoad = vi.fn((x: number, y: number) => x > 5.45 && x < 5.6 && y < 107.62);
     const tiles = southTiles(eastWest(0, 10), () => true, { isRoad });
@@ -133,6 +142,17 @@ describe('点字ブロックの並べ方', () => {
     const surfaces = { isSidewalk: vi.fn(() => true) };
     const tiles = planTactilePaving(eastWest(190, 210), surfaces, FLAT, new Set(['1,0']));
     expect([...new Set(tiles.map((t) => near(t.x)))]).toEqual([200, 201, 202, 203, 204, 205, 206, 207, 208, 209]);
+  });
+
+  it('斜めの道路でも、四隅は中心から長さと幅の半分ずつ離れる', () => {
+    // 向き (0.8, 0.6)、横 (-0.6, 0.8)
+    const corners = tactileCorners({ x: 100, y: 200, angle: Math.atan2(3, 4), length: 20, width: 10 });
+    expect(corners.map(([x, y]) => [near(x), near(y)])).toEqual([
+      [95, 190],
+      [111, 202],
+      [105, 210],
+      [89, 198],
+    ]);
   });
 
   it('四隅は、向きに合わせて左後ろから反時計回りに並べる', () => {
@@ -179,6 +199,26 @@ describe('防護柵', () => {
     expect(ys((y) => y > 44.3 && y < 55.7 && Math.abs(y - 53.2) > 0.1)).toEqual([46.8]);
   });
 
+  it('斜めの道でも、道路に沿って並べ、中心と両端が歩道にあるかを確かめる', () => {
+    const angle = 0.5;
+    const light = { ...lightAt(100, 50), angle };
+    const seen = new Set<string>();
+    const rails = planGuardrails([light], FLAT, (x, y) => {
+      seen.add(`${near(x)},${near(y)}`);
+      return true;
+    });
+    /**
+     * 街灯から道路に沿って進み、車道側へ 0.2m 寄せた点
+     * @param along 道路に沿った距離 [m]
+     * @returns 座標
+     */
+    const at = (along: number): string =>
+      `${near(100 - Math.sin(angle) * along + Math.cos(angle) * 0.2)},${near(50 + Math.cos(angle) * along + Math.sin(angle) * 0.2)}`;
+    const offsets = [-8.4, -3.2, 3.2, 8.4];
+    expect(rails.map((r) => `${near(r.x)},${near(r.y)}`)).toEqual(offsets.map(at));
+    expect([...seen].sort()).toEqual(offsets.flatMap((d) => [d - 2.4, d, d + 2.4].map(at)).sort());
+  });
+
   it('すでにある柵の中心から 4.6m 以内には重ねない', () => {
     const rails = planGuardrails([lightAt(100, 50), lightAt(100, 55.2), lightAt(104.7, 50)], FLAT);
     expect(rails.map((r) => near(r.y))).toEqual([41.6, 46.8, 53.2, 58.4, 63.6, 41.6, 46.8, 53.2, 58.4]);
@@ -192,24 +232,22 @@ describe('防護柵', () => {
 });
 
 describe('道路ごとの既定の配置物', () => {
-  it('道路の中央の両脇に、街灯・自動販売機・武器を置く', () => {
+  it('道路の中央の脇に、武器だけを置く', () => {
     const project = createTestMapProject({
       nodes: [gnode('W', 0, 100), gnode('E', 100, 100)],
       edges: [gedge('r', 'W', 'E')],
       configureCell: vi.fn(() => ({ z: 3, slopeEast: true, slopeSouth: true })),
     });
     const base = { x: 50, z: 3, heightMode: 'terrain' };
-    // 道路の半幅 6.5m + 2m（武器はさらに 2.5m 外）
+    // 道路の半幅 6.5m + 2m + 2.5m
     expect(generateDefaultWorldObjects(project)).toEqual([
-      { ...base, id: 'bulk_lamp_r', kind: 'lamp', y: 109, rotationRad: expect.closeTo(-Math.PI / 2, 9) },
-      { ...base, id: 'bulk_vend_r', kind: 'vending', y: 92, rotationRad: expect.closeTo(Math.PI / 2, 9) },
       { ...base, id: 'bulk_pk_r', kind: 'pickup_weapon', y: 111, rotationRad: 0, weaponId: 'pistol' },
     ]);
-    expect(generateDefaultWorldObjects({ ...project, terrainCells: [] }).map((o) => o.z)).toEqual([0, 0, 0]);
+    expect(generateDefaultWorldObjects({ ...project, terrainCells: [] }).map((o) => o.z)).toEqual([0]);
   });
 
   it('線路・高架・15m 未満の道路・端の無い道路には置かない', () => {
-    expect(generateDefaultWorldObjects(eastWest(0, 15))).toHaveLength(3);
+    expect(generateDefaultWorldObjects(eastWest(0, 15))).toHaveLength(1);
     expect(generateDefaultWorldObjects(eastWest(0, 14.9))).toEqual([]);
     expect(generateDefaultWorldObjects(eastWest(0, 100, { kind: 'rail' }))).toEqual([]);
     expect(generateDefaultWorldObjects(eastWest(0, 100, { elevationMode: 'viaduct' }))).toEqual([]);

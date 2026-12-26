@@ -10,6 +10,8 @@ import {
   type TerrainCell,
 } from '../../src/domain/schema/mapSchema';
 import { WorldState } from '../../src/game-app/game/WorldState';
+import { TileType } from '../../src/map/MapTypes';
+import type { applyBlockCollisions } from '../../src/map/runtime/BuildingTileRaster';
 
 export interface TestProjectOptions {
   chunksX?: number;
@@ -311,4 +313,24 @@ export function sliceProjectToChunks(
     objects,
     zoningAreas,
   };
+}
+
+/**
+ * 全面を公園のタイルにした、建物の当たり判定を書き込む前のマップ
+ * @param size 一辺のタイル数
+ * @returns コンパイル済みマップの、当たり判定に使う部分
+ */
+export function createBlankCityMap(size: number): Parameters<typeof applyBlockCollisions>[0] {
+  const cells = size * size;
+  return {
+    width: size,
+    height: size,
+    tiles: new Uint8Array(cells).fill(TileType.PARK),
+    heights: new Uint8Array(cells),
+    baseElevations: new Uint8Array(cells),
+    roadArrows: new Uint8Array(cells),
+    stopLines: new Uint8Array(cells),
+    crosswalks: new Uint8Array(cells),
+    roadMask: new Uint8Array(cells),
+  } as unknown as Parameters<typeof applyBlockCollisions>[0];
 }

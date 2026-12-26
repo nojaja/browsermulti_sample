@@ -1,12 +1,21 @@
+import {
+  geoRectForPlayable,
+  type GeoBounds,
+  projectGeoPoint,
+  unprojectGeoPoint,
+} from '../../src/domain/geo/geoProjection';
+import { generateDefaultWorldObjects } from '../../src/domain/index';
 /**
  * 実在の地域からゲーム用マップを作る（OSM の道路・線路・水域、PLATEAU の建物・地形）
  */
 import { type Bounds, signedArea } from '../../src/domain/math/bounds';
-import { geoRectForPlayable, type GeoBounds, projectGeoPoint, unprojectGeoPoint } from '../../src/domain/geo/geoProjection';
 import { closestPointOnSegment } from '../../src/domain/math/scalar';
-import { generateDefaultWorldObjects } from '../../src/domain/index';
-import { cutStations, type StationSection } from './stationSection';
-import { applyPlateauZoning, type PlateauBuilding, type PlateauZoningReport } from '../../src/domain/plateau/plateauZoning';
+import {
+  applyPlateauZoning,
+  type PlateauBuilding,
+  type PlateauZoningReport,
+} from '../../src/domain/plateau/plateauZoning';
+import { roadHalfWidth } from '../../src/domain/road/profiles';
 import {
   BORDER_CHUNKS,
   type BiomeDefinition,
@@ -28,6 +37,15 @@ import {
   type OverpassOsmInput,
   runImportMap,
 } from '../cli_pipeline';
+import { addExpressway, type ExpresswayPlan } from './expressway';
+import {
+  type AreaLandmarks,
+  buildLandmarkZones,
+  buildTowerZone,
+  type LandmarkReport,
+  reportLandmarks,
+} from './landmarks';
+import { fillMissingBuildings, isInside, joinRing, toBuilding } from './osmBuildings';
 import {
   buildRoadGraph,
   buildTrunkLine,
@@ -40,6 +58,8 @@ import {
   type SourceLine,
   type Vec,
 } from './roadGeneralize';
+import { cutStations, type StationSection } from './stationSection';
+import { type NamedPoint, placeSubwayEntrances } from './subwayEntrances';
 
 /** 線路 1 路線の設定 */
 export interface AreaRailConfig {
@@ -78,8 +98,28 @@ export interface AreaConfig {
   }>;
   /** 川幅の半分 [m]（ワールド座標） */
   riverHalfWidth: number;
+  /** 地区。標高による台地・低地の区分より優先し、先に書いた地区を使う（roppongi_plateau_map §4.2） */
+  districts?: AreaDistrict[];
+  /** 池を水域の区画として取り込むか */
+  ponds?: boolean;
+  /** PLATEAU にない建物を OSM の建物で補うか */
+  osmBuildings?: boolean;
+  /** 首都高。取付道路の位置は [緯度, 経度]（省略時は取り込まない。roppongi_plateau_map §5） */
+  expressway?: ExpresswayPlan;
+  /** 1 棟の区画にする大型ビルと鉄塔（省略時は作らない。roppongi_plateau_map §6.2） */
+  landmarks?: AreaLandmarks;
+  /** 地下鉄の出入口を OSM の位置の近くに置くか（省略時は置かない。同 §6.4） */
+  subwayEntrances?: boolean;
   /** 入力ファイル（リポジトリのルートから） */
-  inputs: { osm: string; buildings: string[]; terrain: string };
+  inputs: { osm: string; buildings: string[]; terrain: string | string[] };
+}
+
+/** バイオームを指定する地区 */
+export interface AreaDistrict {
+  name: string;
+  /** 範囲（[緯度, 経度]） */
+  polygon: Array<[number, number]>;
+  biome: string;
 }
 
 const ROAD_RANKS: Readonly<Record<string, number>> = { trunk: 0, primary: 1, secondary: 2, tertiary: 3 };
@@ -89,10 +129,18 @@ const TERRAIN_STEP = 10;
 /** 川岸の低い標高を地形に使わない幅 [m] */
 const RIVER_BANK = 8;
 
+/** 取り込む池の最小の面積 [m²]（ワールド座標） */
+const MIN_POND_AREA = 400;
+
+/** 取付道路の縁から配置物まで空ける距離 [m] */
+const OBJECT_RAMP_CLEARANCE = 2;
+
 /** 運輸倉庫施設の用途コード */
 const TRANSPORT_USAGE = '431';
 /** 線路沿いとみなす距離 [m] */
 const RAILSIDE_DISTANCE = 45;
+/** 高架の外側の縁から、建物を建てないタイルの中心までの余裕 [m]（タイルの対角線の半分 + 壁高欄） */
+const DECK_TILE_MARGIN = 7.5;
 /** 駅の位置と、駅の線にする線路の最大の距離 [m] */
 const STATION_RAIL_REACH = 60;
 
@@ -121,8 +169,10 @@ export function createAreaFrame(config: Pick<AreaConfig, 'bounds' | 'playable'>)
 /** OSM の線をワールド座標の折れ線として取り出す */
 class OsmLines {
   private readonly points = new Map<number | string, Vec>();
-  readonly ways: Array<{ tags: Record<string, string>; points: Vec[] }> = [];
+  readonly ways: Array<{ id: number; tags: Record<string, string>; points: Vec[] }> = [];
   readonly nodes: Array<{ tags: Record<string, string>; point: Vec }> = [];
+  /** 建物（複数の線でできた外形は 1 つの輪にする） */
+  readonly buildings: PlateauBuilding[] = [];
 
   constructor(elements: readonly OverpassElement[], frame: AreaFrame) {
     for (const e of elements) {
@@ -131,11 +181,31 @@ class OsmLines {
       this.points.set(e.id, point);
       if (e.tags) this.nodes.push({ tags: e.tags, point });
     }
+    const lines = new Map<number | string, Vec[]>();
     for (const e of elements) {
-      if (e.type !== 'way' || !e.tags) continue;
+      if (e.type !== 'way') continue;
       const points = (e.nodes ?? []).map((n) => this.points.get(n)).filter((p): p is Vec => p !== undefined);
-      if (points.length >= 2) this.ways.push({ tags: e.tags, points });
+      if (points.length < 2) continue;
+      lines.set(e.id, points);
+      if (!e.tags) continue;
+      this.ways.push({ id: Number(e.id), tags: e.tags, points });
+      this.addBuilding(e.tags, [points]);
     }
+    for (const { type, tags, members = [] } of elements) {
+      if (type !== 'relation' || !tags) continue;
+      const outer = members.filter((m) => m.type === 'way' && m.role === 'outer');
+      this.addBuilding(
+        tags,
+        outer.map((m) => lines.get(m.ref)).filter((p): p is Vec[] => p !== undefined),
+      );
+    }
+  }
+
+  /** 建物の線なら、外形を加える */
+  private addBuilding(tags: Record<string, string>, lines: Vec[][]): void {
+    if (!tags.building || tags.building === 'roof') return;
+    const ring = joinRing(lines);
+    if (ring.length >= 3) this.buildings.push(toBuilding(tags, ring));
   }
 }
 
@@ -153,6 +223,32 @@ function collectRoads(osm: OsmLines): { majors: SourceLine[]; minors: SourceLine
     } else if (MINOR_ROADS.has(tags.highway)) minors.push({ points, rank: 4, lanes: 1 });
   }
   return { majors, minors };
+}
+
+/** 首都高を加える（設定が無ければそのまま返す） */
+function withExpressway(
+  graph: Pick<MapProject, 'nodes' | 'edges'>,
+  osm: OsmLines,
+  config: AreaConfig,
+  frame: AreaFrame,
+): Pick<MapProject, 'nodes' | 'edges'> {
+  const { expressway } = config;
+  if (!expressway) return graph;
+  const toWorld = ([lat, lon]: Vec): Vec => projectGeoPoint(frame.geo, frame.rect, lat, lon);
+  const ways = new Map(
+    osm.ways.filter(({ tags }) => tags.highway?.startsWith('motorway')).map((w) => [w.id, w.points]),
+  );
+  const ramps = expressway.ramps.map((r) => ({ ...r, path: r.path.map(toWorld) }));
+  return addExpressway(graph, ways, { ...expressway, ramps }, frame.rect);
+}
+
+/** エッジの折れ線 */
+function edgeLines(graph: Pick<MapProject, 'nodes' | 'edges'>, edges: readonly MapEdge[]): Vec[][] {
+  const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
+  return edges.map((e): Vec[] => {
+    const [a, b] = [nodes.get(e.from), nodes.get(e.to)];
+    return [[a?.x ?? 0, a?.y ?? 0], ...e.controlPoints, [b?.x ?? 0, b?.y ?? 0]];
+  });
 }
 
 /** まとめた道路・線路を、import:map の入力形式にする */
@@ -229,32 +325,40 @@ export async function buildTerrainGrid(
   for (let k = 0; k < 2; k++) z = z.map((_, i) => average(i));
   const [maxLat, minLon] = unprojectGeoPoint(frame.geo, frame.rect, 0, 0);
   const [minLat, maxLon] = unprojectGeoPoint(frame.geo, frame.rect, frame.world.maxX, frame.world.maxY);
-  return { bounds: { minLat, maxLat, minLon, maxLon }, cols, rows, elevations: z.map((v) => Math.round(v * 100) / 100) };
+  return {
+    bounds: { minLat, maxLat, minLon, maxLon },
+    cols,
+    rows,
+    elevations: z.map((v) => Math.round(v * 100) / 100),
+  };
 }
 
-/** 点が多角形の中にあるか */
-function isInside([x, y]: Vec, polygon: readonly Vec[]): boolean {
-  let inside = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const [ax, ay] = polygon[i];
-    const [bx, by] = polygon[j];
-    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
-  }
-  return inside;
-}
-
-/** 公園・駅のブロックを決める */
-function buildFeatureRoles(osm: OsmLines, config: AreaConfig, frame: AreaFrame, rails: readonly Vec[][]): Record<string, string> {
+/** 公園・池・駅と、首都高の下の空き地のブロックを決める */
+function buildFeatureRoles(
+  osm: OsmLines,
+  config: AreaConfig,
+  frame: AreaFrame,
+  rails: readonly Vec[][],
+  decks: readonly Vec[][],
+): Record<string, string> {
   const roles: Record<string, string> = {};
   const paint = (role: string, test: (p: Vec) => boolean): void => {
     for (let by = 0; by < frame.world.maxY / PLACEMENT_BLOCK_METERS; by++) {
       for (let bx = 0; bx < frame.world.maxX / PLACEMENT_BLOCK_METERS; bx++) {
-        if (test([(bx + 0.5) * PLACEMENT_BLOCK_METERS, (by + 0.5) * PLACEMENT_BLOCK_METERS])) roles[`${bx},${by}`] = role;
+        if (test([(bx + 0.5) * PLACEMENT_BLOCK_METERS, (by + 0.5) * PLACEMENT_BLOCK_METERS]))
+          roles[`${bx},${by}`] = role;
       }
     }
   };
   for (const { tags, points } of osm.ways) {
     if (tags.leisure === 'park' && Math.abs(signedArea(points)) >= 600) paint('park', (p) => isInside(p, points));
+  }
+  // 建物や木が床版を突き抜けないようにする
+  const reach = config.expressway ? roadHalfWidth('R1_2L') + DECK_TILE_MARGIN : 0;
+  if (decks.length > 0) paint('plaza', (p) => decks.some((line) => lineDistance(p, line) < reach));
+  for (const { tags, points } of config.ponds ? osm.ways : []) {
+    if (tags.natural === 'water' && Math.abs(signedArea(points)) >= MIN_POND_AREA)
+      paint('water', (p) => isInside(p, points));
   }
   for (const { name, operator } of config.stations) {
     const site = findStation(osm, name, operator);
@@ -262,6 +366,27 @@ function buildFeatureRoles(osm: OsmLines, config: AreaConfig, frame: AreaFrame, 
     paint('station', (p) => Math.hypot(p[0] - site[0], p[1] - site[1]) < 32 && lineDistance(p, rail) < 14);
   }
   return roles;
+}
+
+/** 地区に入るチャンクのバイオームを決める（境界チャンクは最も近いプレイ可能チャンクに合わせる） */
+function buildDistrictBiomes(config: AreaConfig, frame: AreaFrame): Record<string, string> {
+  const districts = (config.districts ?? []).map(({ polygon, biome }) => ({
+    biome,
+    polygon: polygon.map(([lat, lon]) => projectGeoPoint(frame.geo, frame.rect, lat, lon)),
+  }));
+  const [playableX, playableY] = config.playable;
+  /** プレイ可能チャンクの中心の座標 */
+  const center = (c: number, playable: number): number =>
+    (Math.max(BORDER_CHUNKS, Math.min(BORDER_CHUNKS + playable - 1, c)) + 0.5) * CHUNK_METERS;
+  const biomes: Record<string, string> = {};
+  for (let cy = 0; cy < playableY + BORDER_CHUNKS * 2; cy++) {
+    for (let cx = 0; cx < playableX + BORDER_CHUNKS * 2; cx++) {
+      const at: Vec = [center(cx, playableX), center(cy, playableY)];
+      const district = districts.find((d) => isInside(at, d.polygon));
+      if (district) biomes[`${cx},${cy}`] = district.biome;
+    }
+  }
+  return biomes;
 }
 
 /** 線路に並ぶ駅の、始点からの割合で表した位置と長さ */
@@ -281,7 +406,9 @@ function buildRailStations(osm: OsmLines, config: AreaConfig, edge: MapEdge, lin
 
 /** 駅の位置（OSM の駅のノード） */
 function findStation(osm: OsmLines, name: string, operator: string): Vec {
-  const site = osm.nodes.find((n) => n.tags.railway === 'station' && n.tags.name === name && n.tags.operator === operator);
+  const site = osm.nodes.find(
+    (n) => n.tags.railway === 'station' && n.tags.name === name && n.tags.operator === operator,
+  );
   if (!site) throw new Error(`駅が見つかりません: ${name}`);
   return site.point;
 }
@@ -341,7 +468,8 @@ const round2 = (v: number): number => Math.round(v * 100) / 100;
 /** 線路沿いの運輸施設（駅・高架下）は倉庫ではないため、用途を不明として扱う */
 function dropRailsideUsage(buildings: readonly PlateauBuilding[], rails: readonly Vec[][]): PlateauBuilding[] {
   return buildings.map((b) => {
-    const isRailside = b.usage === TRANSPORT_USAGE && b.footprint.some((p) => rails.some((r) => lineDistance(p, r) < RAILSIDE_DISTANCE));
+    const isRailside =
+      b.usage === TRANSPORT_USAGE && b.footprint.some((p) => rails.some((r) => lineDistance(p, r) < RAILSIDE_DISTANCE));
     return isRailside ? { ...b, usage: undefined } : b;
   });
 }
@@ -375,7 +503,10 @@ function placeObjects(project: MapProject, rect: Bounds): MapObjectPlacement[] {
     const spots = narrow.map(({ a, b }) => {
       const [p, q] = [a as { x: number; y: number }, b as { x: number; y: number }];
       const len = Math.hypot(q.x - p.x, q.y - p.y);
-      return { x: Math.round((p.x + q.x) / 2 - ((q.y - p.y) / len) * 16), y: Math.round((p.y + q.y) / 2 + ((q.x - p.x) / len) * 16) };
+      return {
+        x: Math.round((p.x + q.x) / 2 - ((q.y - p.y) / len) * 16),
+        y: Math.round((p.y + q.y) / 2 + ((q.x - p.x) / len) * 16),
+      };
     });
     spots.sort((a, b) => Math.hypot(a.x - at[0], a.y - at[1]) - Math.hypot(b.x - at[0], b.y - at[1]));
     if (spots[0]) objects.push({ id: `area_${kind}`, kind, ...spots[0], z: 0, rotationRad: 0, heightMode: 'terrain' });
@@ -393,8 +524,65 @@ export interface AreaImportInput {
   biomes: BiomeDefinition[];
 }
 
+/** 大型ビルと鉄塔の区画を加え、そのタイルの用途の指定を消す（池は残す） */
+function withLandmarks(
+  project: MapProject,
+  buildings: readonly PlateauBuilding[],
+  config: AreaConfig,
+  frame: AreaFrame,
+): { project: MapProject; areas: Map<string, number> } {
+  const { landmarks } = config;
+  if (!landmarks) return { project, areas: new Map() };
+  // 面積の下限は実物の値なので、縮尺の 2 乗を掛ける
+  const { bounds } = config;
+  const metersPerLat = 111_132;
+  const scale = (frame.rect.maxY - frame.rect.minY) / ((bounds.maxLat - bounds.minLat) * metersPerLat);
+  const limits = { minHeight: landmarks.minHeight, minArea: landmarks.minArea * scale ** 2 };
+  const towers = (landmarks.towers ?? []).map((t) =>
+    buildTowerZone(project, { ...t, at: projectGeoPoint(frame.geo, frame.rect, ...t.at) }),
+  );
+  const isTower = (center: Vec): boolean => towers.some((t) => isInside(center, t.polygon));
+  const { zones, areas } = buildLandmarkZones(project, buildings, limits, isTower);
+  const added = [...zones, ...towers];
+  const isCovered = (key: string): boolean => {
+    const [x, y] = key.split(',').map((v) => (Number(v) + 0.5) * PLACEMENT_BLOCK_METERS);
+    return added.some((z) => isInside([x, y], z.polygon));
+  };
+  const tileRoles = Object.fromEntries(
+    Object.entries(project.tileRoles ?? {}).filter(([key, role]) => role === 'water' || !isCovered(key)),
+  );
+  return { project: { ...project, tileRoles, zoningAreas: [...project.zoningAreas, ...added] }, areas };
+}
+
+/** 地下鉄の出入口を加える（設定が無ければそのまま返す） */
+function withSubwayEntrances(
+  project: MapProject,
+  osm: OsmLines,
+  config: AreaConfig,
+  frame: AreaFrame,
+): { project: MapProject; subway?: { placed: number; skipped: number } } {
+  if (!config.subwayEntrances) return { project };
+  const pointsOf = (kind: string): NamedPoint[] =>
+    osm.nodes.filter(({ tags }) => tags.railway === kind).map((n) => ({ name: n.tags.name ?? '', at: n.point }));
+  const stations = pointsOf('station').filter((s) => s.name !== '');
+  const { objects, skipped } = placeSubwayEntrances(project, pointsOf('subway_entrance'), stations, frame.rect);
+  return {
+    project: { ...project, objects: [...(project.objects ?? []), ...objects] },
+    subway: { placed: objects.length, skipped },
+  };
+}
+
+/** 取り込みの報告 */
+export interface AreaImportReport extends PlateauZoningReport {
+  landmarks?: LandmarkReport;
+  /** 置いた地下鉄の出入口の数と、置ける場所が無かった数 */
+  subway?: { placed: number; skipped: number };
+}
+
 /** 設定と入力データから地域マップを作る */
-export async function importArea(input: AreaImportInput): Promise<{ project: MapProject; report: PlateauZoningReport }> {
+export async function importArea(
+  input: AreaImportInput,
+): Promise<{ project: MapProject; report: AreaImportReport }> {
   const { config } = input;
   const frame = createAreaFrame(config);
   const osm = new OsmLines(input.osm.elements, frame);
@@ -411,24 +599,30 @@ export async function importArea(input: AreaImportInput): Promise<{ project: Map
     elevationScale: config.elevationScale,
     geoArea: { bounds: config.bounds, playable: config.playable },
   });
-  const nodes = new Map(base.nodes.map((n) => [n.id, n]));
   const railOf = (id: string): AreaRailConfig | undefined => config.rails.find((r) => id.startsWith(`${r.id}_`));
   const edges = base.edges.map((source) => {
     // 曲線への当てはめは交差点の近くで膨らむため、間引き済みの折れ線（角は描画時に丸まる）を使う
     const controlPoints = source.geometryType === 'spline' ? (wayPoints.get(source.id) ?? []) : source.controlPoints;
     const e = { ...source, geometryType: 'line' as const, controlPoints };
     const rail = railOf(e.id);
-    return rail ? { ...e, roadProfile: rail.roadProfile, medianStyle: 'none' as const, viaductHeightMeters: rail.viaductHeightMeters } : e;
+    return rail
+      ? {
+          ...e,
+          roadProfile: rail.roadProfile,
+          medianStyle: 'none' as const,
+          viaductHeightMeters: rail.viaductHeightMeters,
+        }
+      : e;
   });
   const railEdges = edges.filter((e) => e.kind === 'rail');
-  const railLines = railEdges.map((e): Vec[] => {
-    const [a, b] = [nodes.get(e.from), nodes.get(e.to)];
-    return [[a?.x ?? 0, a?.y ?? 0], ...e.controlPoints, [b?.x ?? 0, b?.y ?? 0]];
-  });
-  const graph = railEdges.reduce<Pick<MapProject, 'nodes' | 'edges'>>(
+  const railLines = edgeLines(base, railEdges);
+  const streets = railEdges.reduce<Pick<MapProject, 'nodes' | 'edges'>>(
     (g, edge, i) => cutStations(g, edge.id, buildRailStations(osm, config, edge, railLines[i])),
     { nodes: base.nodes, edges },
   );
+  const graph = withExpressway(streets, osm, config, frame);
+  const elevated = graph.edges.filter((e) => e.kind === 'road' && e.elevationMode !== 'ground');
+  const decks = elevated.filter((e) => e.elevationMode === 'viaduct');
   const rivers = buildRiverGraph(osm, config, frame);
   const withRoads: MapProject = {
     ...base,
@@ -444,16 +638,37 @@ export async function importArea(input: AreaImportInput): Promise<{ project: Map
     },
     edges: [...graph.edges, ...rivers.edges],
     zoningAreas: [],
-    chunkBiomes: {},
-    tileRoles: buildFeatureRoles(osm, config, frame, railLines),
+    chunkBiomes: buildDistrictBiomes(config, frame),
+    tileRoles: buildFeatureRoles(osm, config, frame, railLines, edgeLines(graph, decks)),
   };
-  const { project, report } = applyPlateauZoning(withRoads, dropRailsideUsage(input.buildings, railLines), {
+  const buildings = config.osmBuildings ? fillMissingBuildings(input.buildings, osm.buildings) : input.buildings;
+  const { project: zoned, report } = applyPlateauZoning(withRoads, dropRailsideUsage(buildings, railLines), {
     hillElevation: config.hillElevation * config.elevationScale,
     hillBiome: config.hillBiome,
     lowlandBiome: config.lowlandBiome,
     streetscapes: config.streetscapes,
   });
-  return { project: { ...project, objects: placeObjects(project, frame.rect) }, report };
+  const { project, areas } = withLandmarks(zoned, buildings, config, frame);
+  // 街灯やアイテムは地上の道路だけを基準に置き、取付道路の上に掛かるものは除く
+  const ramps = elevated
+    .filter((e) => e.elevationMode === 'ramp')
+    .map((e) => ({ line: edgeLines(graph, [e])[0], half: roadHalfWidth(e.roadProfile) }));
+  const objects = placeObjects(
+    { ...project, edges: project.edges.filter((e) => !elevated.some((x) => x.id === e.id)) },
+    frame.rect,
+  );
+  const isClear = (o: MapObjectPlacement): boolean =>
+    ramps.every((r) => lineDistance([o.x, o.y], r.line) > r.half + OBJECT_RAMP_CLEARANCE);
+  const cleared = { ...project, objects: objects.filter(isClear) };
+  const { project: result, subway } = withSubwayEntrances(cleared, osm, config, frame);
+  return {
+    project: result,
+    report: {
+      ...report,
+      ...(config.landmarks && { landmarks: reportLandmarks(result, areas) }),
+      ...(subway && { subway }),
+    },
+  };
 }
 
 /** 道路の総延長 [m] */

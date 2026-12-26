@@ -76,6 +76,8 @@ export interface VehicleTrailerSpec {
 export interface VehicleSpec {
   category: VehicleCategory;
   name: string;
+  /** 乗車定員（運転者を含む。0 = 人が乗れない車両） */
+  seats: number;
   maxSpeed: number;
   aiMaxSpeed?: number;
   accel: number;
@@ -134,10 +136,16 @@ export interface VehicleSpec {
   openRider?: boolean;
   /** オープン車両の搭乗者立ち位置オフセット（車体中心からの前方・上方向距離 [m]） */
   riderOffset?: { forward: number; up: number };
+  /** オープン車両の搭乗者ポーズ（'bike' の場合はハンドルを両手で握る腕パーツを使用。省略時は立ち姿 'stand'） */
+  riderPose?: 'stand' | 'bike';
   /** 扉を持つか（false の場合は扉パネル描画・開閉モーションを省略する） */
   hasDoors?: boolean;
   /** 車道を走行する際に車道の一番左寄り（左側端）を通行する車両か */
   keepLeftEdge?: boolean;
+  /** 左右操作・旋回時に車体がバランスを取るように傾く最大バンク角 [rad]（バイク等の二輪車用） */
+  leanMaxRad?: number;
+  /** スポーン時に自動で NPC 運転者を乗車させる車両か（二輪バイク等） */
+  spawnWithNpcDriver?: boolean;
   /** 電動モーター等の静音車両としてガソリンエンジン音を鳴らさないか */
   silentEngine?: boolean;
 }

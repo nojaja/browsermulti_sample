@@ -1,5 +1,7 @@
 import { TileType } from '../../../../map/MapData';
 import { VEHICLES } from '../../constants';
+import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
+import { removePedestrian, seatNpcDriver } from '../../VehicleOccupants';
 import type {
   NpcPedestrian,
   INpcVehicleManager as NpcVehicleManager,
@@ -268,6 +270,8 @@ export class PedestrianWalkAndCarTheft {
     }
     targetCar.doorTimer = Math.max(targetCar.doorTimer, 0.6);
     const thiefRoutePoints = this.buildRandomGraphRouteFrom(targetCar.x, targetCar.y);
+    removePedestrian(this.pedestrians, ped);
+    seatNpcDriver(targetCar, ped);
     targetCar.driverId = ped.id;
     targetCar.isNpc = true;
     targetCar.aiDriver = {
@@ -289,7 +293,6 @@ export class PedestrianWalkAndCarTheft {
       thiefRoutePoints,
       thiefRouteIndex: 0,
     };
-    ped.alive = false;
   }
 
   /**
@@ -406,7 +409,7 @@ export class PedestrianWalkAndCarTheft {
       if (v.exploded || v.category === 'train' || VEHICLES[v.category].isLawEnforcement) continue;
       if (Math.hypot(v.vx, v.vy) > 18) continue;
       const d = Math.hypot(v.x - ped.x, v.y - ped.y);
-      if (d < bestDist) {
+      if (d < bestDist && !isOtherLevel(ped.z, v.z)) {
         bestDist = d;
         bestVeh = v;
       }

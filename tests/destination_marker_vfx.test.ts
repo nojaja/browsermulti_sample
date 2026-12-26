@@ -238,7 +238,7 @@ describe('DestinationMarkerVfx の初期構成', () => {
     const marker = new DestinationMarkerVfx();
     const l = layersOf(marker);
     expect(marker.group.visible).toBe(false);
-    expect(marker.group.children).toHaveLength(5);
+    expect(marker.group.children).toHaveLength(6);
     expect([l.glow.renderOrder, l.pillar.renderOrder, l.frame.renderOrder, l.points.renderOrder]).toEqual([
       10, 11, 12, 13,
     ]);
@@ -640,5 +640,35 @@ describe('DestinationMarkerVfx の解放', () => {
     const spies = targets.map((t) => vi.spyOn(t, 'dispose'));
     marker.dispose();
     for (const s of spies) expect(s).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('DestinationMarkerVfx の文字', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('文字を渡すと上に描き、同じ文字では描き直さず、null で消す', () => {
+    const canvas = installRecordingCanvas2d(HTMLCanvasElement.prototype);
+    const marker = new DestinationMarkerVfx();
+    const label = marker.group.children[5] as THREE.Sprite;
+    expect(label.visible).toBe(false);
+
+    marker.setLabel('3/12');
+    expect(label.visible).toBe(true);
+    expect(label.position.y).toBeGreaterThan(CHEVRON_Y);
+    const drawn = canvas.log.filter((op) => op.startsWith('fillText'));
+    expect(drawn).toEqual(['fillText(3/12,128,128)']);
+    const map = label.material.map;
+    marker.setLabel('3/12');
+    expect(label.material.map).toBe(map);
+
+    const dispose = vi.spyOn(map as THREE.Texture, 'dispose');
+    marker.setLabel('4/12');
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(label.material.map).not.toBe(map);
+    marker.setLabel(null);
+    expect(label.visible).toBe(false);
+    marker.dispose();
   });
 });

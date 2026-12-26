@@ -7,15 +7,7 @@ import { mountDayTimeSlider } from '../src/map/DayTimeSlider';
 import { createFalloffTexture } from '../src/map/FalloffTexture';
 import { buildParkTreeMesh, createTreeGeometry, createTreeTextureData } from '../src/map/ParkTreeMesh';
 import { createPreviewSeeThrough } from '../src/map/PreviewSeeThrough';
-import {
-  attachSeeThroughShader,
-  computeCutoutFade,
-  computeCutoutRadiusPx,
-  createSeeThroughUniforms,
-  detectCameraOcclusion,
-  shouldSeeThroughDiscard,
-  updateSeeThroughUniforms,
-} from '../src/map/SeeThroughShader';
+import { attachSeeThroughShader, createSeeThroughUniforms, detectCameraOcclusion } from '../src/map/SeeThroughShader';
 import { chainShaderInjection } from '../src/map/ShaderChain';
 import { compileShader, FRAGMENT_SOURCE, VERTEX_SOURCE } from './helpers/shaderHarness';
 
@@ -75,19 +67,6 @@ describe('時刻スライダーの見た目と操作', () => {
 });
 
 describe('透かし窓の差し込みと判定', () => {
-  it('抜き量は縁へ向かって smoothstep で下がる', () => {
-    expect(computeCutoutFade(0.35, 1)).toBe(1);
-    expect(computeCutoutFade(0.35 + 0.65 * 0.25, 1)).toBeCloseTo(1 - 0.15625, 9);
-    expect(computeCutoutFade(0.35 + 0.65 * 0.75, 0.5)).toBeCloseTo(0.5 * 0.15625, 9);
-    expect(computeCutoutFade(1, 1)).toBe(0);
-  });
-
-  it('頭と同じ深度・同じ高さの画素は抜かない', () => {
-    expect(shouldSeeThroughDiscard(0.4, 3, 0.5, 2)).toBe(true);
-    expect(shouldSeeThroughDiscard(0.5, 3, 0.5, 2)).toBe(false);
-    expect(shouldSeeThroughDiscard(0.4, 2, 0.5, 2)).toBe(false);
-  });
-
   it('common の後へ宣言を足し、common が無ければ先頭へ足す。2 回付けても差し込みは 1 回', () => {
     const material = new THREE.MeshBasicMaterial();
     const uniforms = createSeeThroughUniforms();
@@ -95,14 +74,14 @@ describe('透かし窓の差し込みと判定', () => {
     attachSeeThroughShader(material, uniforms);
     expect(material.customProgramCacheKey().match(/\|see-through/g)).toHaveLength(1);
     const shader = compileShader(material, VERTEX_SOURCE, FRAGMENT);
-    expect(shader.vertexShader.startsWith('#include <common>\n\nvarying float vSeeThroughWorldY;\n')).toBe(true);
+    expect(shader.vertexShader.startsWith('#include <common>\n\nvarying vec3 vSeeThroughWorld;\n')).toBe(true);
     expect(shader.vertexShader).toContain(`${PROJECT}\nvec4 seeThroughWorld = vec4(transformed, 1.0);`);
     expect(shader.fragmentShader.startsWith('#include <common>\n')).toBe(true);
-    expect(shader.fragmentShader.match(/varying float vSeeThroughWorldY;/g)).toHaveLength(1);
+    expect(shader.fragmentShader.match(/varying vec3 vSeeThroughWorld;/g)).toHaveLength(1);
     expect(shader.fragmentShader).toMatch(/discard;[\s}]*#include <dithering_fragment>\n$/);
     const bare = compileShader(material, `void main() {\n${PROJECT}\n}`, `void main() {\n${DITHER}\n}`);
-    expect(bare.vertexShader.startsWith('\nvarying float vSeeThroughWorldY;\nvoid main()')).toBe(true);
-    expect(bare.fragmentShader.indexOf('varying float vSeeThroughWorldY;')).toBeLessThan(
+    expect(bare.vertexShader.startsWith('\nvarying vec3 vSeeThroughWorld;\nvoid main()')).toBe(true);
+    expect(bare.fragmentShader.indexOf('varying vec3 vSeeThroughWorld;')).toBeLessThan(
       bare.fragmentShader.indexOf('void main()'),
     );
     expect(bare.fragmentShader).toContain('discard;');
@@ -127,22 +106,7 @@ describe('透かし窓の差し込みと判定', () => {
     const shader = compileShader(material, VERTEX_SOURCE, FRAGMENT);
     const next = createSeeThroughUniforms();
     attachSeeThroughShader(material, next);
-    expect(shader.uniforms.uPlayerDepth).toBe(next.uPlayerDepth);
-  });
-
-  it('半径は、画面の中心から外れた自機・傾いたカメラでも、画面上の 2 点の距離になる', () => {
-    const camera = new THREE.PerspectiveCamera(50, 2, 0.1, 200);
-    camera.position.set(3, 40, 12);
-    camera.lookAt(0, 0, 0);
-    camera.rotateZ(0.6);
-    camera.updateMatrixWorld(true);
-    const head = new THREE.Vector3(8, 2, -5);
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-    const a = head.clone().project(camera);
-    const b = head.clone().addScaledVector(right, 7).project(camera);
-    expect(b.y).toBeCloseTo(a.y, 9);
-    expect(Math.abs(a.x)).toBeGreaterThan(0.05);
-    expect(computeCutoutRadiusPx(camera, head, 800, 7)).toBeCloseTo((b.x - a.x) * 400, 6);
+    expect(shader.uniforms.uPlayerHead).toBe(next.uPlayerHead);
   });
 
   it('遮蔽はメッシュだけで判定し、カメラが自機のすぐ近くなら遮蔽なしとする', () => {
@@ -164,12 +128,6 @@ describe('透かし窓の差し込みと判定', () => {
     expect(detectCameraOcclusion(new THREE.Vector3(0, 0.3, 0), target, group)).toBe(false);
   });
 
-  it('描画解像度を uniform へ渡す', () => {
-    const u = createSeeThroughUniforms();
-    updateSeeThroughUniforms(u, { screenU: 0.2, screenV: 0.3, fragZ: 0.4, resW: 640, resH: 360, occluded: false }, 0.1);
-    expect(u.uResolution.value.toArray()).toEqual([640, 360]);
-  });
-
   it('プレビューは最初のフレームで遮蔽を調べ、次の 0.1 秒までは結果を使い回す', () => {
     const preview = createPreviewSeeThrough();
     const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
@@ -182,14 +140,13 @@ describe('透かし窓の差し込みと判定', () => {
     covered.updateMatrixWorld(true);
     const open = new THREE.Group();
     const target = { x: 0, y: 0, z: 0 };
-    const res = { w: 100, h: 100 };
     const factor = preview.uniforms.uOccludedFactor;
-    preview.update(camera, covered, target, res, 0);
+    preview.update(camera, covered, target, 0);
     expect(factor.value).toBe(0);
-    preview.update(camera, open, target, res, 0.04);
+    preview.update(camera, open, target, 0.04);
     const kept = factor.value;
     expect(kept).toBeGreaterThan(0);
-    preview.update(camera, open, target, res, 0.07);
+    preview.update(camera, open, target, 0.07);
     expect(factor.value).toBeLessThan(kept);
   });
 });

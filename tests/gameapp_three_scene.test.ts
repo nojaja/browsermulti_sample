@@ -279,7 +279,7 @@ interface SceneAccess {
   sunLight: THREE.DirectionalLight | null;
   spriteRenderer: Record<string, ReturnType<typeof vi.fn>> & { group: THREE.Group; args: unknown[] };
   worldHudRenderer: { group: THREE.Group } | null;
-  destinationMarkerVfx: { group: THREE.Group } | null;
+  destinationMarkers: Record<'main' | 'pickup', { group: THREE.Group }> | null;
   knockableRenderer: { group: THREE.Group } | null;
   knockables: unknown;
   chunkRenderer: InstanceType<typeof ChunkRenderer> | null;
@@ -291,7 +291,7 @@ interface SceneAccess {
   searchlight: unknown;
   cameraCtrl: InstanceType<typeof CameraController> | null;
   signalLights: unknown;
-  lastShownMissionId: string | null;
+  shownMarkerKeys: Record<'main' | 'pickup', string | null>;
   dayLook: { tuning: Record<string, number> };
   dominantTod: string;
   worldLightTime: number;
@@ -394,7 +394,8 @@ describe('GameApp.initThreeScene（旧タイル描画）', () => {
     expect(scene.children).toContain(app.chunkRenderer!.group);
     expect(scene.children).toContain(app.spriteRenderer.group);
     expect(scene.children).toContain(app.worldHudRenderer!.group);
-    expect(scene.children).toContain(app.destinationMarkerVfx!.group);
+    expect(scene.children).toContain(app.destinationMarkers!.main.group);
+    expect(scene.children).toContain(app.destinationMarkers!.pickup.group);
     expect(app.vehicleLightPools).toBeInstanceOf(VehicleLightPoolRenderer);
     expect(app.searchlight).toBeInstanceOf(SearchlightRenderer);
     expect(scene.children).toContain((app.vehicleLightPools as { group: THREE.Group }).group);
@@ -403,7 +404,7 @@ describe('GameApp.initThreeScene（旧タイル描画）', () => {
     expect(app.cameraCtrl!.camera.aspect).toBeCloseTo(window.innerWidth / window.innerHeight);
     // 基礎ズームは隠しモードのタッチ端末だけ
     expect(baseZoom).not.toHaveBeenCalled();
-    expect(app.lastShownMissionId).toBeNull();
+    expect(app.shownMarkerKeys).toEqual({ main: null, pickup: null });
     expect(app.worldLightTime).toBe(0);
     // ホストは群衆の波を作る（low は機能が無効）
     expect(world.crowdWaveEnabled).toBe(false);
@@ -479,10 +480,10 @@ describe('GameApp.initThreeScene（旧タイル描画）', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     app.initThreeScene(world);
     expect(fakes.markerDispose).toBe(0);
-    app.lastShownMissionId = 'm1';
+    app.shownMarkerKeys.main = 'm1:0:0';
     app.initThreeScene(world);
-    expect(fakes.markerDispose).toBe(1);
-    expect(app.lastShownMissionId).toBeNull();
+    expect(fakes.markerDispose).toBe(2);
+    expect(app.shownMarkerKeys).toEqual({ main: null, pickup: null });
   });
 });
 
@@ -514,7 +515,8 @@ describe('GameApp.initThreeScene（v3 マップ）', () => {
       group,
       app.spriteRenderer.group,
       app.worldHudRenderer!.group,
-      app.destinationMarkerVfx!.group,
+      app.destinationMarkers!.main.group,
+      app.destinationMarkers!.pickup.group,
     ]) {
       expect(scene.children).toContain(child);
     }

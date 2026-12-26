@@ -119,6 +119,7 @@ export class VehiclePool {
   release(vehicle: VehicleActor): void {
     const key = getVehicleClassKey(vehicle.category);
     vehicle.driverId = null;
+    vehicle.clearOccupants();
     vehicle.aiDriver = undefined;
     this.buckets[key].push(vehicle);
   }

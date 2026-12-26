@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type LaneNetwork, type LanePath, lanePointAt } from '../src/domain/road/laneNetwork';
-import { LaneDriver, snapToLane } from '../src/game-app/game/npc/LaneDriving';
+import {
+  computeLeftEdgeOffset,
+  LaneDriver,
+  offsetPointToLeftEdge,
+  snapToLane,
+} from '../src/game-app/game/npc/LaneDriving';
 import type { VehicleActor } from '../src/game-app/game/WorldState';
 import {
   carAt,
@@ -341,5 +346,133 @@ describe('LaneDriver.trackBlocked: 接続路の上で無人の車に塞がれた
     const v = vanAt(ctx.world, 0, 0, STRAIGHT_FROM_LANE0);
     ctx.driver.trackBlocked(v, 0, { gap: 1, speed: 0, unmanned: true }, DT);
     expect(aiOf(v).laneFallbackTimer).toBe(4);
+  });
+});
+
+describe('左側端を走る車両の位置', () => {
+  it('進行方向の左へずらし、ずらす量が無ければ元の点をそのまま返す', () => {
+    const pt = { x: 100, y: 50, heading: 0.6 };
+    const moved = offsetPointToLeftEdge(pt, 2);
+    expect(moved.x).toBeCloseTo(100 + Math.sin(0.6) * 2, 9);
+    expect(moved.y).toBeCloseTo(50 - Math.cos(0.6) * 2, 9);
+    expect(moved.heading).toBe(0.6);
+    expect(offsetPointToLeftEdge(pt, 0)).toBe(pt);
+  });
+
+  it('普通の車と車種の分からない車は、車線の中心を走る', () => {
+    expect([computeLeftEdgeOffset(), computeLeftEdgeOffset('taxi'), computeLeftEdgeOffset('bus')]).toEqual([0, 0, 0]);
+  });
+});
+
+describe('LaneDriver: 長い車両と、つながった車両', () => {
+  const ctx = setup();
+
+  beforeEach(() => {
+    ctx.world.vehicles.clear();
+    ctx.world.laneClosures.clear();
+    ctx.driver.setSortedVehicles(null);
+  });
+
+  /**
+   * 止まったバス（全長 10.6m）を置く
+   * @param x X 座標
+   * @param y Y 座標
+   * @param angle 向き [rad]
+   * @returns バス
+   */
+  function busAt(x: number, y: number, angle = 0): VehicleActor {
+    const bus = vanAt(ctx.world, x, y);
+    bus.category = 'bus';
+    bus.angle = angle;
+    return bus;
+  }
+
+  it('車線変更先の空きは、バスの前後の端まで見て決める', () => {
+    // 普通の車の 8m 後ろ・10m 前に、半長の差 5.3 - 2.3 = 3m を足した範囲
+    const blocks = [52.9, 53.1, 76.9, 77.1].map((x) => ctx.driver.isVehicleBlockingLane(ctx.lane, 64, busAt(x, 0)));
+    expect(blocks).toEqual([false, true, true, false]);
+    // 車線から 2m 以上離れたバスは、長くても塞いでいない
+    expect(ctx.driver.isVehicleBlockingLane(ctx.lane, 64, busAt(64, 3))).toBe(false);
+  });
+
+  it('範囲のすぐ外にいるバスも、車体の端が範囲に入るなら調べる', () => {
+    const clear = [28, 31].map((distance) => {
+      ctx.world.vehicles.clear();
+      const me = vanAt(ctx.world, 64, -distance);
+      busAt(64, 0);
+      return ctx.driver.isLaneClear(me, ctx.lane);
+    });
+    expect(clear).toEqual([false, true]);
+    const gaps = [30, 32].map((distance) => {
+      ctx.world.vehicles.clear();
+      const me = vanAt(ctx.world, 40, 0, 'T');
+      busAt(40 + distance, 0);
+      return ctx.driver.findMovingVehicleAhead(me, ctx.net, ctx.lane, 40)?.gap ?? null;
+    });
+    expect(gaps).toEqual([expect.closeTo(30 - 2.5 - 5.3, 9), null]);
+  });
+
+  it('斜めに止まったバスは、中心が車線の外でも、車線に掛かった端までの車間を測る', () => {
+    // 端から 2m 内側（中心から 3.3m）の点で調べる
+    const reach = 3.3 * Math.SQRT1_2;
+    const front = busAt(80, -3, Math.PI / 4);
+    expect(ctx.driver.measureAheadGap(front, ctx.lane, undefined, 40, 2.5)).toBeCloseTo(80 + reach - 40 - 4.5, 9);
+    const rear = busAt(80, -3, -Math.PI / 4);
+    expect(ctx.driver.measureAheadGap(rear, ctx.lane, undefined, 40, 2.5)).toBeCloseTo(80 - reach - 40 - 4.5, 9);
+    // 短い車は中心だけで調べる
+    const van = vanAt(ctx.world, 80, -3);
+    van.angle = Math.PI / 4;
+    expect(ctx.driver.measureAheadGap(van, ctx.lane, undefined, 40, 2.5)).toBe(Infinity);
+  });
+
+  it('自分とつながったトレーラ・トラクタは、前の車にも、車線変更先を塞ぐ車にもしない', () => {
+    const me = vanAt(ctx.world, 60, 0, 'T');
+    const other = vanAt(ctx.world, 68, 0);
+    /**
+     * 前の車を見つけたか・移る先が空いているか
+     * @returns [前の車がいるか, 空いているか]
+     */
+    const seen = () => [
+      ctx.driver.findMovingVehicleAhead(me, ctx.net, ctx.lane, 60) !== null,
+      ctx.driver.isLaneClear(me, ctx.lane),
+    ];
+    expect(seen()).toEqual([true, false]);
+    me.attachedTrailerId = other.id;
+    expect(seen()).toEqual([false, true]);
+    me.attachedTrailerId = null;
+    me.towingTractorId = other.id;
+    expect(seen()).toEqual([false, true]);
+  });
+
+  it('トレーラは、引いているトラクタに運転者がいなければ無人とする', () => {
+    const me = vanAt(ctx.world, 40, 0, 'T');
+    const tractor = vanAt(ctx.world, 100, 60);
+    const trailer = vanAt(ctx.world, 60, 0);
+    /**
+     * 前の車が無人か
+     * @returns 無人なら true
+     */
+    const unmanned = () => ctx.driver.findMovingVehicleAhead(me, ctx.net, ctx.lane, 40)?.unmanned;
+    trailer.driverId = null;
+    expect(unmanned()).toBe(true);
+    trailer.towingTractorId = tractor.id;
+    tractor.driverId = 'someone';
+    expect(unmanned()).toBe(false);
+    tractor.driverId = null;
+    expect(unmanned()).toBe(true);
+    trailer.towingTractorId = 'missing';
+    expect(unmanned()).toBe(true);
+    trailer.driverId = 'someone';
+    expect(unmanned()).toBe(false);
+  });
+
+  it('いちばん近い車を前の車とし、壊れた車は飛ばす', () => {
+    const me = vanAt(ctx.world, 40, 0, 'T');
+    const [near, middle, far] = [50, 55, 60].map((x) => vanAt(ctx.world, x, 0));
+    [near, middle, far].forEach((v, i) => (v.vx = i + 1));
+    near.exploded = true;
+    expect(ctx.driver.findMovingVehicleAhead(me, ctx.net, ctx.lane, 40)).toMatchObject({ gap: 10, speed: 2 });
+    ctx.driver.setSortedVehicles([me, near, middle, far]);
+    expect(ctx.driver.findMovingVehicleAhead(me, ctx.net, ctx.lane, 40)).toMatchObject({ gap: 10, speed: 2 });
   });
 });

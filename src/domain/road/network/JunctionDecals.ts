@@ -4,6 +4,7 @@
 import type { MapEdge, MapNode } from '../../schema/mapSchema';
 import { type Vec2, pointAtDistance, polylineLength } from '../centerline';
 import { emitDecalMesh } from '../roadDecals';
+import { isOneway } from '../roadLanes';
 import { type LayoutArm, type LayoutEdge, type LayoutNode } from '../roadLayout';
 import { projectCenterlineZ } from './CenterlineProfile';
 import { isStraightCrossing } from './JunctionLevel';
@@ -22,7 +23,7 @@ function alongArm(arm: LayoutArm, d: number): { p: Vec2; angle: number; n: Vec2 
 }
 
 /**
- * 停止線デカール 1 本を生成する（1車線道路の入り口側は null、出口側は道路中央に配置）
+ * 停止線デカール 1 本を生成する（一方通行の道路の入り口側は null、出口側は道路中央に配置）
  * @param arm 枝
  * @param d ノードからの弧長
  * @param nodeId 交差点ノード ID
@@ -38,11 +39,11 @@ function stopLineAt(
   jz: (p: Vec2) => number,
 ): Decal | null {
   const at = alongArm(arm, d);
-  if (edge?.roadProfile === 'R1_1L') {
+  if (edge && isOneway(edge)) {
     const dirFrom = edge.onewayDirection === 'backward' ? edge.to : edge.from;
-    // 1車線道路の入り口側（交差点からの流出側）は停止線を描画しない
+    // 一方通行の道路の入り口側（交差点からの流出側）は停止線を描画しない
     if (dirFrom === nodeId) return null;
-    // 1車線道路の出口側（交差点への流入側）は道路真ん中に停止線を描画する
+    // 一方通行の道路の出口側（交差点への流入側）は道路真ん中に停止線を描画する
     return { kind: 'stop_line', x: at.p[0], y: at.p[1], z: jz(at.p), angle: at.angle, width: arm.halfWidth * 1.5 };
   }
   const off = arm.halfWidth * 0.48;
@@ -162,6 +163,33 @@ function scrambleDecals(ln: LayoutNode, node: MapNode, jz: (p: Vec2) => number):
     decal: { kind: 'scramble_crosswalk', x: node.x, y: node.y, z, angle: ln.arms[0].angle + turn, width },
     surfaceAt: jz,
   }));
+}
+
+/**
+ * 平らな路面の高さ
+ * @returns 常に 0
+ */
+const flatZ = (): number => 0;
+
+/**
+ * 地上の交差点の横断歩道の配置（描画と同じ位置・向き・幅。高さは 0）。
+ * 車線網のように平面の配置だけが要るときに、道路全体の形状を作らずに求める。
+ * @param ln レイアウトノード
+ * @param node ノード
+ * @param layoutEdges レイアウトエッジ
+ * @param edgeMap エッジ辞書（地上の道路だけ）
+ * @returns 横断歩道・スクランブルの配置
+ */
+export function planGroundCrosswalks(
+  ln: LayoutNode,
+  node: MapNode,
+  layoutEdges: Map<string, LayoutEdge>,
+  edgeMap: Map<string, MapEdge>,
+): Decal[] {
+  const scramble = node.override === 'scramble' ? scrambleDecals(ln, node, flatZ) : [];
+  return [...scramble, ...junctionDecals(ln, node, layoutEdges, edgeMap, flatZ, new Map())]
+    .map((entry) => entry.decal)
+    .filter((decal) => decal.kind !== 'stop_line');
 }
 
 /**

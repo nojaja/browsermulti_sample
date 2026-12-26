@@ -15,7 +15,7 @@ import { TILE_SURFACE_OFFSET, smoothGreenColor, smoothPlazaColor, terrainMeshHei
  * @param gy グローバルブロック Y
  * @returns 地表種別
  */
-function sampleSurfaceGrid(grid: SurfaceKind[][], gx: number, gy: number): SurfaceKind {
+export function sampleSurfaceGrid(grid: SurfaceKind[][], gx: number, gy: number): SurfaceKind {
   const y = Math.max(0, Math.min(grid.length - 1, gy));
   const row = grid[y];
   return row[Math.max(0, Math.min(row.length - 1, gx))];

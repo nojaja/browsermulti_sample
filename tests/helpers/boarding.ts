@@ -11,6 +11,22 @@ import {
 import type { VehicleActor } from '../../src/game-app/game/VehicleActor';
 import type { SteppableWorld } from './policeDismount';
 
+/** repeatWhile の既定の上限回数（1/60 秒刻みで 20 秒） */
+const REPEAT_LIMIT = 1200;
+
+/**
+ * 条件が続く間だけ処理を繰り返す。いつまでも終わらなければ、待ち続けずに失敗させる。
+ * @param keep 続ける条件
+ * @param step 1 回分の処理
+ * @param limit 上限の回数
+ */
+export function repeatWhile(keep: () => boolean, step: () => void, limit = REPEAT_LIMIT): void {
+  for (let n = 0; keep(); n++) {
+    if (n >= limit) throw new Error(`${limit} 回繰り返しても終わらない`);
+    step();
+  }
+}
+
 /**
  * 条件が成り立つまでワールドを 1/60 秒ずつ進める。
  * @param world 進めるワールド

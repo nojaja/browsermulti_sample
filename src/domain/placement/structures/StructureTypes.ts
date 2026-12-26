@@ -5,6 +5,8 @@ import type { GridCell } from '../../math/gridClusters';
 import type { StationStructure } from '../../rail/stationStructure';
 import type { RetainingWallDescriptor, Streetscape } from '../../schema/mapSchema';
 import type { RiverStrip } from '../../water/riverSurface';
+import type { GroundCell } from '../dualGridGround';
+import type { ForestCrown } from '../forestCanopy';
 import type { ParkingLotDescriptor } from '../parkingLots';
 import type { ParkTreePlacement } from '../parkTrees';
 import type { ExposedWall } from './StationPieces';
@@ -91,10 +93,14 @@ export interface ProceduralBuildingDescriptor {
   footprintPolygon?: Array<[number, number]>;
   /** 歩道に隣接したビルの中層階袖看板 */
   projectingSigns?: ProjectingSignDescriptor[];
+  /** 夜に袖看板をネオンのように明るく光らせるか（繁華街の街並み `nightlife`） */
+  neonSigns?: boolean;
   /** 線路の下にあり、屋上に設備を置けない建物（高架下のコンコース。rail_station §4） */
   underDeck?: boolean;
   /** 屋上の縁を付ける壁（省略時は、構成矩形ごとのすべての辺。rail_station §4） */
   roofEdges?: ExposedWall[];
+  /** 格子にそろえない建物の向き [rad]。屋上設備もこの向きに並べる（roppongi_plateau_map §6.2） */
+  rotationRad?: number;
   /** 窓のない側面の外向きの法線（側面にも窓を持つ型では省略。building_variety §5） */
   blindSides?: Array<[number, number]>;
 }
@@ -121,6 +127,33 @@ export interface ParkPadDescriptor {
   zNE?: number;
   zSW?: number;
   zSE?: number;
+}
+
+/** 地表の種別が混ざるセルの地面（形と塗り分けは描画時に決める。env_water_grass_and_emergency_vfx_spec §3.5） */
+export interface GroundEdgePadDescriptor extends Omit<ParkPadDescriptor, 'colorHex'>, GroundCell {
+  parkColorHex: number;
+  plazaColorHex: number;
+}
+
+/** 岸のレンガの縁の 1 区間（同 §3.6） */
+export interface BrickCurbDescriptor {
+  /** セルの中心 */
+  cx: number;
+  cy: number;
+  /** 岸線の両端 */
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** 両端での、水の側を向く単位ベクトル */
+  n0: [number, number];
+  n1: [number, number];
+  /** 両端の地形の高さ */
+  z0: number;
+  z1: number;
+  /** 両端の、レンガの個数で数えた位置 */
+  u0: number;
+  u1: number;
 }
 
 /** 水域と緑地をカーブでなだらかに接続する岸辺スロープ記述子 */
@@ -161,14 +194,38 @@ export interface ProceduralEnvironmentResult {
   waterPads: ParkPadDescriptor[];
   waterShoreCurves: WaterShoreCurveDescriptor[];
   dualWaterCells: DualWaterCellDescriptor[];
+  /** 種別が混ざるセルの地面 */
+  groundEdgePads?: GroundEdgePadDescriptor[];
+  /** 広場に面する岸のレンガの縁 */
+  brickCurbs?: BrickCurbDescriptor[];
   /** 河川エッジの水面の帯（river_and_bridge §4） */
   riverStrips: RiverStrip[];
   grassClumps: GrassClumpPlacement[];
   /** 公園の木（visual_update_daytime_tokyo_spec §7.2） */
   parkTrees: ParkTreePlacement[];
+  /** 森の樹冠（`spec.forestParks` のマップだけ。同 §7.2.2） */
+  forestCrowns?: ForestCrown[];
   retainingWalls: RetainingWallDescriptor[];
   /** 駅のホーム・上屋・駅舎（駅の線があるマップだけ。rail_station §3） */
   stations?: StationStructure;
+  /** 鉄塔（鉄塔の区画があるマップだけ。roppongi_plateau_map §6.2） */
+  latticeTowers?: LatticeTowerDescriptor[];
+}
+
+/** 4 本脚の鉄塔 */
+export interface LatticeTowerDescriptor {
+  /** 中心のあるチャンク */
+  cx: number;
+  cy: number;
+  x: number;
+  y: number;
+  /** 底面の一辺 [m] */
+  size: number;
+  height: number;
+  /** 底面の範囲の最低標高（脚を地面に埋める） */
+  minZ: number;
+  baseZ: number;
+  rotationRad: number;
 }
 
 export type ZoneRole = 'office' | 'commercial' | 'residential' | 'industrial' | 'park' | 'plaza' | 'water' | 'station';
@@ -186,9 +243,13 @@ export interface ChunkGridContext {
   zoneIds: string[];
   /** 区域の街並み（building_variety §1） */
   streetscapes: Array<Streetscape | undefined>;
+  /** 結合の密度（区画で省略していれば undefined） */
+  mergeDensities: Array<number | undefined>;
   heightMults: Float32Array;
   facings: Float32Array;
   surfaceKinds: SurfaceKind[];
+  /** チャンク内の建物に関わり得る道路の線分（全体の並び順のまま） */
+  roadSegments: readonly RoadSegmentRef[];
 }
 
 export type Vec2 = [number, number];
@@ -237,6 +298,23 @@ export interface StationPlan {
   structure: StationStructure;
 }
 
+/** チャンク 1 つ分の目印の建物 */
+export interface LandmarkChunk {
+  /** 敷地のタイル（チャンク内の座標） */
+  cells: GridCell[];
+  buildings: ProceduralBuildingDescriptor[];
+  towers: LatticeTowerDescriptor[];
+}
+
+/** マップ全体の目印の建物 */
+export interface LandmarkPlan {
+  chunks: Map<string, LandmarkChunk>;
+  /** 建てた区画の ID と、建物の範囲の面積 [m²]・四隅 */
+  built: Array<{ id: string; footprint: number; outline: Array<[number, number]> }>;
+  /** 敷地が狭くて建てられなかった区画の ID */
+  unbuilt: string[];
+}
+
 export interface EnvOutputAccumulator extends ProceduralEnvironmentResult {
   includeVisualDetails: boolean;
   skipBuildings?: boolean;
@@ -246,4 +324,6 @@ export interface EnvOutputAccumulator extends ProceduralEnvironmentResult {
   surfaceGrid: SurfaceKind[][] | null;
   /** マップ全体の駅（駅の線があるマップだけ。生成が終わったら消す） */
   stationPlan?: StationPlan;
+  /** マップ全体の目印の建物（密度 1 の区画があるマップだけ。生成が終わったら消す） */
+  landmarkPlan?: LandmarkPlan;
 }

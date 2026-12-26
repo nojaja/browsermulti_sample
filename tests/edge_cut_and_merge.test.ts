@@ -26,6 +26,58 @@ function merged(edges: MapEdge[], nodes: MapNode[] = NODES): MapEdge | undefined
 
 describe('線の結合', () => {
   it.each([
+    { roadProfile: 'R1_2L' },
+    { elevationMode: 'viaduct' },
+    { viaductHeightMeters: 9 },
+    { customHeightMeters: 3 },
+    { riverWidthMeters: 12 },
+    { stationName: '駅' },
+    { stationForm: 'elevated' },
+    { medianStyle: undefined },
+    { sidewalkLeft: false },
+    { sidewalkRight: false },
+  ] as Array<Partial<MapEdge>>)('%o が違えば設定の違う組とし、長い方の設定を引き継ぐ', (patch) => {
+    const [p, q] = [gedge('p', 'A', 'M'), { ...gedge('q', 'M', 'B'), ...patch }];
+    expect(findMergePair([p, q], 'M')).toEqual({ edges: [p, q], differs: true });
+    // A–M は 100m、M–B は 100m なので、同じ長さでは先にある線、B を遠ざければ後の線
+    expect(merged([p, q])?.id).toBe('p');
+    expect(merged([p, q], [A, M, gnode('B', 190, 60)])).toMatchObject({ id: 'q', from: 'A', to: 'B', ...patch });
+  });
+
+  it('種類が違う線・輪になる線は、理由を付けて組を返す', () => {
+    const p = gedge('p', 'A', 'M');
+    const rail = gedge('q', 'M', 'B', { kind: 'rail' });
+    expect(findMergePair([p, rail], 'M')).toEqual({ edges: [p, rail], block: 'kind', differs: false });
+    const back = gedge('q', 'M', 'A');
+    expect(findMergePair([p, back], 'M')).toEqual({ edges: [p, back], block: 'loop', differs: false });
+  });
+
+  it('端のノードが無い線は、設定が違っていても結合しない', () => {
+    const edges = [gedge('p', 'A', 'M'), gedge('q', 'M', 'B', { stationName: '駅' })];
+    expect(mergeEdgesAtNode({ nodes: [A, M], edges }, 'M')).toBeNull();
+    expect(mergeEdgesAtNode({ nodes: [M, B], edges }, 'M')).toBeNull();
+    expect(mergeEdgesAtNode({ nodes: [A, B], edges }, 'M')).toBeNull();
+  });
+
+  it('原点から離れた曲線も、分けてから結合すると制御点が 1 つに戻る', () => {
+    const [start, end] = [gnode('A', 500, 300), gnode('B', 700, 380)];
+    const edge = gedge('e', 'A', 'B', { geometryType: 'spline', controlPoints: [[580, 460]] });
+    const point = nearestPointOnEdge(edge, start, end, [560, 360]).point;
+    const split = splitEdgeAtPoint({ nodes: [start, end], edges: [edge] }, 'e', point, 'M');
+    expect(merged(split!.edges, split!.nodes)?.controlPoints).toEqual([
+      [expect.closeTo(580, 1), expect.closeTo(460, 1)],
+    ]);
+  });
+
+  it('制御点と接続点がほぼ同じ所にある曲線は、1 点にまとめない', () => {
+    // 接続点が後の線の制御点と重なる（比が 1 になり、分ける前の点を求められない）
+    const edges = [
+      gedge('p', 'A', 'M', { geometryType: 'spline', controlPoints: [[50, 40]] }),
+      gedge('q', 'M', 'B', { geometryType: 'spline', controlPoints: [[100, 0]] }),
+    ];
+    expect(merged(edges)?.controlPoints.length).toBeGreaterThan(1);
+  });
+  it.each([
     ['まっすぐな線', 'line', []],
     [
       '折れ線',

@@ -10,6 +10,7 @@
   },
   "spec": {
     "name": "ハチロク",
+    "seats": 4,
     "maxSpeed": 42,
     "accel": 32,
     "turnRate": 3.5,

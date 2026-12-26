@@ -44,6 +44,14 @@ describe('床版の上を横切る壁高欄の範囲', () => {
     expect(visibleBarrierSpans([-1, -3], [-1, 3], [deck])).toEqual([[0, 1]]);
     expect(visibleBarrierSpans([101, -3], [101, 3], [deck])).toEqual([[0, 1]]);
   });
+
+  it('床版の中心線から離れていても、幅の中にある壁は残さない。遠くの床版は近くの床版の判定に影響しない', () => {
+    for (const y of [3.9, -3.9]) expect(visibleBarrierSpans([10, y], [90, y], [deck])).toEqual([]);
+    const upright = { pts: deck.pts.map(([x, y]): Vec2 => [y + 200, x]), halfWidth: 4 };
+    for (const x of [203.9, 196.1]) expect(visibleBarrierSpans([x, 10], [x, 90], [deck, upright])).toEqual([]);
+    expect(visibleBarrierSpans([10, 3.9], [90, 3.9], [upright, deck])).toEqual([]);
+    expect(visibleBarrierSpans([10, 30], [90, 30], [upright, deck])).toEqual([[0, 1]]);
+  });
 });
 
 describe('高架の線路の分岐', () => {

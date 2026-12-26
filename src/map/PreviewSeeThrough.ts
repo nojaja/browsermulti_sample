@@ -1,8 +1,8 @@
 import * as THREE from 'three';
+import { applySeeThroughToActors } from './ActorSeeThrough';
 import {
   applySeeThroughToGroup,
-  computeCutoutRadiusPx,
-  computePlayerScreenState,
+  computeSeeThroughView,
   createSeeThroughUniforms,
   detectCameraOcclusion,
   type SeeThroughUniforms,
@@ -33,14 +33,10 @@ export interface PreviewSeeThrough {
   readonly uniforms: SeeThroughUniforms;
   /** ワールドの全メッシュへ透かしシェーダを付ける（シーンを組み直すたびに呼ぶ） */
   attach(group: THREE.Object3D): void;
+  /** 動く物（車・人物・エフェクト）へ透かしシェーダを付ける（増えるので描画の直前に毎回呼ぶ） */
+  attachActors(group: THREE.Object3D): void;
   /** 毎フレームの更新 */
-  update(
-    camera: THREE.Camera,
-    group: THREE.Object3D,
-    target: PreviewTarget,
-    res: { w: number; h: number },
-    dt: number,
-  ): void;
+  update(camera: THREE.Camera, group: THREE.Object3D, target: PreviewTarget, dt: number): void;
   /** 透かしをすぐに消す（自由俯瞰のカメラ。次の update で遮蔽を調べ直す） */
   disable(): void;
 }
@@ -65,33 +61,32 @@ export function createPreviewSeeThrough(): PreviewSeeThrough {
       applySeeThroughToGroup(group, uniforms);
     },
     /**
+     * 動く物へ透かしシェーダを付ける
+     * @param group 車・人物・エフェクトのグループ
+     */
+    attachActors(group) {
+      applySeeThroughToActors(group, uniforms);
+    },
+    /**
      * 毎フレームの更新（遮蔽判定は 0.1 秒ごと）
      * @param camera 描画カメラ
      * @param group ワールド
      * @param target 自機の位置
-     * @param res 描画バッファの大きさ
-     * @param res.w 幅 [px]
-     * @param res.h 高さ [px]
      * @param dt 経過時間 [秒]
      */
-    update(camera, group, target, res, dt) {
+    update(camera, group, target, dt) {
       head.set(target.x, target.z + PREVIEW_HEAD_HEIGHT, target.y);
       timer -= dt;
       if (timer <= 0) {
         timer = OCCLUSION_CHECK_INTERVAL_SEC;
         occluded = detectCameraOcclusion(camPos.setFromMatrixPosition(camera.matrixWorld), head, group);
       }
-      const { screenU, screenV, fragZ } = computePlayerScreenState(camera, head);
-      const radiusPx = computeCutoutRadiusPx(camera, head, res.w);
-      updateSeeThroughUniforms(
-        uniforms,
-        { screenU, screenV, fragZ, resW: res.w, resH: res.h, radiusPx, occluded, headWorldY: head.y },
-        dt,
-      );
+      updateSeeThroughUniforms(uniforms, { ...computeSeeThroughView(camera, head), occluded }, dt);
     },
     /** 透かしをすぐに消す */
     disable() {
       uniforms.uOccludedFactor.value = 0;
+      uniforms.uNearCutMeters.value = 0;
       timer = 0;
     },
   };

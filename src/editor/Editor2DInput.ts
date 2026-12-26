@@ -21,6 +21,8 @@ export interface Editor2DInputHooks {
   showCoords: (x: number, y: number) => void;
   /** ブラシの大きさの表示を更新する */
   showBrushSize: (layer: BrushLayer) => void;
+  /** 操作できなかった理由を知らせる（空文字なら消す） */
+  showNotice: (text: string) => void;
   /** 標高ブラシの現在の極性 */
   elevationPolarity: () => ElevationPolarity;
 }
@@ -153,6 +155,7 @@ class Editor2DInput {
     if (state.dragMode === 'edge_create') this.finishEdge();
     else if (state.dragMode === 'tile_rect' || state.dragMode === 'tile_circle') this.finishShapePaint();
     else if (state.dragMode === 'range_select') this.finishRangeSelect();
+    else if (state.dragMode === 'zone_rect') this.finishZoneRect();
     else if (state.dragMode === 'pan') this.hooks.syncUrl(true);
     else if (COMMIT_ON_RELEASE.has(state.dragMode)) {
       this.layerCtrl.commitDrag();
@@ -247,6 +250,8 @@ class Editor2DInput {
       this.startEdge(wx, wy);
     } else if (active === 'chunk' || active === 'tile') {
       this.startPaint(wx, wy);
+    } else if (active === 'zone') {
+      this.state.dragMode = 'zone_rect';
     } else if (active === 'elevation') {
       this.startElevation(e, wx, wy);
     } else {
@@ -368,6 +373,14 @@ class Editor2DInput {
     const end = state.hoverTarget ?? state.dragCurrWorld;
     if (Math.hypot(end.x - start.x, end.y - start.y) <= MIN_EDGE_METERS) return;
     this.layerCtrl.dragCreateEdge(start.x, start.y, end.x, end.y, this.pickMeters());
+    this.hooks.refresh();
+  }
+
+  /** 区画の矩形を確定する（できなければ理由を知らせる） */
+  private finishZoneRect(): void {
+    const { dragStartWorld: a, dragCurrWorld: b } = this.state;
+    const problem = this.layerCtrl.zones.applyRect(a.x, a.y, b.x, b.y);
+    this.hooks.showNotice(problem ?? '');
     this.hooks.refresh();
   }
 

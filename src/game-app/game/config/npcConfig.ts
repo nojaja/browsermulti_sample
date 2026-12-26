@@ -8,6 +8,9 @@ import npcData from '../data/npc.json';
 /** 通常交通NPC車両の同時最大存在数 */
 export const MAX_TRAFFIC_NPCS: number = npcData.MAX_TRAFFIC_NPCS;
 
+/** 高速道路（高架）を走る一般車の同時最大存在数（通常交通とは別枠） */
+export const MAX_EXPRESSWAY_NPCS: number = npcData.MAX_EXPRESSWAY_NPCS;
+
 /** 環境歩行者（市民・反社勢等）NPCの同時最大存在数 */
 export const MAX_AMBIENT_PEDS: number = npcData.MAX_AMBIENT_PEDS;
 

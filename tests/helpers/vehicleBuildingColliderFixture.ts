@@ -1,3 +1,4 @@
+import type { BarrierZones } from '../../src/domain/road/barrierZones';
 import { VehicleBuildingCollider } from '../../src/game-app/game/systems/vehicle/VehicleBuildingCollision';
 import type { VehicleActor, IWorldState as WorldState } from '../../src/game-app/game/WorldTypes';
 import type { BuildingCollisionBox } from '../../src/map/MapTypes';
@@ -16,6 +17,7 @@ export interface ColliderFixtureOptions {
   vehicles?: ReadonlyArray<VehicleActor>;
   /** プレイ可能境界 */
   playableBounds?: { hasBorder: boolean; minX: number; maxX: number; minY: number; maxY: number };
+  barriers?: BarrierZones;
   /** 登録済みプレイヤー ID */
   playerIds?: ReadonlyArray<string>;
 }
@@ -71,7 +73,7 @@ export function createColliderFixture(opts: ColliderFixtureOptions = {}) {
     vehicles,
     recentSparks,
     players: new Map((opts.playerIds ?? []).map((id) => [id, { id }])),
-    map: { tileSize: 4, playableBounds: opts.playableBounds },
+    map: { tileSize: 4, playableBounds: opts.playableBounds, barriers: opts.barriers },
     /**
      * 点の壁判定（呼び出しを記録し、初期条件の判定を返す）
      * @param x X座標

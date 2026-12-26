@@ -22,12 +22,12 @@ export interface PopulationWorld {
  */
 export function nearestPopulationAnchor(world: PopulationWorld, x: number, y: number): WorldObserver | null {
   let nearest: WorldObserver | null = world.observer ?? null;
-  let best = nearest ? Math.hypot(nearest.x - x, nearest.y - y) : Number.POSITIVE_INFINITY;
+  let bestSq = nearest ? (nearest.x - x) ** 2 + (nearest.y - y) ** 2 : Number.POSITIVE_INFINITY;
   for (const p of world.players.values()) {
     if (!p.alive) continue;
-    const d = Math.hypot(p.x - x, p.y - y);
-    if (d < best) {
-      best = d;
+    const sq = (p.x - x) ** 2 + (p.y - y) ** 2;
+    if (sq < bestSq) {
+      bestSq = sq;
       nearest = p;
     }
   }

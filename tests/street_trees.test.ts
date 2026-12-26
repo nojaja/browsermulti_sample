@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { hash2i } from '../src/domain/math/scalar';
 import {
   PARK_TREE_HEIGHT_MAX,
   PARK_TREE_HEIGHT_MIN,
@@ -13,6 +14,8 @@ import {
   planStreetTrees,
   STREET_TREE_CLEARANCE,
   STREET_TREE_CURB_INSET,
+  STREET_TREE_HEIGHT_RANGE,
+  STREET_TREE_RADIUS_RANGE,
   streetTreeStations,
   treePitCorners,
 } from '../src/domain/placement/streetTrees';
@@ -73,9 +76,39 @@ describe('街路樹の配置（visual_update_daytime_tokyo_spec §7.2.1）', () 
     expect(planStreetTrees(street({ ...LINED, roadProfile }), flat)).toEqual(trees);
   });
 
+  it('南へ向かう道路では、左側の木を西、右側の木を東へ植え、植樹桝を道路に沿わせる', () => {
+    const nodes = [gnode('N', 200, 100), gnode('S', 200, 300)];
+    // 幹線（車道の半幅 6.5m）の縁石から 1.1m
+    const edges = [gedge('r', 'N', 'S', { ...LINED, roadProfile: 'R2_4L' })];
+    const trees = planStreetTrees(createTestMapProject({ nodes, edges }), flat);
+    expect(trees.length).toBeGreaterThan(20);
+    for (const t of trees) {
+      expect(t.x - 200).toBeCloseTo(t.side === 'left' ? -7.6 : 7.6, 6);
+      expect(t.y).toBeGreaterThan(100);
+      expect(t.y).toBeLessThan(300);
+      expect(t.pitAngle).toBeCloseTo(Math.PI / 2, 9);
+    }
+    expect(new Set(trees.map((t) => t.side)).size).toBe(2);
+  });
+
+  it('大きさ・向き・色合いは、10cm 単位の幹の位置とマップの乱数の種で決まる', () => {
+    const project = street();
+    for (const t of planStreetTrees(project, (x, y) => x + y)) {
+      const [radius, height, turn, tint] = [211, 223, 227, 229].map((salt) =>
+        hash2i(Math.round(t.x * 10), Math.round(t.y * 10), project.spec.seed + salt),
+      );
+      expect(t).toMatchObject({ edgeId: 'r', tint, z: t.x + t.y });
+      expect(t.canopyRadius).toBeCloseTo(PARK_TREE_RADIUS_MIN + STREET_TREE_RADIUS_RANGE * radius, 12);
+      expect(t.height).toBeCloseTo(PARK_TREE_HEIGHT_MIN + STREET_TREE_HEIGHT_RANGE * height, 12);
+      expect(t.rotationRad).toBeCloseTo(turn * Math.PI * 2, 12);
+    }
+  });
+
   it('街路樹付きの側だけに植え、高架の道路や街路樹の無い歩道には植えない', () => {
     const oneSide = planStreetTrees(street({ sidewalkRight: 'S2_BOULEVARD' }), flat);
     expect(new Set(oneSide.map((t) => t.side))).toEqual(new Set(['right']));
+    const leftSide = planStreetTrees(street({ sidewalkLeft: 'S2_BOULEVARD' }), flat);
+    expect(new Set(leftSide.map((t) => t.side))).toEqual(new Set(['left']));
     expect(planStreetTrees(street({}), flat)).toEqual([]);
     expect(planStreetTrees(street({ ...LINED, elevationMode: 'viaduct' }), flat)).toEqual([]);
   });
@@ -114,6 +147,27 @@ describe('街路樹の配置（visual_update_daytime_tokyo_spec §7.2.1）', () 
     const project = street(LINED, crossing);
     expect(near(project)).toBe(0);
     expect(planStreetTrees(project, flat).length).toBeGreaterThan(10);
+  });
+
+  it('川の線と、節の見つからない道路には植えない', () => {
+    // 川幅 4m の外 3m より遠くでも、川に沿っては植えない
+    const river = planStreetTrees(street({ ...LINED, kind: 'river', riverWidthMeters: 4 }), flat);
+    expect(river).toEqual([]);
+    const project = street();
+    const broken = { ...project, edges: [...project.edges, gedge('x', 'E', 'missing', LINED)] };
+    expect(new Set(planStreetTrees(broken, flat).map((t) => t.edgeId))).toEqual(new Set(['r']));
+  });
+
+  it('植樹桝の 4 隅のうち、ひとつでも歩道から外れる所には植えない', () => {
+    // 左側の幹は y = 207.6。桝の南半分だけが歩道に入る
+    const partly = { isSidewalk: vi.fn((_x: number, y: number) => y > 207.6) };
+    expect(planStreetTrees(street(), flat, [], partly)).toEqual([]);
+  });
+
+  it('配置物からちょうど 2.5m なら植える', () => {
+    const project = street();
+    const trees = planStreetTrees(project, flat);
+    expect(planStreetTrees(project, flat, [{ x: trees[0].x - STREET_TREE_CLEARANCE, y: trees[0].y }])).toEqual(trees);
   });
 
   it('マップの配置物とバス停の標識柱の近くには植えない', () => {

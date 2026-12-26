@@ -1,4 +1,5 @@
 import { resolveStationSites } from '../domain/rail/railStations';
+import { buildBarrierZones } from '../domain/road/barrierZones';
 import { CHUNK_METERS, type MapProject, projectPlayableBounds } from '../domain/schema/mapSchema';
 import { compileCityMap } from './MapCompiler';
 import type { MapId } from './MapSpecs';
@@ -27,6 +28,7 @@ export {
   type PreviewSceneDescriptor,
   buildPreviewSceneDescriptor,
   buildPreviewSceneDescriptorInSlices,
+  settlePlants,
 } from './runtime/PreviewSceneDescriptor';
 export {
   type LoadV4MapOptions,
@@ -175,6 +177,7 @@ export function compileV3ProjectToCityMap(project: MapProject, mapId: MapId): Ci
   const cityMap = compileCityMap(topology, { blocks: {} }, { patches: [] }, mapId, { seed: project.spec.seed });
   const pb = projectPlayableBounds(project);
   cityMap.playableBounds = pb;
+  cityMap.barriers = buildBarrierZones(project.nodes, project.edges);
   if (pb.hasBorder) {
     const pw = pb.maxX - pb.minX;
     const ph = pb.maxY - pb.minY;

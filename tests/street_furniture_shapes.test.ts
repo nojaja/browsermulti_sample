@@ -47,7 +47,7 @@ describe('斜めの通りに面する設備の形', () => {
     ['入口の扉', () => buildAwningAndPoleMesh([], [], [], [ENTRANCE])],
     ['旗の竿', () => buildAwningAndPoleMesh([], [FLAG])],
     ['街灯', () => buildAwningAndPoleMesh([], [], [], [], [LIGHT])],
-    ['ガードレール', () => buildGuardrailMesh([{ x: 5, y: 8, z: 1, angleRad: 0.6, length: 4.8 }])],
+    ['ガードレール', () => buildGuardrailMesh([{ x: 5, y: 8, z: 1, angleRad: 0.6, length: 4.8, slope: 0 }])],
   ])('%sの頂点と色を保つ', (_name, build) => {
     expect(describeVertices(build())).toMatchSnapshot();
   });

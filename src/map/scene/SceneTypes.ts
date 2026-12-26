@@ -5,12 +5,16 @@ import * as THREE from 'three';
 import { buildGroundCarriagewayMask } from '../../domain/index';
 import type { ShadowCaster, ShadowField } from '../../domain/placement/projectedShadow';
 import type { StreetDressingPlan, StreetDressingSurfaces } from '../../domain/placement/streetDressing';
+import type { RoadLineLookup } from '../../domain/placement/streetFurniture';
 import type { StreetLightPlacement } from '../../domain/placement/streetLights';
 import type { StreetTreePlacement } from '../../domain/placement/streetTrees';
 import type { TactileTile } from '../../domain/placement/tactilePaving';
 import type { BusStopPlacement } from '../../domain/road/busStops';
+import type { GroundFootprint } from '../../domain/road/groundFootprint';
 import type { SignalPole } from '../../domain/road/signalPoles';
+import type { MapProject } from '../../domain/schema/mapSchema';
 import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
+import type { AviationLightUniforms } from '../AviationLights';
 import { collectNightGlowQuads } from '../NightGlowMesh';
 import type { WindUniform } from '../ProceduralMeshBuilder';
 import { type RoadSurfaceOptions, createRoadLayerMaterials } from '../RoadSurfaceLayers';
@@ -113,6 +117,8 @@ export interface V3PreviewSceneCache extends PreviewDescriptorCache {
 /** 増分チャンクロード時に道路・影・アセットを再計算せず使い回すためのキャッシュ */
 export interface V3StreamSceneCache {
   surface?: TerrainSurface;
+  /** 道路・歩道・道路脇の斜面が覆う範囲 */
+  footprint?: GroundFootprint;
   carriagewayMask?: ReturnType<typeof buildGroundCarriagewayMask>;
   terrainMaterial: THREE.MeshLambertMaterial;
   groundAt: GroundHeightFn;
@@ -124,6 +130,21 @@ export interface V3StreamSceneCache {
   busStops: BusStopPlacement[];
   streetTrees: StreetTreePlacement[];
   standbyRoadObjects: Map<string, THREE.Object3D[]>;
+  /** 建物の光の作り方（後から読み込むチャンクにも、最初のチャンクと同じ光を付ける） */
+  buildingLights: ChunkBuildingLights;
+}
+
+/** チャンクごとに作る建物の光の指定 */
+export interface ChunkBuildingLights {
+  /** 配置物を除いたマップ（街灯・地下鉄の出入口の光は、マップ全体のメッシュが持つ） */
+  project: MapProject;
+  groundAt: GroundHeightFn;
+  /** バイオームを引く関数（屋上設備を描かないときは null） */
+  biomeAt: BiomeLookup | null;
+  /** 夜の光を描くか */
+  nightLights: boolean;
+  /** 航空障害灯がそろって使う uniform（灯を描かないときは無し） */
+  aviation?: AviationLightUniforms;
 }
 
 export type PreviewSceneDescriptor = ReturnType<typeof buildPreviewSceneDescriptor>;
@@ -161,6 +182,8 @@ export interface ChunkEnvAssets {
   groundAt: GroundHeightFn;
   shadowField: ShadowField;
   surface?: TerrainSurface;
+  /** 道路・歩道・道路脇の斜面が覆う範囲（その上に出る地面を切り取る） */
+  footprint?: GroundFootprint;
   /** 建物の足元の接地 AO 帯を描くか */
   footprintAo: boolean;
   /** 屋上設備（無ければ従来の屋根） */
@@ -173,4 +196,6 @@ export interface ChunkEnvAssets {
   nightLights: boolean;
   /** 道路・歩道の範囲判定（壁面サイネージ・街路樹・ガードレール配置用） */
   roadSurfaces?: StreetDressingSurfaces;
+  /** 道路の線（ガードレールをカーブに沿わせる） */
+  roadLineOf?: RoadLineLookup;
 }

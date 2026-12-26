@@ -135,7 +135,7 @@ export class CombatSystem {
     maxDamage: number,
     ownerId: string | null,
     cause: KillCause = KillCause.WEAPON,
-    z = 0,
+    z?: number,
     overrideRadius?: number,
     detail?: string,
   ): ExplosionEvent {
@@ -255,6 +255,7 @@ export class CombatSystem {
    * @param withBlood 出血演出を伴う場合は true
    * @param isFatal 致命打の場合は true
    * @param isCharred 焼死状態の場合は true
+   * @param deckZ 当たった段の床版の高さ [m]（街で起きたものは無し）
    */
   recordMeleeHit(
     attackerId: string,
@@ -265,8 +266,9 @@ export class CombatSystem {
     withBlood: boolean,
     isFatal: boolean,
     isCharred: boolean,
+    deckZ?: number,
   ): void {
-    this.damageResolver.recordMeleeHit(attackerId, targetX, targetY, dirX, dirY, withBlood, isFatal, isCharred);
+    this.damageResolver.recordMeleeHit(attackerId, targetX, targetY, dirX, dirY, withBlood, isFatal, isCharred, deckZ);
   }
 
   /**
@@ -288,6 +290,7 @@ export class CombatSystem {
    * @param ttl 生存時間（秒）
    * @param damage 威力
    * @param killCause キル要因
+   * @param deckZ 撃った段の床版の高さ [m]（街で起きたものは無し）
    */
   spawnNpcProjectile(
     ownerId: string,
@@ -299,6 +302,7 @@ export class CombatSystem {
     ttl: number,
     damage: number,
     killCause = KillCause.WEAPON,
+    deckZ?: number,
   ): void {
     this.damageResolver.pushNpcProjectile({
       ownerId,
@@ -310,6 +314,7 @@ export class CombatSystem {
       ttl,
       damage,
       killCause,
+      deckZ,
     });
   }
 }

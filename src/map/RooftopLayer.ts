@@ -1,10 +1,16 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { findTopPriorityArea } from '../domain/placement/placement';
 import type { ProceduralBuildingDescriptor } from '../domain/placement/proceduralStructures';
 import { aviationLightPositions } from '../domain/placement/rooftopMesh';
 import { planRooftop, type RooftopPlan } from '../domain/placement/rooftopPlan';
 import type { MapProject } from '../domain/schema/mapSchema';
-import { createAviationLightsMesh, setAviationLightLook, setAviationLightTime } from './AviationLights';
+import {
+  type AviationLightUniforms,
+  createAviationLightUniforms,
+  createAviationLightsMesh,
+  setAviationLightLook,
+  setAviationLightTime,
+} from './AviationLights';
 import type { RooftopMeshInput } from './ProceduralMeshBuilder';
 
 /**
@@ -60,6 +66,39 @@ export function planChunkRooftops(
 }
 
 /**
+ * 建物の航空障害灯のメッシュを作る
+ * @param buildings 建物
+ * @param biomeAt バイオームを引く関数（屋上設備を描かないときは null）
+ * @param shared ほかの灯と大きさ・強さ・点滅をそろえる uniform（任意）
+ * @returns メッシュ（灯が無ければ null）
+ */
+export function buildAviationLights(
+  buildings: ReadonlyArray<ProceduralBuildingDescriptor>,
+  biomeAt: BiomeLookup | null,
+  shared?: AviationLightUniforms,
+): THREE.InstancedMesh | null {
+  return createAviationLightsMesh(
+    buildings.flatMap((b) => aviationLightPositions(b, biomeAt ? planRooftop(b, { biome: biomeAt(b.x, b.y) }) : null)),
+    DEFAULT_AVIATION_RADIUS,
+    DEFAULT_AVIATION_INTENSITY,
+    shared,
+  );
+}
+
+/**
+ * チャンクごとに作る航空障害灯がそろって使う uniform を用意し、大きさ・点滅の更新がワールドから届くようにする
+ * @param worldGroup ワールド
+ * @returns uniform
+ */
+export function shareAviationLightUniforms(worldGroup: THREE.Group): AviationLightUniforms {
+  const uniforms = createAviationLightUniforms(DEFAULT_AVIATION_RADIUS, DEFAULT_AVIATION_INTENSITY);
+  const holder = new THREE.Object3D();
+  holder.userData.aviationUniforms = uniforms;
+  worldGroup.userData.aviationLights = holder;
+  return uniforms;
+}
+
+/**
  * 全建物の航空障害灯を 1 つの InstancedMesh にしてワールドへ加える
  * @param worldGroup ワールド
  * @param buildings 全建物
@@ -71,11 +110,7 @@ export function addAviationLights(
   buildings: ReadonlyArray<ProceduralBuildingDescriptor>,
   biomeAt: BiomeLookup | null,
 ): THREE.InstancedMesh | null {
-  const mesh = createAviationLightsMesh(
-    buildings.flatMap((b) => aviationLightPositions(b, biomeAt ? planRooftop(b, { biome: biomeAt(b.x, b.y) }) : null)),
-    DEFAULT_AVIATION_RADIUS,
-    DEFAULT_AVIATION_INTENSITY,
-  );
+  const mesh = buildAviationLights(buildings, biomeAt);
   if (!mesh) return null;
   worldGroup.add(mesh);
   worldGroup.userData.aviationLights = mesh;

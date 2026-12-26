@@ -1,16 +1,32 @@
 /**
  * 道路の線分と、道路から建物までの離れ
  */
-import { type Bounds, pointsBounds } from '../../math/bounds';
+import { type Bounds, isBeyondSegmentBounds, pointBounds, pointsBounds } from '../../math/bounds';
 import { closestPointOnSegment } from '../../math/scalar';
 import { SIDEWALK_WIDTH_METERS, roadHalfWidth } from '../../road/profiles';
 import { getCachedRoadLayout } from '../../road/roadLayout';
-import type { MapNode, MapProject } from '../../schema/mapSchema';
+import type { MapProject } from '../../schema/mapSchema';
 import { buildingRect, clipPolygonHalfPlane, roundAcutePolygonCorners } from './PolygonOps';
 import type { RoadSegmentRef } from './StructureTypes';
 
 /** 粗い絞り込みで、距離がちょうど境目の線分を丸め誤差で落とさないための余裕 [m] */
 const SEGMENT_REACH_SLACK = 1e-6;
+
+/**
+ * 建物の形・袖看板・駐車場の向きに関わり得る道路の、建物の中心からの距離の上限 [m]。
+ * 最も遠くまで見るのは袖看板で、建物の中心から「大きさの半分＋18m」以内に道路があるときに、壁に最も近い道路を探す。
+ */
+const BUILDING_ROAD_REACH = 80;
+
+/**
+ * 範囲内に中心がある建物に関わり得る道路の線分だけを選ぶ（建物ごとに全線分を調べないため）
+ * @param segments 道路線分列
+ * @param area 建物の中心がある範囲
+ * @returns 線分（元の並び順）
+ */
+export function roadSegmentsAround(segments: readonly RoadSegmentRef[], area: Bounds): RoadSegmentRef[] {
+  return segments.filter((seg) => !isSegmentBeyond(area, seg, BUILDING_ROAD_REACH));
+}
 
 /**
  * 矩形と道路線分の外接矩形が、少なくとも reach だけ離れているか（線分までの正確な距離を求める前の粗い絞り込み）
@@ -20,23 +36,7 @@ const SEGMENT_REACH_SLACK = 1e-6;
  * @returns 矩形内のどの点からも線分まで reach 以上あるなら true
  */
 function isSegmentBeyond(b: Bounds, seg: RoadSegmentRef, reach: number): boolean {
-  const limit = reach + SEGMENT_REACH_SLACK;
-  return (
-    Math.min(seg.x0, seg.x1) - b.maxX > limit ||
-    b.minX - Math.max(seg.x0, seg.x1) > limit ||
-    Math.min(seg.y0, seg.y1) - b.maxY > limit ||
-    b.minY - Math.max(seg.y0, seg.y1) > limit
-  );
-}
-
-/**
- * 1 点だけの矩形
- * @param x X 座標
- * @param y Y 座標
- * @returns 矩形
- */
-function pointBounds(x: number, y: number): Bounds {
-  return { minX: x, maxX: x, minY: y, maxY: y };
+  return isBeyondSegmentBounds(b, seg, reach + SEGMENT_REACH_SLACK);
 }
 
 /**
@@ -72,8 +72,8 @@ export function clipPolygonByRoadClearances(
   // 切り取りで多角形は縮むだけなので、元の外接矩形から遠い道路は最後まで無関係
   const bounds = pointsBounds(poly);
   for (const seg of roadSegments) {
-    const ch = seg.clearanceHalf;
-    if (ch === undefined || isSegmentBeyond(bounds, seg, ch) || !hasRoadClearanceViolation(cur, seg, ch)) continue;
+    const ch = seg.clearanceHalf ?? 0;
+    if (isSegmentBeyond(bounds, seg, ch) || !hasRoadClearanceViolation(cur, seg, ch)) continue;
     // 元の建物中心を基準に、道路中心線から建物側を向く法線を決める
     const refCp = closestPointOnRoad(bx, by, seg);
     if (refCp.dist < 1e-4) return 'remove';
@@ -104,19 +104,19 @@ function applyRoadSetbackForSegment(box: { x: number; y: number; w: number; d: n
   if (isSegmentBeyond(pointBounds(box.x, box.y), seg, reach)) return;
   const cp = closestPointOnRoad(box.x, box.y, seg);
   if (cp.dist <= 1e-4 || cp.dist >= reach) return;
-  const nx = (box.x - cp.x) / cp.dist;
-  const ny = (box.y - cp.y) / cp.dist;
-  const alongX = Math.abs(nx) >= Math.abs(ny);
+  const dx = box.x - cp.x;
+  const dy = box.y - cp.y;
+  const alongX = Math.abs(dx) >= Math.abs(dy);
   const span = alongX ? box.w : box.d;
-  const edgeDist = Math.abs(alongX ? box.x - cp.x : box.y - cp.y) - span * 0.5;
+  const edgeDist = Math.abs(alongX ? dx : dy) - span * 0.5;
   const trim = Math.min(clearanceHalf - edgeDist, span - 4.0);
   if (trim <= 0.01) return;
   if (alongX) {
     box.w -= trim;
-    box.x += Math.sign(nx) * trim * 0.5;
+    box.x += Math.sign(dx) * trim * 0.5;
   } else {
     box.d -= trim;
-    box.y += Math.sign(ny) * trim * 0.5;
+    box.y += Math.sign(dy) * trim * 0.5;
   }
 }
 
@@ -243,47 +243,36 @@ export function computeRoadAlignedPolygon(
 }
 
 /**
- * 道路エッジのサンプリング済み中心線点列（またはフォールバック折れ線）を返す
- * @param e 道路エッジ
- * @param a 始点ノード
- * @param b 終点ノード
- * @param base レイアウト計算済みの中心線（存在する場合）
- * @returns 2D 点列
+ * 折れ線を、同じ半幅の線分に分ける
+ * @param pts 折れ線
+ * @param clearanceHalf 建物を建てない範囲の半幅 [m]（省略時は制限しない）
+ * @returns 線分
  */
-function resolveEdgeRoadPoints(
-  e: MapProject['edges'][number],
-  a: MapNode,
-  b: MapNode,
-  base: ReadonlyArray<readonly [number, number]> | undefined,
-): Array<{ x: number; y: number }> {
-  if (base && base.length >= 2) return base.map(([x, y]) => ({ x, y }));
-  return [{ x: a.x, y: a.y }, ...(e.controlPoints ?? []).map(([x, y]) => ({ x, y })), { x: b.x, y: b.y }];
+export function polylineSegments(
+  pts: ReadonlyArray<readonly [number, number]>,
+  clearanceHalf: number | undefined,
+): RoadSegmentRef[] {
+  return pts.slice(1).map(([x1, y1], i) => ({ x0: pts[i][0], y0: pts[i][1], x1, y1, clearanceHalf }));
 }
 
 /**
  * プロジェクト内の道路エッジ線分列を収集する
  * @param project マッププロジェクト
- * @param nodeMap ノード辞書
- * @returns 道路線分配列
+ * @returns 道路線分配列（端のノードが無いエッジは含めない）
  */
-export function collectRoadSegments(project: MapProject, nodeMap: Map<string, MapNode>): RoadSegmentRef[] {
+export function collectRoadSegments(project: MapProject): RoadSegmentRef[] {
   const layout = getCachedRoadLayout(project.nodes, project.edges);
   const segs: RoadSegmentRef[] = [];
   for (const e of project.edges) {
     if (e.kind !== 'road') continue;
-    const a = nodeMap.get(e.from);
-    const b = nodeMap.get(e.to);
-    if (!a || !b) continue;
-    const pts = resolveEdgeRoadPoints(e, a, b, layout.edges.get(e.id)?.base);
+    const pts = layout.edges.get(e.id)?.base ?? [];
     const clearanceHalf =
       e.elevationMode === 'viaduct'
         ? undefined
         : roadHalfWidth(e.roadProfile) +
           Math.max(SIDEWALK_WIDTH_METERS[e.sidewalkLeft], SIDEWALK_WIDTH_METERS[e.sidewalkRight]) +
           2.0;
-    for (let i = 0; i + 1 < pts.length; i++) {
-      segs.push({ x0: pts[i].x, y0: pts[i].y, x1: pts[i + 1].x, y1: pts[i + 1].y, clearanceHalf });
-    }
+    segs.push(...polylineSegments(pts, clearanceHalf));
   }
   return segs;
 }

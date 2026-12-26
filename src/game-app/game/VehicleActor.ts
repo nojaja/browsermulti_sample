@@ -1,4 +1,5 @@
 import { openDoorSide, resolveVehicleDoors } from '../../domain/vfx/vehicleDoors';
+import type { NpcPedestrianActor } from './CharacterActor';
 import { VEHICLES } from './constants';
 import type { TireCoatCode, VehicleCategory, VehicleClassKey, VehicleSpec } from './GameTypes';
 import type { NpcDriverAI } from './npc/NpcTypes';
@@ -35,6 +36,10 @@ export abstract class VehicleActor extends WorldActor {
   turretHullAngle: number;
   gear: 1 | 2 | 3 = 1;
   driverId: string | null = null;
+  /** 運転している NPC（同じ人のまま車外へ戻すために実体を持つ。プレイヤーの運転中・無人なら null） */
+  npcDriver: NpcPedestrianActor | null = null;
+  /** 乗っている乗客（運転者を除く。先に乗った順） */
+  passengers: NpcPedestrianActor[] = [];
   sirenActive = false;
   braking = false;
   handbraking = false;
@@ -55,6 +60,12 @@ export abstract class VehicleActor extends WorldActor {
   passengerDoor: number | null = null;
   /** 乗り降りの体重移動・扉の開閉による車体の横揺れ [m]（車両の右が正。描画だけに使う） */
   bodySway = 0;
+  /** 二輪車等の左右操作・旋回による車体バンク傾き [rad]（正で右傾き。描画だけに使う） */
+  leanAngle = 0;
+  /** 直近フレームのプレイヤー左右操舵入力（-1..1。二輪車の傾き算出用） */
+  leanSteerInput = 0;
+  /** 前フレームの車体向き [rad]（NPC 旋回時の角速度からバンク角を算出する用） */
+  prevLeanAngleHeading?: number;
   damageMask = 0;
   hitFlashTimer = 0;
   exploded = false;
@@ -127,6 +138,22 @@ export abstract class VehicleActor extends WorldActor {
   }
 
   /**
+   * 乗っている乗客の人数（運転者を除く）。
+   * @returns 乗客の人数
+   */
+  get passengersCount(): number {
+    return this.passengers.length;
+  }
+
+  /**
+   * 乗っている NPC（運転者・乗客）を車両から外す（消える車両の後片付けに使う）。
+   */
+  clearOccupants(): void {
+    this.npcDriver = null;
+    this.passengers = [];
+  }
+
+  /**
    * 車両が未爆発で稼働可能かどうかを返す。
    * @returns 未爆発の場合は true
    */
@@ -176,6 +203,7 @@ export abstract class VehicleActor extends WorldActor {
     this.onFire = false;
     this.fireTimer = 0;
     this.driverId = null;
+    this.clearOccupants();
     this.sirenActive = false;
     this.braking = false;
     this.handbraking = false;
@@ -193,6 +221,9 @@ export abstract class VehicleActor extends WorldActor {
     this.openDoors = 0;
     this.passengerDoor = null;
     this.bodySway = 0;
+    this.leanAngle = 0;
+    this.leanSteerInput = 0;
+    this.prevLeanAngleHeading = undefined;
     this.damageMask = 0;
     this.hitFlashTimer = 0;
     this.exploded = false;
@@ -228,6 +259,10 @@ export abstract class VehicleActor extends WorldActor {
     this.category = category;
     this.maxHp = VEHICLES[category].maxHp ?? 0;
     this.hp = Math.min(this.hp, this.maxHp);
+    if (!VEHICLES[category].leanMaxRad) {
+      this.leanAngle = 0;
+      this.leanSteerInput = 0;
+    }
   }
 
   /**
@@ -365,20 +400,9 @@ export class StandardVehicle extends VehicleActor {}
 
 /**
  * 旅客・道路運送車両クラス（バス・タクシー）。
- * 乗客数や運賃タイマーなど旅客運送固有の状態を管理する。
+ * 停留所や街なかで乗客を乗り降りさせる。
  */
-export class TransitVehicle extends VehicleActor {
-  passengersCount = 0;
-  taxiFareTimer = 0;
-
-  /**
-   * 旅客運送車両固有状態のリセット。
-   */
-  protected override onReset(): void {
-    this.passengersCount = 0;
-    this.taxiFareTimer = 0;
-  }
-}
+export class TransitVehicle extends VehicleActor {}
 
 /**
  * 緊急・サイレン車両クラス（パトカー・エージェント車・救急車・消防車）。

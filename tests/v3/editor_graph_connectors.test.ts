@@ -316,6 +316,8 @@ describe('コネクタ既定制御点', () => {
     const b = { x: 100, y: 0 };
     expect(defaultConnectorControlPoints('line', a, { x: 50, y: 80 })).toEqual([]);
     expect(defaultConnectorControlPoints('spline', a, b)).toEqual([[50, 25]]);
+    // 中点 (60, 40) から、法線 (-40, 100) の 25%
+    expect(defaultConnectorControlPoints('spline', { x: 10, y: 20 }, { x: 110, y: 60 })).toEqual([[50, 65]]);
   });
 });
 

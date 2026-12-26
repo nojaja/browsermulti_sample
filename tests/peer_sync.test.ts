@@ -267,6 +267,26 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
     expect(guestPk.respawnTimer).toBeGreaterThan(0);
   });
 
+  it('高架の上の弾は、街の地面からの高さに直して送る', () => {
+    const host = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const ground = host.getGroundElevationAt(100, 100);
+    host.projectiles.push({
+      id: 'prj_1',
+      ownerId: 'p1',
+      weaponId: 'rocket',
+      x: 100,
+      y: 100,
+      z: 1,
+      deckZ: ground + 20,
+      vx: 1,
+      vy: 0,
+      ttl: 1,
+      damage: 1,
+      explosionRadius: 1,
+    });
+    expect(buildHostSnapshotEntities(host).find((e) => e.kind === 2)?.z).toBeCloseTo(21);
+  });
+
   it('ホスト側の各種弾丸（銃弾・ロケット・火炎放射等）がスナップショット経由でゲスト側の world.projectiles に同期される', () => {
     const hostWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
@@ -691,6 +711,17 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
       marker: { x: 121, y: 86, yaw: 0.75, size: 14 },
       onboardPassengerCount: 3,
       hasDestination: true,
+    });
+
+    // 降車地点の無いバスでも、乗車マーカーの停留所と定員を同期する
+    const bus = hostWorld.vehicleMissions.activeMissions.get('veh_1');
+    const pickupStop = { key: 's', x: 5, y: 6, z: 0, yaw: 0, marker: { x: 5, y: 7, yaw: 0, size: 13 } };
+    Object.assign(bus ?? {}, { mode: 'bus', hasDestination: false, passengerCapacity: 12, pickupStop });
+    applyWorldSyncPayload(guestWorld, JSON.parse(JSON.stringify(buildWorldSyncPayload(hostWorld))));
+    expect(guestWorld.vehicleMissions.getMission('p1')).toMatchObject({
+      hasDestination: false,
+      passengerCapacity: 12,
+      pickupStop,
     });
 
     // ホストでミッションが終了したらゲスト側からも消える

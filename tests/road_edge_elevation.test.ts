@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Vec2 } from '../src/domain/road/centerline';
 import {
   computeRampOffsets,
@@ -15,11 +15,11 @@ import {
   buildGroundNodeLevelMap,
   createJunctionZFn,
   isStraightCrossing,
-  resolveJunctionEndZ,
 } from '../src/domain/road/network/JunctionLevel';
 import { type LayoutArm, type LayoutNode, resolveRoadLayout } from '../src/domain/road/roadLayout';
 import type { MapEdge } from '../src/domain/schema/mapSchema';
 import type { TerrainSurface } from '../src/domain/terrain/terrainSurface';
+import { flatMeshPart } from './helpers/meshTerrain';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 
 const ORIGIN: Vec2 = [0, 0];
@@ -51,7 +51,14 @@ function recordingTerrain(at: number[][], height: (y: number) => number): { surf
  * @returns 地形の参照
  */
 function terrainOf(height: (x: number, y: number) => number, mesh = height): { surface: TerrainSurface } {
-  return { surface: { heightAt: height, meshHeightAt: mesh } as unknown as TerrainSurface };
+  return {
+    surface: {
+      heightAt: height,
+      meshHeightAt: mesh,
+      // 三角形の切り分けには、十分に低い平面を返す（ここでは標本点の扱いだけを確かめる）
+      ...flatMeshPart(-99),
+    } as unknown as TerrainSurface,
+  };
 }
 
 /**
@@ -202,12 +209,11 @@ describe('地上の交差点の舗装面', () => {
     return buildGroundNodeLevelMap(layout, byId, new Map(edges.map((e) => [e.id, e])), terrain).get('J');
   }
 
-  it('緩い坂では、範囲の中で最も高い地面に合わせた水平な面にする', () => {
+  it('緩い坂では、範囲の中の低い方と高い方の平均に合わせた水平な面にする', () => {
     const level = levelOf(terrainOf((x) => x / 100));
     const [a, b] = [level?.zAt([80, 100]), level?.zAt([120, 100])];
     expect(a).toBe(b);
-    expect(a).toBeGreaterThan(1.05);
-    expect(a).toBeLessThan(1.3);
+    expect(a).toBeCloseTo(1, 6);
   });
 
   it('急な坂では、坂と同じ傾きの面にする', () => {
@@ -222,7 +228,7 @@ describe('地上の交差点の舗装面', () => {
     }
   });
 
-  it('でこぼこした急な坂では、地面より低くならない所まで持ち上げる', () => {
+  it('でこぼこした急な坂では、地面が上と下へ同じだけはみ出す高さに置く', () => {
     /**
      * 中心だけが 3m 盛り上がった坂
      * @param x X
@@ -231,7 +237,7 @@ describe('地上の交差点の舗装面', () => {
      */
     const bump = (x: number, y: number): number => (x - 100) * 0.5 + (Math.hypot(x - 100, y - 100) < 1 ? 3 : 0);
     const level = levelOf(terrainOf(bump));
-    expect(level?.zAt([100, 100])).toBeCloseTo(3, 6);
+    expect(level?.zAt([100, 100])).toBeCloseTo(1.5, 6);
     expect((level?.zAt([110, 100]) ?? 0) - (level?.zAt([100, 100]) ?? 0)).toBeCloseTo(5, 6);
   });
 
@@ -239,16 +245,6 @@ describe('地上の交差点の舗装面', () => {
     const terrain = terrainOf(() => 0);
     expect(levelOf(terrain, { elevationMode: 'viaduct' })).toBeUndefined();
     expect(levelOf(terrain, { elevationMode: 'custom', customHeightMeters: 4 })).toBeUndefined();
-  });
-
-  it('地上のエッジの端だけを、交差点の舗装面の高さに合わせる', () => {
-    const terrain = terrainOf(() => 0);
-    const levels = new Map([['J', { zAt: vi.fn(([x, y]: Vec2) => x + y) }]]);
-    const args = [terrain, levels] as const;
-    expect(resolveJunctionEndZ(edge('g'), 'J', [3, 4], ...args)).toBe(7);
-    expect(resolveJunctionEndZ(edge('g'), 'K', [3, 4], ...args)).toBeUndefined();
-    expect(resolveJunctionEndZ(viaduct('v'), 'J', [3, 4], ...args)).toBeUndefined();
-    expect(resolveJunctionEndZ(edge('g'), 'J', [3, 4], {}, levels)).toBeUndefined();
   });
 });
 
@@ -259,7 +255,7 @@ describe('地上の交差点の舗装面', () => {
  * @param edges 枝のエッジ
  * @returns 高さの関数（対象外なら undefined）
  */
-function levelAt(terrain: ReturnType<typeof terrainOf>, extra: Partial<LayoutNode>, edges: MapEdge[] = []) {
+function levelAt(terrain: Partial<ReturnType<typeof terrainOf>>, extra: Partial<LayoutNode>, edges: MapEdge[] = []) {
   const ln = { nodeId: 'J', kind: 'junction', arms: [], carriageway: [], sidewalkCorners: [], ...extra } as LayoutNode;
   const layout = { nodes: new Map([['J', ln]]) } as unknown as ReturnType<typeof resolveRoadLayout>;
   const byId = new Map(edges.map((e) => [e.id, e]));
@@ -330,12 +326,12 @@ describe('舗装面の高さを決める地点', () => {
     ]);
   });
 
-  it('高低差が 6.5m までは最も高い地点の水平面、それを超えると坂に沿う面にする', () => {
+  it('高低差が 6.5m までは平均の高さの水平面、それを超えると坂に沿う面にする', () => {
     const gentle = levelAt(
       terrainOf((x) => (x * 6.5) / 16),
       { carriageway: square },
     );
-    expect([gentle?.zAt([-8, 0]), gentle?.zAt([8, 0])]).toEqual([3.25, 3.25]);
+    expect([gentle?.zAt([-8, 0]), gentle?.zAt([8, 0])]).toEqual([0, 0]);
     const steep = levelAt(
       terrainOf((x) => x * 0.5),
       { carriageway: square },
@@ -359,7 +355,7 @@ describe('舗装面の高さを決める地点', () => {
     expect(level?.zAt([0, 10])).toBeCloseTo(-1, 6);
   });
 
-  it('調べた地点が一直線に並ぶときは、最も高い地点の水平面にする', () => {
+  it('調べた地点が一直線に並ぶときは、低い方と高い方の平均の水平面にする', () => {
     const line: Vec2[] = [
       [10, 5],
       [20, 10],
@@ -369,14 +365,14 @@ describe('舗装面の高さを決める地点', () => {
       terrainOf((x) => x),
       { carriageway: line },
     );
-    expect([level?.zAt([0, 0]), level?.zAt([-10, 9])]).toEqual([20, 20]);
+    expect([level?.zAt([0, 0]), level?.zAt([-10, 9])]).toEqual([5, 5]);
   });
 
-  it('車道の角が 3 つに満たない交差点と、一直線の横断歩道は対象外にする', () => {
+  it('車道の角が 3 つに満たない交差点と、地形の無い一直線の横断歩道は対象外にする', () => {
     const terrain = terrainOf(() => 0);
     expect(levelAt(terrain, { carriageway: square.slice(1) })).toBeUndefined();
     const arms = [0, Math.PI].map((angle) => ({ ...east, angle }));
-    expect(levelAt(terrain, { carriageway: square, arms, kind: 'pedestrian_crossing' })).toBeUndefined();
+    expect(levelAt({}, { carriageway: square, arms, kind: 'pedestrian_crossing' })).toBeUndefined();
     expect(levelAt(terrain, { carriageway: square, arms })).toBeDefined();
   });
 });
@@ -400,36 +396,41 @@ describe('一直線の横断歩道', () => {
     expect(isStraightCrossing(crossing([0, Math.PI], 'waypoint'))).toBe(false);
   });
 
-  it('横断面の中央・左右の半分・左右の端で最も高い地面に合わせる', () => {
-    const at: number[][] = [];
-    const terrain = recordingTerrain(at, (y) => y);
-    // 枝の向きは (0.6, 0.8)。広い方の枝の半幅は 5 + 3 = 8m
-    const angle = Math.atan2(0.8, 0.6);
-    const zAt = createJunctionZFn(crossing([angle, angle + Math.PI]), gnode('J', 100, 200), [], terrain, undefined);
-    // 中心から枝の方向へ 5m、横へ 2m ずれた点
-    expect(zAt([103 - 1.6, 204 + 1.2])).toBeCloseTo(208.8, 6);
-    expect(at).toEqual([
-      [109.4, 199.2],
-      [106.2, 201.6],
-      [103, 204],
-      [99.8, 206.4],
-      [96.6, 208.8],
-    ]);
+  it('道に沿った坂と同じ傾きにし、横断方向は水平のまま、低い側と高い側の平均に合わせる', () => {
+    const [plus, minus] = [
+      { edgeId: 'E', angle: 0, mouth: [5, 0], halfWidth: 3, sidewalkPlus: 1, sidewalkMinus: 1 },
+      { edgeId: 'E', angle: Math.PI, mouth: [-5, 0], halfWidth: 3, sidewalkPlus: 1, sidewalkMinus: 1 },
+    ] as unknown as LayoutArm[];
+    const zAt = levelAt(
+      terrainOf((x, y) => 10 + x * 0.3 + y * 0.1),
+      {
+        carriageway: [
+          [5, 3],
+          [-5, 3],
+          [-5, -3],
+          [5, -3],
+        ],
+        arms: [plus, minus],
+        kind: 'pedestrian_crossing',
+      },
+    )?.zAt;
+    // 歩道の外縁（中心から左右へ 4m）の地面の平均は、中心の地面と同じ
+    expect(zAt?.([0, 0])).toBeCloseTo(10, 9);
+    expect(zAt?.([5, -4])).toBeCloseTo(11.5, 9);
+    expect(zAt?.([-5, 4])).toBeCloseTo(8.5, 9);
   });
 
   it('舗装面があればその高さ、高架・高さ指定・地形なしなら交差点の高さを使う', () => {
-    const ln = crossing([0, Math.PI]);
     const node = gnode('J', 0, 0);
     const slope = terrainOf((_x, y) => y);
     const level = levelAt(
       terrainOf(() => 42),
       { carriageway: [[1, 0], ORIGIN, [0, 1]] },
     );
-    expect(createJunctionZFn(ln, node, [], slope, level)(ORIGIN)).toBe(42);
-    expect(createJunctionZFn(ln, node, [edge('g')], slope, undefined)(ORIGIN)).toBeCloseTo(8, 9);
-    expect(createJunctionZFn(ln, node, [viaduct('v', 20)], slope, undefined)(ORIGIN)).toBe(20);
-    expect(createJunctionZFn(ln, node, [custom('c', 6)], slope, undefined)(ORIGIN)).toBe(6);
-    expect(createJunctionZFn(crossing([0, 1]), node, [edge('g')], slope, undefined)(ORIGIN)).toBe(0);
-    expect(createJunctionZFn(ln, { ...node, z: 7 }, [edge('g')], {}, undefined)(ORIGIN)).toBe(7);
+    expect(createJunctionZFn(node, [], slope, level)(ORIGIN)).toBe(42);
+    expect(createJunctionZFn(node, [viaduct('v', 20)], slope, undefined)(ORIGIN)).toBe(20);
+    expect(createJunctionZFn(node, [custom('c', 6)], slope, undefined)(ORIGIN)).toBe(6);
+    expect(createJunctionZFn(node, [edge('g')], slope, undefined)(ORIGIN)).toBe(0);
+    expect(createJunctionZFn({ ...node, z: 7 }, [edge('g')], {}, undefined)(ORIGIN)).toBe(7);
   });
 });

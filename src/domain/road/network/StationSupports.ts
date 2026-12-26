@@ -42,7 +42,8 @@ function canStandAt(
   groundRoads: readonly GroundRoadRef[],
   graph: SupportGraph,
 ): boolean {
-  if (terrain.riverBedAt?.(p[0], p[1]) !== undefined) return false;
+  // 川の外では null、川の無いマップでは関数そのものが無い
+  if ((terrain.riverBedAt?.(p[0], p[1]) ?? null) !== null) return false;
   if (groundRoads.some((r) => distanceToPolyline(p, r.pts) < r.halfWidth + r.sidewalkWidth + SUPPORT_MARGIN)) {
     return false;
   }

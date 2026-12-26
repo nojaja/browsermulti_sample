@@ -16,16 +16,16 @@ export const GAME_CAMERA_FAR = 400;
 const CLASSIC_SOUTH_OFFSET = 1.5;
 
 /** すべての追従カメラで共通の基礎ズーム倍率。 */
-const GLOBAL_BASE_ZOOM = 1.7;
+const GLOBAL_BASE_ZOOM = 1.5;
 
 /** スポーン時の広域表示の高さ（カメラ〜注視点の距離 [m]） */
-export const SPAWN_ZOOM_WIDE_HEIGHT = 180;
+export const SPAWN_ZOOM_WIDE_HEIGHT = 190;
 /** スポーン時に寄る段数（最後の段で通常の画角になる） */
 const SPAWN_ZOOM_STEPS = 2;
 /** 各段で寄る前に止まる時間 [s] */
-const SPAWN_ZOOM_HOLD_SEC = 0.35;
+const SPAWN_ZOOM_HOLD_SEC = 0.15;
 /** 各段で寄るのに掛ける時間 [s]（目で追える速さにする） */
-const SPAWN_ZOOM_MOVE_SEC = 0.9;
+const SPAWN_ZOOM_MOVE_SEC = 1.5;
 /** スポーン時の寄りの全体の時間 [s] */
 export const SPAWN_ZOOM_DURATION_SEC = SPAWN_ZOOM_STEPS * (SPAWN_ZOOM_HOLD_SEC + SPAWN_ZOOM_MOVE_SEC);
 

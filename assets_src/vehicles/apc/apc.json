@@ -6,6 +6,7 @@
   },
   "spec": {
     "name": "96式装輪装甲車",
+    "seats": 10,
     "maxSpeed": 28,
     "accel": 21,
     "turnRate": 1.7,

@@ -96,6 +96,25 @@ function stopAtDropoff(ctx: MissionContext, x = 400, y = 0): void {
 }
 
 /**
+ * 目的地が消え、2 秒経ってから次の乗客の乗車地点が出ることを確かめる。
+ * @param ctx テスト文脈（乗客が居なくなった直後）
+ */
+function expectNewPickupAfterTwoSeconds(ctx: MissionContext): void {
+  const idle = { phase: 'idle_taxi', hasDestination: false, npcId: null };
+  expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toMatchObject(idle);
+  ctx.sys.step(1.9);
+  ctx.sys.step(0.05);
+  expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toMatchObject(idle);
+  ctx.sys.step(0.1);
+  ctx.sys.step(0.05);
+  expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toMatchObject({
+    phase: 'pickup',
+    hasDestination: true,
+    npcId: 'taxi_passenger_3',
+  });
+}
+
+/**
  * 指定 ID の歩行者を探す。
  * @param ctx テスト文脈
  * @param id NPC ID
@@ -563,7 +582,14 @@ describe('タクシーミッション: 乗車地点', () => {
     const first = ped(ctx, 'taxi_passenger_2');
     if (first) first.state = 'dead';
     ctx.sys.step(0.05);
-    expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toMatchObject({ phase: 'pickup', npcId: 'taxi_passenger_3' });
+    expectNewPickupAfterTwoSeconds(ctx);
+  });
+
+  it('待っている乗客が居なくなった（消えた）ときも乗車地点を選び直す', () => {
+    const ctx = startTaxi();
+    ctx.port.pedestrians.length = 0;
+    ctx.sys.step(0.05);
+    expectNewPickupAfterTwoSeconds(ctx);
   });
 
   it('乗車地点が見つからなければ目的地なしで 1 秒後に選び直す', () => {
@@ -578,12 +604,14 @@ describe('タクシーミッション: 乗車地点', () => {
     expect(ctx.sys.recentEvents).toHaveLength(0);
   });
 
-  it('乗客の死亡後に乗車地点が無ければ目的地表示を消す', () => {
+  it('乗客の死亡から 2 秒後に乗車地点が無ければ、目的地なしのまま 1 秒ごとに選び直す', () => {
     const ctx = startTaxi();
     const first = ped(ctx, 'taxi_passenger_2');
     if (first) first.alive = false;
     /** @returns 常にふさがっている */
     ctx.blocked.fn = () => true;
+    ctx.sys.step(0.05);
+    ctx.sys.step(2);
     ctx.sys.step(0.05);
     expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toMatchObject({
       phase: 'idle_taxi',
@@ -639,7 +667,7 @@ describe('タクシーミッション: 乗客の乗車', () => {
     if (npc) npc.state = 'dead';
     ctx.car.x = 0;
     ctx.sys.step(0.05);
-    expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toMatchObject({ phase: 'pickup', npcId: 'taxi_passenger_3' });
+    expectNewPickupAfterTwoSeconds(ctx);
   });
 
   it('目的地が見つからなければ目的地なしの待機へ戻る', () => {
@@ -678,7 +706,8 @@ describe('タクシーミッション: 降車と運賃', () => {
     const m = ctx.sys.getMissionByVehicle(ctx.car.id);
     expect(m).toMatchObject({ phase: 'alighting', phaseElapsedSec: 0, rewardPlayerId: 'p1', lockedHpRatio: 1 });
     const npc = ped(ctx, m?.npcId);
-    expect(m?.npcId).toBe('taxi_passenger_out_3');
+    // 乗せた本人が降りる
+    expect(m?.npcId).toBe('taxi_passenger_2');
     expect(npc?.boarding).toMatchObject({ kind: 'exit', side: -1, hurried: true });
     finishNpcExits(ctx);
     const stand = doorStandPoint(ctx.car, TAXI_REAR_LEFT);
@@ -686,7 +715,7 @@ describe('タクシーミッション: 降車と運賃', () => {
     expect(npc?.y).toBeCloseTo(stand.y, 9);
     expect(npc?.angle).toBeCloseTo(-Math.PI / 4, 9);
     expect(npc?.noTaxiBoarding).toBe(true);
-    expect(ctx.sys.alightedTaxiNpcIds.has('taxi_passenger_out_3')).toBe(true);
+    expect(ctx.sys.alightedTaxiNpcIds.has('taxi_passenger_2')).toBe(true);
   });
 
   it('目的地からちょうど 6.5m で停車しても降車を始める', () => {

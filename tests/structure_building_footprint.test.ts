@@ -40,6 +40,7 @@ function mergeIn(role: ZoneRole, hash: number, room: Span, edit?: (ctx: ChunkGri
     occupied: new Uint8Array(N * N),
     roles: Array.from({ length: N * N }, (_, i): ZoneRole => (inside(i) ? role : 'park')),
     zoneIds: Array.from({ length: N * N }, () => 'z'),
+    mergeDensities: [],
   } as unknown as ChunkGridContext;
   edit?.(ctx);
   return tryMergeSpan(ctx, bx, by, role, hash);
@@ -87,6 +88,7 @@ describe('隣のブロックとの結合', () => {
       occupied: new Uint8Array(cells),
       roles: Array.from({ length: cells }, () => 'office'),
       zoneIds: Array.from({ length: cells }, () => 'z'),
+      mergeDensities: [],
     } as unknown as ChunkGridContext;
     expect(tryMergeSpan(ctx, N - 1, 0, 'office', 4)).toEqual([1, 3]);
     expect(tryMergeSpan(ctx, 0, N - 1, 'office', 4)).toEqual([3, 1]);

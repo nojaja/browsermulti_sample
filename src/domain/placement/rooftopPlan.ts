@@ -3,6 +3,7 @@ import { evenPositions } from '../math/cellGrid';
 import { mulberry32 } from '../math/prng';
 import type { ProceduralBuildingDescriptor } from './proceduralStructures';
 import { buildingFloors, roofTopRings, roofTopZ } from './roofRings';
+import { type RoofTurn, straighten } from './rooftopRotation';
 import type { ExposedWall } from './structures/StationPieces';
 
 /**
@@ -138,8 +139,10 @@ export function roofFinishOf(b: ProceduralBuildingDescriptor): RoofFinish {
 
 /** 1 棟の屋上の配置 */
 export interface RooftopPlan {
-  /** 屋上面の多角形 */
+  /** 屋上面の多角形（turn があるときは、向きを戻した座標） */
   rings: Vec2[][];
+  /** 格子にそろえない建物の回転（出力の座標を最後に回す） */
+  turn?: RoofTurn;
   /** 屋上面の標高 */
   z: number;
   /** 防水面の種類と色（sRGB。明度のばらつき込み） */
@@ -674,13 +677,13 @@ function planGreenRoof(ctx: PlaceContext, f: BuildingFacts, out: RooftopItem[]):
 }
 
 /**
- * 建物の正面（表通り側）の向き（facingRad = 0 で +Y、π/2 で +X）を軸平行に丸めた単位ベクトル
+ * 建物の正面（表通り側）の向き（facingRad = 0 で +X、π/2 で +Y）を軸平行に丸めた単位ベクトル
  * @param facingRad 向き
  * @returns 単位ベクトル
  */
 export function facingVector(facingRad: number): Vec2 {
-  const x = Math.sin(facingRad);
-  const y = Math.cos(facingRad);
+  const x = Math.cos(facingRad);
+  const y = Math.sin(facingRad);
   return Math.abs(x) >= Math.abs(y) ? [Math.sign(x), 0] : [0, Math.sign(y)];
 }
 
@@ -740,11 +743,12 @@ function buildingSeed(b: ProceduralBuildingDescriptor): number {
 
 /**
  * 1 棟の屋上設備の配置（陸屋根でなければ null）
- * @param b 建物記述子
+ * @param building 建物記述子
  * @param opts 追加条件
  * @returns 配置
  */
-export function planRooftop(b: ProceduralBuildingDescriptor, opts: RooftopPlanOptions = {}): RooftopPlan | null {
+export function planRooftop(building: ProceduralBuildingDescriptor, opts: RooftopPlanOptions = {}): RooftopPlan | null {
+  const { b, turn } = straighten(building);
   if (!hasFlatRoof(b) || b.underDeck) return null;
   const rings = roofTopRings(b).filter((r) => r.length >= 3);
   if (rings.length === 0) return null;
@@ -790,6 +794,7 @@ export function planRooftop(b: ProceduralBuildingDescriptor, opts: RooftopPlanOp
     roofColorHex: b.roofColorHex,
     wallColorHex: b.colorHex,
     items,
+    ...(turn ? { turn } : {}),
     ...(b.roofEdges ? { edges: b.roofEdges } : {}),
   };
 }

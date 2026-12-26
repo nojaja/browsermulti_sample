@@ -1,6 +1,7 @@
+import { isOutsidePackedBounds, pointsBounds } from '../math/bounds';
 import { selectBlueprintRendezvous } from '../math/prng';
 import { pointInPolygon, segmentProjectionT } from '../math/scalar';
-import { isRailEdge } from '../rail/railEdge';
+import { isPavedEdge, isRailEdge } from '../rail/railEdge';
 import { evaluateEdgeCenterline } from '../road/centerline';
 import { getProjectTerrainSurface } from '../road/roadCorridor';
 import { getCachedRoadLayout, type RoadLayout } from '../road/roadLayout';
@@ -15,7 +16,7 @@ import {
   type RoadProfileId,
   type ZoningArea,
 } from '../schema/mapSchema';
-import { getRiverNetwork, isRiverEdge } from '../water/riverNetwork';
+import { getRiverNetwork } from '../water/riverNetwork';
 
 export interface BlockPlacementResult {
   bx: number;
@@ -38,31 +39,27 @@ export type RoadNormal = { nx: number; ny: number };
 type CandidateBlock = { bx: number; by: number; priority: number };
 type Polyline = Array<[number, number]>;
 
+/** 中心線の外接矩形に足す余裕 [m]（射影の丸め誤差で、縁の上の点を落とさないため） */
+const BOUNDS_SLACK = 1e-6;
+
 const centerlineBounds = new WeakMap<Polyline, Float64Array>();
 
 /**
  * レイアウトが生成した中心線の外接矩形を保持する。
  * @param pts 曲げ・角丸めを適用した中心線
- * @returns 射影時の丸め誤差分だけ広げた [minX, minY, maxX, maxY]
+ * @returns 余裕の分だけ広げた [minX, minY, maxX, maxY]
  */
 function getCenterlineBounds(pts: Polyline): Float64Array {
   const cached = centerlineBounds.get(pts);
   if (cached) return cached;
-  const b = new Float64Array([Infinity, Infinity, -Infinity, -Infinity]);
-  for (const [x, y] of pts) {
-    b[0] = Math.min(b[0], x);
-    b[1] = Math.min(b[1], y);
-    b[2] = Math.max(b[2], x);
-    b[3] = Math.max(b[3], y);
-  }
-  const padding = 4 * Number.EPSILON * Math.max(1, Math.abs(b[0]), Math.abs(b[1]), Math.abs(b[2]), Math.abs(b[3]));
-  b[0] -= padding;
-  b[1] -= padding;
-  b[2] += padding;
-  b[3] += padding;
+  const { minX, minY, maxX, maxY } = pointsBounds(pts);
+  const b = Float64Array.of(minX - BOUNDS_SLACK, minY - BOUNDS_SLACK, maxX + BOUNDS_SLACK, maxY + BOUNDS_SLACK);
   centerlineBounds.set(pts, b);
   return b;
 }
+
+/** 道路の占有半幅の最大 [m] */
+const MAX_ROAD_CLEARANCE = Math.max(...Object.values(ROAD_CLEARANCE_HALF_METERS));
 
 /** エッジ 1 本あたりの外接矩形の数値の数（minX, minY, maxX, maxY） */
 const EDGE_BOUNDS_STRIDE = 4;
@@ -72,6 +69,8 @@ interface EdgeScan {
   edges: MapEdge[];
   /** エッジごとの [minX, minY, maxX, maxY] */
   bounds: Float64Array;
+  /** エッジごとの占有半幅 [m] */
+  clearances: Float64Array;
   /** 直前の問い合わせで最寄りだったエッジの番号（次の問い合わせの距離の上限を決めるためだけに使い、結果には影響しない） */
   lastNearest: number;
 }
@@ -91,29 +90,17 @@ const SEED_LIMIT_SLACK = 1e-6;
  */
 function getEdgeScan(edges: MapEdge[], layout: RoadLayout): EdgeScan {
   const cached = edgeScans.get(layout);
-  if (cached && cached.edges === edges && cached.bounds.length === edges.length * EDGE_BOUNDS_STRIDE) return cached;
+  if (cached) return cached;
   const everywhere = [-Infinity, -Infinity, Infinity, Infinity];
   const bounds = new Float64Array(edges.length * EDGE_BOUNDS_STRIDE);
   edges.forEach((edge, i) => {
     const line = layout.edges.get(edge.id)?.centerline;
     bounds.set(line ? getCenterlineBounds(line) : everywhere, i * EDGE_BOUNDS_STRIDE);
   });
-  const scan: EdgeScan = { edges, bounds, lastNearest: 0 };
+  const clearances = Float64Array.from(edges, (edge) => ROAD_CLEARANCE_HALF_METERS[edge.roadProfile]);
+  const scan: EdgeScan = { edges, bounds, clearances, lastNearest: 0 };
   edgeScans.set(layout, scan);
   return scan;
-}
-
-/**
- * 点が、詰めた配列の o 番目からの外接矩形を limit だけ広げた範囲の外にあるか
- * @param b 外接矩形の配列
- * @param o 先頭オフセット
- * @param wx ワールド X (m)
- * @param wy ワールド Y (m)
- * @param limit 広げる距離 (m)
- * @returns 範囲の外なら true
- */
-function isOutsideBounds(b: Float64Array, o: number, wx: number, wy: number, limit: number): boolean {
-  return wx < b[o] - limit || wy < b[o + 1] - limit || wx > b[o + 2] + limit || wy > b[o + 3] + limit;
 }
 
 /**
@@ -156,7 +143,7 @@ function closestPointOnPolyline(
   wy: number,
   limit: number,
 ): ({ dist: number } & RoadNormal) | null {
-  if (isOutsideBounds(getCenterlineBounds(pts), 0, wx, wy, limit)) return null;
+  if (isOutsidePackedBounds(getCenterlineBounds(pts), 0, wx, wy, limit)) return null;
   let best = null;
   for (let i = 0; i < pts.length - 1; i++) {
     const hit = closestPointOnSegment(wx, wy, pts[i], pts[i + 1], limit);
@@ -166,33 +153,6 @@ function closestPointOnPolyline(
     }
   }
   return best;
-}
-
-/**
- * 直線エッジのバウンディング範囲外か判定する
- * @param edge 道路エッジ
- * @param nA 始点ノード
- * @param nB 終点ノード
- * @param wx 判定 X
- * @param wy 判定 Y
- * @param bound 許容余白
- * @returns 範囲外なら true
- */
-function isLineEdgeOutsideBound(
-  edge: MapProject['edges'][number],
-  nA: MapNode,
-  nB: MapNode,
-  wx: number,
-  wy: number,
-  bound: number,
-): boolean {
-  if (edge.geometryType !== 'line') return false;
-  return (
-    wx < Math.min(nA.x, nB.x) - bound ||
-    wx > Math.max(nA.x, nB.x) + bound ||
-    wy < Math.min(nA.y, nB.y) - bound ||
-    wy > Math.max(nA.y, nB.y) + bound
-  );
 }
 
 /**
@@ -217,13 +177,7 @@ function closestPointOnEdge(
 ): ({ dist: number } & RoadNormal) | null {
   const nA = nodeMap.get(edge.from);
   const nB = nodeMap.get(edge.to);
-  if (
-    !nA ||
-    !nB ||
-    isUndergroundCustomEdge(project, edge, wx, wy) ||
-    isLineEdgeOutsideBound(edge, nA, nB, wx, wy, limit + 25)
-  )
-    return null;
+  if (!nA || !nB || isUndergroundCustomEdge(project, edge, wx, wy)) return null;
   const pts = layout.edges.get(edge.id)?.centerline ?? evaluateEdgeCenterline(edge, nA, nB);
   return closestPointOnPolyline(pts, wx, wy, limit);
 }
@@ -258,15 +212,14 @@ const RIVER_CLEARANCE = 8;
 const roadEdges = new WeakMap<MapEdge[], MapEdge[]>();
 
 /**
- * 川を除いたエッジ（川が無ければ元の配列。同じ配列には同じ結果を返す）
+ * 川と立入禁止の柵を除いたエッジ（どちらも無ければ元の配列。同じ配列には同じ結果を返す）
  * @param project 対象マップ
  * @returns 道路・線路のエッジ
  */
 function roadEdgesOf(project: MapProject): MapEdge[] {
-  if (!getRiverNetwork(project.nodes, project.edges)) return project.edges;
   const hit = roadEdges.get(project.edges);
   if (hit) return hit;
-  const edges = project.edges.filter((e) => !isRiverEdge(e));
+  const edges = project.edges.every(isPavedEdge) ? project.edges : project.edges.filter(isPavedEdge);
   roadEdges.set(project.edges, edges);
   return edges;
 }
@@ -289,6 +242,7 @@ function isNearRiver(project: MapProject, wx: number, wy: number): boolean {
  * @param nodeMap ノード ID からノードへの対応
  * @param wx ワールド X (m)
  * @param wy ワールド Y (m)
+ * @param nearestWithin 最寄り道路を探す距離の上限 (m)。これ以上遠い道路は「無い」とみなす（占有の有無は変わらない）
  * @returns 占有の有無、最寄り道路までの距離とその道路の占有半幅、最寄り道路からの法線
  */
 export function isWorldPointBlockedByGraph(
@@ -296,6 +250,7 @@ export function isWorldPointBlockedByGraph(
   nodeMap: Map<string, MapNode>,
   wx: number,
   wy: number,
+  nearestWithin = Infinity,
 ): { blocked: boolean; minRoadDist: number; minClearance: number; bestNormal: RoadNormal } {
   let blocked = isNearRiver(project, wx, wy);
   let minRoadDist = Infinity;
@@ -305,16 +260,17 @@ export function isWorldPointBlockedByGraph(
   // 見た目の道路と同じ中心線（角丸め・浅角度の L 字曲げ適用後）で占有を判定する
   const layout = getCachedRoadLayout(project.nodes, project.edges);
   const scan = getEdgeScan(edges, layout);
-  let nearestLimit = seedNearestLimit(project, nodeMap, layout, scan, wx, wy);
+  let nearestLimit =
+    nearestWithin < Infinity ? nearestWithin : seedNearestLimit(project, nodeMap, layout, scan, wx, wy);
 
   for (let i = 0; i < edges.length; i++) {
-    const clearance = ROAD_CLEARANCE_HALF_METERS[edges[i].roadProfile];
+    const clearance = scan.clearances[i];
     const limit = Math.max(clearance, nearestLimit);
-    if (isOutsideBounds(scan.bounds, i * EDGE_BOUNDS_STRIDE, wx, wy, limit)) continue;
+    if (isOutsidePackedBounds(scan.bounds, i * EDGE_BOUNDS_STRIDE, wx, wy, limit)) continue;
     const hit = closestPointOnEdge(project, nodeMap, layout, edges[i], wx, wy, limit);
     if (!hit) continue;
     if (hit.dist < clearance) blocked = true;
-    if (hit.dist < minRoadDist) {
+    if (hit.dist < Math.min(minRoadDist, nearestWithin)) {
       minRoadDist = hit.dist;
       nearestLimit = Math.min(nearestLimit, hit.dist);
       minClearance = clearance;
@@ -323,6 +279,28 @@ export function isWorldPointBlockedByGraph(
     }
   }
   return { blocked, minRoadDist, minClearance, bestNormal };
+}
+
+/**
+ * 草・木を置いてよい点か（道路・線路の占有範囲と川を避け、最寄りの道路からさらに margin だけ離す）
+ * @param project 対象マップ
+ * @param nodeMap ノード ID からノードへの対応
+ * @param wx ワールド X (m)
+ * @param wy ワールド Y (m)
+ * @param margin 占有範囲の外側に空ける距離 (m)
+ * @returns 置いてよければ true
+ */
+export function isClearOfRoads(
+  project: MapProject,
+  nodeMap: Map<string, MapNode>,
+  wx: number,
+  wy: number,
+  margin: number,
+): boolean {
+  // これより遠い道路は、どの幅でも妨げにならない
+  const reach = MAX_ROAD_CLEARANCE + margin;
+  const hit = isWorldPointBlockedByGraph(project, nodeMap, wx, wy, reach);
+  return !hit.blocked && hit.minRoadDist >= hit.minClearance + margin;
 }
 
 /**
@@ -373,7 +351,7 @@ function closestPointOnSegment(
   const t = segmentProjectionT(px, py, a[0], a[1], b[0], b[1], 1e-9);
   const dx = px - (a[0] + (b[0] - a[0]) * t);
   const dy = py - (a[1] + (b[1] - a[1]) * t);
-  if (Math.abs(dx) > limit || Math.abs(dy) > limit) return null;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) > limit) return null;
   const dist = Math.hypot(dx, dy);
   if (dist < limit) {
     return {
@@ -521,7 +499,8 @@ function orderCandidateBlocks(blocked: Grid<boolean>, nearRoad: Grid<boolean>): 
       if (!isBlocked) coords.push({ bx, by, priority: nearRoad[by][bx] ? 0 : 1 });
     });
   });
-  return coords.sort((a, b) => a.priority - b.priority || a.by - b.by || a.bx - b.bx);
+  // 行・列の順に積んであり、整列は同じ優先度の順番を保つ
+  return coords.sort((a, b) => a.priority - b.priority);
 }
 
 /**
@@ -694,7 +673,7 @@ function selectFittingPrimaryBlueprint(
  *
  * 実装理由:
  * 斜面やスパン不足で空いたブロックを残さず、街並みの隙間を防ぐため
- * @param ctx チャンク内配置の作業状態（occupied を更新する）
+ * @param ctx チャンク内配置の作業状態
  * @param fallbackPool 1x1 フォールバック候補
  * @returns フォールバックの配置結果（候補が無い場合は空）
  */
@@ -705,7 +684,6 @@ function placeFallbackBlocks(ctx: ChunkPlacementContext, fallbackPool: Blueprint
     if (ctx.occupied[by][bx]) continue;
     const [wx, wy] = blockCenter(ctx.cx, ctx.cy, bx, by);
     const fb = selectBlueprintRendezvous(fallbackPool, wx, wy, ctx.project.spec.seed);
-    ctx.occupied[by][bx] = true;
     results.push({ bx, by, assetId: fb.assetId, rotationRad: 0, isFallback: true });
   }
   return results;

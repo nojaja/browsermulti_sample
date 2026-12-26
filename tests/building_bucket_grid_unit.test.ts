@@ -152,6 +152,15 @@ describe('BuildingBucketGrid.listsInRect', () => {
   });
 });
 
+describe('clampBx / clampBy', () => {
+  it('格子の中と 1 つ外までの座標に切り詰め、無限大でも有限の範囲になる', () => {
+    const grid = BuildingBucketGrid.build([boxIn(2, 3), boxIn(5, 4)]);
+    expect([-INF, 0, 1, 2, 5, 6, 7, INF].map((bx) => grid.clampBx(bx))).toEqual([1, 1, 1, 2, 5, 6, 6, 6]);
+    expect([-INF, 1, 2, 3, 4, 5, 6, INF].map((by) => grid.clampBy(by))).toEqual([2, 2, 2, 3, 4, 5, 5, 5]);
+    expect(grid.clampBx(Number.NaN)).toBeNaN();
+  });
+});
+
 describe('toBucketCoord', () => {
   it('BOX_BUCKET_METERS 刻みの切り捨て', () => {
     expect([0, BOX_BUCKET_METERS - 0.001, BOX_BUCKET_METERS, -0.001].map(toBucketCoord)).toEqual([0, 0, 1, -1]);

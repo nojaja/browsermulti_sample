@@ -1,3 +1,4 @@
+import { vectorLength } from '../../domain/math/scalar';
 import { JUMP_GRAVITY, JUMP_SPEED } from '../../domain/vfx/boardingJump';
 import type { BoardingState, UsedDoor } from './BoardingState';
 import { ACTOR_COLLISION_RADIUS, type ActorRole, type ActorRoleConfig, getActorRoleConfig } from './config/actorConfig';
@@ -68,76 +69,109 @@ function decayTimer(value: number, dt: number): number {
   return Math.min(value, Math.max(0, value - dt));
 }
 
-/**
- * 軸ごとの独立移動フォールバック判定
- * @param x 現在 X 座標
- * @param y 現在 Y 座標
- * @param dx X 方向移動量
- * @param dy Y 方向移動量
- * @param canStep 座標進入可否判定
- * @returns 解決後の座標と移動有無
- */
-function tryAxisSlide(
-  x: number,
-  y: number,
-  dx: number,
-  dy: number,
-  canStep: (cx: number, cy: number) => boolean,
-): { x: number; y: number; moved: boolean } {
-  // X 軸を先に試し、Y 軸は X 軸の結果位置から試す
-  const stepX = Math.abs(dx) > 1e-6 && canStep(x + dx, y);
-  const cx = stepX ? x + dx : x;
-  const stepY = Math.abs(dy) > 1e-6 && canStep(cx, y + dy);
-  return { x: cx, y: stepY ? y + dy : y, moved: stepX || stepY };
-}
+/** 指定座標が進入不可か判定する関数 */
+type PointBlockedFn = (cx: number, cy: number, radius: number, z: number) => boolean;
 
 /**
- * 処理名: 壁ずり水平移動解決
- *
- * 処理概要:
- * 目標座標が壁や障害物で遮蔽されている場合、X/Y 軸個別判定に加えて進行方向左右への角度探索を行い、
- * 斜め壁や角に対して停止せず壁沿いにスライド移動できる座標を算出する。
- *
- * 実装理由:
- * X/Y 分離判定だけでは斜め道路沿いの建物ポリゴンや高架バリアで停止してしまうため、
- * プレイヤー・NPC・アクター押し出しのすべてで共通の壁ずり移動を実現するため。
- * @param x 現在 X 座標
- * @param y 現在 Y 座標
+ * 軸ごとの独立移動フォールバック判定
+ * @param pos 移動対象の座標（動けた軸だけ書き換える）
+ * @param pos.x 現在 X 座標
+ * @param pos.y 現在 Y 座標
  * @param dx X 方向移動量
  * @param dy Y 方向移動量
  * @param radius 衝突半径
  * @param z 現在 Z 高度
  * @param isPointBlocked 進入不可判定関数
- * @returns 解決後の座標と移動有無
+ * @returns いずれかの軸で移動できた場合は true
  */
-export function resolveSlidingStep(
-  x: number,
-  y: number,
+function slideAlongAxes(
+  pos: { x: number; y: number },
   dx: number,
   dy: number,
   radius: number,
   z: number,
-  isPointBlocked: (cx: number, cy: number, r: number, cz: number) => boolean,
-): { x: number; y: number; moved: boolean } {
-  const dist = Math.hypot(dx, dy);
-  if (dist <= 1e-6) return { x, y, moved: false };
-  if (!isPointBlocked(x + dx, y + dy, radius, z)) {
-    return { x: x + dx, y: y + dy, moved: true };
-  }
+  isPointBlocked: PointBlockedFn,
+): boolean {
+  // X 軸を先に試し、Y 軸は X 軸の結果位置から試す
+  const stepX = Math.abs(dx) > 1e-6 && !isPointBlocked(pos.x + dx, pos.y, radius, z);
+  if (stepX) pos.x += dx;
+  const stepY = Math.abs(dy) > 1e-6 && !isPointBlocked(pos.x, pos.y + dy, radius, z);
+  if (stepY) pos.y += dy;
+  return stepX || stepY;
+}
+
+/**
+ * 進入できる座標なら、そこへ移す
+ * @param pos 移動対象の座標
+ * @param pos.x 現在 X 座標
+ * @param pos.y 現在 Y 座標
+ * @param x 移動先 X 座標
+ * @param y 移動先 Y 座標
+ * @param radius 衝突半径
+ * @param z 現在 Z 高度
+ * @param isPointBlocked 進入不可判定関数
+ * @returns 移せた場合は true
+ */
+function moveIfOpen(
+  pos: { x: number; y: number },
+  x: number,
+  y: number,
+  radius: number,
+  z: number,
+  isPointBlocked: PointBlockedFn,
+): boolean {
+  if (isPointBlocked(x, y, radius, z)) return false;
+  pos.x = x;
+  pos.y = y;
+  return true;
+}
+
+/**
+ * 処理名: 壁ずり水平移動
+ *
+ * 処理概要:
+ * 目標座標が壁や障害物で遮蔽されている場合、X/Y 軸個別判定に加えて進行方向左右への角度探索を行い、
+ * 斜め壁や角に対して停止せず壁沿いにスライド移動する。
+ *
+ * 実装理由:
+ * X/Y 分離判定だけでは斜め道路沿いの建物ポリゴンや高架バリアで停止してしまうため、
+ * プレイヤー・NPC・アクター押し出しのすべてで共通の壁ずり移動を実現するため。
+ * 全員が毎ティック呼ぶので、結果のオブジェクトを作らず座標を直接書き換える。
+ * @param pos 移動対象の座標（動けたときだけ書き換える）
+ * @param pos.x 現在 X 座標
+ * @param pos.y 現在 Y 座標
+ * @param dx X 方向移動量
+ * @param dy Y 方向移動量
+ * @param radius 衝突半径
+ * @param z 現在 Z 高度
+ * @param isPointBlocked 進入不可判定関数
+ * @returns 移動できた場合は true
+ */
+export function moveWithSliding(
+  pos: { x: number; y: number },
+  dx: number,
+  dy: number,
+  radius: number,
+  z: number,
+  isPointBlocked: PointBlockedFn,
+): boolean {
+  const dist = vectorLength(dx, dy);
+  if (dist <= 1e-6) return false;
+  const { x, y } = pos;
+  if (moveIfOpen(pos, x + dx, y + dy, radius, z, isPointBlocked)) return true;
   const baseAngle = Math.atan2(dy, dx);
   for (const off of SLIDE_OFFSET_ANGLES) {
     const slideDist = dist * Math.max(0.35, Math.cos(off));
-    const px = x + Math.cos(baseAngle + off) * slideDist;
-    const py = y + Math.sin(baseAngle + off) * slideDist;
-    const pOk = !isPointBlocked(px, py, radius, z);
-    if (pOk) return { x: px, y: py, moved: true };
-    const nx = x + Math.cos(baseAngle - off) * slideDist;
-    const ny = y + Math.sin(baseAngle - off) * slideDist;
-    if (!isPointBlocked(nx, ny, radius, z)) {
-      return { x: nx, y: ny, moved: true };
+    const plus = baseAngle + off;
+    if (moveIfOpen(pos, x + Math.cos(plus) * slideDist, y + Math.sin(plus) * slideDist, radius, z, isPointBlocked)) {
+      return true;
+    }
+    const minus = baseAngle - off;
+    if (moveIfOpen(pos, x + Math.cos(minus) * slideDist, y + Math.sin(minus) * slideDist, radius, z, isPointBlocked)) {
+      return true;
     }
   }
-  return tryAxisSlide(x, y, dx, dy, (cx, cy) => !isPointBlocked(cx, cy, radius, z));
+  return slideAlongAxes(pos, dx, dy, radius, z, isPointBlocked);
 }
 
 /**
@@ -480,11 +514,9 @@ export abstract class CharacterActor extends WorldActor {
     isPointBlocked: (x: number, y: number, radius: number, z: number) => boolean,
     resolveVehicleBlocking?: (actor: CharacterActor, radius: number, z: number) => void,
   ): boolean {
-    const step = resolveSlidingStep(this.x, this.y, dx, dy, this.radius, this.z, isPointBlocked);
-    this.x = step.x;
-    this.y = step.y;
+    const moved = moveWithSliding(this, dx, dy, this.radius, this.z, isPointBlocked);
     resolveVehicleBlocking?.(this, this.radius, this.z);
-    return step.moved;
+    return moved;
   }
 
   /**
@@ -672,6 +704,8 @@ export class NpcPedestrianActor extends CharacterActor {
   missionOwnerId?: string | null;
   /** タクシーで一度目的地降車したNPC（再度タクシーに乗らない） */
   noTaxiBoarding?: boolean;
+  /** 高架の上で車から降り、床版の上を歩いているか（床版から外れると false に戻り、街へ落ちる） */
+  onDeck?: boolean;
   avoidSide?: -1 | 1;
   avoidTimer?: number;
 

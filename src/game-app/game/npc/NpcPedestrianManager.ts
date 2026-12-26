@@ -1,3 +1,4 @@
+import { vectorLength } from '../../../domain/math/scalar';
 import { boardingWorldToLocal } from '../../../domain/vfx/vehicleBoardingMotion';
 import { type BiomeSpawnConfig, type MapZone, TileType } from '../../../map/MapData';
 import { NpcPedestrianActor } from '../CharacterActor';
@@ -11,7 +12,9 @@ import {
 import { CRIME_SCORE_WEIGHTS, WEAPONS, type WeaponId } from '../constants';
 import { distanceToPopulationAnchor } from '../PopulationAnchors';
 import { beginEjected, beginEnter, beginExit, stepBoarding } from '../systems/vehicle/VehicleBoarding';
+import { isAboveStreet } from '../systems/vehicle/VehicleLevels';
 import { computeVehicleObbContact } from '../systems/VehiclePhysicsSystem';
+import { createOccupant, pedRoleOfDriver, placeOutside, seatNpcDriver, seatPassenger } from '../VehicleOccupants';
 import type {
   NpcPedestrian,
   INpcVehicleManager as NpcVehicleManager,
@@ -34,18 +37,6 @@ import {
 } from './PedestrianRoadRules';
 import { isOutsidePlayableAndInvisible } from './RoadNavigation';
 
-const DRIVER_TO_PED_ROLE: Partial<Record<NpcDriverRole, NpcPedRole>> = {
-  hansya: 'hansya_member',
-  police: 'cop',
-  swat: 'swat_trooper',
-  agent: 'agent',
-  military: 'soldier',
-  paramedic: 'paramedic',
-  firefighter: 'firefighter',
-  civilian: 'civilian',
-  car_thief: 'car_thief',
-};
-
 /**
  * 銃声か（銃の発砲。素手・投擲武器・消音銃は銃声にならない）
  * @param weaponId - 武器
@@ -55,6 +46,22 @@ const DRIVER_TO_PED_ROLE: Partial<Record<NpcDriverRole, NpcPedRole>> = {
 function isGunshot(weaponId: WeaponId, isSilenced?: boolean): boolean {
   const spec = WEAPONS[weaponId];
   return weaponId !== 'fist' && !isSilenced && !spec?.isSilenced && !spec?.isThrowable;
+}
+
+/**
+ * 2 点の距離が半径以内か（全歩行者を毎フレーム調べるので、2 乗のまま比べる）
+ * @param p - 点
+ * @param p.x - X座標
+ * @param p.y - Y座標
+ * @param x - もう一方のX座標
+ * @param y - もう一方のY座標
+ * @param radius - 半径 [m]
+ * @returns 半径以内なら true
+ */
+function isWithinRadius(p: { x: number; y: number }, x: number, y: number, radius: number): boolean {
+  const dx = p.x - x;
+  const dy = p.y - y;
+  return dx * dx + dy * dy <= radius * radius;
 }
 
 const PED_TO_DRIVER_ROLE: Partial<Record<NpcPedRole, NpcDriverRole>> = {
@@ -111,6 +118,13 @@ export class NpcPedestrianManager {
    * @returns 地面高度（メートル）
    */
   private readonly groundElevFn = (x: number, y: number): number => this.world.getGroundElevationAt(x, y);
+  /**
+   * 高架の上にいる歩行者の足元の高さを調べる関数を作る
+   * @param ped 歩行者
+   * @returns 座標から高さを返す関数
+   */
+  private readonly deckElevFn = (ped: NpcPedestrian) => (x: number, y: number) =>
+    this.world.getGroundElevationAt(x, y, ped.z);
   private readonly dodge: PedestrianSpatialDodge;
   private readonly combatAi: PedestrianCombatAi;
   private readonly walkAndCarTheft: PedestrianWalkAndCarTheft;
@@ -223,8 +237,7 @@ export class NpcPedestrianManager {
    */
   alertPedestriansToDanger(x: number, y: number): void {
     for (const ped of this.pedestrians) {
-      if (canCivilianFlee(ped) && Math.hypot(ped.x - x, ped.y - y) <= DANGER_NOTICE_RADIUS)
-        startCivilianFlee(ped, x, y);
+      if (canCivilianFlee(ped) && isWithinRadius(ped, x, y, DANGER_NOTICE_RADIUS)) startCivilianFlee(ped, x, y);
     }
   }
 
@@ -240,7 +253,7 @@ export class NpcPedestrianManager {
     const corpses = this.collectFrameCorpses();
     for (const ped of this.pedestrians) {
       if (!canCivilianFlee(ped)) continue;
-      const corpse = corpses.find((c) => Math.hypot(c.x - ped.x, c.y - ped.y) <= CORPSE_NOTICE_RADIUS);
+      const corpse = corpses.find((c) => isWithinRadius(c, ped.x, ped.y, CORPSE_NOTICE_RADIUS));
       if (corpse) startCivilianFlee(ped, corpse.x, corpse.y);
     }
   }
@@ -368,12 +381,12 @@ export class NpcPedestrianManager {
 
   /**
    * NPCドライバーの歩行者としての降車処理
-   * 概要: 車両のドライバーを車両横へ歩行者NPCとして生成し、車両のAIドライバー状態を解除する
+   * 概要: 車両を運転していた本人を車両横へ歩行者NPCとして戻し、車両のAIドライバー状態を解除する
    * 理由: 車両爆発・事故・検問降車など様々な理由での降車生成を共通化するため
    * @param v - 対象車両エンティティ
    * @param state - 降車直後の歩行者状態
    * @param targetId - 行動対象エンティティID（任意）
-   * @returns 生成された歩行者エンティティ（ドライバー不在時は null）
+   * @returns 降りた歩行者エンティティ（ドライバー不在時は null）
    */
   ejectDriverAsPedestrian(
     v: VehicleActor,
@@ -381,29 +394,22 @@ export class NpcPedestrianManager {
     targetId: string | null,
   ): NpcPedestrian | null {
     if (!v.driverId) return null;
-    const role = v.aiDriver?.role ?? 'civilian';
-    const pedRole: NpcPedRole = DRIVER_TO_PED_ROLE[role] ?? 'civilian';
-
     const sideX = v.x + Math.cos(v.angle + Math.PI / 2) * 2.0;
     const sideY = v.y + Math.sin(v.angle + Math.PI / 2) * 2.0;
-    const seqNum = this.manager.allocateSeq();
-    const ped = new NpcPedestrianActor({
-      id: `driver_${v.id}_${seqNum}`,
-      numericId: 30000 + (seqNum % 29000),
-      role: pedRole,
-      state,
+    const ped = this.takeNpcDriver(v);
+    placeOutside(ped, {
       x: sideX,
       y: sideY,
-      z: this.world.getGroundElevationAt(sideX, sideY),
+      z: this.world.getGroundElevationAt(sideX, sideY, v.z),
       angle: v.angle + Math.PI / 2,
-      timer: state === 'flee' ? 6.0 : 4.0,
-      weaponId: pedRole === 'hansya_member' ? 'pistol' : 'fist',
-      hansyaId: v.hansyaId,
-      sourceVehicleId: v.id,
-      targetId,
-      fleeOriginX: v.x,
-      fleeOriginY: v.y,
     });
+    ped.onDeck = isAboveStreet(this.world, ped);
+    ped.state = state;
+    ped.timer = state === 'flee' ? 6.0 : 4.0;
+    ped.sourceVehicleId = v.id;
+    ped.targetId = targetId;
+    ped.fleeOriginX = v.x;
+    ped.fleeOriginY = v.y;
     this.pedestrians.push(ped);
     if (!v.exploded) {
       v.doorTimer = Math.max(v.doorTimer, 0.4);
@@ -413,6 +419,25 @@ export class NpcPedestrianManager {
     if (v.exploded) return ped;
     if (state === 'knockdown') beginEjected(this.world, ped, v);
     else beginExit(this.world, ped, v, { hurried: true });
+    return ped;
+  }
+
+  /**
+   * 運転していた NPC 本人を運転席から外す
+   * 概要: 車両が持つ運転者を返す。乗車中に AI の役割（警察・反社勢など）が変わっていれば、車外での役割も合わせる
+   * 理由: 乗っていた人と降りた人を同じ人（外見・体力・武器）にするため
+   * @param v - 対象車両
+   * @returns 運転していた NPC（実体の無い車両では新しく作る）
+   */
+  private takeNpcDriver(v: VehicleActor): NpcPedestrian {
+    const role = pedRoleOfDriver(v.aiDriver?.role);
+    const ped = v.npcDriver ?? createOccupant(v, this.manager.allocateSeq(), 'driver', role);
+    v.npcDriver = null;
+    if (role !== 'civilian' && ped.role !== role) {
+      ped.role = role;
+      if (role === 'hansya_member') ped.weaponId = 'pistol';
+    }
+    if (role === 'hansya_member') ped.hansyaId ??= v.hansyaId;
     return ped;
   }
 
@@ -451,6 +476,16 @@ export class NpcPedestrianManager {
   }
 
   /**
+   * 歩行者の足元の高さを返す関数を選ぶ（高架の上で降りた人だけ床版に立ち、床版から外れたら街へ戻す）
+   * @param ped - 歩行NPC
+   * @returns 座標から高さを返す関数
+   */
+  private floorElevFn(ped: NpcPedestrian): (x: number, y: number) => number {
+    if (ped.onDeck) ped.onDeck = isAboveStreet(this.world, ped);
+    return ped.onDeck ? this.deckElevFn(ped) : this.groundElevFn;
+  }
+
+  /**
    * 歩行NPC1体のデスポーン・死亡タイマー・物理・AI状態を更新する
    * 概要: 距離デスポーン・死亡処理・Z物理/感電・状態別AIハンドラを順次実行する
    * 理由: ループ本体を分離し updatePedestrians の認知的複雑度を下げるため
@@ -479,7 +514,7 @@ export class NpcPedestrianManager {
     ped.avoidTimer = Math.max(0, (ped.avoidTimer ?? 0) - dt);
     if (this.updatePedestrianBoarding(ped, index, dt)) return;
 
-    const pedGroundZ = ped.updateZPhysics(dt, this.groundElevFn, this.dodge.vehicleTopFn);
+    const pedGroundZ = ped.updateZPhysics(dt, this.floorElevFn(ped), this.dodge.vehicleTopFn);
     if (ped.isWaterSubmerged(pedGroundZ, this.world.getTileAtWorld(ped.x, ped.y) === TileType.WATER)) {
       this.killPedestrian(ped);
       return;
@@ -495,7 +530,9 @@ export class NpcPedestrianManager {
     const boarding = ped.boarding;
     const boardingClock = boarding?.clock;
     this.dispatchPedestrianState(ped, index, prevTimer, dt, alivePlayers);
-    if (boarding && boarding.clock === boardingClock) this.cancelStalledBoarding(ped);
+    // 車両に乗った人は一覧から外れている
+    if (ped.vehicleId !== null) return;
+    this.cancelStalledBoarding(ped, boarding, boardingClock);
     if (ped.alive && !ped.downed && ped.state !== 'knockdown' && dt > 0) {
       ped.vx = (ped.x - prevX) / dt;
       ped.vy = (ped.y - prevY) / dt;
@@ -506,8 +543,15 @@ export class NpcPedestrianManager {
   /**
    * 反撃・逃走などへ状態が変わって進まなくなった乗り込みを取りやめる（ミッションの乗客はミッション側が進める）
    * @param ped - 歩行NPC
+   * @param boarding - 状態の更新前の乗り込み（していなければ null）
+   * @param prevClock - 状態の更新前の乗り込みの経過時間
    */
-  private cancelStalledBoarding(ped: NpcPedestrian): void {
+  private cancelStalledBoarding(
+    ped: NpcPedestrian,
+    boarding: NpcPedestrian['boarding'],
+    prevClock: number | undefined,
+  ): void {
+    if (!boarding || boarding.clock !== prevClock) return;
     if (!ped.missionOwnerId) ped.boarding = null;
   }
 
@@ -523,8 +567,19 @@ export class NpcPedestrianManager {
     if (!b || (b.kind === 'enter' && !b.autonomous)) return false;
     const event = stepBoarding(this.world, ped, dt);
     if (event === 'pull') this.combatAi.dragOutPlayer(ped, this.world.vehicles.get(b.vehicleId));
-    if (event === 'seated') this.pedestrians.splice(index, 1);
+    if (event === 'seated') this.seatAutonomousPassenger(ped, index, b.vehicleId);
     return event !== 'cancelled';
+  }
+
+  /**
+   * 路線バスなどへ乗り込み終えた乗客を席に着かせる（席が埋まっていれば乗らずに歩行へ戻す）
+   * @param ped - 歩行NPC
+   * @param index - 配列インデックス
+   * @param vehicleId - 乗り込んだ車両の ID
+   */
+  private seatAutonomousPassenger(ped: NpcPedestrian, index: number, vehicleId: string): void {
+    const v = this.world.vehicles.get(vehicleId);
+    if (v && seatPassenger(v, ped)) this.pedestrians.splice(index, 1);
   }
 
   /**
@@ -545,7 +600,7 @@ export class NpcPedestrianManager {
       this.pedStuckState.set(ped, st);
       return;
     }
-    if (Math.hypot(ped.x - st.x, ped.y - st.y) >= PED_STUCK_RADIUS_METERS) {
+    if (vectorLength(ped.x - st.x, ped.y - st.y) >= PED_STUCK_RADIUS_METERS) {
       st.x = ped.x;
       st.y = ped.y;
       st.timer = 0;
@@ -627,7 +682,7 @@ export class NpcPedestrianManager {
     ped.stepAirborneCorpsePhysics(
       dt,
       (x, y) => this.world.getGroundElevationAt(x, y, ped.z),
-      (x, y, r) => this.world.getVehicleTopAtPoint(x, y, r),
+      this.dodge.vehicleTopFn,
       (dx, dy) => {
         this.world.moveActorOnFoot(ped, dx, dy);
       },
@@ -659,7 +714,7 @@ export class NpcPedestrianManager {
    */
   private updatePendingExplosionPedestrian(ped: NpcPedestrian, dt: number): void {
     this.stepPedAirborneCorpse(ped, dt);
-    const groundZ = this.world.getGroundElevationAt(ped.x, ped.y);
+    const groundZ = this.world.getGroundElevationAt(ped.x, ped.y, ped.z);
     const isLanded = ped.vz === 0 && ped.z <= groundZ;
     const isSubmerged = ped.isWaterSubmerged(groundZ, this.world.getTileAtWorld(ped.x, ped.y) === TileType.WATER);
     if (isLanded || isSubmerged) {
@@ -839,6 +894,7 @@ export class NpcPedestrianManager {
     }
     targetCar.doorTimer = Math.max(targetCar.doorTimer, 0.6);
     const driverRole: NpcDriverRole = PED_TO_DRIVER_ROLE[ped.role] ?? 'civilian';
+    seatNpcDriver(targetCar, ped);
     targetCar.driverId = ped.id;
     targetCar.isNpc = true;
     targetCar.aiDriver = {
@@ -861,7 +917,7 @@ export class NpcPedestrianManager {
   private updateFleePedestrian(ped: NpcPedestrian, dt: number): void {
     const originX = ped.fleeOriginX ?? ped.x;
     const originY = ped.fleeOriginY ?? ped.y;
-    const fleeDist = Math.hypot(ped.x - originX, ped.y - originY);
+    const fleeDist = vectorLength(ped.x - originX, ped.y - originY);
     // 逃走開始地点から十分離れたら通常の歩行へ戻る（§7.6）
     if (fleeDist >= FLEE_RECOVER_DISTANCE) {
       ped.state = 'walk';
@@ -951,7 +1007,22 @@ export class NpcPedestrianManager {
       ped.sourceVehicleId = undefined;
       return;
     }
-    if (this.returnIntoVehicle(ped, veh, dt)) this.pedestrians.splice(index, 1);
+    if (this.returnIntoVehicle(ped, veh, dt)) this.seatReturnedCrew(ped, index, veh);
+  }
+
+  /**
+   * 元の車両へ戻った隊員を席に着かせる（席が埋まっていれば乗らずに歩行へ戻す）
+   * @param ped - 隊員
+   * @param index - 配列インデックス
+   * @param veh - 元の車両
+   */
+  private seatReturnedCrew(ped: NpcPedestrian, index: number, veh: VehicleActor): void {
+    if (seatPassenger(veh, ped)) {
+      this.pedestrians.splice(index, 1);
+      return;
+    }
+    ped.state = 'walk';
+    ped.sourceVehicleId = undefined;
   }
 
   /**

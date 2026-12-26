@@ -3,6 +3,7 @@ import { segmentProjectionT } from '../math/scalar';
 import { networkKind } from '../rail/railEdge';
 import type { MapEdge, MapNode } from '../schema/mapSchema';
 import { lerp, type ParamPoint, sampleSpline, type Vec2 } from './centerline';
+import { normalizeViaductHeight } from './viaductLevel';
 
 /** ノード無しで交差する 2 エッジ */
 export interface EdgeCrossing {
@@ -60,7 +61,7 @@ function rawSamples(edge: MapEdge, a: MapNode, b: MapNode): ParamPoint[] {
 }
 
 /**
- * 同一平面にある（交差点を作れる）2 エッジか。高架と地上などの立体交差は対象外
+ * 同一平面にある（交差点を作れる）2 エッジか。高架と地上、高さの違う高架などの立体交差は対象外
  * @param a エッジ A
  * @param b エッジ B
  * @returns 同一平面なら true
@@ -68,7 +69,11 @@ function rawSamples(edge: MapEdge, a: MapNode, b: MapNode): ParamPoint[] {
 function samePlane(a: MapEdge, b: MapEdge): boolean {
   if (networkKind(a.kind) !== networkKind(b.kind) || a.elevationMode !== b.elevationMode) return false;
   if (a.elevationMode === 'custom') return Math.abs((a.customHeightMeters ?? 0) - (b.customHeightMeters ?? 0)) < 0.5;
-  return true;
+  if (a.elevationMode === 'viaduct') {
+    return normalizeViaductHeight(a.viaductHeightMeters) === normalizeViaductHeight(b.viaductHeightMeters);
+  }
+  // 高速道路の連絡路は、交わる所の高さが線ごとに違う
+  return a.elevationMode !== 'ramp' || (a.roadClass !== 'expressway' && b.roadClass !== 'expressway');
 }
 
 /**

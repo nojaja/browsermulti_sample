@@ -1,9 +1,10 @@
-import { CoherentXSorter } from '../../domain/math/coherentSort';
+import { CoherentXSorter, sortNearlySortedByX } from '../../domain/math/coherentSort';
 import { parkingLocalToWorld } from '../../domain/placement/parkingLots';
 import type { EntrancePlacement } from '../../domain/placement/streetDressing';
 import { getProjectParkingLots, getProjectStreetFront } from '../../domain/placement/streetFront';
 import { type RailTrack, resolveRailSpawn } from '../../domain/rail/trainTracks';
 import { getConstructionSites, type LaneClosure } from '../../domain/road/constructionSites';
+import { type ExpresswayLanes, getProjectExpresswayLanes } from '../../domain/road/expresswayLanes';
 import { getProjectLaneNetwork, type LaneNetwork } from '../../domain/road/laneNetwork';
 import { getProjectRoadSurfaces, getProjectWalkSurface, type RoadSurfaceQuery } from '../../domain/road/walkSurface';
 import { type MapProject, projectPlayableBounds } from '../../domain/schema/mapSchema';
@@ -11,7 +12,7 @@ import { getProjectGroundSurface } from '../../domain/water/riverSurface';
 import { BIOME_NAMES, type BiomeId, type CityMapData, generateCityMap, TileType } from '../../map/MapData';
 import { compileV3ProjectToCityMap, getCachedV3MapProject } from '../../map/V3RuntimeBridge';
 import { InputAction, type PlayerInputState } from '../input/InputManager';
-import { type CharacterActor, PlayerActor, resolveSlidingStep, type WeaponSlot } from './CharacterActor';
+import { type CharacterActor, moveWithSliding, PlayerActor, type WeaponSlot } from './CharacterActor';
 import { ACTOR_COLLISION_RADIUS } from './config/actorConfig';
 import { DESPAWN_DISTANCE } from './config/npcConfig';
 import {
@@ -35,6 +36,7 @@ import { BotAiController } from './systems/BotAiController';
 import { CombatSystem, PLAYER_CORPSE_DURATION_SEC } from './systems/CombatSystem';
 import { MapCollisionQuery } from './systems/MapCollisionQuery';
 import { attachTrailerPair, computeInitialTrailerPose, detachTrailerPair } from './systems/vehicle/TrailerArticulation';
+import { isOffFloor, isOtherLevel } from './systems/vehicle/VehicleLevels';
 import { VehicleMissionSystem } from './systems/VehicleMissionSystem';
 import {
   computeVehicleObbContact,
@@ -48,6 +50,7 @@ import {
   VehiclePhysicsSystem,
 } from './systems/VehiclePhysicsSystem';
 import { RailVehicle, VehicleActor } from './VehicleActor';
+import { createOccupant, seatNpcDriver } from './VehicleOccupants';
 import { VehiclePool } from './VehiclePool';
 
 export type { WeaponSlot };
@@ -159,13 +162,12 @@ const PARKING_LOT_VEHICLE_CATEGORIES: readonly VehicleCategory[] = [
 type CollidableActorSlot = { ref: { x: number; y: number }; radius: number; z: number; id: string };
 
 /**
- * 衝突解決対象スロットを X 座標昇順に並べる比較関数（毎フレームのクロージャ生成を避けるためモジュールに置く）。
- * @param a 比較対象A
- * @param b 比較対象B
- * @returns a が左なら負、右なら正
+ * 衝突解決対象スロットの X 座標（並べ替えのたびにクロージャを作らないためモジュールに置く）。
+ * @param slot 衝突解決対象スロット
+ * @returns X 座標
  */
-function compareActorSlotX(a: CollidableActorSlot, b: CollidableActorSlot): number {
-  return a.ref.x - b.ref.x;
+function actorSlotX(slot: CollidableActorSlot): number {
+  return slot.ref.x;
 }
 
 /**
@@ -209,6 +211,8 @@ export class WorldState implements IWorldState {
   readonly mapQuery: MapCollisionQuery;
   /** v3 マップの車線ネットワーク（NPC 車両の通常走行が沿う。旧タイルマップは null） */
   readonly laneNetwork: LaneNetwork | null;
+  /** 高速道路（高架）の車線網（高速道路の無いマップは null。npc_vehicle_ai.md §7.7） */
+  readonly expresswayLanes: ExpresswayLanes | null;
   /** 工事で塞いだ車線の区間（車線 ID → 弧長の区間。visual_update_daytime_tokyo_spec §9.2） */
   readonly laneClosures: Map<string, LaneClosure[]>;
   /** スクランブル交差点の群衆の波を作るか（グラフィック機能 crowdWave。ホストが設定する。visual_update_daytime_tokyo_spec §9.3） */
@@ -236,7 +240,26 @@ export class WorldState implements IWorldState {
   private readonly collidableActorsPool: CollidableActorSlot[] = [];
   private readonly collidableActorsActive: CollidableActorSlot[] = [];
   /** 前ティックの並びを使って衝突対象を X 座標順に並べる */
-  private readonly collidableActorSorter = new CoherentXSorter<CollidableActorSlot>((slot) => slot.ref.x);
+  private readonly collidableActorSorter = new CoherentXSorter<CollidableActorSlot>(actorSlotX);
+  /**
+   * 進入不可の判定（移動のたびに関数を作らないよう使い回す）
+   * @param x X 座標
+   * @param y Y 座標
+   * @param r 衝突半径
+   * @param z Z 高度
+   * @returns 進入できなければ true
+   */
+  private readonly pointBlockedFn = (x: number, y: number, r: number, z: number): boolean =>
+    this.isPointBlocked(x, y, r, z);
+  /**
+   * 車両との押し戻し（移動のたびに関数を作らないよう使い回す）
+   * @param actor 移動したアクター
+   * @param r 衝突半径
+   * @param z Z 高度
+   */
+  private readonly vehicleBlockingFn = (actor: CharacterActor, r: number, z: number): void => {
+    this.resolveActorVehicleBlocking(actor, r, z);
+  };
 
   /**
    * ワールド状態の初期化。
@@ -257,6 +280,7 @@ export class WorldState implements IWorldState {
     const v3Project = options.project ?? getCachedV3MapProject(config.mapId);
     this.vehiclePool = new VehiclePool({ biomes: v3Project?.spec.biomes });
     this.laneNetwork = v3Project ? getProjectLaneNetwork(v3Project) : null;
+    this.expresswayLanes = v3Project ? getProjectExpresswayLanes(v3Project) : null;
     this.laneClosures = initialLaneClosures(this.laneNetwork, v3Project);
     const streetFront = v3Project ? getProjectStreetFront(v3Project) : null;
     this.streetEntrances = streetFront?.entrances ?? [];
@@ -385,8 +409,11 @@ export class WorldState implements IWorldState {
    * @param slot 配置車両スロット
    */
   private spawnPlacedVehicleForSlot(slot: PlacedVehicleSlot): void {
-    // エディタ配置物はトラクタヘッドとセミトレーラを別々に設置できるよう単体スポーンする
-    const v = this.spawnVehicle(slot.category, slot.x, slot.y, slot.angle, false, false);
+    // 二輪バイク等の spawnWithNpcDriver 車両は NPC 運転者を乗せてスポーンする
+    // それ以外のエディタ配置物はトラクタヘッドとセミトレーラを別々に設置できるよう単体スポーンする
+    const v = VEHICLES[slot.category].spawnWithNpcDriver
+      ? this.npcManager.spawnNpcVehicle(slot.category, slot.x, slot.y, slot.angle, undefined, false)
+      : this.spawnVehicle(slot.category, slot.x, slot.y, slot.angle, false, false);
     if (slot.z !== undefined) {
       v.z = slot.z;
     }
@@ -597,6 +624,11 @@ export class WorldState implements IWorldState {
     const z = this.getGroundElevationAt(x, y);
     const v = this.vehiclePool.acquire(category, id, 1000 + seq, x, y, angle, z);
     v.isPoliceNpc = isPoliceNpc;
+    if (v.spec.spawnWithNpcDriver) {
+      v.isNpc = true;
+      v.driverId = `npc_${v.id}`;
+      seatNpcDriver(v, createOccupant(v, seq, 'driver', 'civilian'));
+    }
     this.vehicles.set(id, v);
     const trailerSpec = spawnWithTrailer ? v.spec.trailer : undefined;
     if (trailerSpec) {
@@ -1165,10 +1197,12 @@ export class WorldState implements IWorldState {
   }
 
   /**
-   * プレイヤー位置がプレイ可能境界外へ出ないようクランプする
+   * プレイヤー位置がプレイ可能境界外・立入禁止の範囲へ出ないようクランプする
    * @param actor 対象プレイヤー
    */
   private clampActorToPlayableBounds(actor: CharacterActor): void {
+    const push = this.map.barriers?.pushOut(actor.x, actor.y, actor.radius);
+    if (push) [actor.x, actor.y] = [push.x, push.y];
     const pb = this.map.playableBounds;
     if (!pb?.hasBorder) return;
     actor.x = Math.max(pb.minX + actor.radius, Math.min(pb.maxX - actor.radius, actor.x));
@@ -1329,12 +1363,7 @@ export class WorldState implements IWorldState {
    * @returns いずれかの軸で移動できた場合は true
    */
   moveActorOnFoot(actor: CharacterActor, dx: number, dy: number, resolveVehicles = true): boolean {
-    return actor.moveWithCollision(
-      dx,
-      dy,
-      (x, y, r, z) => this.isPointBlocked(x, y, r, z),
-      resolveVehicles ? (a, r, z) => this.resolveActorVehicleBlocking(a, r, z) : undefined,
-    );
+    return actor.moveWithCollision(dx, dy, this.pointBlockedFn, resolveVehicles ? this.vehicleBlockingFn : undefined);
   }
 
   /**
@@ -1357,12 +1386,7 @@ export class WorldState implements IWorldState {
     dy: number,
     actorZ: number,
   ): boolean {
-    const step = resolveSlidingStep(actor.x, actor.y, dx, dy, radius, actorZ, (cx, cy, r, cz) =>
-      this.isPointBlocked(cx, cy, r, cz),
-    );
-    actor.x = step.x;
-    actor.y = step.y;
-    return step.moved;
+    return moveWithSliding(actor, dx, dy, radius, actorZ, this.pointBlockedFn);
   }
 
   /**
@@ -1409,16 +1433,17 @@ export class WorldState implements IWorldState {
     let count = 0;
 
     for (const p of this.players.values()) {
-      if (!p.alive || p.vehicleId !== null || p.boarding || p.z - this.getGroundElevationAt(p.x, p.y) >= 1.0) continue;
+      if (!p.alive || p.vehicleId !== null || p.boarding || isOffFloor(this, p)) continue;
       count = this.pushCollidableActor(count, p, p.radius, p.z, p.id);
     }
     for (const ped of this.npcManager.pedestrians) {
-      if (!ped.alive || ped.boarding || ped.z - this.getGroundElevationAt(ped.x, ped.y) >= 1.0) continue;
+      if (!ped.alive || ped.boarding || isOffFloor(this, ped)) continue;
       count = this.pushCollidableActor(count, ped, ped.radius, ped.z, ped.id);
     }
     for (const g of this.guards) {
       if (g.hp <= 0) continue;
-      count = this.pushCollidableActor(count, g, ACTOR_COLLISION_RADIUS, this.getGroundElevationAt(g.x, g.y), g.id);
+      const z = this.getGroundElevationAt(g.x, g.y, this.players.get(g.ownerId)?.z);
+      count = this.pushCollidableActor(count, g, ACTOR_COLLISION_RADIUS, z, g.id);
     }
     return this.collidableActorsActive;
   }
@@ -1453,7 +1478,7 @@ export class WorldState implements IWorldState {
     const dx = b.ref.x - a.ref.x;
     const dy = b.ref.y - a.ref.y;
     const distSq = dx * dx + dy * dy;
-    if (distSq >= minDist * minDist) return false;
+    if (distSq >= minDist * minDist || isOtherLevel(a.z, b.z)) return false;
     const dist = Math.sqrt(distSq);
 
     const fallbackAngle = ((i * 7 + j * 13) % 8) * (Math.PI / 4);
@@ -1511,7 +1536,7 @@ export class WorldState implements IWorldState {
   /**
    * 1パス分の全アクター対重なり解決。
    * X軸スイープ法を用いて近接ペアのみを走査し重なりを押し出す。
-   * 前パスの押し出しで並びが少し崩れた配列も、組み込みソート（TimSort）がほぼ線形で並べ直す。
+   * 前パスの押し出しで並びが少し崩れた配列も、挿入ソートがほぼ線形で並べ直す。
    * @param actors 衝突解決対象アクター配列
    * @returns いずれかのペアで押し出しが発生した場合は true
    */
@@ -1520,7 +1545,7 @@ export class WorldState implements IWorldState {
       return this.runCollisionPassBrute(actors);
     }
 
-    actors.sort(compareActorSlotX);
+    sortNearlySortedByX(actors, actorSlotX);
 
     let maxRadius = 0;
     for (const actor of actors) maxRadius = Math.max(maxRadius, actor.radius);
@@ -1554,7 +1579,7 @@ export class WorldState implements IWorldState {
         this.resolveActorVehicleBlocking(actor.ref, actor.radius, actor.z);
       }
     } else {
-      actors.sort(compareActorSlotX);
+      sortNearlySortedByX(actors, actorSlotX);
       this.vehiclePhysics.resolveSortedActorsVehicleBlocking(actors);
     }
   }
@@ -1724,26 +1749,10 @@ export class WorldState implements IWorldState {
    * 近接ヒット演出記録。
    * 近接攻撃の命中エフェクト情報を戦闘システムのティックイベントへ記録する。
    * クライアント側のヒット演出同期用データを統一記録するため。
-   * @param attackerId 攻撃者ID
-   * @param targetX 命中X座標
-   * @param targetY 命中Y座標
-   * @param dirX 攻撃方向X成分
-   * @param dirY 攻撃方向Y成分
-   * @param withBlood 出血演出を伴う場合は true
-   * @param isFatal 致命打の場合は true
-   * @param isCharred 焼死状態の場合は true
+   * @param args CombatSystem.recordMeleeHit に渡す引数タプル
    */
-  recordMeleeHit(
-    attackerId: string,
-    targetX: number,
-    targetY: number,
-    dirX: number,
-    dirY: number,
-    withBlood: boolean,
-    isFatal: boolean,
-    isCharred: boolean,
-  ): void {
-    this.combat.recordMeleeHit(attackerId, targetX, targetY, dirX, dirY, withBlood, isFatal, isCharred);
+  recordMeleeHit(...args: Parameters<CombatSystem['recordMeleeHit']>): void {
+    this.combat.recordMeleeHit(...args);
   }
 
   /**
@@ -1759,6 +1768,7 @@ export class WorldState implements IWorldState {
    * @param ttl 生存時間（秒）
    * @param damage 威力
    * @param killCause キル要因
+   * @param deckZ 撃った段の床版の高さ [m]（街で起きたものは無し）
    */
   spawnNpcProjectile(
     ownerId: string,
@@ -1770,8 +1780,9 @@ export class WorldState implements IWorldState {
     ttl: number,
     damage: number,
     killCause: KillCause = KillCause.WEAPON,
+    deckZ?: number,
   ): void {
-    this.combat.spawnNpcProjectile(ownerId, weaponId, x, y, vx, vy, ttl, damage, killCause);
+    this.combat.spawnNpcProjectile(ownerId, weaponId, x, y, vx, vy, ttl, damage, killCause, deckZ);
   }
 
   /**

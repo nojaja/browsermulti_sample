@@ -119,3 +119,123 @@ describe('三角形ブロックによるレイ交差判定', () => {
     expect([0.5, 3.5].map((x) => meshHitsRay(mesh, downRay(x), []))).toEqual([false, true]);
   });
 });
+
+describe('ブロックの外接箱の使い回しと、分割しないメッシュ', () => {
+  /**
+   * 頂点の読み取り回数を数えながら、板の間を通るレイを当てる
+   * @param mesh メッシュ
+   * @returns 外接箱を作り直したか（全頂点を読んだか）
+   */
+  function rebuilds(mesh: THREE.Mesh): boolean {
+    const read = vi.spyOn(mesh.geometry.attributes.position as THREE.BufferAttribute, 'getZ');
+    expect(meshHitsRay(mesh, downRay(5), [])).toBe(false);
+    const calls = read.mock.calls.length;
+    read.mockRestore();
+    return calls >= 300 * 6;
+  }
+
+  it('頂点とインデックスが同じ間は外接箱を使い回し、どちらかが変わると作り直す', () => {
+    const mesh = makeStripMesh(300, true);
+    const { geometry } = mesh;
+    expect([rebuilds(mesh), rebuilds(mesh)]).toEqual([true, false]);
+    geometry.attributes.position.needsUpdate = true;
+    expect([rebuilds(mesh), rebuilds(mesh)]).toEqual([true, false]);
+    (geometry.index as THREE.BufferAttribute).needsUpdate = true;
+    expect([rebuilds(mesh), rebuilds(mesh)]).toEqual([true, false]);
+    // 版の番号が同じでも、別の配列に差し替えたら作り直す
+    geometry.setAttribute('position', geometry.attributes.position.clone());
+    (geometry.attributes.position as THREE.BufferAttribute).version = 1;
+    expect([rebuilds(mesh), rebuilds(mesh)]).toEqual([true, false]);
+    geometry.setIndex((geometry.index as THREE.BufferAttribute).clone());
+    (geometry.index as THREE.BufferAttribute).version = 1;
+    expect([rebuilds(mesh), rebuilds(mesh)]).toEqual([true, false]);
+  });
+
+  it('外接球に届かないレイ・見えないレイヤーでは、外接箱を作らない', () => {
+    const away = makeStripMesh(300, true);
+    away.position.z = 50000;
+    away.updateMatrixWorld(true);
+    away.geometry.computeBoundingSphere();
+    expect(rebuilds(away)).toBe(false);
+    const hidden = makeStripMesh(300, true);
+    hidden.layers.set(3);
+    expect(rebuilds(hidden)).toBe(false);
+  });
+
+  it('外接球は、無いときに 1 度だけ求める', () => {
+    const mesh = makeStripMesh(300, true);
+    expect(mesh.geometry.boundingSphere).toBeNull();
+    const compute = vi.spyOn(mesh.geometry, 'computeBoundingSphere');
+    probe(mesh);
+    expect(compute).toHaveBeenCalledTimes(1);
+  });
+
+  it('Three.js に任せるメッシュは、描画範囲を変えずに 1 回だけ調べる', () => {
+    const [skinned, batched, instanced, morphed, lateStart, shortRange, multi] = Array.from({ length: 7 }, () =>
+      makeStripMesh(300, true),
+    );
+    Object.assign(skinned, { isSkinnedMesh: true });
+    Object.assign(batched, { isBatchedMesh: true });
+    Object.assign(instanced, { isInstancedMesh: true });
+    morphed.geometry.morphAttributes.position = [morphed.geometry.attributes.position as THREE.BufferAttribute];
+    lateStart.geometry.setDrawRange(6, Infinity);
+    shortRange.geometry.setDrawRange(0, 600);
+    multi.material = [new THREE.MeshBasicMaterial()];
+    // 128 三角形（1 ブロック）ちょうど
+    const oneBlock = makeStripMesh(64, true);
+    const empty = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+    for (const mesh of [skinned, batched, instanced, morphed, lateStart, shortRange, multi, oneBlock, empty]) {
+      const range = { ...mesh.geometry.drawRange };
+      const raycaster = downRay(5);
+      const seen: unknown[] = [];
+      vi.spyOn(raycaster, 'intersectObject').mockImplementation((_object, _recursive, hits = []) => {
+        seen.push({ ...mesh.geometry.drawRange });
+        return hits;
+      });
+      expect(meshHitsRay(mesh, raycaster, [])).toBe(false);
+      expect(seen).toEqual([range]);
+    }
+  });
+
+  it('頂点の位置がどの向きにずれていても、板の端まで正しく判定する', () => {
+    // 負の座標と、Y・Z にもずれのある板
+    const mesh = makeStripMesh(300, true);
+    mesh.geometry.translate(-1500, -7, -3);
+    /**
+     * 真下を向くレイで調べる
+     * @param x X 座標
+     * @param z Z 座標
+     * @returns 当たれば true
+     */
+    const hits = (x: number, z: number): boolean => {
+      const ray = new THREE.Raycaster(new THREE.Vector3(x, 10, z), new THREE.Vector3(0, -1, 0), 0, 100);
+      const got = meshHitsRay(mesh, ray, []);
+      expect(got).toBe(ray.intersectObject(mesh, false).length > 0);
+      return got;
+    };
+    for (const i of [0, 63, 64, 170, 299]) {
+      const x = i * 10 - 1500;
+      expect([hits(x + 0.999, -2.001), hits(x + 0.001, -2.999), hits(x + 1.01, -2.5), hits(x + 0.5, -1.9)]).toEqual([
+        true,
+        true,
+        false,
+        false,
+      ]);
+    }
+  });
+
+  it('平らな面に沿うレイでも、丸めで箱を外さない', () => {
+    const mesh = makeStripMesh(300, true);
+    const ray = new THREE.Raycaster(new THREE.Vector3(-5, 0.0005, 0.5), new THREE.Vector3(1, 0, 0), 0, 10000);
+    const seen = vi.spyOn(ray, 'intersectObject');
+    meshHitsRay(mesh, ray, []);
+    // 300 枚 = 600 三角形 = 5 ブロックすべてを調べる
+    expect(seen).toHaveBeenCalledTimes(5);
+  });
+
+  it('前回の交差の配列を空にしてから調べる', () => {
+    const hits = [{} as THREE.Intersection];
+    expect(meshHitsRay(makeStripMesh(300, true), downRay(5), hits)).toBe(false);
+    expect(hits).toEqual([]);
+  });
+});

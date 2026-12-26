@@ -270,7 +270,7 @@ function pushAwning(
     AWNING_WIDTH_MAX,
     Math.max(AWNING_WIDTH_MIN, w.length * (0.4 + hash01(key[0], key[1], 13) * 0.3)),
   );
-  if (width > w.length - 0.4) return null;
+  // 壁は AWNING_MIN_WALL 以上あるので、日除けの両側には必ず余白が残る
   const half = width / 2 / w.length;
   const t = half + (1 - 2 * half) * (0.3 + hash01(key[0], key[1], 17) * 0.4);
   const [x, y] = wallPoint(w, t, 0);
@@ -323,7 +323,6 @@ function pushEntranceAndSign(
   plan.entrances.push({ x, y, angle, width: ENTRANCE_WIDTH, floorZ, spawnX, spawnY });
   if (hash01(key[0], key[1], 41) >= STAND_SIGN_CHANCE) return;
   const ts = t + (standSignSide(key) * (ENTRANCE_WIDTH / 2 + STAND_SIGN_DOOR_GAP)) / w.length;
-  if (ts <= 0.02 || ts >= 0.98) return;
   const [sx, sy] = wallPoint(w, ts, STAND_SIGN_WALL_OFFSET);
   if (surfaces.isRoad(sx, sy)) return;
   plan.signs.push({ x: sx, y: sy, angle, color: Math.floor(hash01(key[0], key[1], 47) * STAND_SIGN_COLORS.length) });
@@ -389,7 +388,7 @@ function pushFlags(
   const angle = Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]);
   for (let i = 0; i < count; i++) {
     const t = start + step * i;
-    if (t <= 0.05 || t >= 0.95) break;
+    if (t >= 0.95) break;
     const [x, y] = wallPoint(w, t, FLAG_WALL_OFFSET);
     if (surfaces.isRoad(x, y)) continue;
     out.push({ x, y, z: groundAt(x, y), angle, color });

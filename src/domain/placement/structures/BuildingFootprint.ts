@@ -110,6 +110,35 @@ function resolveMergeCandidates(role: ZoneRole, hash: number): ReadonlyArray<[nu
 }
 
 /**
+ * 結合する大きさの候補（区画に密度の指定があれば、用途によらず密度で決める）
+ * @param role ロール
+ * @param density 結合の密度
+ * @param hash ハッシュ値
+ * @returns 候補（大きい順。結合しないなら空）
+ */
+function mergeCandidates(role: ZoneRole, density: number | undefined, hash: number): ReadonlyArray<[number, number]> {
+  if (density !== undefined) {
+    const limit = mergeSpanLimit(density, hash);
+    return HUGE_SPANS.filter(([sw, sh]) => sw * sh <= limit);
+  }
+  return MERGE_ROLES.has(role) ? resolveMergeCandidates(role, hash) : [];
+}
+
+/** 結合する敷地の広さの上限 [ブロック]（3×3） */
+const MAX_SPAN_AREA = 9;
+
+/**
+ * 結合の密度から、1 棟にまとめる広さの上限を決める（密度が高いほど、結合する確率と広さが上がる）
+ * @param density 結合の密度（0〜1）
+ * @param hash ハッシュ値
+ * @returns ブロック数（1 なら結合しない）
+ */
+export function mergeSpanLimit(density: number, hash: number): number {
+  const roll = ((hash >>> 9) % 1000) / 1000;
+  return roll < density ? 1 + Math.ceil(density * (MAX_SPAN_AREA - 1)) : 1;
+}
+
+/**
  * 高密度ゾーンで隣接ブロック結合（2x2 / 2x1 / 1x2）を試行する
  * @param ctx チャンクグリッド文脈
  * @param bx ブロック X
@@ -125,9 +154,9 @@ export function tryMergeSpan(
   role: ZoneRole,
   hash: number,
 ): [number, number] {
-  if (!MERGE_ROLES.has(role)) return [1, 1];
-  const zoneId = ctx.zoneIds[by * PLACEMENT_BLOCKS_PER_CHUNK + bx];
-  for (const [sw, sh] of resolveMergeCandidates(role, hash)) {
+  const idx = by * PLACEMENT_BLOCKS_PER_CHUNK + bx;
+  const zoneId = ctx.zoneIds[idx];
+  for (const [sw, sh] of mergeCandidates(role, ctx.mergeDensities[idx], hash)) {
     if (canFitMergeSpan(ctx, bx, by, role, zoneId, sw, sh)) return [sw, sh];
   }
   return [1, 1];

@@ -13,6 +13,7 @@ import type {
 } from '../WorldTypes';
 import { snapToLane } from './LaneDriving';
 import type { NpcDriverRole, NpcPedRole } from './NpcTypes';
+import { deployCrewMember } from './OccupantExit';
 import {
   assignPolicePursuitRoles,
   evaluatePoliceTacticalStep,
@@ -798,8 +799,7 @@ export class PoliceDispatchSystem {
       const side = sides[k % 2];
       const sx = v.x + Math.cos(v.angle + side * (Math.PI / 2)) * 1.8;
       const sy = v.y + Math.sin(v.angle + side * (Math.PI / 2)) * 1.8;
-      const ped = this.manager.spawnPedestrian('cop', sx, sy, undefined, 'pistol');
-      ped.sourceVehicleId = v.id;
+      const ped = deployCrewMember(this.world, this.manager, v, 'cop', { x: sx, y: sy }, 'pistol');
       beginExit(this.world, ped, v, { side: k % 2 === 0 ? 1 : -1, hurried: true });
       ped.state = target.vehicleId ? 'arrest' : 'combat';
       ped.targetId = target.id;
@@ -820,8 +820,7 @@ export class PoliceDispatchSystem {
     for (let k = 0; k < 4; k++) {
       const sx = v.x + sideOffsetX - Math.cos(v.angle) * (k * 1.1);
       const sy = v.y + sideOffsetY - Math.sin(v.angle) * (k * 1.1);
-      const ped = this.manager.spawnPedestrian('swat_trooper', sx, sy, undefined, 'smg');
-      ped.sourceVehicleId = v.id;
+      const ped = deployCrewMember(this.world, this.manager, v, 'swat_trooper', { x: sx, y: sy }, 'smg');
       beginExit(this.world, ped, v, {
         side: 1,
         asPassenger: true,
@@ -845,8 +844,8 @@ export class PoliceDispatchSystem {
       const side = k === 0 ? 1 : -1;
       const sx = v.x + Math.cos(v.angle + side * (Math.PI / 2)) * 1.8;
       const sy = v.y + Math.sin(v.angle + side * (Math.PI / 2)) * 1.8;
-      const ped = this.manager.spawnPedestrian('agent', sx, sy, undefined, k === 0 ? 'shotgun' : 'silenced_smg');
-      ped.sourceVehicleId = v.id;
+      const weaponId = k === 0 ? 'shotgun' : 'silenced_smg';
+      const ped = deployCrewMember(this.world, this.manager, v, 'agent', { x: sx, y: sy }, weaponId);
       beginExit(this.world, ped, v, { side: k === 0 ? 1 : -1, hurried: true });
       ped.state = 'combat';
       ped.targetId = target.id;

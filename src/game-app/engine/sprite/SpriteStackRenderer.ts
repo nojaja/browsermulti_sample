@@ -316,7 +316,9 @@ export class SpriteStackRenderer {
     this.muzzleVfx.update(dt);
     this.rocketTrailVfx.update(dt);
     this.molotovVfx.update(dt);
-    this.flamethrowerVfx.update(dt, (wx, wy) => world.isPointBlocked(wx, wy, 0.15, world.getGroundElevationAt(wx, wy)));
+    this.flamethrowerVfx.update(dt, (wx, wy, z) =>
+      world.isPointBlocked(wx, wy, 0.15, world.getGroundElevationAt(wx, wy, z)),
+    );
     this.lightPool.update(dt, camX, camY);
     this.combatVfxSync.syncDynamicPointLights(camX, camY);
     this.skidMarks.flushToGPU(world.elapsedSec);

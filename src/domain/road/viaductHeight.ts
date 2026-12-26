@@ -2,13 +2,14 @@ import { networkKind } from '../rail/railEdge';
 import type { MapEdge, MapNode } from '../schema/mapSchema';
 import type { Vec2 } from './centerline';
 import { findEdgeCrossings } from './graphNormalize';
+import { VIADUCT_HEIGHT_STEP_METERS, normalizeViaductHeight } from './viaductLevel';
 
-/** 高架橋の最小オフセット標高 (m) */
-export const MIN_VIADUCT_HEIGHT_METERS = 10;
-/** 高架橋の最大オフセット標高 (m) */
-export const MAX_VIADUCT_HEIGHT_METERS = 60;
-/** 高架橋の標高ステップ (m) */
-export const VIADUCT_HEIGHT_STEP_METERS = 10;
+export {
+  MAX_VIADUCT_HEIGHT_METERS,
+  MIN_VIADUCT_HEIGHT_METERS,
+  VIADUCT_HEIGHT_STEP_METERS,
+  normalizeViaductHeight,
+} from './viaductLevel';
 
 const CROSSING_RAISE_METERS = 10;
 const CROSSING_FLAT_RADIUS_METERS = 20;
@@ -19,28 +20,12 @@ const KIND_PRIORITY: Record<ReturnType<typeof networkKind>, number> = {
   river: 1,
   road: 2,
   sidewalk: 3,
+  barrier: 4,
 };
 
 /** 立体交差の嵩上げ交点情報 */
 export interface ViaductCrossingRaise {
   point: Vec2;
-}
-
-/**
- * 処理名: 高架橋高さの正規化
- *
- * 処理概要:
- * 高架橋のオフセット高さを最小 10m、10m 区切り（10〜60m）へ丸める。
- *
- * 実装理由:
- * エディタ入力と道路・構造物生成で統一した 10m 単位の高架標高規則を保証するため。
- * @param height 入力高さ (m)
- * @returns 正規化後の高さ (10, 20, ..., 60)
- */
-export function normalizeViaductHeight(height: unknown): number {
-  if (typeof height !== 'number' || !Number.isFinite(height)) return MIN_VIADUCT_HEIGHT_METERS;
-  const snapped = Math.round(height / VIADUCT_HEIGHT_STEP_METERS) * VIADUCT_HEIGHT_STEP_METERS;
-  return Math.max(MIN_VIADUCT_HEIGHT_METERS, Math.min(MAX_VIADUCT_HEIGHT_METERS, snapped));
 }
 
 /**

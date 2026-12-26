@@ -163,6 +163,113 @@ describe('巨大ビジョンのメッシュ', () => {
   });
 });
 
+describe('巨大ビジョンの面とシェーダ', () => {
+  it('筐体は枠 4 枚と上・下・左右の面で囲み、面ごとに明るさと法線を変える', async () => {
+    const { buildGiantVisionMesh } = await loadVision();
+    // 向き (0.8, 0.6)
+    const tilted = { ...VISION, angleRad: Math.atan2(0.6, 0.8), colorHex: 0x336699, variant: 5 };
+    const { attributes } = (buildGiantVisionMesh([tilted]) as THREE.Mesh).geometry;
+    /**
+     * 頂点の値
+     * @param name 属性
+     * @param i 頂点の番号
+     * @returns 値の列
+     */
+    const at = (name: string, i: number) => {
+      const a = attributes[name];
+      return Array.from({ length: a.itemSize }, (_, k) => a.array[i * a.itemSize + k]);
+    };
+    /**
+     * 頂点を、壁に沿った右・上・外向きの距離へ戻す
+     * @param i 頂点の番号
+     * @returns 右・上・外 [m]
+     */
+    const local = (i: number) => {
+      const [x, up, y] = at('position', i);
+      const [dx, dy] = [x - 10, y - 20];
+      return [dx * 0.6 - dy * 0.8, up - 3, dx * 0.8 + dy * 0.6 - 0.22].map((v) => Math.round(v * 100) / 100 + 0);
+    };
+    const [housing, screen] = [0x111827, 0x336699].map((hex) => new THREE.Color(hex).toArray());
+    // 左下と右上の角・法線（右・上・外）・明るさ
+    const faces = [
+      { from: [-4.76, 0.24, 0], to: [4.76, 5.76, 0], n: [0, 0, 1], color: screen, shade: 1, station: 1 },
+      { from: [-5, 0, 0], to: [5, 0.24, 0], n: [0, 0, 1], color: housing, shade: 1, station: -1 },
+      { from: [-5, 5.76, 0], to: [5, 6, 0], n: [0, 0, 1], color: housing, shade: 1, station: -1 },
+      { from: [-5, 0.24, 0], to: [-4.76, 5.76, 0], n: [0, 0, 1], color: housing, shade: 1, station: -1 },
+      { from: [4.76, 0.24, 0], to: [5, 5.76, 0], n: [0, 0, 1], color: housing, shade: 1, station: -1 },
+      { from: [-5, 6, 0], to: [5, 6, -0.46], n: [0, 1, 0], color: housing, shade: 2.2, station: -1 },
+      { from: [-5, 0, -0.46], to: [5, 0, 0], n: [0, -1, 0], color: housing, shade: 0.4, station: -1 },
+      { from: [-5, 0, -0.46], to: [-5, 6, 0], n: [-1, 0, 0], color: housing, shade: 1.4, station: -1 },
+      { from: [5, 0, 0], to: [5, 6, -0.46], n: [1, 0, 0], color: housing, shade: 1.4, station: -1 },
+    ];
+    expect(attributes.position.count).toBe(faces.length * 6);
+    faces.forEach(({ from, to, n, color, shade, station }, f) => {
+      const first = f * 6;
+      expect([local(first), local(first + 2)]).toEqual([from, to]);
+      expect(Array.from({ length: 6 }, (_, k) => at('uv', first + k))).toEqual([
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 0],
+        [1, 1],
+        [0, 1],
+      ]);
+      const normal = [0.6 * n[0] + 0.8 * n[2], n[1], -0.8 * n[0] + 0.6 * n[2]];
+      at('normal', first).forEach((v, k) => expect(v).toBeCloseTo(normal[k], 5));
+      at('color', first).forEach((v, k) => expect(v).toBeCloseTo(color[k] * shade, 5));
+      at('vision', first).forEach((v, k) => expect(v).toBeCloseTo([station, 9.52, 5.52][k], 5));
+    });
+  });
+
+  it('画面のシェーダは、系統の番号で映像を選び、LED の粒と昼の映り込みを重ねる', async () => {
+    const { getGiantVisionMaterial, setGiantVisionDayTime } = await loadVision();
+    const shader = compileShader(
+      getGiantVisionMaterial(),
+      '#include <project_vertex>',
+      '#include <map_fragment>\n#include <color_fragment>',
+    );
+    expect(shader.vertexShader).toContain('attribute vec3 vision;');
+    expect(shader.vertexShader).toContain('#include <project_vertex>\nvVision = vision;');
+    const lines = shader.fragmentShader.split('\n').map((l) => l.trim());
+    expect(lines.filter((l) => l.includes('texel = textureGrad'))).toEqual(
+      [0, 1, 2, 3].map((i) => {
+        return `${i ? 'else ' : ''}if (vVision.x < ${i}.5) texel = textureGrad(uVisionMaps[${i}], uv, dx, dy).rgb;`;
+      }),
+    );
+    expect(lines).toContain('vec2 cell = uv * size / 0.12;');
+    expect(shader.fragmentShader).not.toContain('map_fragment');
+    expect(shader.fragmentShader).toContain('#include <color_fragment>\n{');
+    setGiantVisionDayTime(0.4, null);
+    expect(shader.uniforms.uVisionNight.value).toBe(0.4);
+    for (const t of shader.uniforms.uVisionMaps.value) expect(t).toBeInstanceOf(THREE.CanvasTexture);
+  });
+
+  it('映像は 384×288 の Canvas に縮めて描く', async () => {
+    const { canvas, getGiantVisionMaterial } = await loadVision();
+    const image = getGiantVisionMaterial().map?.image as HTMLCanvasElement;
+    expect([image.width, image.height]).toEqual([384, 288]);
+    expect(canvas.log.filter((l) => l.startsWith('scale(0.75'))).not.toHaveLength(0);
+  });
+
+  it('照り返しは加算で重ね、深度と霧の影響を受けない', async () => {
+    const { getGiantVisionGlowMaterial, setGiantVisionDayTime } = await loadVision();
+    const glow = getGiantVisionGlowMaterial();
+    expect(glow).toMatchObject({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+      visible: false,
+      side: THREE.DoubleSide,
+    });
+    expect(glow.map).not.toBeNull();
+    setGiantVisionDayTime(0.001, null);
+    expect(glow.visible).toBe(false);
+  });
+});
+
 describe('巨大ビジョンの路面の照り返し', () => {
   it('夜だけ、放送中の番組の色で画面の前の路面を照らす', async () => {
     const vision = await loadVision();

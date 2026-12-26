@@ -10,6 +10,7 @@
   },
   "spec": {
     "name": "高級ミニバン",
+    "seats": 7,
     "maxSpeed": 34,
     "accel": 26,
     "turnRate": 2.3,

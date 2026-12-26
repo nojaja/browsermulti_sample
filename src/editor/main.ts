@@ -22,6 +22,7 @@ import { bindExclusiveButtons, bindPlaceMenu } from './EditorButtonGroups';
 import {
   type EdgeKind,
   EditorLayerController,
+  type EditorLayer,
   type ElevationBrushFillMode,
   type ElevationBrushShape,
   TILE_BRUSH_LABELS,
@@ -48,10 +49,20 @@ import { buildEditorUrlSearch, type EditorUrlState, type EditorViewMode, parseEd
 import { clampEditorZoom, createEditorViewState } from './EditorViewState';
 import { coalesceToFrame } from './frameQueue';
 import { CONNECTOR_LABELS, type ConnectorType, computeMapCenter, type LinterIssue } from './GraphEditOps';
+import { EDITOR_LAYERS, edgePlaceKind } from './layers/LayerTypes';
+import type { ZoneTool } from './layers/ZoneEditing';
 import { LinterPanel } from './LinterPanel';
 import { type EditorCommand, MapEditorStore } from './MapEditorStore';
 import { renderMetaInfoPanel } from './MetaInfoPanel';
 import { renderSelectionDetail } from './SelectionDetailPanel';
+
+/** 配置中の表示で、描画方式の前に付ける線の種類（配置ボタンの名前と同じなら付けない） */
+const PLACE_TARGET_LABELS: Partial<Record<EdgeKind, string>> = {
+  expressway: '高速道路・上段・',
+  expressway_lower: '高速道路・下段・',
+  expressway_ramp: '高速道路の出入口・連絡路・',
+  station: '駅・',
+};
 
 const CHANNEL_NAME = 'map-preview-channel';
 
@@ -498,6 +509,7 @@ async function bootEditor(): Promise<void> {
     graph: document.getElementById('layer-graph')!,
     chunk: document.getElementById('layer-chunk')!,
     tile: document.getElementById('layer-tile')!,
+    zone: document.getElementById('layer-zone')!,
     elevation: document.getElementById('layer-elevation')!,
     object: document.getElementById('layer-object')!,
   };
@@ -505,6 +517,7 @@ async function bootEditor(): Promise<void> {
     graph: document.getElementById('toolbar-graph')!,
     chunk: document.getElementById('toolbar-chunk')!,
     tile: document.getElementById('toolbar-tile')!,
+    zone: document.getElementById('toolbar-zone')!,
     elevation: document.getElementById('toolbar-elevation')!,
   };
 
@@ -512,17 +525,14 @@ async function bootEditor(): Promise<void> {
    * 編集レイヤーを切り替え、レイヤー専用のツールバー・パネルだけを表示する
    * @param layer 切替先レイヤー
    */
-  const switchLayer = (layer: 'graph' | 'chunk' | 'tile' | 'elevation' | 'object') => {
+  const switchLayer = (layer: EditorLayer) => {
     layerCtrl.setActiveLayer(layer);
-    for (const k of ['graph', 'chunk', 'tile', 'elevation', 'object'] as const) {
+    for (const k of EDITOR_LAYERS) {
       layerButtons[k].classList.toggle('active', k === layer);
     }
-    toolbars.graph.style.display = layer === 'graph' ? 'flex' : 'none';
-    toolbars.chunk.style.display = layer === 'chunk' ? 'flex' : 'none';
-    toolbars.tile.style.display = layer === 'tile' ? 'flex' : 'none';
-    toolbars.elevation.style.display = layer === 'elevation' ? 'flex' : 'none';
-    // graph・chunk・tile は〇〇配置ボタンで描画するため汎用の「描画 / 配置」は表示しない
-    btnDraw.style.display = layer === 'graph' || layer === 'chunk' || layer === 'tile' ? 'none' : '';
+    for (const [name, bar] of Object.entries(toolbars)) bar.style.display = name === layer ? 'flex' : 'none';
+    // 〇〇配置ボタンで描画するレイヤーでは、汎用の「描画 / 配置」は表示しない
+    btnDraw.style.display = layer === 'elevation' || layer === 'object' ? '' : 'none';
     closeConnectorMenu();
     closeChunkModeMenu();
     closeTileModeMenu();
@@ -534,7 +544,7 @@ async function bootEditor(): Promise<void> {
     setSubTool('select');
     render2D();
   };
-  for (const k of ['graph', 'chunk', 'tile', 'elevation', 'object'] as const) {
+  for (const k of EDITOR_LAYERS) {
     layerButtons[k].addEventListener('click', () => switchLayer(k));
   }
 
@@ -565,6 +575,7 @@ async function bootEditor(): Promise<void> {
   const btnCut = document.getElementById('tool-cut')!;
   const btnDraw = document.getElementById('tool-draw')!;
   const placeButtons = document.querySelectorAll<HTMLButtonElement>('[data-place-kind]');
+  const zoneToolButtons = document.querySelectorAll<HTMLButtonElement>('[data-zone-tool]');
   const tilePlaceButtons = document.querySelectorAll<HTMLButtonElement>('[data-place-role]');
   const graphPlaceLabel = document.getElementById('graph-place-label')!;
   const chunkPlaceLabel = document.getElementById('chunk-place-label')!;
@@ -581,9 +592,7 @@ async function bootEditor(): Promise<void> {
     btnCut.classList.toggle('active', state.subTool === 'cut');
     btnDraw.classList.toggle('active', state.subTool === 'draw');
     placeButtons.forEach((b) => {
-      // 駅は「鉄道配置」の中から選ぶ
-      const kind = layerCtrl.getGraphEdgeKind();
-      b.classList.toggle('active', isGraphDraw && b.dataset.placeKind === (kind === 'station' ? 'railway' : kind));
+      b.classList.toggle('active', isGraphDraw && b.dataset.placeKind === edgePlaceKind(layerCtrl.getGraphEdgeKind()));
     });
     chunkBiomeButtonsEl.querySelectorAll<HTMLButtonElement>('[data-place-biome]').forEach((b) => {
       b.classList.toggle('active', isChunkDraw && b.dataset.placeBiome === layerCtrl.getActiveBiomeId());
@@ -591,7 +600,11 @@ async function bootEditor(): Promise<void> {
     tilePlaceButtons.forEach((b) => {
       b.classList.toggle('active', isTileDraw && b.dataset.placeRole === layerCtrl.getTileRole());
     });
-    const target = layerCtrl.getGraphEdgeKind() === 'station' ? '駅・' : '';
+    const isZoneDraw = active === 'zone' && state.subTool === 'draw';
+    zoneToolButtons.forEach((b) => {
+      b.classList.toggle('active', isZoneDraw && b.dataset.zoneTool === layerCtrl.zones.getTool());
+    });
+    const target = PLACE_TARGET_LABELS[layerCtrl.getGraphEdgeKind()] ?? '';
     graphPlaceLabel.textContent = isGraphDraw
       ? `${target}描画方式: ${CONNECTOR_LABELS[layerCtrl.getGraphConnectorType()]}`
       : '';
@@ -663,6 +676,11 @@ async function bootEditor(): Promise<void> {
   }
   renderChunkBiomeButtons();
 
+  bindExclusiveButtons('data-zone-tool', (tool) => {
+    layerCtrl.zones.setTool(tool as ZoneTool);
+    setSubTool('draw');
+  });
+
   bindExclusiveButtons('data-elev-shape', (v) => {
     layerCtrl.setElevationBrushShape(v as ElevationBrushShape);
     updateElevSizeLabel();
@@ -676,6 +694,13 @@ async function bootEditor(): Promise<void> {
     syncUrl: syncUrlState,
     showCoords: showWorldCoords,
     showBrushSize,
+    /**
+     * 操作できなかった理由をステータス欄へ表示する
+     * @param text 理由
+     */
+    showNotice: (text) => {
+      statusInfo.textContent = text;
+    },
     /**
      * 標高ブラシの現在の極性
      * @returns 極性

@@ -456,21 +456,18 @@ describe('ChunkRenderer 時間帯切替と透かし窓', () => {
   it('updateSeeThrough は建物シェーダのユニフォームを状態へ追従させる', () => {
     const { renderer } = render(gridMap(['B']));
     const state: SeeThroughState = {
-      screenU: 0.25,
-      screenV: 0.75,
-      fragZ: 0.4,
-      resW: 640,
-      resH: 480,
-      radiusPx: 90,
+      head: new THREE.Vector3(1, 2, 3),
+      radiusMeters: 9,
+      nearCutMeters: 4,
       occluded: true,
     };
     renderer.updateSeeThrough(state, 0.05);
     const expected = createSeeThroughUniforms();
     updateSeeThroughUniforms(expected, state, 0.05);
     const u = internals(renderer).bldgUniforms;
-    expect(u.uPlayerScreenPos.value.toArray()).toEqual([0.25, 0.75]);
-    expect(u.uPlayerDepth.value).toBeCloseTo(0.4, 9);
-    expect(u.uCutoutRadiusPx.value).toBe(90);
+    expect(u.uPlayerHead.value.toArray()).toEqual([1, 2, 3]);
+    expect(u.uReachMeters.value).toBe(9);
+    expect(u.uNearCutMeters.value).toBe(4);
     expect(u.uOccludedFactor.value).toBe(expected.uOccludedFactor.value);
     expect(u.uOccludedFactor.value).toBeGreaterThan(0);
   });

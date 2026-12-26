@@ -103,6 +103,8 @@ export interface OrientedBox {
   angle: number;
   length: number;
   width: number;
+  /** 長さの向きの勾配（水平 1m あたりの標高差。z0・z1 は中心での高さ。省略時は水平） */
+  slope?: number;
 }
 
 /**
@@ -124,19 +126,31 @@ export function boxCorners(b: OrientedBox): Array<[number, number]> {
 }
 
 /**
- * 直方体を書く（4 つの側面と上面）
+ * 直方体を書く（4 つの側面と上面。勾配があれば、側面を鉛直に保ったまま長さの向きに傾ける）
  * @param sink 書き込み先
  * @param b 直方体
  * @param color 色
  */
 export function pushBox(sink: Sink, b: OrientedBox, color: THREE.Color): void {
   const c = boxCorners(b);
+  const rise = ((b.slope ?? 0) * b.length) / 2;
+  // boxCorners の並び（手前・奥・奥・手前）に合わせた、隅ごとの高さの差
+  const dz = [-rise, rise, rise, -rise];
   for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
     const [ax, ay] = c[i];
-    const [bx, by] = c[(i + 1) % 4];
-    pushQuad(sink, [ax, ay, b.z0], [bx, by, b.z0], [bx, by, b.z1], [ax, ay, b.z1], color);
+    const [bx, by] = c[j];
+    pushQuad(
+      sink,
+      [ax, ay, b.z0 + dz[i]],
+      [bx, by, b.z0 + dz[j]],
+      [bx, by, b.z1 + dz[j]],
+      [ax, ay, b.z1 + dz[i]],
+      color,
+    );
   }
-  pushQuad(sink, [...c[0], b.z1], [...c[1], b.z1], [...c[2], b.z1], [...c[3], b.z1], color);
+  const [t0, t1, t2, t3] = c.map(([x, y], i): [number, number, number] => [x, y, b.z1 + dz[i]]);
+  pushQuad(sink, t0, t1, t2, t3, color);
 }
 
 /** 点字ブロックの黄色（線形 RGB ではなく見た目の色） */
@@ -485,6 +499,23 @@ export function flagShadowCasters(f: FlagPlacement): ShadowCaster[] {
   ];
 }
 
+/** 短い柵で、支柱 1 本が受け持つ長さ [m] */
+const GUARDRAIL_POST_SPACING = 1.2;
+/** この長さ以上の柵は、両端と中間に支柱を 4 本立てる [m] */
+const GUARDRAIL_FULL_LENGTH = 3.6;
+
+/**
+ * 支柱の位置（カーブで短く分けた柵は、つなぎ目で支柱が並ばないよう内側へ等間隔に置く）
+ * @param length 柵の長さ [m]
+ * @returns 柵の中心からの距離 [m]
+ */
+function guardrailPostOffsets(length: number): number[] {
+  const half = length * 0.5;
+  if (length >= GUARDRAIL_FULL_LENGTH) return [-half + 0.18, -half * 0.33, half * 0.33, half - 0.18];
+  const count = Math.max(1, Math.round(length / GUARDRAIL_POST_SPACING));
+  return Array.from({ length: count }, (_, i) => ((i + 0.5) / count - 0.5) * length);
+}
+
 /** ガードパイプの色（渋谷都心風のダークメタリックグレー） */
 const GUARDRAIL_TOP = new THREE.Color(0x525b67);
 const GUARDRAIL_MID = new THREE.Color(0x363d46);
@@ -492,41 +523,29 @@ const GUARDRAIL_POST = new THREE.Color(0x232830);
 const GUARDRAIL_SHADOW = new THREE.Color(0x1f242c);
 
 /**
- * 都心型の金属ガードパイプ（防護柵）1 本をバッファへ積む
+ * 都心型の金属ガードパイプ（防護柵）1 本をバッファへ積む（坂では勾配に沿って傾け、支柱は鉛直に立てる）
  * @param sink 書き込み先
  * @param g ガードレール配置
  */
 function pushGuardrail(sink: Sink, g: GuardrailPlacement): void {
-  const half = g.length * 0.5;
   const tx = Math.cos(g.angleRad);
   const ty = Math.sin(g.angleRad);
+  const along = { x: g.x, y: g.y, angle: g.angleRad, slope: g.slope };
   // 足元の細い接地影ライン（俯瞰時の輪郭を際立たせる）
-  pushBox(
-    sink,
-    { x: g.x, y: g.y, z0: g.z + 0.01, z1: g.z + 0.03, angle: g.angleRad, length: g.length + 0.12, width: 0.26 },
-    GUARDRAIL_SHADOW,
-  );
+  pushBox(sink, { ...along, z0: g.z + 0.01, z1: g.z + 0.03, length: g.length + 0.12, width: 0.26 }, GUARDRAIL_SHADOW);
   // 上部・中部の横パイプ（上段をやや明るくして俯瞰時の輪郭を際立たせる）
-  pushBox(
-    sink,
-    { x: g.x, y: g.y, z0: g.z + 0.72, z1: g.z + 0.9, angle: g.angleRad, length: g.length, width: 0.13 },
-    GUARDRAIL_TOP,
-  );
-  pushBox(
-    sink,
-    { x: g.x, y: g.y, z0: g.z + 0.36, z1: g.z + 0.48, angle: g.angleRad, length: g.length, width: 0.1 },
-    GUARDRAIL_MID,
-  );
-  // 両端と中間の支柱（4 本）
-  for (const offset of [-half + 0.18, -half * 0.33, half * 0.33, half - 0.18]) {
+  pushBox(sink, { ...along, z0: g.z + 0.72, z1: g.z + 0.9, length: g.length, width: 0.13 }, GUARDRAIL_TOP);
+  pushBox(sink, { ...along, z0: g.z + 0.36, z1: g.z + 0.48, length: g.length, width: 0.1 }, GUARDRAIL_MID);
+  for (const offset of guardrailPostOffsets(g.length)) {
+    const z = g.z + g.slope * offset;
     pushBox(
       sink,
       {
+        ...along,
         x: g.x + tx * offset,
         y: g.y + ty * offset,
-        z0: g.z,
-        z1: g.z + 0.86,
-        angle: g.angleRad,
+        z0: z,
+        z1: z + 0.86,
         length: 0.11,
         width: 0.11,
       },

@@ -62,10 +62,11 @@ docs/
 | ファイル | 概要 |
 | :--- | :--- |
 | [map_architecture_and_editor.md](./specs/map_architecture_and_editor.md) | マップ生成基盤（200mチャンク/25m地形/10mブロック/4レイヤー道路）、マップエディタ、TS 変換 CLI |
-| [road_geometry_and_junction.md](./specs/road_geometry_and_junction.md) | 道路中心線・連続リボン・交差点トリム・縁石曲線・横断歩道/停止線・浅角度枝・高架交差詳細・取付道路の口元と横断歩道・鉄道高架の架線 |
-| [terrain_elevation_and_road_draping.md](./specs/terrain_elevation_and_road_draping.md) | `TerrainSurface` 双線形補間、サブ格子メッシュ、擁壁・崖スロープ化、道路/交差点の地形密着、路面に置くもの（タイヤ痕・デカール等）の高さと傾き |
+| [road_geometry_and_junction.md](./specs/road_geometry_and_junction.md) | 道路中心線・連続リボン・交差点トリム・縁石曲線・横断歩道/停止線・浅角度枝・高架交差詳細・取付道路の口元と横断歩道・鉄道高架の架線・高架の縦断・高速道路の標示と標識 |
+| [terrain_elevation_and_road_draping.md](./specs/terrain_elevation_and_road_draping.md) | `TerrainSurface` 双線形補間、サブ格子メッシュ、擁壁・崖スロープ化、道路/交差点の高さ、道路脇の段差（斜面・擁壁のつなぎ・白いガードレール）、路面に置くもの（タイヤ痕・デカール等）の高さと傾き |
 | [tokyo_yamanote_map_generation.md](./specs/tokyo_yamanote_map_generation.md) | 東京・環七エリア固有パラメータ、OSM/PLATEAU/DEM 適用、東京8バイオーム・街区定義 |
 | [akihabara_plateau_map.md](./specs/akihabara_plateau_map.md) | 秋葉原・神田マップ（`akihabara`）と、OSM・PLATEAU からの取り込み（`import:area`） |
+| [roppongi_plateau_map.md](./specs/roppongi_plateau_map.md) | 六本木・赤坂・虎ノ門マップ（`roppongi`。取り込み・首都高・目印の建物・区画編集・防音壁と照明柱・地下鉄の出入口・首都高の一般車・緑地の森・立入禁止の柵は実装済み） |
 | [river_and_bridge.md](./specs/river_and_bridge.md) | グラフに配置する川（水面・護岸・当たり判定）と、川を渡る道路の橋 |
 | [rail_station.md](./specs/rail_station.md) | 駅の線（`station`）と、ホーム・上屋・人工地盤・駅舎・駅ビルの生成、列車の停車位置、エディタでの編集 |
 | [building_variety.md](./specs/building_variety.md) | 建物の型のクラス構成と、区域ごとの街並み（ペンシルビル・低層店舗・セットバック・低層部＋塔） |

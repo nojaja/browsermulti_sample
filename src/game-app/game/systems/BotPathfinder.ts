@@ -1,6 +1,7 @@
 import { TileType } from '../../../map/MapData';
 import { VEHICLES } from '../constants';
 import type { VehicleActor, IWorldState as WorldState } from '../WorldTypes';
+import { isAboveStreet } from './vehicle/VehicleLevels';
 
 export const PATHFIND_CELL_SIZE = 2.0;
 export const PATHFIND_MAX_TARGET_DIST = 60.0;
@@ -471,7 +472,7 @@ export class BotPathfinder {
     const list: VehicleObstacleProxy[] = [];
     for (const v of this.world.vehicles.values()) {
       if (v.id === excludeVehicleId) continue;
-      if (v.x >= minX && v.x <= maxX && v.y >= minY && v.y <= maxY) {
+      if (v.x >= minX && v.x <= maxX && v.y >= minY && v.y <= maxY && !isAboveStreet(this.world, v)) {
         list.push(buildVehicleProxy(v));
       }
     }

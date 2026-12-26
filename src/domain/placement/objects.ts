@@ -62,7 +62,7 @@ function roadsideAnchor(
  * 処理名: 手動オブジェクト一括配置テンプレート生成
  *
  * 処理概要:
- * 信号付きノードへの信号機と、地上道路エッジ中点左右への街灯・自販機・武器アイテム配置案を生成する
+ * 地上道路エッジ中点の歩道の外側へ、武器アイテムの配置案を生成する（街灯は道路に沿って自動で立つため置かない）
  *
  * 実装理由:
  * ゲーム本体での自動生成を廃止し、エディタの Object レイヤーから手動オブジェクトとして一括配置できるようにするため
@@ -78,28 +78,6 @@ export function generateDefaultWorldObjects(project: MapProject): MapObjectPlace
     const anchor = roadsideAnchor(edge, nodeMap, layout);
     if (!anchor) continue;
     const { midX, midY, nx, ny, offset } = anchor;
-    const lx = Math.round(midX + nx * offset);
-    const ly = Math.round(midY + ny * offset);
-    placements.push({
-      id: `bulk_lamp_${edge.id}`,
-      kind: 'lamp',
-      x: lx,
-      y: ly,
-      z: groundZAt(project, lx, ly),
-      rotationRad: Math.atan2(-ny, -nx),
-      heightMode: 'terrain',
-    });
-    const vx = Math.round(midX - nx * offset);
-    const vy = Math.round(midY - ny * offset);
-    placements.push({
-      id: `bulk_vend_${edge.id}`,
-      kind: 'vending',
-      x: vx,
-      y: vy,
-      z: groundZAt(project, vx, vy),
-      rotationRad: Math.atan2(ny, nx),
-      heightMode: 'terrain',
-    });
     const px = Math.round(midX + nx * (offset + 2.5));
     const py = Math.round(midY + ny * (offset + 2.5));
     // 橋の外側の水面にはアイテムを置かない

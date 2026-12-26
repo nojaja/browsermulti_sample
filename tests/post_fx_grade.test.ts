@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { computeShockStrength } from '../src/game-app/engine/camera/CameraController';
 import type { TimeOfDay } from '../src/shared/LightingShadowSystem';
 import {
+  blendColorGradeLuts,
   buildColorGradeLut,
   COLOR_GRADE_LUT_SIZE,
+  getColorGradeLut,
   gradeColor,
   SHOCK_DURATION_SEC,
   shockImpulseAt,
@@ -131,5 +133,45 @@ describe('爆発の衝撃（陽炎・色収差）の強さ', () => {
     expect(shockImpulseAt(SHOCK_DURATION_SEC * 0.5)).toBeGreaterThan(0);
     expect(shockImpulseAt(SHOCK_DURATION_SEC)).toBe(0);
     expect(shockImpulseAt(5)).toBe(0);
+  });
+});
+
+describe('時間帯の LUT の作り置きと補間', () => {
+  const size = COLOR_GRADE_LUT_SIZE ** 3 * 4;
+
+  it('一度作った LUT を使い回す', () => {
+    const lut = getColorGradeLut('dusk');
+    expect(getColorGradeLut('dusk')).toBe(lut);
+    expect(Buffer.compare(lut, buildColorGradeLut('dusk'))).toBe(0);
+    expect(lut).toHaveLength(size);
+  });
+
+  it('割合に応じて画素の値を四捨五入で混ぜ、範囲の外の割合では端の LUT になる', () => {
+    const [a, b] = [getColorGradeLut('noon'), getColorGradeLut('night')];
+    for (const t of [-0.5, 0, 1 / 64, 0.25, 0.5, 63 / 64, 1, 1.5]) {
+      const out = new Uint8Array(size);
+      expect(blendColorGradeLuts('noon', 'night', t, out)).toBe(out);
+      const k = Math.min(1, Math.max(0, t));
+      const wrong = out.findIndex((v, i) => v !== Math.round(a[i] * (1 - k) + b[i] * k));
+      // 計算の順の違いによる、ちょうど 0.5 の境目の誤差だけを許す
+      if (wrong >= 0) expect((a[wrong] * (1 - k) + b[wrong] * k) % 1).toBeCloseTo(0.5, 6);
+    }
+    expect(Buffer.compare(blendColorGradeLuts('noon', 'noon', 0.5, new Uint8Array(size)), a)).toBe(0);
+  });
+
+  it('緑の強さは、赤・青の大きい方との差が 0.25 になるまで比例して彩度を足す', () => {
+    /**
+     * 昼の彩度の倍率（色味・コントラストの影響を消すため、赤と青を同じにして増え方だけを比べる）
+     * @param excess 赤・青より緑が強い分
+     * @returns 緑の補正を除いた色との差
+     */
+    const gain = (excess: number): number => {
+      const [r, g] = gradeColor('noon', 0.4, 0.4 + excess, 0.4);
+      return (g - r) / excess;
+    };
+    expect(gain(0.2)).toBeGreaterThan(gain(0.05) + 0.03);
+    // 青と同じ強さなら、赤より強くても足さない（足すと緑が 0.51 を超える）
+    const [, g, b] = gradeColor('noon', 0.2, 0.5, 0.5);
+    expect([g, b]).toEqual([expect.closeTo(0.5025, 3), expect.closeTo(0.505, 3)]);
   });
 });

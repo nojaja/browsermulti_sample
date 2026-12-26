@@ -11,6 +11,7 @@
   },
   "spec": {
     "name": "武装ランドローマー",
+    "seats": 5,
     "maxSpeed": 38,
     "accel": 29,
     "turnRate": 2.7,

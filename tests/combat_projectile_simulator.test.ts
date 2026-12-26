@@ -255,7 +255,7 @@ describe('ProjectileSimulator: 対プレイヤー命中', () => {
     inCar.vehicleId = 'v';
     const dead = world.addPlayer('dead', 2, 0);
     dead.alive = false;
-    const high = world.addPlayer('high', 2, 0, { z: 0.06 });
+    const high = world.addPlayer('high', 2, 0, { z: 0.11 });
     const rising = world.addPlayer('rise', 2, 0);
     rising.vz = 1;
     addProjectile(world, { weaponId: 'pistol', vx: 45 });
@@ -264,9 +264,9 @@ describe('ProjectileSimulator: 対プレイヤー命中', () => {
     for (const p of [inCar, dead, high, rising]) expect(p.hp, p.id).toBe(100);
   });
 
-  it('高度 0.05m ちょうどは地上扱いで当たる', () => {
+  it('高度 0.1m までは地上扱いで当たる（縁石から車道へ降りた直後など）', () => {
     const { world, projectile } = createCombatFixture();
-    const p = world.addPlayer('p1', 2, 0, { z: 0.05 });
+    const p = world.addPlayer('p1', 2, 0, { z: 0.1 });
     addProjectile(world, { weaponId: 'pistol', vx: 45 });
     projectile.updateProjectiles(0.1);
     expect(p.hp).toBe(75);

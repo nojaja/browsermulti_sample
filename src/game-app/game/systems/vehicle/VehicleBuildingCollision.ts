@@ -1,5 +1,6 @@
 import { VEHICLES } from '../../constants';
 import type { VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import { isOtherLevel } from './VehicleLevels';
 import { applyVehicleQuadrantDamage, computeVehicleObbContact } from './VehicleObbGeometry';
 
 /**
@@ -19,7 +20,7 @@ function clampAxisWithVelocity(pos: number, vel: number, min: number, max: numbe
 /**
  * [lo, hi) の範囲で ref.x が minX 以上となる先頭インデックスを二分探索する（再帰の深さは log2(件数) 程度）。
  * ループではなく再帰にしているのは、範囲の縮め方を誤ったときに無限ループで止まらず、
- * 呼び出しの深さの上限で即座に失敗させるため（LaneDriving の findVehicleLowerBoundX と同じ方針）。
+ * 呼び出しの深さの上限で即座に失敗させるため（domain/math/sortedSearch の findLowerBoundX と同じ方針）。
  * @param sortedActors X座標昇順のアクター配列
  * @param minX 探索下限X座標
  * @param lo 探索範囲の先頭（含む）
@@ -83,7 +84,7 @@ export class VehicleBuildingCollider {
     const bound = (spec.lengthMeters + spec.widthMeters) * 0.5 + radius;
     if (Math.abs(actor.x - v.x) > bound || Math.abs(actor.y - v.y) > bound) return;
     const carTopZ = v.z + spec.heightMeters;
-    if (actorZ >= carTopZ - 0.1) return;
+    if (actorZ >= carTopZ - 0.1 || isOtherLevel(actorZ, v.z)) return;
 
     const contact = computeVehicleObbContact(actor.x, actor.y, radius, v);
     if (!contact.hit) return;
@@ -629,13 +630,29 @@ export class VehicleBuildingCollider {
   }
 
   /**
-   * プレイヤー運転車両がプレイ可能境界外へ出ないよう位置と速度を制限する
+   * 柵に触れた車を外へ押し戻し、柵へ向かう速度を消す
+   * @param v 対象車両
+   * @param pad 柵から離す距離 [m]
+   */
+  private pushOutOfBarriers(v: VehicleActor, pad: number): void {
+    const push = this.world.map.barriers?.pushOut(v.x, v.y, pad);
+    if (!push) return;
+    [v.x, v.y] = [push.x, push.y];
+    const inward = Math.min(0, v.vx * push.nx + v.vy * push.ny);
+    v.vx -= inward * push.nx;
+    v.vy -= inward * push.ny;
+  }
+
+  /**
+   * プレイヤー運転車両がプレイ可能境界外・立入禁止の範囲へ出ないよう位置と速度を制限する
    * @param v 対象車両
    */
   clampPlayerVehicleToBounds(v: VehicleActor): void {
     const pb = this.world.map.playableBounds;
-    if (!pb?.hasBorder || !v.driverId || v.isNpc || !this.world.players.has(v.driverId)) return;
+    if (!v.driverId || v.isNpc || !this.world.players.has(v.driverId)) return;
     const pad = VEHICLES[v.category].widthMeters * 0.5;
+    this.pushOutOfBarriers(v, pad);
+    if (!pb?.hasBorder) return;
     const cx = clampAxisWithVelocity(v.x, v.vx, pb.minX + pad, pb.maxX - pad);
     const cy = clampAxisWithVelocity(v.y, v.vy, pb.minY + pad, pb.maxY - pad);
     v.x = cx.pos;

@@ -137,6 +137,78 @@ export function missionMarkerFrameOf(mission: MissionFrameTarget): MissionMarker
   );
 }
 
+/** 画面に出す目的地マーカー 1 つ分 */
+export interface MissionMarkerView {
+  /** 同じマーカーかを見分けるキー（場所が変わると別のマーカーになる） */
+  key: string;
+  kind: MissionMarkerKind;
+  frame: MissionMarkerFrame;
+  /** 高さ [m] */
+  z: number;
+  /** マーカーに添える文字（バスの「乗車数/上限」。無ければ null） */
+  label: string | null;
+}
+
+/** 表示するマーカーを決めるのに使うミッション */
+export interface MissionMarkerSource extends MissionFrameTarget {
+  id: string;
+  mode: string;
+  phase: string;
+  destZ: number;
+  hasDestination: boolean;
+  onboardPassengerCount?: number;
+  passengerCapacity?: number;
+  /** バスの乗車マーカーを置く停留所 */
+  pickupStop?: { x: number; y: number; z: number; marker: MissionMarkerFrame };
+}
+
+/**
+ * 画面上の矢印で指す目的地を返す（目的地が無く乗車マーカーだけ出ているバスでは、その停留所）
+ * @param mission ミッション
+ * @returns 指す場所と種類（無ければ null）
+ */
+export function missionArrowTargetOf(
+  mission: MissionMarkerSource,
+): { x: number; y: number; z: number; kind: MissionMarkerKind } | null {
+  const { destX, destY, destZ, pickupStop } = mission;
+  if (mission.hasDestination) return { x: destX, y: destY, z: destZ, kind: missionMarkerKindOf(mission) };
+  return pickupStop ? { x: pickupStop.x, y: pickupStop.y, z: pickupStop.z, kind: 'pickup' } : null;
+}
+
+/**
+ * ミッションで表示する目的地マーカーの一覧を返す（game_rules_and_master_data §4.7）
+ * 乗客のいるバスは降車マーカーと乗車マーカーを同時に出し、同じ停留所なら降車マーカー 1 つにまとめる。
+ * @param mission ミッション
+ * @returns マーカーの一覧
+ */
+export function missionMarkersOf(mission: MissionMarkerSource): MissionMarkerView[] {
+  const { pickupStop, passengerCapacity, onboardPassengerCount = 0 } = mission;
+  const label = passengerCapacity === undefined ? null : `${onboardPassengerCount}/${passengerCapacity}`;
+  const isPickupSeparate =
+    pickupStop !== undefined &&
+    !(mission.hasDestination && pickupStop.x === mission.destX && pickupStop.y === mission.destY);
+  const views: MissionMarkerView[] = [];
+  if (mission.hasDestination) {
+    views.push({
+      key: `${mission.id}:${mission.destX}:${mission.destY}`,
+      kind: missionMarkerKindOf(mission),
+      frame: missionMarkerFrameOf(mission),
+      z: mission.destZ,
+      label: isPickupSeparate ? null : label,
+    });
+  }
+  if (isPickupSeparate) {
+    views.push({
+      key: `${mission.id}:${pickupStop.x}:${pickupStop.y}`,
+      kind: 'pickup',
+      frame: pickupStop.marker,
+      z: pickupStop.z,
+      label,
+    });
+  }
+  return views;
+}
+
 /**
  * 地点が目的地に着いたとみなせる範囲にあるか（目的地からの半径内、または枠の中）
  * @param mission 目的地

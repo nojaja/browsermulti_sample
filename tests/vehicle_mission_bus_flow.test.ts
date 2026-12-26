@@ -9,6 +9,7 @@ import {
   type MissionContext,
   makePlayer,
 } from './helpers/missionPortFixture';
+import { seatPassengers } from './helpers/occupants';
 
 /** 東向き停留所の停車位置の Y 座標（道路 e0 の y=100 から路肩側へ寄った位置） */
 const EAST_Y = 94.6;
@@ -159,9 +160,12 @@ describe('バスミッション: 最初の停留所', () => {
       destKind: 'road',
       startX: 0,
       distanceMeters: 31.5,
-      rewardPlayerId: 'p1',
+      rewardPlayerId: null,
       passengerNpcIds: [],
       onboardPassengerCount: 0,
+      passengerCapacity: 12,
+      hasDropoff: false,
+      pickupStop: { key: 'e0:1:32', x: 31.5, y: EAST_Y, yaw: 0 },
       alightCount: 0,
       recentBusStopKeys: [],
     });
@@ -170,9 +174,10 @@ describe('バスミッション: 最初の停留所', () => {
     expect(ctx.port.recentHudNotices).toEqual([{ playerId: 'p1', kind: 'pickup', text: '最初の停留所へ向かえ！' }]);
   });
 
-  it('最初の停留所は 10m 以上離れたものから選ぶ', () => {
-    expect(mission(startBus(21.5, EAST_Y))?.destX).toBe(31.5);
-    expect(mission(startBus(21.6, EAST_Y))?.destX).toBe(151.5);
+  it('停車範囲（10m 以内）の停留所はそのまま選び、通り過ぎていれば次の停留所を選ぶ', () => {
+    expect(mission(startBus(21.6, EAST_Y))?.destX).toBe(31.5);
+    expect(mission(startBus(41.5, EAST_Y))?.destX).toBe(31.5);
+    expect(mission(startBus(41.6, EAST_Y))?.destX).toBe(151.5);
   });
 
   it('西向きなら西向きの停留所を選ぶ', () => {
@@ -245,12 +250,14 @@ describe('バスミッション: 最初の停留所', () => {
 });
 
 describe('バスミッション: 停留所での乗車', () => {
-  it('乗客ゼロで停留所に着くと目的地を消し、付近に市民がいなければ待機する', () => {
+  it('乗客ゼロで停留所に着いても乗車マーカーを残し、付近に市民がいなければ待機する', () => {
     const ctx = startBus(0, EAST_Y);
     stopAt(ctx, 31.5);
     expect(mission(ctx)).toMatchObject({
       phase: 'idle_taxi',
-      hasDestination: false,
+      hasDestination: true,
+      destX: 31.5,
+      pickupStop: { key: 'e0:1:32' },
       passengerNpcIds: [],
       npcId: null,
       recentBusStopKeys: ['e0:1:32'],
@@ -322,7 +329,7 @@ describe('バスミッション: 停留所での乗車', () => {
       onboardPassengerCount: 0,
       passengerNpcIds: [],
       npcId: null,
-      hasDestination: false,
+      hasDropoff: false,
     });
   });
 
@@ -361,8 +368,7 @@ describe('バスミッション: 停留所での乗車', () => {
   it('定員 12 人の空きを超えては乗せない', () => {
     const ctx = startBus(0, EAST_Y);
     stopAt(ctx, 31.5);
-    const m = mission(ctx);
-    if (m) m.onboardPassengerCount = 10;
+    seatPassengers(ctx.car, 10);
     const ids = addCivilians(ctx, [
       [1, 0],
       [2, 0],
@@ -373,27 +379,30 @@ describe('バスミッション: 停留所での乗車', () => {
     expect(mission(ctx)?.passengerNpcIds).toEqual(ids.slice(0, 2));
   });
 
-  it('満員なら乗車させずに次の停留所へ向かう', () => {
+  it('満員なら乗車マーカーを消し、乗車させずに次の停留所へ向かう', () => {
     const ctx = startBus(0, EAST_Y);
     stopAt(ctx, 31.5);
-    const m = mission(ctx);
-    if (m) m.onboardPassengerCount = 12;
+    seatPassengers(ctx.car, 12);
     addCivilians(ctx, [[1, 0]]);
     stopAt(ctx, 31.5);
-    expect(mission(ctx)).toMatchObject({ phase: 'driving', destX: 151.5, onboardPassengerCount: 12 });
+    expect(mission(ctx)).toMatchObject({
+      phase: 'driving',
+      destX: 151.5,
+      hasDropoff: true,
+      onboardPassengerCount: 12,
+    });
+    expect(mission(ctx)?.pickupStop).toBeUndefined();
     expect(ctx.port.pedestrians[0].missionOwnerId).toBeNull();
-    expect(ctx.port.recentHudNotices.at(-1)?.text).toBe('乗客12人乗車！次の停留所へ向かえ！');
   });
 
-  it('満員でも先に停留所が無ければ待機する', () => {
+  it('乗客がいて先に停留所が無ければ、向きを問わず最寄りの別の停留所を降車地点にする', () => {
     const ctx = startBus(500, EAST_Y);
     stopAt(ctx, 511.5);
-    const m = mission(ctx);
-    if (m) m.onboardPassengerCount = 12;
+    seatPassengers(ctx.car, 12);
     ctx.sys.clearTickEvents();
     stopAt(ctx, 511.5);
-    expect(mission(ctx)).toMatchObject({ phase: 'idle_taxi', hasDestination: false });
-    expect(ctx.sys.recentEvents).toHaveLength(0);
+    expect(mission(ctx)).toMatchObject({ phase: 'driving', hasDropoff: true, destX: 568, destY: 105.4 });
+    expect(ctx.sys.recentEvents).toEqual([expect.objectContaining({ type: 'started', x: 568 })]);
   });
 
   it('停車していない・運転者不在・停留所から遠い場合は乗車させない', () => {
@@ -430,16 +439,16 @@ describe('バスミッション: 停留所での乗車', () => {
     stopAt(offRoad, 31.5, EAST_Y + 50);
     addCivilians(offRoad, [[1, 0]]);
     offRoad.sys.step(0.1);
-    expect(mission(offRoad)?.phase).toBe('idle_taxi');
+    expect(mission(offRoad)).toMatchObject({ phase: 'driving', passengerNpcIds: [] });
   });
 
   it('目的地の停留所から 10m 以内で停車したときだけ到着とする', () => {
     /**
-     * 指定位置で停車させたときに目的地表示が残るかを返す
+     * 指定位置で停車させたときに到着して待機へ移るかを返す
      * @param x 停車X
      * @param vx 停車時の速度X
      * @param exit 運転者を降ろすか
-     * @returns 目的地表示が残っていれば true
+     * @returns 到着していれば true
      */
     const at = (x: number, vx = 0, exit = false) => {
       const ctx = startBus(0, EAST_Y);
@@ -448,12 +457,12 @@ describe('バスミッション: 停留所での乗車', () => {
       ctx.car.y = EAST_Y;
       ctx.car.vx = vx;
       ctx.sys.step(0.1);
-      return mission(ctx)?.hasDestination;
+      return mission(ctx)?.phase === 'idle_taxi';
     };
-    expect(at(41.5)).toBe(false);
-    expect(at(41.51)).toBe(true);
-    expect(at(31.5, 1.21)).toBe(true);
-    expect(at(31.5, 0, true)).toBe(true);
+    expect(at(41.5)).toBe(true);
+    expect(at(41.51)).toBe(false);
+    expect(at(31.5, 1.21)).toBe(false);
+    expect(at(31.5, 0, true)).toBe(false);
   });
 });
 
@@ -467,10 +476,8 @@ describe('バスミッション: 停留所の巡回履歴', () => {
     const ctx = startBus(0, EAST_Y);
     stopAt(ctx, 31.5);
     const m = mission(ctx);
-    if (m) {
-      m.recentBusStopKeys = recent;
-      m.onboardPassengerCount = 12;
-    }
+    if (m) m.recentBusStopKeys = recent;
+    seatPassengers(ctx.car, 12);
     stopAt(ctx, 31.5);
     const after = mission(ctx);
     return { destX: after?.hasDestination ? after.destX : null, mission: after };
@@ -499,6 +506,7 @@ describe('バスミッション: 停留所の巡回履歴', () => {
 describe('バスミッション: 降車と報酬', () => {
   it('停留所に着くと乱数で決めた人数を左（歩道側）の扉から順に降ろす', () => {
     const ctx = driveWithThree([0.5]);
+    const riders = [...ctx.car.passengers];
     stopAt(ctx, 271.5);
     const m = mission(ctx);
     expect(m).toMatchObject({
@@ -511,8 +519,10 @@ describe('バスミッション: 降車と報酬', () => {
     const ids = m?.passengerNpcIds ?? [];
     expect(ids).toHaveLength(2);
     expect(m?.npcId).toBe(ids[0]);
-    expect(ids.every((id) => id.startsWith('bus_passenger_out_'))).toBe(true);
+    // 先に乗った本人から降りる
     const out = ctx.port.pedestrians.filter((p) => ids.includes(p.id));
+    expect(out).toEqual(riders.slice(0, 2));
+    expect(ctx.car.passengers).toEqual(riders.slice(2));
     expect(out.map((p) => p.boarding?.side)).toEqual([-1, -1]);
     expect(out.map((p) => p.boarding?.time)).toEqual([expect.closeTo(0, 9), expect.closeTo(-0.3, 9)]);
     finishNpcExits(ctx);
@@ -551,11 +561,12 @@ describe('バスミッション: 降車と報酬', () => {
     expect(ctx.scores.get('p1')).toBe(1780);
     expect(ctx.port.recentHudNotices.at(-1)?.text).toMatch(/^2人降車完了！ \+\$1,780$/);
     expect(mission(ctx)).toMatchObject({
-      phase: 'idle_taxi',
+      phase: 'driving',
       onboardPassengerCount: 1,
       passengerNpcIds: [],
       npcId: null,
-      hasDestination: false,
+      hasDropoff: true,
+      destX: 391.5,
       lockedHpRatio: null,
       alightCount: 0,
     });
@@ -582,6 +593,68 @@ describe('バスミッション: 降車と報酬', () => {
     finishNpcExits(ctx);
     ctx.sys.step(1.2);
     expect(mission(ctx)).toMatchObject({ phase: 'waiting_passenger', passengerNpcIds: [civ] });
+  });
+});
+
+describe('バスミッション: 乗車マーカーと降車マーカー（§4.7）', () => {
+  it('乗客が乗ると降車マーカーを出し、乗車マーカーも停留所に残す', () => {
+    const ctx = startBus(0, EAST_Y);
+    stopAt(ctx, 31.5);
+    addCivilians(ctx, [[2.6, 0]]);
+    stopAt(ctx, 31.5);
+    ctx.sys.step(4.5);
+    expect(mission(ctx)).toMatchObject({
+      hasDropoff: true,
+      destX: 151.5,
+      onboardPassengerCount: 1,
+      passengerCapacity: 12,
+      pickupStop: { x: 31.5 },
+    });
+  });
+
+  it('停車を続ければ、定員に達するまで続けて乗せる', () => {
+    const ctx = startBus(0, EAST_Y);
+    stopAt(ctx, 31.5);
+    addCivilians(
+      ctx,
+      Array.from({ length: 14 }, (_, i) => [2.6 + i * 0.5, 0] as [number, number]),
+    );
+    for (let i = 0; i < 600 && ctx.car.passengers.length < 12; i++) {
+      ctx.sys.step(0.1);
+      if (ctx.car.passengers.length < 12) expect(mission(ctx)?.pickupStop?.x).toBe(31.5);
+    }
+    ctx.sys.step(0.1);
+    ctx.sys.step(0.1);
+    expect(ctx.car.passengersCount).toBe(12);
+    expect(mission(ctx)?.pickupStop).toBeUndefined();
+    expect(ctx.port.pedestrians.filter((p) => p.missionOwnerId === null)).toHaveLength(2);
+  });
+
+  it('見つからなかった停留所も、運転中に進行方向へ現れたらすぐに出す', () => {
+    const ctx = startBus(560, EAST_Y);
+    expect(mission(ctx)).toMatchObject({ hasDestination: false });
+    expect(ctx.sys.getMission('p1')).toBeNull();
+    ctx.car.vx = 10;
+    ctx.car.y = 105.4;
+    ctx.car.angle = Math.PI;
+    ctx.sys.step(0.5);
+    expect(mission(ctx)).toMatchObject({ phase: 'driving', hasDestination: true, destX: 568 });
+  });
+
+  it('停まらずに通り過ぎた停留所の代わりに、次の停留所を出す', () => {
+    const ctx = startBus(0, EAST_Y);
+    ctx.car.vx = 10;
+    ctx.car.x = 60;
+    ctx.sys.step(0.1);
+    expect(mission(ctx)).toMatchObject({ destX: 151.5, pickupStop: { x: 151.5 } });
+  });
+
+  it('乗客を乗せたまま乗り直すと、降車マーカーを出す', () => {
+    const fx = makeMissionPort({ project: busProject() });
+    const first = board(fx, 'bus', 0, EAST_Y);
+    seatPassengers(first.car, 2);
+    first.sys.step(0.1);
+    expect(mission(first)).toMatchObject({ hasDropoff: true, onboardPassengerCount: 2, destX: 151.5 });
   });
 });
 

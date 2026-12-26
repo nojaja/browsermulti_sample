@@ -8,6 +8,7 @@ import type {
 } from '../../WorldTypes';
 import type { LaneBounds } from '../BotLaneRouter';
 import type { PathPoint } from '../BotPathfinder';
+import { isOtherLevel } from '../vehicle/VehicleLevels';
 
 const VEHICLE_LOW_HP_RATIO = 0.25;
 
@@ -156,7 +157,7 @@ export abstract class BotWorldSense {
     const dirX = Math.cos(moveAngle);
     const dirY = Math.sin(moveAngle);
     for (const v of this.world.vehicles.values()) {
-      if (v.exploded || v.category === 'train') continue;
+      if (v.exploded || v.category === 'train' || isOtherLevel(bot.z, v.z)) continue;
       const dx = v.x - bot.x;
       const dy = v.y - bot.y;
       const forward = dx * dirX + dy * dirY;

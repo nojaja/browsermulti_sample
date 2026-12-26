@@ -9,7 +9,7 @@
 import { smoothstep } from '../math/scalar';
 import { tiledValueNoise } from '../math/valueNoise';
 
-/** ノイズテクスチャの一辺のテクセル数 */
+/** ノイズテクスチャの一辺のテクセル数（添字の折り返しをビット演算で行うため、2 のべき乗にする） */
 export const CLOUD_NOISE_SIZE = 256;
 /** 雲のノイズテクスチャ 1 枚が覆うワールドの一辺 [m]（1 テクセル 2.5m） */
 export const CLOUD_TILE_METERS = 640;
@@ -72,10 +72,8 @@ export function getCloudNoiseData(): Uint8Array<ArrayBuffer> {
  * @returns 混合値
  */
 function texelMix(data: Uint8Array, i: number, j: number): number {
-  const n = CLOUD_NOISE_SIZE;
-  const ii = ((i % n) + n) % n;
-  const jj = ((j % n) + n) % n;
-  const k = (jj * n + ii) * 4;
+  const wrap = CLOUD_NOISE_SIZE - 1;
+  const k = ((j & wrap) * CLOUD_NOISE_SIZE + (i & wrap)) * 4;
   return (data[k] * CLOUD_WEIGHT_R + data[k + 1] * CLOUD_WEIGHT_G) / 255;
 }
 

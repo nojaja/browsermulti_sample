@@ -1,0 +1,36 @@
+{
+  "sprite": {
+    "slicer": "cook",
+    "bakeUiIcon": true
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  },
+  "spec": {
+    "name": "商用ワンボックスバン",
+    "maxSpeed": 31,
+    "accel": 24,
+    "turnRate": 2.2,
+    "maxHp": 360,
+    "seats": 5,
+    "massRatio": 1.8,
+    "rearEndStability": 2.6,
+    "brakeFriction": 1.6,
+    "handbrakeSlide": 0.4,
+    "skidThreshold": 0.6,
+    "antiStrength": 0.8,
+    "colorHex": "#ecedeb",
+    "widthMeters": 2,
+    "lengthMeters": 4.7,
+    "heightMeters": 2,
+    "specialAction": "none",
+    "classKey": "standard",
+    "skidSize": "big",
+    "engineSound": "sedan",
+    "hornSound": "car",
+    "trafficBucket": "bad_car",
+    "syncOrder": 28
+  }
+}

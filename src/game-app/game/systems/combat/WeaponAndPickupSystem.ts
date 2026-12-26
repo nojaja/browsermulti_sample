@@ -1,9 +1,16 @@
+import { vectorLength } from '../../../../domain/math/scalar';
 import type { CharacterActor } from '../../CharacterActor';
 import { PLAYER_CONFIG, WEAPONS, type WeaponId } from '../../constants';
 import { KillCause } from '../../rules/GameRules';
 import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import { deckLevelOf, isOtherLevel, reachesLevel } from '../vehicle/VehicleLevels';
 import type { DamageAndCrimeResolver } from './DamageAndCrimeResolver';
 import type { FireAndExplosionSystem } from './FireAndExplosionSystem';
+
+/** 投げた物の、床から測った最初の高さ [m]（街） */
+const THROW_HEIGHT = 0.6;
+/** 高架の上から投げるときの最初の高さ [m]（肩の高さ。壁高欄に寄って立っても越えられる） */
+const DECK_THROW_HEIGHT = 1.2;
 
 /** 弾丸の武器種別ごとの初速 [m/s] */
 const BULLET_SPEED_BY_WEAPON: Partial<Record<WeaponId, number>> = {
@@ -39,7 +46,7 @@ export class WeaponAndPickupSystem {
     let bestAngle = shooter.angle;
     let bestDiff = 0.35; // 約20度以内
     for (const other of this.world.players.values()) {
-      if (other.id === shooter.id || !other.alive) continue;
+      if (other.id === shooter.id || !other.alive || isOtherLevel(shooter.z, other.z)) continue;
       const dx = other.x - shooter.x;
       const dy = other.y - shooter.y;
       const dist = Math.hypot(dx, dy);
@@ -96,6 +103,7 @@ export class WeaponAndPickupSystem {
         other.alive &&
         other.vehicleId === null &&
         other.invulnTimer <= 0 &&
+        !isOtherLevel(p.z, other.z) &&
         Math.hypot(other.x - p.x, other.y - p.y) <= range;
       if (!canHit) continue;
 
@@ -113,6 +121,7 @@ export class WeaponAndPickupSystem {
         true,
         !other.alive,
         Boolean(other.isCharred),
+        deckLevelOf(this.world, other),
       );
     }
   }
@@ -128,10 +137,22 @@ export class WeaponAndPickupSystem {
   private punchPedestrians(p: PlayerEntity, range: number, damage: number): void {
     for (const ped of this.world.npcManager.pedestrians) {
       if (!ped.alive || ped.downed || Math.hypot(ped.x - p.x, ped.y - p.y) > range) continue;
+      if (isOtherLevel(p.z, ped.z)) continue;
 
       this.world.npcManager.damagePedestrian(ped, damage, p.id);
       const { dirX, dirY } = this.computeUnitDirection(p.x, p.y, ped.x, ped.y, p.angle);
-      this.damageResolver.recordMeleeHit(p.id, ped.x, ped.y, dirX, dirY, true, !ped.alive, Boolean(ped.isCharred));
+      const deckZ = deckLevelOf(this.world, ped);
+      this.damageResolver.recordMeleeHit(
+        p.id,
+        ped.x,
+        ped.y,
+        dirX,
+        dirY,
+        true,
+        !ped.alive,
+        Boolean(ped.isCharred),
+        deckZ,
+      );
     }
   }
 
@@ -153,6 +174,7 @@ export class WeaponAndPickupSystem {
       y: p.y,
       angle: p.angle,
       isSilenced: true,
+      deckZ: deckLevelOf(this.world, p),
     });
     this.punchOtherPlayers(p, range, actualDamage);
     this.punchPedestrians(p, range, actualDamage);
@@ -193,19 +215,21 @@ export class WeaponAndPickupSystem {
     chargeSec: number,
   ): void {
     const throwSpeed = 8 + chargeSec * 12;
+    const deckZ = deckLevelOf(this.world, p);
     this.world.projectiles.push({
       id: this.world.allocateEntityId('prj'),
       ownerId: p.id,
       weaponId: spec.id,
       x: p.x + Math.cos(baseAngle) * 0.6,
       y: p.y + Math.sin(baseAngle) * 0.6,
-      z: 0.6,
+      z: deckZ === undefined ? THROW_HEIGHT : DECK_THROW_HEIGHT,
       vx: Math.cos(baseAngle) * throwSpeed + p.vx * 0.65,
       vy: Math.sin(baseAngle) * throwSpeed + p.vy * 0.65,
       vz: 4.2 + chargeSec * 3.0,
       ttl: spec.id === 'grenade' ? 2.2 : 3.0,
       damage: p.doubleDamageTimer > 0 ? spec.damage * 2 : spec.damage,
       explosionRadius: spec.explosionRadius,
+      deckZ,
       isThrowable: true,
       fuseTimer: spec.id === 'grenade' ? 2.2 : undefined,
       killCause: undefined,
@@ -224,6 +248,7 @@ export class WeaponAndPickupSystem {
     const speed = BULLET_SPEED_BY_WEAPON[spec.id] ?? 45;
     const damage = p.doubleDamageTimer > 0 ? spec.damage * 2 : spec.damage;
 
+    const deckZ = deckLevelOf(this.world, p);
     const isAutoSmg = spec.id === 'smg' || spec.id === 'silenced_smg';
     for (let i = 0; i < spec.pellets; i++) {
       const pelletSpread = spec.pellets > 1 ? (i - (spec.pellets - 1) / 2) * 0.1 : 0;
@@ -242,6 +267,7 @@ export class WeaponAndPickupSystem {
         ttl: spec.rangeMeters / speed,
         damage,
         explosionRadius: spec.explosionRadius,
+        deckZ,
         isThrowable: undefined,
         fuseTimer: undefined,
         killCause: undefined,
@@ -279,6 +305,7 @@ export class WeaponAndPickupSystem {
       x: p.x,
       y: p.y,
       isSilenced: Boolean(spec.isSilenced),
+      deckZ: deckLevelOf(this.world, p),
     });
 
     if (spec.id === 'electro_gun') {
@@ -392,10 +419,10 @@ export class WeaponAndPickupSystem {
   ): number {
     let count = connected;
     for (const ped of this.world.npcManager.pedestrians) {
-      if (!ped.alive || count >= maxTargets) continue;
+      if (!ped.alive || count >= maxTargets || isOtherLevel(shooter.z, ped.z)) continue;
       if (this.isPointInCone(shooter.x, shooter.y, aimAngle, ped.x, ped.y, range, maxAngle)) {
         count++;
-        this.applyElectroShockToCharacter(shooter, ped, 0.6, dt, () => {
+        this.applyElectroShockToCharacter(shooter, ped, ped.z + 0.6, dt, () => {
           this.world.npcManager.damagePedestrian(ped, ped.hp + 999, shooter.id);
         });
       }
@@ -428,6 +455,7 @@ export class WeaponAndPickupSystem {
     let count = connected;
     for (const other of this.world.players.values()) {
       if (!other.alive || other.id === shooter.id || other.vehicleId !== null || count >= maxTargets) continue;
+      if (isOtherLevel(shooter.z, other.z)) continue;
       if (this.isPointInCone(shooter.x, shooter.y, aimAngle, other.x, other.y, range, maxAngle)) {
         count++;
         this.applyElectroShockToCharacter(shooter, other, other.z + 0.6, dt, () => {
@@ -454,7 +482,7 @@ export class WeaponAndPickupSystem {
     connected = this.shockPlayersInCone(shooter, aimAngle, range, maxAngle, dt, connected, maxTargets);
 
     for (const v of this.world.vehicles.values()) {
-      if (v.exploded || connected >= maxTargets) continue;
+      if (v.exploded || connected >= maxTargets || isOtherLevel(shooter.z, v.z)) continue;
       if (this.isPointInCone(shooter.x, shooter.y, aimAngle, v.x, v.y, range, maxAngle)) {
         connected++;
         v.hp = Math.max(1, v.hp - 3 * dt);
@@ -480,7 +508,7 @@ export class WeaponAndPickupSystem {
    */
   private extinguishVehiclesInCone(v: VehicleActor, range: number, coneHalfAngle: number): void {
     for (const other of this.world.vehicles.values()) {
-      if (other.exploded || other.id === v.id) continue;
+      if (other.exploded || other.id === v.id || isOtherLevel(other.z, v.z)) continue;
       if (!this.isPointInCone(v.x, v.y, v.angle, other.x, other.y, range, coneHalfAngle)) continue;
 
       other.onFire = false;
@@ -502,12 +530,13 @@ export class WeaponAndPickupSystem {
   fireWaterCannon(v: VehicleActor, dt: number): void {
     const range = 14;
     const coneHalfAngle = 0.4;
-    this.world.recentWaterJets.push({ x: v.x, y: v.y, angle: v.angle, rangeMeters: range });
+    const deckZ = deckLevelOf(this.world, v);
+    this.world.recentWaterJets.push({ x: v.x, y: v.y, angle: v.angle, rangeMeters: range, deckZ });
     const dirX = Math.cos(v.angle);
     const dirY = Math.sin(v.angle);
 
     for (const ped of this.world.npcManager.pedestrians) {
-      if (!ped.alive) continue;
+      if (!ped.alive || isOtherLevel(v.z, ped.z)) continue;
       if (this.isPointInCone(v.x, v.y, v.angle, ped.x, ped.y, range, coneHalfAngle, 0.5)) {
         ped.onFire = false;
         ped.fireTimer = 0;
@@ -520,7 +549,8 @@ export class WeaponAndPickupSystem {
 
     for (let i = this.world.fireZones.length - 1; i >= 0; i--) {
       const fz = this.world.fireZones[i];
-      if (this.isPointInCone(v.x, v.y, v.angle, fz.x, fz.y, range, coneHalfAngle)) {
+      const inCone = this.isPointInCone(v.x, v.y, v.angle, fz.x, fz.y, range, coneHalfAngle);
+      if (inCone && reachesLevel(this.world, fz, fz.deckZ, v)) {
         this.world.fireZones.splice(i, 1);
       }
     }
@@ -552,19 +582,20 @@ export class WeaponAndPickupSystem {
 
   /**
    * ガードの最寄り敵対プレイヤー探索。
-   * ガードのオーナー以外の生存プレイヤーから射程18m以内の最短対象を返す。
+   * ガードのオーナー以外の、同じ段にいる生存プレイヤーから射程18m以内の最短対象を返す。
    * updateGuards のネストループを解消して認知的複雑度を抑えるため切り出している。
    * @param g 対象ガードエンティティ
    * @param g.ownerId ガードのオーナープレイヤーID
    * @param g.x ガードのX座標
    * @param g.y ガードのY座標
+   * @param z ガードのいる高さ
    * @returns 最寄りの敵対プレイヤー（射程内に不在の場合は null）
    */
-  private findNearestGuardTarget(g: { ownerId: string; x: number; y: number }): PlayerEntity | null {
+  private findNearestGuardTarget(g: { ownerId: string; x: number; y: number }, z: number): PlayerEntity | null {
     let target: PlayerEntity | null = null;
     let bestDist = 18;
     for (const other of this.world.players.values()) {
-      if (other.id === g.ownerId || !other.alive) continue;
+      if (other.id === g.ownerId || !other.alive || isOtherLevel(z, other.z)) continue;
       const d = Math.hypot(other.x - g.x, other.y - g.y);
       if (d < bestDist) {
         bestDist = d;
@@ -592,10 +623,12 @@ export class WeaponAndPickupSystem {
       g.x += (dxO / distO) * 5.0 * dt;
       g.y += (dyO / distO) * 5.0 * dt;
     }
-    this.world.resolveActorVehicleBlocking(g, 0.4, 0);
+    // 護衛は高さを持たないので、付き従う持ち主の段にいるとみなす
+    const z = this.world.getGroundElevationAt(g.x, g.y, owner.z);
+    this.world.resolveActorVehicleBlocking(g, 0.4, z);
 
     if (g.fireCooldown > 0) return;
-    const target = this.findNearestGuardTarget(g);
+    const target = this.findNearestGuardTarget(g, z);
     if (!target) return;
 
     g.fireCooldown = 0.45;
@@ -611,6 +644,7 @@ export class WeaponAndPickupSystem {
       ttl: 0.6,
       damage: 20,
       explosionRadius: 0,
+      deckZ: deckLevelOf(this.world, { x: g.x, y: g.y, z }),
     });
   }
 
@@ -633,32 +667,38 @@ export class WeaponAndPickupSystem {
   }
 
   /**
+   * 設置型ハザードに触れた、同じ段にいる車両を探す。
+   * @param h ハザードエンティティ
+   * @param deckZ 設置した段の床版の高さ [m]（街なら無し）
+   * @returns 触れた車両（無ければ undefined）
+   */
+  private findVehicleOnHazard(h: WorldState['hazards'][number], deckZ: number | undefined): VehicleActor | undefined {
+    for (const v of this.world.vehicles.values()) {
+      if (v.exploded || Math.hypot(v.x - h.x, v.y - h.y) >= 2.0) continue;
+      if (reachesLevel(this.world, h, deckZ, v)) return v;
+    }
+    return undefined;
+  }
+
+  /**
    * 設置型ハザードの車両接触判定・発動。
    * オイルスリックのスピン誘発または地雷の起爆処理を行う。
    * updateHazards の二重ループを分離して複雑度を下げるため切り出している。
    * @param h ハザードエンティティ
-   * @param h.kind ハザード種別
-   * @param h.x ハザードX座標
-   * @param h.y ハザードY座標
-   * @param h.ownerId 設置者プレイヤーID
    * @returns 車両と接触して消費された場合は true
    */
-  private tryTriggerHazardOnVehicle(h: { kind: string; x: number; y: number; ownerId: string | null }): boolean {
-    for (const v of this.world.vehicles.values()) {
-      if (v.exploded || Math.hypot(v.x - h.x, v.y - h.y) >= 2.0) continue;
-      if (h.kind === 'oil') {
-        // アクセルを離して惰性通過していればスピン回避 (vehicle_physics_spec 4.3節)
-        if (v.throttleActive) {
-          v.angle += 0.45;
-        }
-        return true;
-      }
-      if (h.kind === 'mine') {
-        this.fireSystem.triggerExplosion(h.x, h.y, 5.5, 110, h.ownerId, KillCause.WEAPON, 'EXPLODE_SMALL', 'mine');
-        return true;
-      }
+  private tryTriggerHazardOnVehicle(h: WorldState['hazards'][number]): boolean {
+    const deckZ = h.z === undefined ? undefined : deckLevelOf(this.world, { x: h.x, y: h.y, z: h.z });
+    const v = this.findVehicleOnHazard(h, deckZ);
+    if (!v) return false;
+    if (h.kind === 'mine') {
+      const cause = KillCause.WEAPON;
+      this.fireSystem.triggerExplosion(h.x, h.y, 5.5, 110, h.ownerId, cause, 'EXPLODE_SMALL', 'mine', deckZ);
+    } else if (v.throttleActive) {
+      // アクセルを離して惰性通過していればスピン回避 (vehicle_physics_spec 4.3節)
+      v.angle += 0.45;
     }
-    return false;
+    return true;
   }
 
   /**
@@ -822,7 +862,7 @@ export class WeaponAndPickupSystem {
    */
   private tryCollectPickup(pk: WorldState['pickups'][number]): void {
     for (const p of this.world.players.values()) {
-      if (!p.alive || Math.hypot(p.x - pk.x, p.y - pk.y) >= 1.8) continue;
+      if (!p.alive || vectorLength(p.x - pk.x, p.y - pk.y) >= 1.8) continue;
       this.applyPickupEffect(pk, p);
       if (pk.respawnTimer > 0) {
         this.world.recentPickups.push({ playerId: p.id, x: p.x, y: p.y });

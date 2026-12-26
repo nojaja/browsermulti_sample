@@ -1,38 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { CameraController } from '../src/game-app/engine/camera/CameraController';
-import {
-  attachSeeThroughShader,
-  computePlayerScreenState,
-  createSeeThroughUniforms,
-  shouldSeeThroughDiscard,
-  updateSeeThroughUniforms,
-} from '../src/map/SeeThroughShader';
-
-/**
- * 静止した自機を追うカメラを収束させる
- * @param mode カメラモード
- * @param x 自機 X
- * @param y 自機 Y
- * @returns カメラ
- */
-function settledCamera(mode: 'aerial' | 'classic', x: number, y: number): THREE.PerspectiveCamera {
-  const cam = new CameraController(16 / 9, mode);
-  for (let i = 0; i < 300; i++) cam.update(x, y, 0, 0, false, 1 / 30, 0, 0, false, 0);
-  cam.camera.updateMatrixWorld(true);
-  cam.camera.matrixWorldInverse.copy(cam.camera.matrixWorld).invert();
-  return cam.camera;
-}
-
-/**
- * ワールド点のウィンドウ深度 (gl_FragCoord.z 相当)
- * @param camera カメラ
- * @param p ワールド点
- * @returns 0..1 の深度
- */
-function windowDepth(camera: THREE.Camera, p: THREE.Vector3): number {
-  return (p.clone().project(camera).z + 1) / 2;
-}
+import { attachSeeThroughShader, createSeeThroughUniforms } from '../src/map/SeeThroughShader';
 
 /**
  * テスト用の偽シェーダ
@@ -46,56 +14,7 @@ function fakeShader(): { uniforms: Record<string, unknown>; vertexShader: string
   };
 }
 
-describe('航空写真カメラの透かし窓が下半分欠けない (env_water_grass_and_emergency_vfx_spec §2)', () => {
-  const px = 100;
-  const py = 100;
-  const head = new THREE.Vector3(px, 0.8, py);
-
-  it('航空写真カメラでは自機の南の地面が深度上は「自機より手前」になる（不具合の再現条件）', () => {
-    const camera = settledCamera('aerial', px, py);
-    const { fragZ } = computePlayerScreenState(camera, head);
-    const groundSouth = new THREE.Vector3(px, 0, py + 5);
-    expect(windowDepth(camera, groundSouth)).toBeLessThan(fragZ);
-  });
-
-  it('自機の南の地面は抜かず、カメラと自機の間のビルの壁・屋根は抜く', () => {
-    for (const mode of ['aerial', 'classic'] as const) {
-      const camera = settledCamera(mode, px, py);
-      const { fragZ } = computePlayerScreenState(camera, head);
-      for (const d of [2, 5, 9]) {
-        const ground = new THREE.Vector3(px, 0, py + d);
-        expect(shouldSeeThroughDiscard(windowDepth(camera, ground), 0, fragZ, head.y), `${mode} ground +${d}m`).toBe(
-          false,
-        );
-      }
-      // カメラと自機の間にある、高さ 8m の建物の屋根は抜く
-      const roof = new THREE.Vector3(px, 8, py + 3);
-      expect(shouldSeeThroughDiscard(windowDepth(camera, roof), roof.y, fragZ, head.y), `${mode} roof`).toBe(true);
-    }
-  });
-
-  it('シェーダにワールド高さの条件と uPlayerHeadY を入れ、updateSeeThroughUniforms が頭の高さを渡す', () => {
-    const uniforms = createSeeThroughUniforms();
-    // 省略時は条件を無効化（従来の挙動）
-    expect(uniforms.uPlayerHeadY.value).toBeLessThan(-1e8);
-    updateSeeThroughUniforms(
-      uniforms,
-      { screenU: 0.5, screenV: 0.5, fragZ: 0.9, resW: 100, resH: 100, occluded: true, headWorldY: 12.3 },
-      1 / 60,
-    );
-    expect(uniforms.uPlayerHeadY.value).toBeCloseTo(12.3, 6);
-
-    const mat = new THREE.MeshLambertMaterial();
-    attachSeeThroughShader(mat, uniforms);
-    const shader = fakeShader();
-    mat.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
-    expect(shader.uniforms.uPlayerHeadY).toBe(uniforms.uPlayerHeadY);
-    expect(shader.vertexShader).toContain('vSeeThroughWorldY');
-    expect(shader.vertexShader).toContain('instanceMatrix');
-    expect(shader.fragmentShader).toContain('vSeeThroughWorldY > uPlayerHeadY');
-    expect(shader.fragmentShader).not.toContain('ST_HIGHP');
-  });
-
+describe('透かしのシェーダの差し込み (env_water_grass_and_emergency_vfx_spec §2)', () => {
   it('実際の THREE.ShaderLib.lambert に対して vertex/fragment 間の varying 宣言が一致し不正マクロを含まない', () => {
     const uniforms = createSeeThroughUniforms();
     const mat = new THREE.MeshLambertMaterial();
@@ -106,9 +25,9 @@ describe('航空写真カメラの透かし窓が下半分欠けない (env_wate
       fragmentShader: THREE.ShaderLib.lambert.fragmentShader,
     };
     mat.onBeforeCompile(realShader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
-    const VARYING_WORLD_Y = 'varying float vSeeThroughWorldY;';
-    expect(realShader.vertexShader).toContain(VARYING_WORLD_Y);
-    expect(realShader.fragmentShader).toContain(VARYING_WORLD_Y);
+    const VARYING_WORLD = 'varying vec3 vSeeThroughWorld;';
+    expect(realShader.vertexShader).toContain(VARYING_WORLD);
+    expect(realShader.fragmentShader).toContain(VARYING_WORLD);
     expect(realShader.vertexShader).not.toContain('ST_HIGHP');
     expect(realShader.fragmentShader).not.toContain('ST_HIGHP');
   });
@@ -178,15 +97,16 @@ describe('航空写真カメラの透かし窓が下半分欠けない (env_wate
       const expandedVert = resolveIncludes(shader.vertexShader);
       const expandedFrag = resolveIncludes(shader.fragmentShader);
 
-      const VARYING_WORLD_Y = 'varying float vSeeThroughWorldY;';
+      const VARYING_WORLD = 'varying vec3 vSeeThroughWorld;';
       expect(expandedVert).not.toMatch(/#include </);
       expect(expandedFrag).not.toMatch(/#include </);
-      expect(expandedVert).toContain(VARYING_WORLD_Y);
-      expect(expandedFrag).toContain(VARYING_WORLD_Y);
-      expect(expandedVert).toContain('vSeeThroughWorldY = (modelMatrix * seeThroughWorld).y;');
-      expect(shader.uniforms.uPlayerScreenPos).toBe(uniforms.uPlayerScreenPos);
-      expect(shader.uniforms.uPlayerDepth).toBe(uniforms.uPlayerDepth);
-      expect(shader.uniforms.uPlayerHeadY).toBe(uniforms.uPlayerHeadY);
+      expect(expandedVert).toContain(VARYING_WORLD);
+      expect(expandedFrag).toContain(VARYING_WORLD);
+      expect(expandedVert).toContain('vSeeThroughWorld = (modelMatrix * seeThroughWorld).xyz;');
+      for (const [name, uniform] of Object.entries(uniforms)) {
+        expect(shader.uniforms[name], name).toBe(uniform);
+        expect(expandedFrag).toContain(` ${name}`);
+      }
     }
   });
 });

@@ -641,6 +641,7 @@ export class VehicleStackVisuals {
       mesh.userData.lastPoseZ !== v.z ||
       mesh.userData.lastPoseAngle !== v.angle ||
       mesh.userData.lastPoseSway !== v.bodySway ||
+      mesh.userData.lastPoseLean !== v.leanAngle ||
       mesh.userData.lastPoseSize !== displaySize;
     if (poseChanged) {
       const pose = computeVehicleGroundPoseInto(
@@ -654,10 +655,12 @@ export class VehicleStackVisuals {
       );
       // 乗り降りの体重移動・ドアの開閉で、車体を横へわずかに揺らす（player_controls.md §5.5）
       const sway = v.bodySway;
+      const lean = v.leanAngle;
       mesh.position.set(v.x - Math.sin(v.angle) * sway, pose.y, v.y + Math.cos(v.angle) * sway);
-      // 向き (Y) → 縦の傾き (Z) → 横の傾き (X) の順にローカル軸で回す
-      mesh.rotation.set(pose.roll, -v.angle - sway * SWAY_YAW_PER_METER, pose.pitch, 'YZX');
+      // 向き (Y) → 縦の傾き (Z) → 横の傾き (X: 路面ロール + 二輪車バンク傾き) の順にローカル軸で回す
+      mesh.rotation.set(pose.roll + lean, -v.angle - sway * SWAY_YAW_PER_METER, pose.pitch, 'YZX');
       mesh.userData.lastPoseSway = sway;
+      mesh.userData.lastPoseLean = lean;
       mesh.userData.lastPoseX = v.x;
       mesh.userData.lastPoseY = v.y;
       mesh.userData.lastPoseZ = v.z;

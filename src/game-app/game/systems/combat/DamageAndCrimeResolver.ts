@@ -339,6 +339,7 @@ export class DamageAndCrimeResolver {
    * @param withBlood 出血演出を伴う場合は true
    * @param isFatal 致命打の場合は true
    * @param isCharred 焼死状態の場合は true
+   * @param deckZ 当たった段の床版の高さ [m]（街で起きたものは無し）
    */
   recordMeleeHit(
     attackerId: string,
@@ -349,6 +350,7 @@ export class DamageAndCrimeResolver {
     withBlood: boolean,
     isFatal: boolean,
     isCharred: boolean,
+    deckZ?: number,
   ): void {
     this.world.recentMeleeHits.push({ attackerId, x: targetX, y: targetY });
     this.world.recentSparks.push({
@@ -358,6 +360,7 @@ export class DamageAndCrimeResolver {
       vy: dirY * 4.5,
       paintHex: 0xfef08a,
       kind: 'bullet_spark',
+      z: deckZ,
     });
     if (withBlood) {
       this.world.recentBloodSparks.push({
@@ -367,6 +370,7 @@ export class DamageAndCrimeResolver {
         dirY,
         isFatal,
         isCharred,
+        deckZ,
       });
     }
   }
@@ -385,6 +389,7 @@ export class DamageAndCrimeResolver {
    * @param params.ttl 生存時間（秒）
    * @param params.damage 威力
    * @param params.killCause キル要因
+   * @param params.deckZ 撃った段の床版の高さ [m]（街で起きたものは無し）
    */
   pushNpcProjectile(params: {
     ownerId: string;
@@ -396,6 +401,7 @@ export class DamageAndCrimeResolver {
     ttl: number;
     damage: number;
     killCause?: KillCause;
+    deckZ?: number;
   }): void {
     this.world.projectiles.push({
       id: this.world.allocateEntityId('prj'),
@@ -408,6 +414,7 @@ export class DamageAndCrimeResolver {
       ttl: params.ttl,
       damage: params.damage,
       explosionRadius: 0,
+      deckZ: params.deckZ,
       killCause: params.killCause ?? KillCause.WEAPON,
     });
   }

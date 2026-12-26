@@ -350,7 +350,7 @@ describe('VehicleMissionSystem', () => {
     expect(peds.filter((p) => p.missionOwnerId === taxi.id)).toHaveLength(1);
   });
 
-  it('タクシーの乗車地点で待つ乗客が死亡したら、乗車地点を選び直す（§4.5）', () => {
+  it('タクシーの乗車地点で待つ乗客が死亡したら、マーカーを消して 2 秒後に乗車地点を選び直す（§4.5）', () => {
     const { port, peds } = createTestMissionPort(16);
     const sys = new VehicleMissionSystem(port);
     const player = new PlayerActor({ id: 'p1', name: 'P1', isBot: false, x: 40, y: 40, colorIndex: 0 });
@@ -363,6 +363,11 @@ describe('VehicleMissionSystem', () => {
     first.alive = false;
     first.state = 'dead';
 
+    sys.step(0.05);
+    expect(sys.getMission(player.id)).toBeNull();
+    sys.step(1.9);
+    expect(sys.getMission(player.id)).toBeNull();
+    sys.step(0.2);
     sys.step(0.05);
 
     const mission = sys.getMission(player.id);

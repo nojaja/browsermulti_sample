@@ -41,6 +41,17 @@ function versionOf(attribute: object | null): number | undefined {
 }
 
 /**
+ * 外接箱の 1 軸を、点を含むように広げる（頂点ごとに呼ぶため、配列を作らない）
+ * @param boxes 外接箱
+ * @param at その軸の最小値の位置（最大値は 3 つ後ろ）
+ * @param value 点の座標
+ */
+function expandAxis(boxes: Float64Array, at: number, value: number): void {
+  boxes[at] = Math.min(boxes[at], value - BOX_PADDING);
+  boxes[at + 3] = Math.max(boxes[at + 3], value + BOX_PADDING);
+}
+
+/**
  * ジオメトリの三角形ブロックの外接箱を作る
  * @param geometry ジオメトリ
  * @returns 外接箱
@@ -57,11 +68,9 @@ function buildBlocks(geometry: THREE.BufferGeometry): TriangleBlocks {
   for (let i = 0; i < count; i++) {
     const v = index ? index.getX(i) : i;
     const o = Math.floor(i / BLOCK_VERTICES) * BOX_STRIDE;
-    const point = [position.getX(v), position.getY(v), position.getZ(v)];
-    for (let axis = 0; axis < 3; axis++) {
-      boxes[o + axis] = Math.min(boxes[o + axis], point[axis] - BOX_PADDING);
-      boxes[o + 3 + axis] = Math.max(boxes[o + 3 + axis], point[axis] + BOX_PADDING);
-    }
+    expandAxis(boxes, o, position.getX(v));
+    expandAxis(boxes, o + 1, position.getY(v));
+    expandAxis(boxes, o + 2, position.getZ(v));
   }
   return { boxes, position, positionVersion: versionOf(position), index, indexVersion: versionOf(index) };
 }

@@ -106,21 +106,16 @@ interface BrakeRecord {
   releasedSec: number;
   /** 停車の排気音を鳴らしたか */
   hasStopped: boolean;
-}
-
-/** ブレーキの記録に使う車両の状態 */
-export interface AirBrakeVehicle {
-  id: string;
-  braking: boolean;
-  /** 速度 [m/s] */
-  speed: number;
+  /** 最後に進めたフレームの番号 */
+  frame: number;
 }
 
 /**
  * バス・トラックのブレーキの操作から、エア排気音を鳴らす時を決める
  */
 export class VehicleAirBrakeTracker {
-  private records = new Map<string, BrakeRecord>();
+  private readonly records = new Map<string, BrakeRecord>();
+  private frame = 0;
 
   /** 記録をすべて消す */
   reset(): void {
@@ -128,36 +123,32 @@ export class VehicleAirBrakeTracker {
   }
 
   /**
-   * 全車両を 1 フレーム進める（一覧から外れた車両の記録は消す）
-   * @param vehicles 空気ブレーキの車両
+   * 1 台を 1 フレーム進める（ブレーキを使っていない車両では何も作らない）
+   * @param id 車両 ID
+   * @param braking ブレーキを踏んでいるか
+   * @param speed 速度 [m/s]
    * @param dtSec 経過時間 [s]
-   * @returns 排気音を鳴らす車両と種類
+   * @returns 排気音を鳴らすなら、その種類
    */
-  update<T extends AirBrakeVehicle>(
-    vehicles: readonly T[],
-    dtSec: number,
-  ): Array<{ vehicle: T; kind: AirExhaustKind }> {
-    const next = new Map<string, BrakeRecord>();
-    const events: Array<{ vehicle: T; kind: AirExhaustKind }> = [];
-    for (const vehicle of vehicles) {
-      const record = this.records.get(vehicle.id) ?? this.startRecord(vehicle);
-      if (!record) continue;
-      const kind = vehicle.braking ? this.holdBrake(record, vehicle.speed) : this.releaseBrake(record, vehicle, dtSec);
-      if (kind) events.push({ vehicle, kind });
-      if (vehicle.braking || record.releasedSec < RELEASE_CONFIRM_SEC) next.set(vehicle.id, record);
+  step(id: string, braking: boolean, speed: number, dtSec: number): AirExhaustKind | null {
+    let record = this.records.get(id);
+    if (!record) {
+      if (!braking) return null;
+      record = { startSpeed: speed, lowSpeed: speed, releasedSec: 0, hasStopped: false, frame: 0 };
+      this.records.set(id, record);
     }
-    this.records = next;
-    return events;
+    record.frame = this.frame;
+    if (braking) return this.holdBrake(record, speed);
+    record.releasedSec += dtSec;
+    if (record.releasedSec < RELEASE_CONFIRM_SEC) return null;
+    this.records.delete(id);
+    return this.releaseBrake(record, speed);
   }
 
-  /**
-   * ブレーキを踏み始めた車両の記録を作る
-   * @param vehicle 車両
-   * @returns 記録（踏んでいなければ null）
-   */
-  private startRecord(vehicle: AirBrakeVehicle): BrakeRecord | null {
-    if (!vehicle.braking) return null;
-    return { startSpeed: vehicle.speed, lowSpeed: vehicle.speed, releasedSec: 0, hasStopped: false };
+  /** フレームを終える（このフレームで進めなかった車両の記録を消す） */
+  endFrame(): void {
+    for (const [id, record] of this.records) if (record.frame !== this.frame) this.records.delete(id);
+    this.frame++;
   }
 
   /**
@@ -176,17 +167,14 @@ export class VehicleAirBrakeTracker {
   }
 
   /**
-   * ブレーキを離した後の記録を進める
+   * ブレーキを離したことが確かになったときの排気を決める
    * @param record 記録
-   * @param vehicle 車両
-   * @param dtSec 経過時間 [s]
-   * @returns 離したことが確かになり、十分に減速していれば排気の種類
+   * @param speed 速度 [m/s]
+   * @returns 十分に減速していれば排気の種類
    */
-  private releaseBrake(record: BrakeRecord, vehicle: AirBrakeVehicle, dtSec: number): AirExhaustKind | null {
-    record.releasedSec += dtSec;
-    if (record.releasedSec < RELEASE_CONFIRM_SEC) return null;
+  private releaseBrake(record: BrakeRecord, speed: number): AirExhaustKind | null {
     if (record.hasStopped) return 'release';
     if (record.startSpeed - record.lowSpeed < MIN_SPEED_DROP) return null;
-    return vehicle.speed < STOP_SPEED ? 'stop' : 'release';
+    return speed < STOP_SPEED ? 'stop' : 'release';
   }
 }

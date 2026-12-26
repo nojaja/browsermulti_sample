@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { computeSunLightPosition } from '../src/domain/placement/projectedShadow';
 import { ROAD_BASE_COLOR_HEX, SIDEWALK_BASE_COLOR_HEX } from '../src/domain/road/roadMarkings';
 import { configureGameToneMapping, GAME_TONE_MAPPING_EXPOSURE, setupDaylightScene } from '../src/shared/DaylightScene';
@@ -12,6 +13,10 @@ import { getTimeOfDayPalette } from '../src/shared/LightingShadowSystem';
 function fakeRenderer(): THREE.WebGLRenderer {
   return { toneMapping: THREE.NoToneMapping, toneMappingExposure: 1 } as unknown as THREE.WebGLRenderer;
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 /**
  * 色の彩度の目安（最大チャンネルと最小チャンネルの差）
@@ -48,6 +53,26 @@ describe('ゲーム本体と共通の描画環境（visual_update_daytime_tokyo_
     const dir = d.sun.position.clone().normalize();
     const expected = new THREE.Vector3(...Object.values(computeSunLightPosition(1))).normalize();
     expect(dir.distanceTo(expected)).toBeLessThan(1e-6);
+  });
+
+  it('環境マップを作れたらシーンに付け、作るのに使った物は破棄する', () => {
+    const target = new THREE.WebGLRenderTarget(1, 1);
+    const fromScene = vi.spyOn(THREE.PMREMGenerator.prototype, 'fromScene').mockReturnValue(target);
+    const generator = vi.spyOn(THREE.PMREMGenerator.prototype, 'dispose').mockImplementation(() => undefined);
+    const room = vi.spyOn(RoomEnvironment.prototype, 'dispose');
+    const scene = new THREE.Scene();
+    const renderer = Object.assign(fakeRenderer(), { compile: vi.fn() });
+    expect(setupDaylightScene(renderer, scene, 'noon', true).envRenderTarget).toBe(target);
+    expect(scene.environment).toBe(target.texture);
+    expect(fromScene).toHaveBeenCalledWith(expect.any(RoomEnvironment), 0.04);
+    expect(generator).toHaveBeenCalledTimes(1);
+    expect(room).toHaveBeenCalledTimes(1);
+  });
+
+  it('環境マップを作れなければ、シーンに付けない', () => {
+    const scene = new THREE.Scene();
+    setupDaylightScene(fakeRenderer(), scene, 'noon', true);
+    expect(scene.environment).toBeNull();
   });
 
   it('高さのかすみはカメラ距離で霧の範囲を変える（無効なら変えない）', () => {

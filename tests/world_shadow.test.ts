@@ -61,6 +61,39 @@ describe('ワールドの投影シャドウ (collision_dent_shadow_and_vehicle_t
     expect(polygonArea(hull)).toBeCloseTo(100, 9);
   });
 
+  it('点が 2 つ以下の凸包は、その点をそのまま返す', () => {
+    expect(convexHull2D([[3, 4]])).toEqual([[3, 4]]);
+    expect(
+      convexHull2D([
+        [5, 1],
+        [2, 1],
+      ]),
+    ).toEqual([
+      [2, 1],
+      [5, 1],
+    ]);
+  });
+
+  it('高い三角形だけを順に投影し、頂点ごとの地面からの高さを書き出す', () => {
+    const low = [0, 1.5, 0, 1, 1.5, 0, 0, 1.5, 1];
+    const high = [10, 4, 20, 13, 5, 20, 10, 6, 24];
+    const heights: number[] = [];
+    // 地面は 1m なので、低い三角形の高さは 0.5m、高い三角形は 3・4・5m
+    const out = projectElevatedTrianglesToGround(new Float32Array([...low, ...high]), () => 1, 2, heights);
+    expect(heights).toEqual([3, 4, 5]);
+    expect(out).toHaveLength(9);
+    const slide = SHADOW_DIR.x * SHADOW_LENGTH_PER_METER;
+    for (const [k, [x, h, y]] of [
+      [10, 3, 20],
+      [13, 4, 20],
+      [10, 5, 24],
+    ].entries()) {
+      expect(out[k * 3]).toBeCloseTo(x + slide * h, 5);
+      expect(out[k * 3 + 1]).toBeCloseTo(1.085, 5);
+      expect(out[k * 3 + 2]).toBeCloseTo(y + slide * h, 5);
+    }
+  });
+
   it('高さ 0 の影は足元と同じ、高いほど太陽と反対へ伸びる', () => {
     expect(polygonArea(computeProjectedShadowPolygon(square, 0))).toBeCloseTo(100, 9);
     const h = 20;

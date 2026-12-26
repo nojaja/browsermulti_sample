@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { VEHICLES, type VehicleCategory } from '../src/game-app/game/constants';
-import type { WorldState } from '../src/game-app/game/WorldState';
-import { createMinimalTestWorld } from './helpers/testMapProject';
+import { WorldState } from '../src/game-app/game/WorldState';
+import { buildParkTileRoles, createMinimalTestWorld, createTestMapProject } from './helpers/testMapProject';
 
 /**
  * 指定車種をアクセル全開で走らせた到達速度
@@ -14,6 +14,8 @@ function measureTopSpeed(w: WorldState, category: VehicleCategory, seconds: numb
   w.vehicles.clear();
   const p = w.players.get('p1') ?? w.addPlayer('p1', 'A', false);
   const v = w.spawnVehicle(category, 300, 300, 0);
+  v.isNpc = false;
+  v.npcDriver = null;
   v.driverId = p.id;
   p.vehicleId = v.id;
   let top = 0;
@@ -36,7 +38,11 @@ const ROAD_VEHICLES = (Object.keys(VEHICLES) as VehicleCategory[]).filter(
 
 describe('車両の最高速・耐久度 (collision_dent_shadow_and_vehicle_tuning_spec §5)', () => {
   it('全車種がアクセル全開で maxSpeed の 95% 以上に届く（前進抵抗で頭打ちにならない）', () => {
-    const w = createMinimalTestWorld({ chunksX: 2, chunksY: 2 });
+    const project = createTestMapProject({ chunksX: 2, chunksY: 2, tileRoles: buildParkTileRoles(2, 2) });
+    const w = new WorldState(
+      { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: false, maxWantedLevel: 4 },
+      { project },
+    );
     for (const c of ROAD_VEHICLES) {
       expect(measureTopSpeed(w, c, 12), c).toBeGreaterThanOrEqual(VEHICLES[c].maxSpeed * 0.95);
     }

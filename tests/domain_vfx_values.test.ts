@@ -13,6 +13,7 @@ import {
   crashSparkSpeed,
   tireSparkRate,
   vehicleDamageEffects,
+  CRASH_SPARK_SPREAD,
   vehicleHpRatio,
 } from '../src/domain/vfx/vehicleDamageVfx';
 import { sootMaskAt } from '../src/domain/vfx/vehicleSoot';
@@ -57,6 +58,11 @@ describe('車両の損傷と衝突の演出', () => {
   it('耐久度の割合は 0〜1 に収め、最大値が正しくなければ無傷とする', () => {
     expect([vehicleHpRatio(50, 200), vehicleHpRatio(-5, 100), vehicleHpRatio(300, 100)]).toEqual([0.25, 0, 1]);
     expect([vehicleHpRatio(5, 0), vehicleHpRatio(5, -1), vehicleHpRatio(5, Infinity)]).toEqual([1, 1, 1]);
+    expect([vehicleHpRatio(0, 0), vehicleHpRatio(-5, 0)]).toEqual([1, 1]);
+  });
+
+  it('衝突の火花は、正面から左右 75 度ずつに散る', () => {
+    expect(CRASH_SPARK_SPREAD).toBeCloseTo(1.309, 3);
   });
 
   it('爆発した車両では、前の演出をすべて消す', () => {

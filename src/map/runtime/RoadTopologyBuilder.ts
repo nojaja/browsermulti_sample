@@ -2,8 +2,8 @@
  * ノードとエッジを、タイル座標のアンカーと道路区間へ変換する
  */
 import { evaluateEdgeCenterline, getProjectTerrainSurface } from '../../domain/index';
+import { isPavedEdge } from '../../domain/rail/railEdge';
 import type { MapEdge, MapNode, MapProject } from '../../domain/schema/mapSchema';
-import { isRiverEdge } from '../../domain/water/riverNetwork';
 import { ELEVATION_STEP_METERS, type ElevationLevel, type TopologyAnchor, type TopologyRoad } from '../MapTypes';
 
 /** タイル座標系（CityMapData のグリッド）への変換情報 */
@@ -28,16 +28,16 @@ function clampedGridPos(g: TileGrid, x: number, y: number): { x: number; y: numb
 }
 
 /**
- * 経由点と川だけのノード以外をアンカーへ（標高は 0〜2 段に丸める）
+ * 経由点と、川・立入禁止の柵だけのノード以外をアンカーへ（標高は 0〜2 段に丸める）
  * @param project マッププロジェクト
  * @param g タイルグリッド
  * @returns アンカー
  */
 export function buildAnchors(project: MapProject, g: TileGrid): TopologyAnchor[] {
-  const roadNodes = new Set(project.edges.filter((e) => !isRiverEdge(e)).flatMap((e) => [e.from, e.to]));
-  const riverNodes = new Set(project.edges.filter(isRiverEdge).flatMap((e) => [e.from, e.to]));
+  const roadNodes = new Set(project.edges.filter(isPavedEdge).flatMap((e) => [e.from, e.to]));
+  const usedNodes = new Set(project.edges.flatMap((e) => [e.from, e.to]));
   return project.nodes
-    .filter((n) => !n.id.includes('_wp_') && (roadNodes.has(n.id) || !riverNodes.has(n.id)))
+    .filter((n) => !n.id.includes('_wp_') && (roadNodes.has(n.id) || !usedNodes.has(n.id)))
     .map((n) => {
       const elev = getProjectTerrainSurface(project).evaluate(n.x, n.y);
       const elevLevel = Math.max(0, Math.min(2, Math.round((n.z || elev.z) / ELEVATION_STEP_METERS))) as ElevationLevel;
@@ -181,7 +181,7 @@ function surfaceEdgeEnds(
   anchorMap: Map<string, TopologyAnchor>,
   nodeMap: Map<string, MapNode>,
 ): EdgeEnds | null {
-  if (e.elevationMode === 'viaduct' || isRiverEdge(e)) return null;
+  if (e.elevationMode === 'viaduct' || !isPavedEdge(e)) return null;
   const fromAnchor = anchorMap.get(e.from);
   const a = nodeMap.get(e.from);
   const b = nodeMap.get(e.to);

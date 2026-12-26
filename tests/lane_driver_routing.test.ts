@@ -1,12 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { findLowerBoundX } from '../src/domain/math/sortedSearch';
 import { type LanePath, lanePointAt, projectOnLane } from '../src/domain/road/laneNetwork';
 import { VEHICLES } from '../src/game-app/game/constants';
-import {
-  decidePreferRightLane,
-  findVehicleLowerBoundX,
-  LaneDriver,
-  snapToLane,
-} from '../src/game-app/game/npc/LaneDriving';
+import { decidePreferRightLane, LaneDriver, snapToLane } from '../src/game-app/game/npc/LaneDriving';
 import type { VehicleActor, WorldState } from '../src/game-app/game/WorldState';
 import { carAt, type LaneDriverInternals, pathById, setupCrossLanes } from './helpers/laneDriverFixture';
 import { CROSS_CENTER as C, gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
@@ -58,7 +54,7 @@ function laneCar(world: WorldState, path: LanePath, s: number, lateral = 0): Veh
   return v;
 }
 
-describe('findVehicleLowerBoundX: X 座標昇順の配列で minX 以上の先頭', () => {
+describe('findLowerBoundX: X 座標昇順の配列で minX 以上の先頭', () => {
   const list = [0, 1, 1, 1, 5, 9].map((x) => ({ x }) as VehicleActor);
 
   it.each([
@@ -71,11 +67,11 @@ describe('findVehicleLowerBoundX: X 座標昇順の配列で minX 以上の先�
     { minX: 9, index: 5 },
     { minX: 10, index: 6 },
   ])('minX $minX → $index', ({ minX, index }) => {
-    expect(findVehicleLowerBoundX(list, minX)).toBe(index);
+    expect(findLowerBoundX(list, minX)).toBe(index);
   });
 
   it('空の配列は 0', () => {
-    expect(findVehicleLowerBoundX([], 3)).toBe(0);
+    expect(findLowerBoundX([], 3)).toBe(0);
   });
 });
 

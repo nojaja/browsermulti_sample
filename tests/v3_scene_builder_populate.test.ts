@@ -10,6 +10,7 @@ import { type MapProject, projectPlayableBounds } from '../src/domain/schema/map
 import { compactStaticGeometry } from '../src/map/CompactGeometry';
 import { buildProceduralBuildingsMesh } from '../src/map/ProceduralMeshBuilder';
 import { getRoadDecalMaterial, getRoadLineMaterial } from '../src/map/RoadMarkingMaterial';
+import { applySeeThroughToGroup, createSeeThroughUniforms } from '../src/map/SeeThroughShader';
 import { buildPreviewSceneDescriptor } from '../src/map/V3RuntimeBridge';
 import {
   addElevatedShadows,
@@ -396,7 +397,8 @@ describe('チャンクの絞り込みとストリーミング', () => {
       enableStreamCache: true,
     });
     expect(plain).toBeGreaterThan(0);
-    expect(dispose).toHaveBeenCalledTimes(plain);
+    // キャッシュがあると、後から読み込むチャンクの分（道路脇の斜面など）も作って待機させるので、解放する数は減らない
+    expect(dispose.mock.calls.length).toBeGreaterThanOrEqual(plain);
   });
 
   it('キャッシュ経由の追加では対象チャンクの公園の草を描き、地形セルの無いマップには地形を描かない', async () => {
@@ -427,12 +429,12 @@ describe('チャンクの絞り込みとストリーミング', () => {
     expect(createElement).not.toHaveBeenCalled();
   });
 
-  it('キャッシュ経由の追加はチャンクごとに 3 回フレームを譲る', async () => {
+  it('キャッシュ経由の追加はチャンクごとに 5 回フレームを譲る（建物の光を作る前と途中の 2 回を含む）', async () => {
     const project = parkProject(2);
     const world = new THREE.Group();
     await populateV3SceneGroup(world, project, { chunkKeysFilter: new Set(['0,0']), enableStreamCache: true });
     const pauses = await countYields(() => appendV3SceneChunks(world, project, new Set(['1,0'])));
-    expect(pauses).toBe(3);
+    expect(pauses).toBe(5);
   });
 
   it('キャッシュが無ければ一時グループで構築し、未追加のチャンクだけ移す。空の指定は何もしない', async () => {
@@ -475,6 +477,21 @@ describe('道路の層', () => {
     expect(capColor).toBe(0x9aa3ad);
   });
 
+  it('坂道の地面が消えないよう、地上と高架の車道・歩道でマテリアルを分ける', () => {
+    const desc = buildPreviewSceneDescriptor(viaductProject());
+    const world = new THREE.Group();
+    addRoadLayers(world, desc, new Map(), {}, (x) => (x < 200 ? 0 : 100));
+    applySeeThroughToGroup(world, createSeeThroughUniforms());
+    const surfaces = collect(world, (o) => o.name === 'roadSurface' || o.name === 'sidewalkSurface');
+    const grounds = surfaces.filter((o) => o.userData.noSeeThrough);
+    expect(grounds.length).toBeGreaterThan(0);
+    expect(grounds.length).toBeLessThan(surfaces.length);
+    for (const o of surfaces) {
+      const key = ((o as THREE.Mesh).material as THREE.Material).customProgramCacheKey();
+      expect(key.includes('see-through'), o.name).toBe(!o.userData.noSeeThrough);
+    }
+  });
+
   it('地面関数が無ければ車道・歩道を分けずに名前だけ付ける。線路・枕木・橋脚の頂部も色で描く', () => {
     const t = new Float32Array([10, 0, 10, 20, 0, 10, 10, 0, 20]);
     const desc = {
@@ -506,8 +523,15 @@ describe('道路の層', () => {
     const groundWalks = collect(ground, (o) => o.name === 'sidewalkSurface');
     expect(groundWalks.length).toBeGreaterThan(0);
     for (const w of groundWalks) expect(w.userData).toEqual({ noOcclusion: true, noSeeThrough: true });
+    // 地上の道路は、地面からどれだけ離れていても高架にしない
+    const steep = new THREE.Group();
+    addRoadLayers(steep, desc, new Map(), {}, () => -100);
+    for (const w of collect(steep, (o) => o.name === 'sidewalkSurface')) expect(w.userData.noSeeThrough).toBe(true);
+    const roads = crossRoads(false);
+    const raised = roads.edges.map((e): typeof e => ({ ...e, elevationMode: 'custom', customHeightMeters: 8 }));
     const elevated = new THREE.Group();
-    addRoadLayers(elevated, desc, new Map(), {}, () => -100);
+    const raisedDesc = buildPreviewSceneDescriptor(parkProject(2, { ...roads, edges: raised }));
+    addRoadLayers(elevated, raisedDesc, new Map(), {}, flatGround);
     const elevatedWalks = collect(elevated, (o) => o.name === 'sidewalkSurface');
     expect(elevatedWalks.length).toBeGreaterThan(0);
     for (const w of elevatedWalks) expect(w.userData).toEqual({});

@@ -8,6 +8,7 @@
   },
   "spec": {
     "name": "10式戦車",
+    "seats": 4,
     "maxSpeed": 24,
     "accel": 18,
     "turnRate": 1.6,

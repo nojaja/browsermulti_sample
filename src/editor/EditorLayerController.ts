@@ -39,7 +39,15 @@ import {
   edgeHandles,
 } from './GraphEditOps';
 import { replaceFieldsCommand, replaceGraphCommand, updateByIdCommand } from './layers/EditCommands';
-import { acceptingNodeIds, edgeDetail, hitEdge, hitGraph, nodeDetail, resolveEndpoint } from './layers/GraphPicking';
+import {
+  acceptingNodeIds,
+  edgeDetail,
+  hitEdge,
+  hitGraph,
+  isDeckKind,
+  nodeDetail,
+  resolveEndpoint,
+} from './layers/GraphPicking';
 import {
   type ElevationPatch,
   clampGridRange,
@@ -52,18 +60,23 @@ import {
   summarizeTerrainRange,
 } from './layers/GridSelection';
 import {
+  type DeckProfileChoice,
   type EdgeKind,
   type EditorLayer,
   type ElevationBrushFillMode,
   type ElevationBrushShape,
   type GridRange,
   MAX_ELEVATION_METERS,
+  type RoadClassChoice,
   type SelectedItemDetail,
   type TileBrushMode,
   type TileRole,
   UNSET_TILE_ROLE,
+  editorEdgeKind,
+  newExpresswayFields,
   toSchemaEdgeKind,
 } from './layers/LayerTypes';
+import { ZoneEditor } from './layers/ZoneEditing';
 import type { EditorCommand, MapEditorStore } from './MapEditorStore';
 
 export {
@@ -78,8 +91,10 @@ export {
   TILE_ROLE_COLORS,
   type TileBrushMode,
   type TileRole,
+  editorEdgeKind,
   elevationToGrayscaleCss,
   fromSchemaEdgeKind,
+  newExpresswayFields,
 } from './layers/LayerTypes';
 export { type AssetDescription, describeAssetItem } from './layers/AssetCatalog';
 
@@ -88,9 +103,10 @@ type SelectDragTarget =
   | { type: 'handle'; edgeId: string; controlIndex: number; isVirtual: boolean }
   | { type: 'node'; nodeId: string; hitRadius: number }
   | { type: 'edge'; edgeId: string; startX: number; startY: number; origin: Pick<MapProject, 'nodes' | 'edges'> }
+  | { type: 'zone' }
   | { type: 'item' };
 
-/** beginSelectDrag の結果（handle: 操作点 / node: 接続点 / edge: 線全体 / item: その他の要素） */
+/** beginSelectDrag の結果（handle: 操作点 / node: 接続点 / edge: 線全体 / zone: 区画 / item: その他の要素） */
 export type SelectDragKind = SelectDragTarget['type'];
 
 /** 線路と駅を切り替える項目 */
@@ -120,6 +136,31 @@ function railKindFields(fields: StationFields): StationFields {
   return kind === 'station'
     ? { kind, stationName, stationForm }
     : { kind, stationName: undefined, stationForm: undefined };
+}
+
+/** 道路の種類・縦断・防音壁・照明柱・出入口の名前の変更 */
+interface RoadClassPatch {
+  roadClass?: RoadClassChoice;
+  deckProfile?: DeckProfileChoice;
+  soundWall?: boolean;
+  deckLights?: boolean;
+  interchangeName?: string;
+}
+
+/**
+ * 道路の種類・縦断・出入口の名前の変更を、スキーマの項目にする（既定の選択は項目を消す）
+ * @param patch 変更する属性
+ * @returns 指定のある項目
+ */
+function roadClassFields(patch: RoadClassPatch): Partial<MapEdge> {
+  const { roadClass, deckProfile, soundWall, deckLights, interchangeName } = patch;
+  return {
+    ...(roadClass && { roadClass: roadClass === 'expressway' ? roadClass : undefined }),
+    ...(deckProfile && { deckProfile: deckProfile === 'smooth' ? deckProfile : undefined }),
+    ...(soundWall !== undefined && { soundWall: soundWall || undefined }),
+    ...(deckLights !== undefined && { deckLights: deckLights || undefined }),
+    ...(interchangeName !== undefined && { interchangeName: interchangeName.trim() || undefined }),
+  };
 }
 
 /**
@@ -155,12 +196,15 @@ export class EditorLayerController {
   private activeObjectKind: MapObjectKind = 'pickup_weapon';
   private defaultNodeOverride: MapNode['override'] = undefined;
   private selectedItem: SelectedItemDetail | null = null;
+  /** 区画レイヤーの編集 */
+  readonly zones: ZoneEditor;
 
   /**
    * ストアを受け取り、タイルロール・チャンクバイオーム未定義のプロジェクトには空の表を用意する
    * @param store 編集対象ストア
    */
   constructor(private readonly store: MapEditorStore) {
+    this.zones = new ZoneEditor(store);
     const p = store.getProject();
     if (!p.tileRoles || !p.chunkBiomes) {
       this.store.applyTransient((proj) => ({
@@ -188,6 +232,7 @@ export class EditorLayerController {
     const drag = this.selectDrag;
     if (target && drag?.type === 'node') this.mergeNodeInto(drag.nodeId, target.id);
     this.selectDrag = null;
+    this.zones.endDrag();
     return this.store.commitDragTransaction();
   }
 
@@ -212,7 +257,7 @@ export class EditorLayerController {
     const other = edge.from === drag.nodeId ? edge.to : edge.from;
     const candidates = { nodes: p.nodes.filter((n) => n.id !== drag.nodeId && n.id !== other), edges: p.edges };
     const hit = hitGraph({ nodes: candidates.nodes, edges: [] }, node.x, node.y, drag.hitRadius);
-    if (!hit || !acceptingNodeIds(candidates, edge.kind).includes(hit.id)) return null;
+    if (!hit || !acceptingNodeIds(candidates, editorEdgeKind(edge)).includes(hit.id)) return null;
     return hit;
   }
 
@@ -244,11 +289,7 @@ export class EditorLayerController {
    * @param cmd 編集コマンド
    */
   private applyOrTransient(cmd: EditorCommand): void {
-    if (this.store.isInDragTransaction()) {
-      this.store.applyTransient(cmd.execute);
-    } else {
-      this.store.applyCommand(cmd);
-    }
+    this.store.applyOrTransient(cmd);
   }
 
   /**
@@ -312,6 +353,11 @@ export class EditorLayerController {
    * @param patch.kind 線路と駅の切り替え（線路・駅のときだけ使う）
    * @param patch.stationName 駅名
    * @param patch.stationForm 駅の形
+   * @param patch.roadClass 一般道と高速道路の切り替え
+   * @param patch.deckProfile 高架道路の縦断
+   * @param patch.soundWall 高架道路の防音壁の有無
+   * @param patch.deckLights 高架道路・取付道路の照明柱の有無
+   * @param patch.interchangeName 高速道路の出入口の名前
    * @param patch.sidewalkLeft 歩道の種類（始点から終点へ進むときの右手側）
    * @param patch.sidewalkRight 歩道の種類（同じく左手側）
    * @returns 変更した場合は true
@@ -327,6 +373,11 @@ export class EditorLayerController {
     kind?: MapEdge['kind'];
     stationName?: string;
     stationForm?: RailStationForm;
+    roadClass?: RoadClassChoice;
+    deckProfile?: DeckProfileChoice;
+    soundWall?: boolean;
+    deckLights?: boolean;
+    interchangeName?: string;
     sidewalkLeft?: SidewalkPatternId;
     sidewalkRight?: SidewalkPatternId;
   }): boolean {
@@ -354,6 +405,7 @@ export class EditorLayerController {
       sidewalkRight: patch.sidewalkRight ?? prevEdge.sidewalkRight,
       ...(patch.riverWidthMeters === undefined ? {} : { riverWidthMeters: riverWidthOf(patch) }),
       ...(isRailEdge(prevEdge) ? railKindFields({ ...prevEdge, ...definedStationFields(patch) }) : {}),
+      ...(prevEdge.kind === 'road' && roadClassFields(patch)),
     };
     const a = proj.nodes.find((n) => n.id === prevEdge.from);
     const b = proj.nodes.find((n) => n.id === prevEdge.to);
@@ -433,7 +485,7 @@ export class EditorLayerController {
    */
   findGraphHoverTarget(wx: number, wy: number, hitRadius = 16): GraphHoverTarget | null {
     if (this.activeLayer !== 'graph') return null;
-    return hitGraph(this.store.getProject(), wx, wy, hitRadius, toSchemaEdgeKind(this.graphEdgeKind));
+    return hitGraph(this.store.getProject(), wx, wy, hitRadius, this.graphEdgeKind);
   }
 
   /**
@@ -507,9 +559,10 @@ export class EditorLayerController {
     const stamp = Date.now().toString(36);
     const proj = this.store.getProject();
     const kind = toSchemaEdgeKind(this.graphEdgeKind);
-    const nodeOverride = isRailEdge({ kind }) ? 'none' : this.defaultNodeOverride;
-    const start = resolveEndpoint(proj, startX, startY, hitRadius, `n_${stamp}_a`, kind, nodeOverride);
-    const end = resolveEndpoint(start, endX, endY, hitRadius, `n_${stamp}_b`, kind, nodeOverride);
+    const place = this.graphEdgeKind;
+    const nodeOverride = isRailEdge({ kind }) || isDeckKind(place) ? 'none' : this.defaultNodeOverride;
+    const start = resolveEndpoint(proj, startX, startY, hitRadius, `n_${stamp}_a`, place, nodeOverride);
+    const end = resolveEndpoint(start, endX, endY, hitRadius, `n_${stamp}_b`, place, nodeOverride);
     if (start.nodeId === end.nodeId) return null;
     const a = end.nodes.find((n) => n.id === start.nodeId)!;
     const b = end.nodes.find((n) => n.id === end.nodeId)!;
@@ -525,6 +578,7 @@ export class EditorLayerController {
       sidewalkLeft: 'S1_STANDARD',
       sidewalkRight: 'S1_STANDARD',
       ...railKindFields({ kind }),
+      ...newExpresswayFields(place),
     };
     const section = kind === 'station' && end.edges.find((e) => isRailEdge(e) && isJoining(e, a.id, b.id));
     if (section) {
@@ -621,7 +675,9 @@ export class EditorLayerController {
    * @returns ドラッグ対象の種類（何も無い場合は null）
    */
   beginSelectDrag(wx: number, wy: number, hitRadius = 18): SelectDragKind | null {
-    if (this.activeLayer === 'graph') {
+    if (this.activeLayer === 'zone') {
+      this.selectDrag = this.zones.beginDrag(wx, wy, hitRadius) ? { type: 'zone' } : null;
+    } else if (this.activeLayer === 'graph') {
       this.selectDrag = this.pickGraphDragTarget(wx, wy, hitRadius);
     } else {
       this.selectDrag = this.selectAtWorld(wx, wy, hitRadius) ? { type: 'item' } : null;
@@ -735,6 +791,7 @@ export class EditorLayerController {
       return ok;
     }
     if (t.type === 'node') return this.moveNodeTo(t.nodeId, Math.round(wx), Math.round(wy));
+    if (t.type === 'zone') return this.zones.updateDrag(wx, wy);
     if (t.type === 'item') return this.moveSelectedTo(wx, wy);
     this.translateEdge(t, Math.round(wx - t.startX), Math.round(wy - t.startY));
     return true;
@@ -1447,6 +1504,7 @@ export class EditorLayerController {
    * @returns 選択中アイテム（未選択は null）
    */
   getSelectedItem(): SelectedItemDetail | null {
+    if (this.activeLayer === 'zone') return this.zones.getDetail();
     return this.selectedItem;
   }
 
@@ -1488,6 +1546,7 @@ export class EditorLayerController {
       heightMode: 'terrain',
       ...(targetKind === 'pickup_weapon' ? { weaponId: 'pistol' } : {}),
       ...(targetKind === 'vehicle' ? { subKind: 'taxi' } : {}),
+      ...(targetKind === 'subway_entrance' ? { stationName: DEFAULT_STATION_NAME } : {}),
     };
     this.store.applyCommand({
       /**
@@ -1512,7 +1571,9 @@ export class EditorLayerController {
    * @returns 更新した場合は true
    */
   updateSelectedObject(
-    patch: Partial<Pick<MapObjectPlacement, 'rotationRad' | 'heightMode' | 'z' | 'weaponId' | 'subKind'>>,
+    patch: Partial<
+      Pick<MapObjectPlacement, 'rotationRad' | 'heightMode' | 'z' | 'weaponId' | 'subKind' | 'stationName'>
+    >,
   ): boolean {
     if (this.activeLayer !== 'object' || this.selectedItem?.kind !== 'object') return false;
     const sel = this.selectedItem;
@@ -1529,6 +1590,7 @@ export class EditorLayerController {
       z: nextZ,
       ...(patch.weaponId !== undefined ? { weaponId: patch.weaponId } : {}),
       ...(patch.subKind !== undefined ? { subKind: patch.subKind } : {}),
+      ...(patch.stationName !== undefined ? { stationName: patch.stationName.trim() || undefined } : {}),
     };
     this.store.applyCommand(
       updateByIdCommand(
@@ -1545,6 +1607,7 @@ export class EditorLayerController {
       heightMode: nextObj.heightMode ?? 'terrain',
       weaponId: nextObj.weaponId,
       subKind: nextObj.subKind,
+      stationName: nextObj.stationName,
     };
     return true;
   }
@@ -1586,6 +1649,7 @@ export class EditorLayerController {
    * @returns 削除した場合は true
    */
   deleteSelected(): boolean {
+    if (this.activeLayer === 'zone') return this.zones.remove();
     const sel = this.selectedItem;
     if (!sel) return false;
     const proj = this.store.getProject();
@@ -1646,6 +1710,10 @@ export class EditorLayerController {
   selectAtWorld(wx: number, wy: number, hitRadius = 18): SelectedItemDetail | null {
     const p = this.store.getProject();
     let selected: SelectedItemDetail | null;
+    if (this.activeLayer === 'zone') {
+      this.zones.selectAt(wx, wy);
+      return this.zones.getDetail();
+    }
     if (this.activeLayer === 'chunk') {
       selected = this.findChunkCellAt(p, wx, wy);
     } else if (this.activeLayer === 'tile') {
@@ -1737,6 +1805,7 @@ export class EditorLayerController {
       heightMode: obj.heightMode ?? 'terrain',
       weaponId: obj.weaponId,
       subKind: obj.subKind,
+      stationName: obj.stationName,
     };
   }
 

@@ -38,6 +38,7 @@ interface CharacterAppearance {
 
 const WEAPON_PART_FALLBACK: Record<string, string> = {
   fist: 'fist',
+  bike_grip: 'bike_grip',
   pistol: 'pistol',
   dual_pistol: 'dual_pistol',
   smg: 'smg',
@@ -266,20 +267,22 @@ export class CharacterStackVisuals {
   }
 
   /**
-   * アクター位置の地面高度をキャッシュ付きで取得する
+   * アクターがいる段（高架の上なら床版）の地面高度をキャッシュ付きで取得する
    * @param actor キャラクターアクター
    * @param mesh キャラクターメッシュグループ
    * @param world ワールド状態
    * @returns 地面高度（メートル）
    */
   private resolveActorGroundZ(actor: CharacterActor, mesh: THREE.Group, world: WorldState): number {
-    if (mesh.userData.lastGroundX === actor.x && mesh.userData.lastGroundY === actor.y) {
-      return mesh.userData.lastGroundZ as number;
+    const cache = mesh.userData;
+    if (cache.lastGroundX === actor.x && cache.lastGroundY === actor.y && cache.lastGroundActorZ === actor.z) {
+      return cache.lastGroundZ as number;
     }
-    const groundZ = world.getGroundElevationAt(actor.x, actor.y);
-    mesh.userData.lastGroundX = actor.x;
-    mesh.userData.lastGroundY = actor.y;
-    mesh.userData.lastGroundZ = groundZ;
+    const groundZ = world.getGroundElevationAt(actor.x, actor.y, actor.z);
+    cache.lastGroundX = actor.x;
+    cache.lastGroundY = actor.y;
+    cache.lastGroundActorZ = actor.z;
+    cache.lastGroundZ = groundZ;
     return groundZ;
   }
 
@@ -327,7 +330,7 @@ export class CharacterStackVisuals {
       drawZ + RENDER_LAYERS.PED.yOffset,
       actor.y + Math.sin(actor.angle) * netForward,
     );
-    mesh.rotation.y = -actor.angle;
+    mesh.rotation.set(0, -actor.angle, 0, 'YZX');
     mesh.scale.setScalar(actor.invisTimer > 0 ? 0.85 : 1.0);
     this.emitDragLandingDust(mesh, actor);
     this.applyCharacterDownedPose(mesh, isDowned);
@@ -421,8 +424,10 @@ export class CharacterStackVisuals {
       return;
     }
     mesh.userData.fireVfxAccum = accum % 0.07;
+    this.vfxPool.setSpawnBaseHeight(actor.z);
     this.vfxPool.spawnFireZoneFlame(actor.x, actor.y, 0.35, false);
-    this.lightPool.spawnLight({ x: actor.x, y: actor.y, z: 0.8, kind: 'fire', ttl: 0.14 });
+    this.vfxPool.setSpawnBaseHeight(null);
+    this.lightPool.spawnLight({ x: actor.x, y: actor.y, z: actor.z + 0.8, kind: 'fire', ttl: 0.14 });
   }
 
   /**
@@ -815,10 +820,12 @@ export class CharacterStackVisuals {
     const offset = VEHICLES[v.category]?.riderOffset;
     const forward = offset?.forward ?? 0;
     const up = offset?.up ?? 0;
+    const lean = v.leanAngle;
+    const sideShift = Math.sin(lean) * up;
     return {
-      x: v.x + Math.cos(v.angle) * forward,
-      y: v.y + Math.sin(v.angle) * forward,
-      z: v.z + up,
+      x: v.x + Math.cos(v.angle) * forward - Math.sin(v.angle) * sideShift,
+      y: v.y + Math.sin(v.angle) * forward + Math.cos(v.angle) * sideShift,
+      z: v.z + Math.cos(lean) * up,
     };
   }
 
@@ -844,10 +851,11 @@ export class CharacterStackVisuals {
     const pos = this.computeOpenRiderPosition(veh);
     this.applyCharacterShade(mesh, this.shadeTracker.stepSinglePointShade(actor.id, pos.x, pos.y, pos.z, dt));
     mesh.position.set(pos.x, pos.z + RENDER_LAYERS.PED.yOffset, pos.y);
-    mesh.rotation.y = -veh.angle;
+    mesh.rotation.set(veh.leanAngle, -veh.angle, 0, 'YZX');
     mesh.scale.setScalar(actor.invisTimer > 0 ? 0.85 : 1.0);
     this.applyCharacterDownedPose(mesh, false);
-    this.updateCharacterTexture(mesh, 0, 'fist', world.elapsedSec);
+    const riderWeapon = VEHICLES[veh.category]?.riderPose === 'bike' ? 'bike_grip' : 'fist';
+    this.updateCharacterTexture(mesh, 0, riderWeapon, world.elapsedSec);
     this.applyCharacterWalkMotion(mesh, 0, false, world.elapsedSec, 0);
     this.emitCharacterFireVfx(actor, mesh, dt);
   }
@@ -862,6 +870,27 @@ export class CharacterStackVisuals {
     if (v.driverId === null) return false;
     if (world.players.has(v.driverId)) return true;
     return world.npcManager.pedestrians.some((ped) => ped.id === v.driverId && ped.vehicleId === v.id);
+  }
+
+  /**
+   * オープン車両に乗っている NPC のメッシュを返す（人が替わったら作り直す）
+   * 降りた後の歩行者と同じ外見になるように、乗っている本人の役割と ID で色を決める。
+   * @param v 対象車両
+   * @returns メッシュ
+   */
+  private ensureOpenRiderMesh(v: VehicleActor): THREE.Group {
+    const rider = v.npcDriver ?? { role: 'civilian' as const, id: v.id, numericId: v.numericId };
+    const current = this.openRiderMeshes.get(v.id);
+    if (current?.userData.riderId === rider.id) return current;
+    if (current) this.group.remove(current);
+    const { baseKey, fallbackColor, paletteUnit } = this.getRoleAppearance(rider.role, rider.id, rider.numericId);
+    const mesh = this.createCharacterMesh(fallbackColor, baseKey, false);
+    mesh.userData.paletteUnit = paletteUnit;
+    mesh.userData.riderId = rider.id;
+    mesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
+    this.openRiderMeshes.set(v.id, mesh);
+    this.group.add(mesh);
+    return mesh;
   }
 
   /**
@@ -881,24 +910,17 @@ export class CharacterStackVisuals {
       if (!occupied || this.hasEntityDriver(v, world)) continue;
       activeIds.add(v.id);
       if (hideIfOutOfRenderRange(v.x, v.y, camX, camY, hasCam, this.openRiderMeshes.get(v.id))) continue;
-      let mesh = this.openRiderMeshes.get(v.id);
-      if (!mesh) {
-        const { baseKey, fallbackColor, paletteUnit } = this.getRoleAppearance('civilian', v.id, v.numericId);
-        mesh = this.createCharacterMesh(fallbackColor, baseKey, false);
-        mesh.userData.paletteUnit = paletteUnit;
-        mesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
-        this.openRiderMeshes.set(v.id, mesh);
-        this.group.add(mesh);
-      }
+      const mesh = this.ensureOpenRiderMesh(v);
       this.upgradeCharacterToSpriteStack(mesh);
       mesh.visible = true;
       const pos = this.computeOpenRiderPosition(v);
       this.applyCharacterShade(mesh, this.shadeTracker.stepSinglePointShade(v.id, pos.x, pos.y, pos.z, dt));
       mesh.position.set(pos.x, pos.z + RENDER_LAYERS.PED.yOffset, pos.y);
-      mesh.rotation.y = -v.angle;
+      mesh.rotation.set(v.leanAngle, -v.angle, 0, 'YZX');
       mesh.scale.setScalar(1.0);
       this.applyCharacterDownedPose(mesh, false);
-      this.updateCharacterTexture(mesh, 0, 'fist', world.elapsedSec);
+      const riderWeapon = VEHICLES[v.category]?.riderPose === 'bike' ? 'bike_grip' : 'fist';
+      this.updateCharacterTexture(mesh, 0, riderWeapon, world.elapsedSec);
       this.applyCharacterWalkMotion(mesh, 0, false, world.elapsedSec, 0);
     }
     this.pruneInactiveMeshes(activeIds, this.openRiderMeshes);

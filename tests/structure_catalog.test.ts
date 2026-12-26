@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { standardDesign } from '../src/domain/placement/structures/buildings/standardDesigns';
-import { hashInt, pickWeighted, resolveZoneRole } from '../src/domain/placement/structures/StructureCatalog';
+import {
+  BUILDING_PALETTES,
+  hashInt,
+  pickWeighted,
+  resolveZoneRole,
+  ROLE_STRUCTURE_WEIGHTS,
+  ROOF_COLORS,
+  ROOF_WEIGHTS,
+} from '../src/domain/placement/structures/StructureCatalog';
 import type {
   BuildingKind,
   ProceduralBuildingLayer,
@@ -29,6 +37,17 @@ describe('決定論的な選択', () => {
     }
   });
 
+  it('同じ入力なら、いつも決まった値になる（変わると既存のマップの街並みがすべて変わる）', () => {
+    expect([
+      hashInt(1, 0, 0, 0),
+      hashInt(0, 1, 0, 0),
+      hashInt(0, 0, 1, 0),
+      hashInt(0, 0, 0, 1),
+      hashInt(3, 5, 7, 11),
+      hashInt(-4, 9, 2, 1234),
+    ]).toEqual([2112582100, 995271725, 220368418, 41681532, 370946716, 155736759]);
+  });
+
   it('重みの合計で割った余りが、どの候補の幅に入るかで選ぶ', () => {
     const options = [
       { value: 'a', weight: 2 },
@@ -36,6 +55,60 @@ describe('決定論的な選択', () => {
       { value: 'c', weight: 3 },
     ];
     expect([0, 1, 2, 3, 4, 5, 6, 8].map((h) => pickWeighted(options, h)).join('')).toBe('aabcccab');
+  });
+});
+
+describe('建物の種類・屋根・色の出方', () => {
+  /**
+   * 重みの表から 100 回続けて選んだときの、選ばれた回数
+   * @param table 用途や種類ごとの候補
+   * @returns 用途や種類ごとの、候補と回数
+   */
+  function percentages<K extends string, T extends string>(
+    table: Record<K, Array<{ value: T; weight: number }>>,
+  ): Record<string, string> {
+    return Object.fromEntries(
+      Object.keys(table).map((key) => {
+        const counts = new Map<T, number>();
+        for (let hash = 0; hash < 100; hash++) {
+          const picked = pickWeighted(table[key as K], hash);
+          counts.set(picked, (counts.get(picked) ?? 0) + 1);
+        }
+        return [key, [...counts].map(([value, n]) => `${value} ${n}`).join(', ')];
+      }),
+    );
+  }
+
+  it('区域の用途ごとに、建物・広場・緑地を決めた割合で建てる', () => {
+    expect(percentages(ROLE_STRUCTURE_WEIGHTS)).toEqual({
+      office: 'office_building 62, commercial_building 23, plaza_pavement 8, park_greenery 7',
+      commercial: 'commercial_building 58, office_building 18, mansion_building 10, plaza_pavement 7, park_greenery 7',
+      residential: 'detached_house 50, apartment_building 25, mansion_building 15, park_greenery 10',
+      industrial: 'warehouse 70, office_building 20, park_greenery 10',
+      park: 'park_greenery 100',
+      plaza: 'plaza_pavement 100',
+      station: 'station_complex 100',
+    });
+  });
+
+  it('ビルは陸屋根を中心に、住宅と倉庫は傾いた屋根にする', () => {
+    expect(percentages(ROOF_WEIGHTS)).toEqual({
+      office_building: 'flat_parapet 75, stepped_crown 25',
+      commercial_building: 'flat_parapet 85, shed 15',
+      apartment_building: 'gable 50, hip 30, shed 20',
+      mansion_building: 'flat_parapet 85, stepped_crown 15',
+      warehouse: 'gable 55, shed 45',
+      detached_house: 'gable 45, hip 35, shed 20',
+      station_complex: 'flat_parapet 65, stepped_crown 35',
+    });
+  });
+
+  it('壁は種類ごとに 4 色以上、屋根は形ごとに 2 色以上から、重ならない色を選べる', () => {
+    for (const colors of Object.values(BUILDING_PALETTES)) expect(new Set(colors).size).toBeGreaterThanOrEqual(4);
+    for (const colors of Object.values(ROOF_COLORS)) expect(new Set(colors).size).toBeGreaterThanOrEqual(2);
+    for (const colors of [...Object.values(BUILDING_PALETTES), ...Object.values(ROOF_COLORS)]) {
+      expect(new Set(colors).size).toBe(colors.length);
+    }
   });
 });
 
@@ -233,7 +306,7 @@ describe('建物の層', () => {
     expect([crown('gable'), crown('hip'), crown('shed')]).toEqual([undefined, undefined, undefined]);
   });
 
-  it('屋上までの高さが 60m を超えないよう、中層の階数を減らす', () => {
+  it('高さ倍率が最大の高層棟も、上限の 650m に届かないので階数を減らさない', () => {
     // ハッシュ 6: 9 階 × 2.5 倍 + 4 階 = 27 階、低層は 2 階分（6.8m）
     /**
      * 中層の階数と、地面から頂上までの高さ
@@ -245,7 +318,7 @@ describe('建物の層', () => {
       const last = layers[layers.length - 1];
       return [find(layers, 'mid')?.repeatY, r6(last.zBottom + last.height - 10)];
     };
-    expect(top('flat_parapet')).toEqual([15, 60]);
-    expect(top('gable')).toEqual([15, 58.8]);
+    expect(top('flat_parapet')).toEqual([27, 98.4]);
+    expect(top('gable')).toEqual([27, 97.2]);
   });
 });

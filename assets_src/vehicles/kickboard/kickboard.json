@@ -20,6 +20,7 @@
     "accel": 12,
     "turnRate": 4.2,
     "maxHp": 60,
+    "seats": 1,
     "massRatio": 0.15,
     "rearEndStability": 1.4,
     "brakeFriction": 2.6,

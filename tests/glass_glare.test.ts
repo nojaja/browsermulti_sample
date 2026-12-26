@@ -8,9 +8,10 @@ import {
   GLARE_TOP_FLOOR_FADE,
   GLARE_WINDOW_FROM,
   GLARE_WINDOW_TO,
-  type GlassGlareQuad,
   glassGlareCorners,
   glassGlareFacing,
+  glassGlareOpacity,
+  type GlassGlareQuad,
   glassGlareWindowBands,
   isGlassGlareBuilding,
   planGlassGlare,
@@ -125,6 +126,60 @@ describe('窓ガラスの照り返し（visual_update_daytime_tokyo_spec §7.3�
     expect(far[1] - wall[1]).toBeCloseTo(SHADOW_DIR.y * (z1 - z0) * SHADOW_LENGTH_PER_METER, 6);
   });
 
+  it('帯は壁の両端の柱（0.3m ずつ）を除いた幅に作り、2m より短い壁には作らない', () => {
+    /**
+     * 向きごとの、帯の両端の座標（壁に沿う向き）
+     * @param d 奥行 [m]
+     * @returns 東西の壁の Y の範囲と、南北の壁の X の範囲
+     */
+    const spans = (d: number): [string[], string[]] => {
+      const quads = planGlassGlare({
+        ...building('office_building', 5),
+        d,
+        collisionParts: [{ x: 100, y: 100, w: 30, d }],
+      });
+      /**
+       * 壁に沿う向きの範囲を重複なく並べる
+       * @param axis 壁に沿う軸（0 = X、1 = Y）
+       * @returns 範囲
+       */
+      const along = (axis: 0 | 1): string[] => {
+        const walls = quads.filter((q) => Math.abs(q.normal[axis]) < 0.5).map((q) => q.wall.map((p) => p[axis]));
+        return [...new Set(walls.map(([p, q]) => `${Math.min(p, q).toFixed(3)}-${Math.max(p, q).toFixed(3)}`))];
+      };
+      return [along(1), along(0)];
+    };
+    expect(spans(20)).toEqual([['90.300-109.700'], ['85.300-114.700']]);
+    expect(spans(2)[0]).toEqual(['99.300-100.700']);
+    expect(spans(1.9)).toEqual([[], ['85.300-114.700']]);
+  });
+
+  it('窓の帯は地面からの高さで、低い階から並べる（層の並び順と建物の標高によらない）', () => {
+    const base = building('office_building', 5);
+    const bands = glassGlareWindowBands(base);
+    const raised = base.layers.map((l) => ({ ...l, zBottom: l.zBottom + 50 }));
+    expect(glassGlareWindowBands({ ...base, layers: [...base.layers].reverse() })).toEqual(bands);
+    glassGlareWindowBands({ ...base, baseZ: 50, layers: raised }).forEach(([z0, z1], i) => {
+      expect(z0).toBeCloseTo(bands[i][0], 9);
+      expect(z1).toBeCloseTo(bands[i][1], 9);
+    });
+    const lower = base.layers.map((l) => (l.role === 'mid' ? { ...l, role: 'lower' as const } : l));
+    expect(glassGlareWindowBands({ ...base, layers: lower })).toEqual(bands);
+    expect(planGlassGlare({ ...base, layers: base.layers.filter((l) => l.role === 'crown') })).toEqual([]);
+  });
+
+  it('不透明度は 0.1m ずれた建物どうしでも変わり、範囲の全体に散らばる', () => {
+    for (const axis of ['x', 'y'] as const) {
+      const values = Array.from({ length: 60 }, (_, i) =>
+        glassGlareOpacity({ ...building('office_building', 5), [axis]: 100 + i * 0.1 }),
+      );
+      expect(new Set(values).size).toBe(60);
+      expect(Math.min(...values)).toBeGreaterThanOrEqual(GLARE_OPACITY_MIN);
+      expect(Math.max(...values)).toBeLessThanOrEqual(GLARE_OPACITY_MAX);
+      expect(Math.max(...values) - Math.min(...values)).toBeGreaterThan(0.03);
+    }
+  });
+
   it('不透明度は建物ごとに 0.06〜0.1 で決定論的（低層階の壁際の値）', () => {
     const a = planGlassGlare(building('office_building', 5));
     const b = planGlassGlare(building('office_building', 5));
@@ -180,5 +235,38 @@ describe('照り返しの向きを時刻で動かす（§10.6）', () => {
     const c = glassGlareCorners(east, FIXED_SUN);
     expect(c[0][0] - east.wall[0][0]).toBeCloseTo(-SHADOW_DIR.x * east.z0 * SHADOW_LENGTH_PER_METER, 9);
     expect(c[0][1] - east.wall[0][1]).toBeCloseTo(SHADOW_DIR.y * east.z0 * SHADOW_LENGTH_PER_METER, 9);
+  });
+});
+
+describe('照り返しの帯の 4 隅', () => {
+  it('斜めの壁でも、影の向きを壁で鏡映した向きへ、高さ × 影の長さだけずれる', () => {
+    const [sunAngle, normalAngle] = [2.4, 0.5];
+    const sun = { dirX: Math.cos(sunAngle), dirY: Math.sin(sunAngle), lengthPerMeter: 1.7 } as ShadowSunLike;
+    const quad: GlassGlareQuad = {
+      wall: [
+        [110, 40],
+        [104, 51],
+      ],
+      z0: 2,
+      z1: 5,
+      normal: [Math.cos(normalAngle), Math.sin(normalAngle)],
+      opacity: 1,
+      farOpacity: 1,
+    };
+    // 法線を軸に折り返した向きの角度
+    const out = 2 * normalAngle + Math.PI - sunAngle;
+    /**
+     * 壁の点を照り返しの向きへずらした点
+     * @param p 壁の点
+     * @param z 高さ [m]
+     * @returns 地面の点
+     */
+    const at = (p: [number, number], z: number) => [p[0] + Math.cos(out) * z * 1.7, p[1] + Math.sin(out) * z * 1.7];
+    const [a, b] = quad.wall;
+    const expected = [at(a, 2), at(b, 2), at(b, 5), at(a, 5)];
+    glassGlareCorners(quad, sun).forEach((p, i) => {
+      expect(p[0]).toBeCloseTo(expected[i][0], 9);
+      expect(p[1]).toBeCloseTo(expected[i][1], 9);
+    });
   });
 });

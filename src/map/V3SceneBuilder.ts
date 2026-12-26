@@ -3,8 +3,10 @@ import { buildGroundCarriagewayMask, buildProceduralEnvironment, buildTerrainChu
 import { collectCrowRoostCandidates, collectGapRoosts, createCrowPerchFn } from '../domain/placement/crowRoosts';
 import { sampleSidewalkFrontage } from '../domain/placement/sidewalkFrontage';
 import { planStreetDressing } from '../domain/placement/streetDressing';
+import { type ProjectStructures, getProjectStructures } from '../domain/placement/streetFront';
 import { type StreetLightPlacement, planStreetLights } from '../domain/placement/streetLights';
 import { type StreetTreePlacement, planStreetTrees } from '../domain/placement/streetTrees';
+import { planSubwayEntrances } from '../domain/placement/subwayEntrances';
 import { type BusStopPlacement, planBusStops } from '../domain/road/busStops';
 import { getProjectRoadSurfaces } from '../domain/road/walkSurface';
 import { type MapProject, projectPlayableBounds } from '../domain/schema/mapSchema';
@@ -22,18 +24,29 @@ import {
   createTerrainMaterial,
   ensureChunkEntry,
   pushByChunk,
+  reusableChunkFilter,
 } from './scene/ChunkMeshes';
 import { addSceneRoads } from './scene/RoadLayers';
-import { addSceneLights, addTrafficSignals } from './scene/SceneLights';
+import { addRoadside } from './scene/RoadsideLayer';
+import {
+  addChunkBuildingLights,
+  addDeckFittings,
+  addExpresswaySigns,
+  addSceneLights,
+  addSubwayEntrances,
+  addTrafficSignals,
+  planChunkBuildingLights,
+} from './scene/SceneLights';
 import { createShadowGroundFn, sceneShadows } from './scene/SceneShadows';
 import type {
+  ChunkBuildingLights,
   PopulateV3SceneOptions,
   PreviewSceneDescriptor,
   V3ChunkRenderEntry,
   V3StreamSceneCache,
 } from './scene/SceneTypes';
 import { addWorldBorderWalls } from './scene/WorldBorder';
-import { buildPreviewSceneDescriptor, buildPreviewSceneDescriptorInSlices } from './V3RuntimeBridge';
+import { buildPreviewSceneDescriptor, buildPreviewSceneDescriptorInSlices, settlePlants } from './V3RuntimeBridge';
 import type { GroundHeightFn } from './WorldShadowBuilder';
 
 export {
@@ -207,6 +220,72 @@ export function collectSceneCrowRoosts(
 }
 
 /**
+ * カラスの止まり場の候補と、1 羽ずつの止まる面の高さをワールドへ置く
+ * @param worldGroup ワールド
+ * @param project マッププロジェクト
+ * @param buildings 建物
+ * @param groundAt 地面の高さ
+ */
+function addSceneCrowRoosts(
+  worldGroup: THREE.Group,
+  project: MapProject,
+  buildings: PreviewSceneDescriptor['proceduralEnv']['buildings'],
+  groundAt: GroundHeightFn,
+): void {
+  worldGroup.userData.crowRoostCandidates = collectSceneCrowRoosts(project, buildings, groundAt);
+  if (project.terrainCells.length === 0) return;
+  worldGroup.userData.crowPerchAt = createCrowPerchFn(groundAt, getProjectRoadSurfaces(project));
+}
+
+/**
+ * 影の場とカラスの止まり場を求める建物と鉄塔。
+ * チャンクの読み込みを続ける場合は、後から読み込む範囲も含むマップ全域を使う（作り直さないため）
+ * @param project マッププロジェクト
+ * @param desc シーン記述子（構築する範囲の建物を持つ）
+ * @param options 構築する範囲の指定
+ * @returns 建物と鉄塔
+ */
+function sceneStructures(
+  project: MapProject,
+  desc: PreviewSceneDescriptor,
+  options: PopulateV3SceneOptions,
+): ProjectStructures {
+  const { buildings, latticeTowers } = desc.proceduralEnv;
+  const whole = options.enableStreamCache ? getProjectStructures(project) : undefined;
+  return whole ?? { buildings, latticeTowers };
+}
+
+/**
+ * 逐次読込の最初のチャンクへ、建物の光を付ける
+ * @param worldGroup ワールド
+ * @param project マッププロジェクト
+ * @param desc シーン記述子
+ * @param groundAt 地面の高さ
+ * @param chunkEntries チャンクエントリ辞書
+ * @param options シーン構築の指定
+ * @param pause 入力と描画に制御を返す処理
+ * @returns 後から読み込むチャンクにも使う、建物の光の指定
+ */
+async function addInitialBuildingLights(
+  worldGroup: THREE.Group,
+  project: MapProject,
+  desc: PreviewSceneDescriptor,
+  groundAt: GroundHeightFn,
+  chunkEntries: Map<string, V3ChunkRenderEntry>,
+  options: PopulateV3SceneOptions,
+  pause: () => Promise<void>,
+): Promise<ChunkBuildingLights> {
+  const lights = planChunkBuildingLights(worldGroup, project, groundAt, options);
+  const byChunk = new Map<string, typeof desc.proceduralEnv.buildings>();
+  for (const building of desc.proceduralEnv.buildings) pushByChunk(byChunk, building);
+  for (const [key, buildings] of byChunk) {
+    const entry = chunkEntries.get(key);
+    if (entry) await addChunkBuildingLights(entry.group, buildings, lights, pause);
+  }
+  return lights;
+}
+
+/**
  * 共通ドメイン (buildPreviewSceneDescriptor) を使って Three.js グループに
  * 25m連続地形メッシュ・4レイヤープロシージャル道路・横断歩道・停止線・v2/v3ビル・GLB 3Dアセットを構築する。
  * 実ゲーム (GameApp) と実ゲームプレビュー (V3PreviewRunner) で完全に同一の描画結果を生成する。
@@ -240,14 +319,18 @@ export async function populateV3SceneGroup(
   await pause();
   const groundAt = createShadowGroundFn(project);
   addSceneRoads(worldGroup, desc, chunkEntries, groundAt, options);
+  addExpresswaySigns(worldGroup, desc.expresswaySigns ?? [], chunkEntries, options);
+  const deckLights = addDeckFittings(worldGroup, desc.deckFittings, chunkEntries, options);
+  addSubwayEntrances(worldGroup, planSubwayEntrances(project, groundAt), groundAt, chunkEntries, options);
   await pause();
   const streetLights = sceneStreetLights(project, options, groundAt);
   const busStops = sceneBusStops(project, options, groundAt);
   const streetTrees = sceneStreetTrees(project, options, groundAt, busStops);
   // 草・公園の木の影の中の暗さは固定の太陽で焼き、車両・人物の減光は今の太陽で判定する（§10.6）
+  const structures = sceneStructures(project, desc, options);
   const shadowField = sceneShadows(
     worldGroup,
-    desc,
+    { ...desc, proceduralEnv: { ...desc.proceduralEnv, ...structures } },
     groundAt,
     options.chunkKeysFilter,
     options.preview?.cache.roadCache,
@@ -265,29 +348,28 @@ export async function populateV3SceneGroup(
     shadowField,
     chunkEntries,
     sliceState,
-    { ...envExtra, streetTrees },
+    { ...envExtra, streetTrees, footprint: desc.footprint },
   );
+  addRoadside(worldGroup, desc, project, chunkEntries, reusableChunkFilter(options));
   addSceneLights(
     worldGroup,
     project,
     desc.proceduralEnv.buildings,
     groundAt,
     options,
-    streetLights,
+    [...streetLights, ...deckLights],
     chunkEntries,
     previewStreetDressing,
   );
-  if (options.crowRoosts) {
-    worldGroup.userData.crowRoostCandidates = collectSceneCrowRoosts(project, desc.proceduralEnv.buildings, groundAt);
-    if (project.terrainCells.length > 0) {
-      worldGroup.userData.crowPerchAt = createCrowPerchFn(groundAt, getProjectRoadSurfaces(project));
-    }
-  }
+  if (options.crowRoosts) addSceneCrowRoosts(worldGroup, project, structures.buildings, groundAt);
   addTrafficSignals(worldGroup, project, groundAt, chunkEntries, options);
   // 工事現場のカラーコーン・バリケードは車両で吹き飛ばせる配置物として KnockablePropRenderer が描く
   if (!options.skipWorldBorder) {
-    addWorldBorderWalls(worldGroup, project);
+    addWorldBorderWalls(worldGroup, project, groundAt);
   }
+  const buildingLights = options.enableStreamCache
+    ? await addInitialBuildingLights(worldGroup, project, desc, groundAt, chunkEntries, options, pause)
+    : undefined;
   const standbyRoadObjects = new Map<string, THREE.Object3D[]>();
   pruneOutOfFilterChunks(
     worldGroup,
@@ -298,9 +380,10 @@ export async function populateV3SceneGroup(
   if (options.includePickupMarkers) {
     addScenePickupMarkers(worldGroup, chunkEntries, desc.pickupMarkers, options.chunkKeysFilter);
   }
-  if (options.enableStreamCache) {
+  if (buildingLights) {
     worldGroup.userData.v3StreamCache = {
       surface: envExtra?.surface,
+      footprint: desc.footprint,
       carriagewayMask: buildGroundCarriagewayMask(project, envExtra?.surface),
       terrainMaterial: createTerrainMaterial(),
       groundAt,
@@ -312,6 +395,7 @@ export async function populateV3SceneGroup(
       busStops,
       streetTrees,
       standbyRoadObjects,
+      buildingLights,
     } satisfies V3StreamSceneCache;
   }
   worldGroup.userData.v3ChunkEntries = Array.from(chunkEntries.values());
@@ -413,7 +497,7 @@ async function buildSingleChunkFromCache(
   const entry = ensureChunkEntry(entries, worldGroup, cx, cy);
 
   if (project.terrainCells.length > 0) {
-    const verts = buildTerrainChunkMeshVertices(project, cx, cy, cache.surface);
+    const verts = buildTerrainChunkMeshVertices(project, cx, cy, cache.surface, cache.footprint);
     addTerrainChunkMesh(worldGroup, verts, cache.terrainMaterial, cx, cy, entries);
   }
   await maybeYieldToMain(sliceState, STREAM_YIELD_BUDGET_MS);
@@ -424,6 +508,7 @@ async function buildSingleChunkFromCache(
     cachedCarriagewayMask: cache.carriagewayMask,
     skipGlobalWaterAndWalls: true,
   });
+  settlePlants(env, cache.footprint);
   await maybeYieldToMain(sliceState, STREAM_YIELD_BUDGET_MS);
   const bucket = splitEnvByChunk(
     env,
@@ -434,6 +519,10 @@ async function buildSingleChunkFromCache(
     cache.streetTrees,
   ).get(key);
   if (bucket) buildChunkEnvGroup(bucket, cache.assets, entry);
+  await maybeYieldToMain(sliceState, STREAM_YIELD_BUDGET_MS);
+  await addChunkBuildingLights(entry.group, env.buildings, cache.buildingLights, () =>
+    maybeYieldToMain(sliceState, STREAM_YIELD_BUDGET_MS),
+  );
   for (const child of entry.group.children) {
     child.userData.v3TerrainOrEnv = true;
   }

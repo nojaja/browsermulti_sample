@@ -1,5 +1,6 @@
 import type { EntrancePlacement } from '../../domain/placement/streetDressing';
 import type { LaneClosure } from '../../domain/road/constructionSites';
+import type { ExpresswayLanes } from '../../domain/road/expresswayLanes';
 import type { LaneNetwork } from '../../domain/road/laneNetwork';
 import type { RoadSurfaceQuery } from '../../domain/road/walkSurface';
 import type { BiomeId, BiomeSpawnConfig, CityMapData, HansyaZone, MapZone, TileType } from '../../map/MapData';
@@ -68,8 +69,16 @@ export interface INpcVehicleManager {
     placeOnLane?: boolean,
   ): VehicleActor;
   getEffectiveMaxSpeed(v: VehicleActor): number;
-  notifyDangerEvent(x: number, y: number, kind: 'gunshot' | 'explosion' | 'fire', sourceId?: string | null): void;
+  notifyDangerEvent(
+    x: number,
+    y: number,
+    kind: 'gunshot' | 'explosion' | 'fire',
+    sourceId?: string | null,
+    onDeck?: boolean,
+  ): void;
   handleCarjack(v: VehicleActor, thiefId: string): void;
+  /** 衝突されたオープン車両（電動キックボード等）から NPC の乗員を降ろす */
+  knockOffRider(v: VehicleActor): void;
   handleVehicleExploded(v: VehicleActor): void;
 }
 
@@ -111,8 +120,10 @@ export interface ProjectileEntity {
   weaponId: WeaponId;
   x: number;
   y: number;
-  /** 地面からの高さ [m]（標高は含めない） */
+  /** 飛んでいる段の床からの高さ [m]（標高は含めない） */
   z?: number;
+  /** 高架の上から撃った・投げたときの床版の標高 [m]。床版の坂に沿って変わる（街の地面から撃ったものは無し） */
+  deckZ?: number;
   vx: number;
   vy: number;
   vz?: number;
@@ -146,6 +157,8 @@ export interface FireZone {
   ownerId: string | null;
   isWallFire: boolean;
   source?: 'molotov' | 'rocket' | 'flamethrower' | 'fire';
+  /** 起きた段の床版の高さ [m]（街で起きたものは無し） */
+  deckZ?: number;
 }
 
 export interface BloodSparkEvent {
@@ -155,6 +168,8 @@ export interface BloodSparkEvent {
   dirY: number;
   isFatal: boolean;
   isCharred: boolean;
+  /** 起きた段の床版の高さ [m]（街で起きたものは無し） */
+  deckZ?: number;
 }
 
 export interface SparkEvent {
@@ -185,6 +200,8 @@ export interface WaterJetEvent {
   y: number;
   angle: number;
   rangeMeters: number;
+  /** 起きた段の床版の高さ [m]（街で起きたものは無し） */
+  deckZ?: number;
 }
 
 export interface CollisionAudioEvent {
@@ -206,8 +223,10 @@ export interface ShotAudioEvent {
   y: number;
   angle?: number;
   isSilenced?: boolean;
-  /** 車載砲の砲口の、地面からの高さ [m]（手持ちの武器では省略） */
+  /** 車載砲の砲口の、足元の床からの高さ [m]（手持ちの武器では省略） */
   muzzleHeight?: number;
+  /** 起きた段の床版の高さ [m]（街で起きたものは無し） */
+  deckZ?: number;
 }
 
 export interface MeleeHitEvent {
@@ -301,6 +320,8 @@ export interface IWorldState {
   readonly mapQuery: MapCollisionQuery;
   /** v3 マップの車線ネットワーク（旧タイルマップは null） */
   readonly laneNetwork: LaneNetwork | null;
+  /** 高速道路（高架）の車線網（高速道路の無いマップは null。npc_vehicle_ai.md §7.7） */
+  readonly expresswayLanes?: ExpresswayLanes | null;
   /** 工事で塞いだ車線の区間（車線 ID → 弧長の区間） */
   readonly laneClosures?: Map<string, LaneClosure[]>;
   /** 店の入口（日除けの下の扉。歩行者 NPC が出てくる。Phase 7 フィードバック） */
@@ -370,6 +391,7 @@ export interface IWorldState {
     withBlood: boolean,
     isFatal: boolean,
     isCharred: boolean,
+    deckZ?: number,
   ): void;
   spawnNpcProjectile(
     ownerId: string,
@@ -381,6 +403,7 @@ export interface IWorldState {
     ttl: number,
     damage: number,
     killCause?: KillCause,
+    deckZ?: number,
   ): void;
   bustPlayer(playerId: string): void;
   getTileAtWorld(wx: number, wy: number): TileType;

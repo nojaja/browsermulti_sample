@@ -109,7 +109,7 @@ function appendArmPoles(
 ): void {
   out.push(buildSidePole(nodeId, timing, arm, 1, groundAt));
   const profile = edgeById.get(arm.edgeId)?.roadProfile;
-  if (profile && MEDIAN_PROFILES.has(profile) && arm.sidewalkMinus > 0) {
+  if (profile && MEDIAN_PROFILES.has(profile)) {
     out.push(buildSidePole(nodeId, timing, arm, -1, groundAt));
   }
 }
