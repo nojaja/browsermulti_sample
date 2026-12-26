@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { buildGroundCarriagewayMask } from '../../domain/index';
 import type { ShadowCaster, ShadowField } from '../../domain/placement/projectedShadow';
 import type { StreetDressingPlan, StreetDressingSurfaces } from '../../domain/placement/streetDressing';
+import type { RoadLineLookup } from '../../domain/placement/streetFurniture';
 import type { StreetLightPlacement } from '../../domain/placement/streetLights';
 import type { StreetTreePlacement } from '../../domain/placement/streetTrees';
 import type { TactileTile } from '../../domain/placement/tactilePaving';
@@ -173,4 +174,6 @@ export interface ChunkEnvAssets {
   nightLights: boolean;
   /** 道路・歩道の範囲判定（壁面サイネージ・街路樹・ガードレール配置用） */
   roadSurfaces?: StreetDressingSurfaces;
+  /** 道路の線（ガードレールをカーブに沿わせる） */
+  roadLineOf?: RoadLineLookup;
 }

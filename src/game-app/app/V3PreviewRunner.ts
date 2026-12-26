@@ -43,6 +43,8 @@ export interface PreviewPostFxPort {
 
 /** 実ゲームプレビューの Mob（プレイヤー以外の NPC 車両・歩行者・列車） */
 export interface PreviewMobsPort {
+  /** 車・人物・エフェクト・鳥のグループ */
+  readonly group: THREE.Group;
   attach(scene: THREE.Scene, worldGroup: THREE.Group): void;
   update(dt: number, focus: { x: number; y: number }, cloudTime: number): void;
   dispose(): void;
@@ -173,7 +175,6 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
    * @returns 高さ [m]
    */
   const groundAt = (x: number, y: number): number => surface?.meshHeightAt(x, y) ?? 0;
-  const bufSize = new THREE.Vector2();
   let mobs: PreviewMobsPort | null = null;
   let buildSeq = 0;
   /**
@@ -238,8 +239,7 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
       seeThrough.disable();
       return;
     }
-    renderer.getDrawingBufferSize(bufSize);
-    seeThrough.update(camera, worldGroup, { x, y, z: groundAt(x, y) }, { w: bufSize.x, h: bufSize.y }, dt);
+    seeThrough.update(camera, worldGroup, { x, y, z: groundAt(x, y) }, dt);
   };
 
   let lastTime = performance.now();
@@ -279,7 +279,10 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
     const camera = rig.getCamera();
     camera.updateMatrixWorld(true);
     updateSeeThrough(camera, camX, camY, dt);
-    mobs?.update(dt, { x: camX, y: camY }, worldLightTime);
+    if (mobs) {
+      mobs.update(dt, { x: camX, y: camY }, worldLightTime);
+      seeThrough.attachActors(mobs.group);
+    }
     streamer.updatePlayerPosition(camX, camY);
     const cx = Math.floor(camX / CHUNK_METERS);
     const cy = Math.floor(camY / CHUNK_METERS);

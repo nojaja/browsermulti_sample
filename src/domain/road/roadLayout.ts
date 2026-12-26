@@ -1,4 +1,4 @@
-import { isRailEdge } from '../rail/railEdge';
+import { isPavedEdge, isRailEdge } from '../rail/railEdge';
 import type { MapEdge, MapNode } from '../schema/mapSchema';
 import {
   evaluateEdgeCenterline,
@@ -247,8 +247,8 @@ function collectEdges(nodes: MapNode[], edges: MapEdge[]): LayoutContext {
   for (const edge of edges) {
     const a = ctx.nodeMap.get(edge.from);
     const b = ctx.nodeMap.get(edge.to);
-    // 川は道路ではないため、交差点・道路帯・路面を作らない（river_and_bridge §3）
-    if (!a || !b || edge.kind === 'river') continue;
+    // 川と立入禁止の柵は道路ではないため、交差点・道路帯・路面を作らない（river_and_bridge §3）
+    if (!a || !b || !isPavedEdge(edge)) continue;
     if (edge.from === edge.to) {
       ctx.warnings.push({ code: 'SELF_LOOP_EDGE', edgeId: edge.id, x: a.x, y: a.y });
       continue;

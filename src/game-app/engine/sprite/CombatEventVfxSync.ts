@@ -176,7 +176,7 @@ export class CombatEventVfxSync {
     tracerSamples: TracerSample[],
     sphereIdx: number,
   ): number {
-    const prjGroundZ = world.getGroundElevationAt(prj.x, prj.y);
+    const prjGroundZ = prj.deckZ ?? world.getGroundElevationAt(prj.x, prj.y);
     const prjZ = prjGroundZ + (prj.z ?? 0.9);
     if (prj.weaponId === 'rocket') {
       rocketSamples.push({ id: prj.id, x: prj.x, y: prj.y, z: prjZ, vx: prj.vx, vy: prj.vy });
@@ -401,8 +401,23 @@ export class CombatEventVfxSync {
   private syncShotMuzzleEvents(world: WorldState, camX: number, camY: number, hasCam: boolean): void {
     for (const shot of world.recentShots) {
       if (isOutOfRenderRange(shot.x, shot.y, camX, camY, hasCam)) continue;
-      this.emitSingleShotVfx(world, shot);
+      this.emitAtLevel(shot.deckZ, () => this.emitSingleShotVfx(world, shot));
     }
+  }
+
+  /**
+   * 粒子を、起きた段の床の高さから出す
+   * @param deckZ 床版の高さ [m]（街で起きたものは undefined で、地点の地面から出す）
+   * @param emit 粒子を出す処理
+   */
+  private emitAtLevel(deckZ: number | undefined, emit: () => void): void {
+    if (deckZ === undefined) {
+      emit();
+      return;
+    }
+    this.vfxPool.setSpawnBaseHeight(deckZ);
+    emit();
+    this.vfxPool.setSpawnBaseHeight(null);
   }
 
   /**
@@ -426,7 +441,7 @@ export class CombatEventVfxSync {
       if (actorMesh) actorMesh.userData.recoilTimer = cfg.recoilSec;
       return;
     }
-    const groundZ = world.getGroundElevationAt(shot.x, shot.y);
+    const groundZ = shot.deckZ ?? world.getGroundElevationAt(shot.x, shot.y);
     if (shot.muzzleHeight === undefined) {
       this.emitHandheldShotVfx(shot, groundZ, angle, cfg, actorMesh);
     } else {
@@ -540,7 +555,7 @@ export class CombatEventVfxSync {
       this.flamethrowerEmitTimers.set(playerId, nextRemaining);
       const dirX = Math.cos(shooter.angle);
       const dirZ = Math.sin(shooter.angle);
-      const groundZ = world.getGroundElevationAt(shooter.x, shooter.y);
+      const groundZ = world.getGroundElevationAt(shooter.x, shooter.y, shooter.z);
       this.flameOriginTmp.set(shooter.x + dirX * 0.75, groundZ + 0.65, shooter.y + dirZ * 0.75);
       this.flameDirTmp.set(dirX, 0, dirZ);
       this.flamethrowerVfx.emit(this.flameOriginTmp, this.flameDirTmp, dt, playerId);
@@ -615,14 +630,16 @@ export class CombatEventVfxSync {
   private emitBloodAndWaterEvents(world: WorldState, camX: number, camY: number, hasCam: boolean): void {
     for (const blood of world.recentBloodSparks) {
       if (isOutOfRenderRange(blood.x, blood.y, camX, camY, hasCam)) continue;
-      this.vfxPool.spawnBloodSpark(blood.x, blood.y, blood.dirX, blood.dirY);
+      this.emitAtLevel(blood.deckZ, () => {
+        this.vfxPool.spawnBloodSpark(blood.x, blood.y, blood.dirX, blood.dirY);
+      });
       if (blood.isFatal && !blood.isCharred) {
-        this.decals.addBloodPool(blood.x, blood.y, world.getGroundElevationAt(blood.x, blood.y));
+        this.decals.addBloodPool(blood.x, blood.y, blood.deckZ ?? world.getGroundElevationAt(blood.x, blood.y));
       }
     }
     for (const jet of world.recentWaterJets) {
       if (isOutOfRenderRange(jet.x, jet.y, camX, camY, hasCam)) continue;
-      this.vfxPool.spawnWaterSplash(jet.x, jet.y, jet.angle);
+      this.emitAtLevel(jet.deckZ, () => this.vfxPool.spawnWaterSplash(jet.x, jet.y, jet.angle));
     }
   }
 
@@ -639,7 +656,7 @@ export class CombatEventVfxSync {
     molotovZones.length = 0;
     for (const fz of world.fireZones) {
       if (fz.source === 'molotov' && !isOutOfRenderRange(fz.x, fz.y, camX, camY, hasCam)) {
-        const groundZ = world.getGroundElevationAt(fz.x, fz.y);
+        const groundZ = fz.deckZ ?? world.getGroundElevationAt(fz.x, fz.y);
         const sample = (this.molotovZonePool[molotovZones.length] ??= {} as MolotovFireZoneSample);
         sample.id = fz.id;
         sample.x = fz.x;
@@ -661,31 +678,32 @@ export class CombatEventVfxSync {
 
     const emitSmoke = this.fireZoneSmokeCounter % 3 === 0;
     this.fireZoneSmokeCounter++;
-    this.emitFireZoneParticles(world.fireZones, emitSmoke, camX, camY, hasCam);
+    this.emitFireZoneParticles(world, emitSmoke, camX, camY, hasCam);
   }
 
   /**
    * 非火炎瓶の延焼ゾーンパーティクルと火炎ライトを範囲外カリング付きで発行する
-   * @param fireZones 延焼ゾーン一覧
+   * @param world ワールド状態
    * @param emitSmoke 煙を同時生成するか
    * @param camX カメラ注目 X
    * @param camY カメラ注目 Y
    * @param hasCam カメラ対象が存在するか
    */
   private emitFireZoneParticles(
-    fireZones: WorldState['fireZones'],
+    world: WorldState,
     emitSmoke: boolean,
     camX: number,
     camY: number,
     hasCam: boolean,
   ): void {
-    for (const fz of fireZones) {
+    for (const fz of world.fireZones) {
       if (isOutOfRenderRange(fz.x, fz.y, camX, camY, hasCam)) continue;
       if (fz.source !== 'molotov') {
-        this.vfxPool.spawnFireZoneFlame(fz.x, fz.y, fz.radius, emitSmoke);
+        this.emitAtLevel(fz.deckZ, () => this.vfxPool.spawnFireZoneFlame(fz.x, fz.y, fz.radius, emitSmoke));
       }
       if (emitSmoke) {
-        this.lightPool.spawnLight({ x: fz.x, y: fz.y, z: 0.7, kind: 'fire', ttl: 0.16 });
+        const groundZ = fz.deckZ ?? world.getGroundElevationAt(fz.x, fz.y);
+        this.lightPool.spawnLight({ x: fz.x, y: fz.y, z: groundZ + 0.7, kind: 'fire', ttl: 0.16 });
       }
     }
   }

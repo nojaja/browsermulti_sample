@@ -5,6 +5,7 @@ import { pointsBounds, signedArea } from '../../src/domain/math/bounds';
 import { cellSpan } from '../../src/domain/math/cellGrid';
 import { type GridCell, groupAdjacentCells } from '../../src/domain/math/gridClusters';
 import { convexHull2D } from '../../src/domain/placement/projectedShadow';
+import { MAX_BUILDING_HEIGHT } from '../../src/domain/placement/proceduralStructures';
 import { planLandmarks } from '../../src/domain/placement/structures/LandmarkSites';
 import { clipPolygonHalfPlane } from '../../src/domain/placement/structures/PolygonOps';
 import { traceCells } from '../../src/domain/placement/zoneTiles';
@@ -24,8 +25,15 @@ export interface AreaLandmarks {
   /** 対象にする建物の高さ・外形の面積の下限（実物の m・m²） */
   minHeight: number;
   minArea: number;
-  /** 鉄塔（位置は [緯度, 経度]、一辺はタイル数） */
-  towers?: Array<{ id: string; name: string; at: [number, number]; tiles: number; rotationDeg: number }>;
+  /** 鉄塔（位置は [緯度, 経度]、一辺はタイル数、高さは実物の m） */
+  towers?: Array<{
+    id: string;
+    name: string;
+    at: [number, number];
+    tiles: number;
+    rotationDeg: number;
+    heightMeters?: number;
+  }>;
 }
 
 /** 目印の建物の報告 */
@@ -42,8 +50,8 @@ export interface LandmarkReport {
 const LANDMARK_PRIORITY = 20;
 const TOWER_PRIORITY = 30;
 const LANDMARK_PREFIX = 'landmark_';
-/** ゲームの建物の高さの範囲 [m] */
-const HEIGHT_RANGE = [45, 60] as const;
+/** 目印の建物の高さの下限 [m] */
+const MIN_LANDMARK_HEIGHT = 45;
 /** 縮んだと報告する、面積の割合 */
 const SHRUNK_RATIO = 0.7;
 /** 板状の高層住宅・ホテルにする用途コード */
@@ -56,12 +64,12 @@ const SLAB_USAGES: Readonly<Record<string, string>> = {
 const B = PLACEMENT_BLOCK_METERS;
 
 /**
- * 実物の高さを、ゲームの高さの範囲へ写す（100m → 45m、160m 以上 → 60m）
+ * 目印の建物の高さ（実物のまま。下限と、ゲームの建物の高さの上限だけを守る）
  * @param height 実物の高さ [m]
  * @returns ゲームの高さ [m]
  */
 export function landmarkHeight(height: number): number {
-  return Math.round(Math.min(HEIGHT_RANGE[1], Math.max(HEIGHT_RANGE[0], 20 + height * 0.25)));
+  return Math.round(Math.min(MAX_BUILDING_HEIGHT, Math.max(MIN_LANDMARK_HEIGHT, height)));
 }
 
 /**
@@ -223,7 +231,7 @@ export function buildLandmarkZones(
  */
 export function buildTowerZone(
   project: MapProject,
-  tower: { id: string; at: Vec; tiles: number; rotationDeg: number },
+  tower: { id: string; at: Vec; tiles: number; rotationDeg: number; heightMeters?: number },
 ): ZoningArea {
   const [left, top] = tower.at.map((v) => Math.round(v / B - tower.tiles / 2));
   const cells = Array.from({ length: tower.tiles ** 2 }, (_, i): GridCell => [
@@ -237,6 +245,7 @@ export function buildTowerZone(
     density: 0,
     rotationDeg: tower.rotationDeg,
     buildingDesign: 'lattice_tower',
+    ...(tower.heightMeters === undefined ? {} : { heightMeters: tower.heightMeters }),
   });
 }
 

@@ -5,7 +5,7 @@ import { resolveVehicleDoors } from '../../../../domain/vfx/vehicleDoors';
 import { isBoardingVehicle } from '../../BoardingState';
 import { VEHICLES } from '../../constants';
 import { beginEnter, stepBoarding } from '../../systems/vehicle/VehicleBoarding';
-import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
+import { isOffFloor, isOtherLevel } from '../../systems/vehicle/VehicleLevels';
 import { vehicleObbSurfaceDist } from '../../systems/vehicle/VehicleObbGeometry';
 import {
   computeVehicleObbContact,
@@ -45,6 +45,7 @@ interface ActorCandidate {
   id: string;
   x: number;
   y: number;
+  z: number;
   radius: number;
 }
 
@@ -106,19 +107,21 @@ export class PedestrianSpatialDodge {
    * @param id アクターID
    * @param x ワールドX座標
    * @param y ワールドY座標
+   * @param z 足元の高さ
    * @param radius 衝突半径
    * @param poolIdx プール内の書き込みインデックス
    * @returns 更新後のプールインデックス
    */
-  private pushActorToGrid(id: string, x: number, y: number, radius: number, poolIdx: number): number {
+  private pushActorToGrid(id: string, x: number, y: number, z: number, radius: number, poolIdx: number): number {
     let cand = this.actorCandidatePool[poolIdx];
     if (!cand) {
-      cand = { id, x, y, radius };
+      cand = { id, x, y, z, radius };
       this.actorCandidatePool.push(cand);
     } else {
       cand.id = id;
       cand.x = x;
       cand.y = y;
+      cand.z = z;
       cand.radius = radius;
     }
     const key = packCellKey(Math.floor(x * INV_ACTOR_GRID_CELL), Math.floor(y * INV_ACTOR_GRID_CELL));
@@ -142,8 +145,8 @@ export class PedestrianSpatialDodge {
   private registerPlayersToActorGrid(poolIdx: number): number {
     let idx = poolIdx;
     for (const p of this.world.players.values()) {
-      if (p.alive && p.vehicleId === null && p.z - this.world.getGroundElevationAt(p.x, p.y) < 1.0) {
-        idx = this.pushActorToGrid(p.id, p.x, p.y, 0.45, idx);
+      if (p.alive && p.vehicleId === null && !isOffFloor(this.world, p)) {
+        idx = this.pushActorToGrid(p.id, p.x, p.y, p.z, 0.45, idx);
       }
     }
     return idx;
@@ -160,10 +163,12 @@ export class PedestrianSpatialDodge {
 
     let poolIdx = this.registerPlayersToActorGrid(0);
     for (const other of this.pedestrians) {
-      if (other.alive) poolIdx = this.pushActorToGrid(other.id, other.x, other.y, 0.4, poolIdx);
+      if (other.alive) poolIdx = this.pushActorToGrid(other.id, other.x, other.y, other.z, 0.4, poolIdx);
     }
     for (const g of this.world.guards) {
-      if (g.hp > 0) poolIdx = this.pushActorToGrid(g.id, g.x, g.y, 0.4, poolIdx);
+      if (g.hp <= 0) continue;
+      const z = this.world.getGroundElevationAt(g.x, g.y, this.world.players.get(g.ownerId)?.z);
+      poolIdx = this.pushActorToGrid(g.id, g.x, g.y, z, 0.4, poolIdx);
     }
   }
 
@@ -325,7 +330,7 @@ export class PedestrianSpatialDodge {
     const cosA = Math.cos(baseAngle);
     const sinA = Math.sin(baseAngle);
     const groundZ =
-      typeof this.world.getGroundElevationAt === 'function' ? this.world.getGroundElevationAt(ped.x, ped.y) : 0;
+      typeof this.world.getGroundElevationAt === 'function' ? this.world.getGroundElevationAt(ped.x, ped.y, ped.z) : 0;
     const airborne = ped.vz > 0 || ped.z > groundZ + 0.35;
     const closestVeh = airborne
       ? null
@@ -468,7 +473,7 @@ export class PedestrianSpatialDodge {
     const crossSigned = cosA * dy - sinA * dx;
     if (Math.abs(crossSigned) >= 0.55 + a.radius) return;
     const dSq = dx * dx + dy * dy;
-    if (dSq <= 1e-8 || dSq >= this.bestActorDistSq) return;
+    if (dSq <= 1e-8 || dSq >= this.bestActorDistSq || isOtherLevel(ped.z, a.z)) return;
     const d = Math.sqrt(dSq);
     // 前方コーンの内側だけを見る（真横と後ろもここで外れる）
     if (dot >= d * COS_ACTOR_CONE) {

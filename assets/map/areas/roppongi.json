@@ -297,8 +297,9 @@
           35.65858,
           139.74543
         ],
-        "tiles": 8,
-        "rotationDeg": 0
+        "tiles": 11,
+        "rotationDeg": 34,
+        "heightMeters": 333
       }
     ]
   },

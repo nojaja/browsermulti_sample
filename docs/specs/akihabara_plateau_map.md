@@ -121,7 +121,7 @@ $100\text{m}$ 四方の区画ごとに、外形面積で重み付けした高さ
 
 * 式は標準の建物の型（`structures/buildings/standardDesigns.ts`）の階数計算と、`StructureCatalog.ts` の種別の重みから求めた平均の近似である。正は両ファイルとし、実装時は生成結果との差を §7 の条件で検証する。
 * $m$ は $0.25$ 刻みに丸め、$0.5 \text{〜} 2.5$ に収める。
-* 再現できる高さの平均は、`commercial` で約 $18 \text{〜} 43\text{m}$、`office` で約 $21 \text{〜} 55\text{m}$。**これより低い建物は高めに、超高層は低めになる**。建物の上限 $60\text{m}$ は変更しない。
+* 再現できる高さの平均は、`commercial` で約 $18 \text{〜} 43\text{m}$、`office` で約 $21 \text{〜} 55\text{m}$。**これより低い建物は高めに、超高層は低めになる**。建物の上限は $650\text{m}$ だが、高さ倍率 $2.5$ までの標準の建物では届かない。
 * `archetype` は区画の主なロール、`biome` は §5.4 の値、`priority` は `10` とする。
 * 同じ属性の隣接区画は矩形に結合する。ID は左上区画の番号から `plateau_<列>_<行>` とする。
 * `density` には区画の建ぺい率を記録する（`density` の定義は [map_architecture_and_editor.md](./map_architecture_and_editor.md) §2.2）。**現在のゲームは `density` を参照しないため、見た目は変わらない**。空き地は `tileRoles` の `plaza` / `park` で表す。

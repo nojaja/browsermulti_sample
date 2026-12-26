@@ -1,7 +1,7 @@
 import { isOutsidePackedBounds, pointsBounds } from '../math/bounds';
 import { selectBlueprintRendezvous } from '../math/prng';
 import { pointInPolygon, segmentProjectionT } from '../math/scalar';
-import { isRailEdge } from '../rail/railEdge';
+import { isPavedEdge, isRailEdge } from '../rail/railEdge';
 import { evaluateEdgeCenterline } from '../road/centerline';
 import { getProjectTerrainSurface } from '../road/roadCorridor';
 import { getCachedRoadLayout, type RoadLayout } from '../road/roadLayout';
@@ -16,7 +16,7 @@ import {
   type RoadProfileId,
   type ZoningArea,
 } from '../schema/mapSchema';
-import { getRiverNetwork, isRiverEdge } from '../water/riverNetwork';
+import { getRiverNetwork } from '../water/riverNetwork';
 
 export interface BlockPlacementResult {
   bx: number;
@@ -212,15 +212,14 @@ const RIVER_CLEARANCE = 8;
 const roadEdges = new WeakMap<MapEdge[], MapEdge[]>();
 
 /**
- * 川を除いたエッジ（川が無ければ元の配列。同じ配列には同じ結果を返す）
+ * 川と立入禁止の柵を除いたエッジ（どちらも無ければ元の配列。同じ配列には同じ結果を返す）
  * @param project 対象マップ
  * @returns 道路・線路のエッジ
  */
 function roadEdgesOf(project: MapProject): MapEdge[] {
-  if (!getRiverNetwork(project.nodes, project.edges)) return project.edges;
   const hit = roadEdges.get(project.edges);
   if (hit) return hit;
-  const edges = project.edges.filter((e) => !isRiverEdge(e));
+  const edges = project.edges.every(isPavedEdge) ? project.edges : project.edges.filter(isPavedEdge);
   roadEdges.set(project.edges, edges);
   return edges;
 }

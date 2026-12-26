@@ -714,7 +714,7 @@ export class NpcPedestrianManager {
    */
   private updatePendingExplosionPedestrian(ped: NpcPedestrian, dt: number): void {
     this.stepPedAirborneCorpse(ped, dt);
-    const groundZ = this.world.getGroundElevationAt(ped.x, ped.y);
+    const groundZ = this.world.getGroundElevationAt(ped.x, ped.y, ped.z);
     const isLanded = ped.vz === 0 && ped.z <= groundZ;
     const isSubmerged = ped.isWaterSubmerged(groundZ, this.world.getTileAtWorld(ped.x, ped.y) === TileType.WATER);
     if (isLanded || isSubmerged) {

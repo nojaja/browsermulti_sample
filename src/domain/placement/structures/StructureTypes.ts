@@ -5,6 +5,7 @@ import type { GridCell } from '../../math/gridClusters';
 import type { StationStructure } from '../../rail/stationStructure';
 import type { RetainingWallDescriptor, Streetscape } from '../../schema/mapSchema';
 import type { RiverStrip } from '../../water/riverSurface';
+import type { ForestCrown } from '../forestCanopy';
 import type { ParkingLotDescriptor } from '../parkingLots';
 import type { ParkTreePlacement } from '../parkTrees';
 import type { ExposedWall } from './StationPieces';
@@ -170,6 +171,8 @@ export interface ProceduralEnvironmentResult {
   grassClumps: GrassClumpPlacement[];
   /** 公園の木（visual_update_daytime_tokyo_spec §7.2） */
   parkTrees: ParkTreePlacement[];
+  /** 森の樹冠（`spec.forestParks` のマップだけ。同 §7.2.2） */
+  forestCrowns?: ForestCrown[];
   retainingWalls: RetainingWallDescriptor[];
   /** 駅のホーム・上屋・駅舎（駅の線があるマップだけ。rail_station §3） */
   stations?: StationStructure;

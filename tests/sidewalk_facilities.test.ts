@@ -232,24 +232,22 @@ describe('防護柵', () => {
 });
 
 describe('道路ごとの既定の配置物', () => {
-  it('道路の中央の両脇に、街灯・自動販売機・武器を置く', () => {
+  it('道路の中央の脇に、武器だけを置く', () => {
     const project = createTestMapProject({
       nodes: [gnode('W', 0, 100), gnode('E', 100, 100)],
       edges: [gedge('r', 'W', 'E')],
       configureCell: vi.fn(() => ({ z: 3, slopeEast: true, slopeSouth: true })),
     });
     const base = { x: 50, z: 3, heightMode: 'terrain' };
-    // 道路の半幅 6.5m + 2m（武器はさらに 2.5m 外）
+    // 道路の半幅 6.5m + 2m + 2.5m
     expect(generateDefaultWorldObjects(project)).toEqual([
-      { ...base, id: 'bulk_lamp_r', kind: 'lamp', y: 109, rotationRad: expect.closeTo(-Math.PI / 2, 9) },
-      { ...base, id: 'bulk_vend_r', kind: 'vending', y: 92, rotationRad: expect.closeTo(Math.PI / 2, 9) },
       { ...base, id: 'bulk_pk_r', kind: 'pickup_weapon', y: 111, rotationRad: 0, weaponId: 'pistol' },
     ]);
-    expect(generateDefaultWorldObjects({ ...project, terrainCells: [] }).map((o) => o.z)).toEqual([0, 0, 0]);
+    expect(generateDefaultWorldObjects({ ...project, terrainCells: [] }).map((o) => o.z)).toEqual([0]);
   });
 
   it('線路・高架・15m 未満の道路・端の無い道路には置かない', () => {
-    expect(generateDefaultWorldObjects(eastWest(0, 15))).toHaveLength(3);
+    expect(generateDefaultWorldObjects(eastWest(0, 15))).toHaveLength(1);
     expect(generateDefaultWorldObjects(eastWest(0, 14.9))).toEqual([]);
     expect(generateDefaultWorldObjects(eastWest(0, 100, { kind: 'rail' }))).toEqual([]);
     expect(generateDefaultWorldObjects(eastWest(0, 100, { elevationMode: 'viaduct' }))).toEqual([]);

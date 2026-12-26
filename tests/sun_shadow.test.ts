@@ -10,6 +10,7 @@ import {
 import { createSunShadowField } from '../src/domain/placement/sunShadowField';
 import { crowShadowOffset } from '../src/domain/vfx/crows';
 import { FIXED_SUN, MAX_SHADOW_LENGTH_PER_METER, type SunState, sunStateAt } from '../src/domain/vfx/sunPath';
+import { GRASS_VISIBLE_SHAPE } from '../src/map/ProceduralMeshBuilder';
 import { getLiveSun, getSunShadowUniforms, setShadowSun } from '../src/map/SunShadow';
 import {
   buildGrassShadowMesh,
@@ -189,8 +190,8 @@ describe('影のメッシュ（§10.6）', () => {
     )!;
     const attr = grass.geometry.getAttribute('shadowH') as THREE.InstancedBufferAttribute;
     expect(attr).toBeInstanceOf(THREE.InstancedBufferAttribute);
-    expect(attr.getX(0)).toBeCloseTo(0.65, 6);
-    expect(attr.getX(1)).toBeCloseTo(0.65 * 1.5, 6);
+    expect(attr.getX(0)).toBeCloseTo(0.65 * GRASS_VISIBLE_SHAPE.topRatio, 6);
+    expect(attr.getX(1)).toBeCloseTo(0.65 * 1.5 * GRASS_VISIBLE_SHAPE.topRatio, 6);
   });
 });
 

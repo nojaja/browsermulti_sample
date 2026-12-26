@@ -1,0 +1,178 @@
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { runLintMap } from '../scripts/cli_pipeline';
+import { isWorldPointBlockedByGraph } from '../src/domain/placement/placement';
+import { buildBarrierZones, findOpenBarrierNodes } from '../src/domain/road/barrierZones';
+import { resolveRoadLayout } from '../src/domain/road/roadLayout';
+import type { AssetManifest, MapEdge, MapNode, MapProject } from '../src/domain/schema/mapSchema';
+import { EditorLayerController } from '../src/editor/EditorLayerController';
+import { collectLinterIssues } from '../src/editor/GraphEditOps';
+import { MapEditorStore } from '../src/editor/MapEditorStore';
+import { MapCollisionQuery } from '../src/game-app/game/systems/MapCollisionQuery';
+import { buildAnchors } from '../src/map/runtime/RoadTopologyBuilder';
+import { addWorldBorderWalls } from '../src/map/scene/WorldBorder';
+import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
+import { createTestMapProject } from './helpers/testMapProject';
+
+/** 四角い囲いの角（北西から時計回り） */
+const CORNERS: MapNode[] = [
+  { id: 'a', x: 40, y: 40, z: 0 },
+  { id: 'b', x: 120, y: 40, z: 0 },
+  { id: 'c', x: 120, y: 120, z: 0 },
+  { id: 'd', x: 40, y: 120, z: 0 },
+];
+
+/**
+ * 立入禁止の柵
+ * @param from 始点
+ * @param to 終点
+ * @param patch 上書きする値
+ * @returns 線
+ */
+function barrier(from: string, to: string, patch: Partial<MapEdge> = {}): MapEdge {
+  return {
+    id: `${from}${to}`,
+    kind: 'barrier',
+    from,
+    to,
+    geometryType: 'line',
+    controlPoints: [],
+    elevationMode: 'ground',
+    roadProfile: 'R1_2L',
+    medianStyle: 'none',
+    sidewalkLeft: 'S1_STANDARD',
+    sidewalkRight: 'S1_STANDARD',
+    ...patch,
+  };
+}
+
+/** 南の辺が南へ膨らむ曲線の、囲い終えた柵 */
+const CLOSED = [
+  barrier('a', 'b'),
+  barrier('b', 'c'),
+  barrier('c', 'd', { geometryType: 'spline', controlPoints: [[80, 160]] }),
+  barrier('d', 'a'),
+];
+
+/**
+ * 柵のあるマップ
+ * @param edges 線
+ * @returns マップ
+ */
+function projectWith(edges: MapEdge[]): MapProject {
+  return { ...createTestMapProject({ nodes: CORNERS, edges }), tileRoles: {} };
+}
+
+/**
+ * 囲いの柵（無ければ失敗させる）
+ * @param edges 線
+ * @returns 柵
+ */
+function zonesOf(edges: MapEdge[]) {
+  const zones = buildBarrierZones(CORNERS, edges);
+  if (!zones) throw new Error('柵がない');
+  return zones;
+}
+
+describe('立入禁止の柵の範囲', () => {
+  it('囲った内側と柵の線は通れず、外は通れる。曲線の膨らみも内側になる', () => {
+    const zones = zonesOf(CLOSED);
+    expect(zones.blocks(80, 80, 0.5)).toBe(true);
+    expect(zones.blocks(80, 135, 0.5)).toBe(true);
+    expect(zones.blocks(80, 145, 0.5)).toBe(false);
+    expect(zones.blocks(39.6, 80, 0.5)).toBe(true);
+    expect(zones.blocks(39, 80, 0.5)).toBe(false);
+  });
+
+  it('囲い終えていない柵は、線だけが通れない', () => {
+    const zones = zonesOf(CLOSED.slice(0, 3));
+    expect(zones.blocks(80, 80, 0.5)).toBe(false);
+    expect(zones.blocks(80, 40.2, 0.5)).toBe(true);
+    expect(buildBarrierZones(CORNERS, [])).toBeNull();
+  });
+
+  it('内側に入った物は、最も近い柵の外側へ半径だけ離して押し戻す', () => {
+    const zones = zonesOf(CLOSED);
+    expect(zones.pushOut(45, 80, 1)).toMatchObject({ x: 39, y: 80, nx: -1 });
+    expect(zones.pushOut(39.5, 80, 1)).toMatchObject({ x: 39, y: 80, nx: -1 });
+    expect(zones.pushOut(40, 80, 1)?.x).toBeLessThan(40);
+    expect(zones.pushOut(30, 80, 1)).toBeNull();
+  });
+});
+
+describe('立入禁止の柵の検査', () => {
+  it('柵の端が開いていれば、エディタと lint:map の両方でエラーにする', () => {
+    const open = projectWith(CLOSED.slice(0, 3));
+    expect(findOpenBarrierNodes(open.nodes, open.edges).map((n) => n.id)).toEqual(['a', 'd']);
+    const editorIssues = collectLinterIssues(open).filter((i) => i.code === 'BARRIER_NOT_CLOSED');
+    expect(editorIssues).toMatchObject([
+      { severity: 'error', x: 40, y: 40, target: { kind: 'node', id: 'a' } },
+      { severity: 'error', x: 40, y: 120, target: { kind: 'node', id: 'd' } },
+    ]);
+    const cliIssues = runLintMap(open, {} as AssetManifest).filter((i) => i.severity === 'error');
+    expect(cliIssues.map((i) => i.code)).toEqual(['BARRIER_NOT_CLOSED', 'BARRIER_NOT_CLOSED']);
+  });
+
+  it('囲い終えた柵は指摘しない', () => {
+    const closed = projectWith(CLOSED);
+    expect(collectLinterIssues(closed)).toEqual([]);
+    expect(runLintMap(closed, {} as AssetManifest).filter((i) => i.severity === 'error')).toEqual([]);
+  });
+});
+
+describe('立入禁止の柵のあるマップ', () => {
+  const project = projectWith(CLOSED);
+
+  it('道路の帯・交差点・建物の空きを作らない', () => {
+    expect(resolveRoadLayout(project.nodes, project.edges).edges.size).toBe(0);
+    const nodeMap = new Map(project.nodes.map((n) => [n.id, n]));
+    expect(isWorldPointBlockedByGraph(project, nodeMap, 80, 40).blocked).toBe(false);
+    expect(buildAnchors(project, { ts: 4, width: 64, height: 64 })).toEqual([]);
+  });
+
+  it('歩行者・Bot の通行判定で内側を塞ぎ、出現地点も置かない', () => {
+    const map = compileV3ProjectToCityMap(project, 'shibuya');
+    const query = new MapCollisionQuery(map, () => [], { terrain: null, random: vi.fn(() => 0) });
+    expect(query.isPointBlocked(80, 80, 0.5, 0)).toBe(true);
+    expect(query.isPointBlocked(41, 80, 0.5, 0)).toBe(true);
+    expect(query.isPointBlocked(20, 80, 0.5, 0)).toBe(false);
+    expect(map.spawnPoints.filter((p) => map.barriers?.blocks(p.x, p.y, 1))).toEqual([]);
+  });
+
+  it('エリア外の柵と同じ材質の帯を、地面の高さに沿って 1 メッシュで描く', () => {
+    const world = new THREE.Group();
+    addWorldBorderWalls(world, project, () => 3);
+    const [wall] = world.children.filter((c) => c.name === 'barrierWall') as THREE.Mesh[];
+    wall.geometry.computeBoundingBox();
+    expect(wall.geometry.boundingBox?.min.toArray()).toEqual([40, -1, 40]);
+    expect(wall.geometry.boundingBox?.max.y).toBe(35);
+    expect(wall.geometry.boundingBox?.max.z).toBeCloseTo(140, 0);
+    expect(wall.material).toMatchObject({ transparent: true, opacity: 0.48, side: THREE.DoubleSide });
+    expect(wall.userData.noOcclusion).toBe(true);
+  });
+});
+
+describe('エディタの立入禁止の柵', () => {
+  it('直線・曲線で配置でき、始点へ戻すと囲い終わる。道路の線にはつながない', () => {
+    // 線とノードの ID は時刻から作るので、1 本ごとに時刻を進める
+    let now = 1000;
+    vi.spyOn(Date, 'now').mockImplementation(() => ++now);
+    const store = new MapEditorStore(createTestMapProject({ nodes: [], edges: [] }));
+    const editor = new EditorLayerController(store);
+    editor.setActiveLayer('graph');
+    editor.setGraphEdgeKind('road');
+    editor.dragCreateEdge(10, 40, 40, 40);
+    editor.setGraphEdgeKind('barrier');
+    editor.setGraphConnectorType('line');
+    expect(editor.dragCreateEdge(40, 40, 120, 40)?.kind).toBe('barrier');
+    editor.dragCreateEdge(120, 40, 120, 120);
+    editor.setGraphConnectorType('spline');
+    editor.dragCreateEdge(120, 120, 40, 40);
+    const { nodes, edges } = store.getProject();
+    const barriers = edges.filter((e) => e.kind === 'barrier');
+    expect(barriers.map((e) => e.geometryType)).toEqual(['line', 'line', 'spline']);
+    expect(findOpenBarrierNodes(nodes, edges)).toEqual([]);
+    const [road] = edges.filter((e) => e.kind === 'road');
+    expect(barriers.flatMap((e) => [e.from, e.to])).not.toContain(road.to);
+  });
+});

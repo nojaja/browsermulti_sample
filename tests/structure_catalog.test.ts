@@ -306,7 +306,7 @@ describe('建物の層', () => {
     expect([crown('gable'), crown('hip'), crown('shed')]).toEqual([undefined, undefined, undefined]);
   });
 
-  it('屋上までの高さが 60m を超えないよう、中層の階数を減らす', () => {
+  it('高さ倍率が最大の高層棟も、上限の 650m に届かないので階数を減らさない', () => {
     // ハッシュ 6: 9 階 × 2.5 倍 + 4 階 = 27 階、低層は 2 階分（6.8m）
     /**
      * 中層の階数と、地面から頂上までの高さ
@@ -318,7 +318,7 @@ describe('建物の層', () => {
       const last = layers[layers.length - 1];
       return [find(layers, 'mid')?.repeatY, r6(last.zBottom + last.height - 10)];
     };
-    expect(top('flat_parapet')).toEqual([15, 60]);
-    expect(top('gable')).toEqual([15, 58.8]);
+    expect(top('flat_parapet')).toEqual([27, 98.4]);
+    expect(top('gable')).toEqual([27, 97.2]);
   });
 });

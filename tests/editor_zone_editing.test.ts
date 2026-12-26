@@ -302,9 +302,9 @@ describe('区画の詳細パネル', () => {
     change('detail-zone-merge', '1');
     expect(panel.textContent).toContain('建物の広さ');
     change('detail-zone-rotation', '30');
-    change('detail-zone-height', '500');
+    change('detail-zone-height', '900');
     change('detail-zone-design', 'lattice_tower');
-    expect(zone()).toMatchObject({ rotationDeg: 30, heightMeters: 120, buildingDesign: 'lattice_tower' });
+    expect(zone()).toMatchObject({ rotationDeg: 30, heightMeters: 650, buildingDesign: 'lattice_tower' });
     for (const id of ['rotation', 'height', 'design', 'streetscape', 'merge']) change(`detail-zone-${id}`, '');
     expect(zone()).toEqual({ ...BASE, id: 'zone_1', priority: 10, streetscape: undefined, polygon: zone().polygon });
     expect(Object.keys(zone())).not.toContain('mergeDensity');

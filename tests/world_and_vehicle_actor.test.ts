@@ -98,6 +98,8 @@ describe('WorldActor・VehicleActor 基底クラス階層と VehiclePool', () =>
       kickboard: StandardVehicle,
       proto_bike: StandardVehicle,
       van: StandardVehicle,
+      crossover_suv: StandardVehicle,
+      hatchback: StandardVehicle,
       bus: TransitVehicle,
       taxi: TransitVehicle,
       police: EmergencyVehicle,

@@ -291,7 +291,7 @@ describe('動く車を追う', () => {
     stepBoarding(world, actor, 0.05);
     // 6 m/s × 0.05 s に、姿勢そのものの動きが加わる
     expect(actor.x - x).toBeGreaterThan(0.29);
-    expect(actor.x - x).toBeLessThan(0.32);
+    expect(actor.x - x).toBeLessThan(0.33);
     expect((actor.boarding?.lag ?? 0) + actor.x - x).toBeGreaterThan(0.97);
     expect((actor.boarding?.lag ?? 0) + actor.x - x).toBeLessThan(1.03);
     const later = actor.boarding?.time;

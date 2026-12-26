@@ -36,6 +36,7 @@ import { BotAiController } from './systems/BotAiController';
 import { CombatSystem, PLAYER_CORPSE_DURATION_SEC } from './systems/CombatSystem';
 import { MapCollisionQuery } from './systems/MapCollisionQuery';
 import { attachTrailerPair, computeInitialTrailerPose, detachTrailerPair } from './systems/vehicle/TrailerArticulation';
+import { isOffFloor, isOtherLevel } from './systems/vehicle/VehicleLevels';
 import { VehicleMissionSystem } from './systems/VehicleMissionSystem';
 import {
   computeVehicleObbContact,
@@ -1196,10 +1197,12 @@ export class WorldState implements IWorldState {
   }
 
   /**
-   * プレイヤー位置がプレイ可能境界外へ出ないようクランプする
+   * プレイヤー位置がプレイ可能境界外・立入禁止の範囲へ出ないようクランプする
    * @param actor 対象プレイヤー
    */
   private clampActorToPlayableBounds(actor: CharacterActor): void {
+    const push = this.map.barriers?.pushOut(actor.x, actor.y, actor.radius);
+    if (push) [actor.x, actor.y] = [push.x, push.y];
     const pb = this.map.playableBounds;
     if (!pb?.hasBorder) return;
     actor.x = Math.max(pb.minX + actor.radius, Math.min(pb.maxX - actor.radius, actor.x));
@@ -1430,16 +1433,17 @@ export class WorldState implements IWorldState {
     let count = 0;
 
     for (const p of this.players.values()) {
-      if (!p.alive || p.vehicleId !== null || p.boarding || p.z - this.getGroundElevationAt(p.x, p.y) >= 1.0) continue;
+      if (!p.alive || p.vehicleId !== null || p.boarding || isOffFloor(this, p)) continue;
       count = this.pushCollidableActor(count, p, p.radius, p.z, p.id);
     }
     for (const ped of this.npcManager.pedestrians) {
-      if (!ped.alive || ped.boarding || ped.z - this.getGroundElevationAt(ped.x, ped.y) >= 1.0) continue;
+      if (!ped.alive || ped.boarding || isOffFloor(this, ped)) continue;
       count = this.pushCollidableActor(count, ped, ped.radius, ped.z, ped.id);
     }
     for (const g of this.guards) {
       if (g.hp <= 0) continue;
-      count = this.pushCollidableActor(count, g, ACTOR_COLLISION_RADIUS, this.getGroundElevationAt(g.x, g.y), g.id);
+      const z = this.getGroundElevationAt(g.x, g.y, this.players.get(g.ownerId)?.z);
+      count = this.pushCollidableActor(count, g, ACTOR_COLLISION_RADIUS, z, g.id);
     }
     return this.collidableActorsActive;
   }
@@ -1474,7 +1478,7 @@ export class WorldState implements IWorldState {
     const dx = b.ref.x - a.ref.x;
     const dy = b.ref.y - a.ref.y;
     const distSq = dx * dx + dy * dy;
-    if (distSq >= minDist * minDist) return false;
+    if (distSq >= minDist * minDist || isOtherLevel(a.z, b.z)) return false;
     const dist = Math.sqrt(distSq);
 
     const fallbackAngle = ((i * 7 + j * 13) % 8) * (Math.PI / 4);
@@ -1745,26 +1749,10 @@ export class WorldState implements IWorldState {
    * 近接ヒット演出記録。
    * 近接攻撃の命中エフェクト情報を戦闘システムのティックイベントへ記録する。
    * クライアント側のヒット演出同期用データを統一記録するため。
-   * @param attackerId 攻撃者ID
-   * @param targetX 命中X座標
-   * @param targetY 命中Y座標
-   * @param dirX 攻撃方向X成分
-   * @param dirY 攻撃方向Y成分
-   * @param withBlood 出血演出を伴う場合は true
-   * @param isFatal 致命打の場合は true
-   * @param isCharred 焼死状態の場合は true
+   * @param args CombatSystem.recordMeleeHit に渡す引数タプル
    */
-  recordMeleeHit(
-    attackerId: string,
-    targetX: number,
-    targetY: number,
-    dirX: number,
-    dirY: number,
-    withBlood: boolean,
-    isFatal: boolean,
-    isCharred: boolean,
-  ): void {
-    this.combat.recordMeleeHit(attackerId, targetX, targetY, dirX, dirY, withBlood, isFatal, isCharred);
+  recordMeleeHit(...args: Parameters<CombatSystem['recordMeleeHit']>): void {
+    this.combat.recordMeleeHit(...args);
   }
 
   /**
@@ -1780,6 +1768,7 @@ export class WorldState implements IWorldState {
    * @param ttl 生存時間（秒）
    * @param damage 威力
    * @param killCause キル要因
+   * @param deckZ 撃った段の床版の高さ [m]（街で起きたものは無し）
    */
   spawnNpcProjectile(
     ownerId: string,
@@ -1791,8 +1780,9 @@ export class WorldState implements IWorldState {
     ttl: number,
     damage: number,
     killCause: KillCause = KillCause.WEAPON,
+    deckZ?: number,
   ): void {
-    this.combat.spawnNpcProjectile(ownerId, weaponId, x, y, vx, vy, ttl, damage, killCause);
+    this.combat.spawnNpcProjectile(ownerId, weaponId, x, y, vx, vy, ttl, damage, killCause, deckZ);
   }
 
   /**

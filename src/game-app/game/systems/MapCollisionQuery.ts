@@ -1,4 +1,5 @@
-import type { WalkSurfaceIndex } from '../../../domain/road/walkSurface';
+import type { ViaductBarrierSegment } from '../../../domain/road/viaductStructure';
+import { type WalkSurfaceIndex, isBarrierAtHeight } from '../../../domain/road/walkSurface';
 import type { RetainingWallDescriptor } from '../../../domain/schema/mapSchema';
 import type { TerrainSurface } from '../../../domain/terrain/terrainSurface';
 import { pointInPolygon } from '../../../map/MapCompiler';
@@ -102,8 +103,33 @@ function circleIntersectsConvexPolygon(
   return false;
 }
 
-/** 擁壁の当たり判定の厚さの半分 [m] */
+/** 擁壁・高架の壁の当たり判定の厚さの半分 [m] */
 const WALL_HALF_THICKNESS = 0.15;
+
+/** 平面の線分で表した壁 */
+type WallSegment = Pick<ViaductBarrierSegment, 'x0' | 'y0' | 'x1' | 'y1'>;
+
+/**
+ * 範囲の中央に最も近い、壁に沿った位置
+ * @param w 壁
+ * @param minX 範囲の最小 X
+ * @param maxX 範囲の最大 X
+ * @param minY 範囲の最小 Y
+ * @param maxY 範囲の最大 Y
+ * @returns 壁に沿った位置（0〜1。範囲に掛からない壁・長さの無い壁は -1）
+ */
+function wallPositionInRect(w: WallSegment, minX: number, maxX: number, minY: number, maxY: number): number {
+  // 大半の壁は離れているので、外接範囲から調べる
+  if (maxX <= Math.min(w.x0, w.x1) - WALL_HALF_THICKNESS || minX >= Math.max(w.x0, w.x1) + WALL_HALF_THICKNESS)
+    return -1;
+  if (maxY <= Math.min(w.y0, w.y1) - WALL_HALF_THICKNESS || minY >= Math.max(w.y0, w.y1) + WALL_HALF_THICKNESS)
+    return -1;
+  const dx = w.x1 - w.x0;
+  const dy = w.y1 - w.y0;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 1e-6) return -1;
+  return Math.max(0, Math.min(1, (((minX + maxX) * 0.5 - w.x0) * dx + ((minY + maxY) * 0.5 - w.y0) * dy) / lenSq));
+}
 
 /**
  * 擁壁が、車両の高さで進路をふさぐか
@@ -136,9 +162,11 @@ export class MapCollisionQuery {
   /** 高架橋脚の区画ごとの一覧（最初に使うときに作る） */
   private pillarGrid: PillarBoxGrid | null = null;
   /** 擁壁ごとの当たり判定の矩形（車両が近づいた擁壁の分だけ作る） */
-  private readonly wallBoxes = new Map<RetainingWallDescriptor, BuildingCollisionBox>();
+  private readonly wallBoxes = new Map<WallSegment, BuildingCollisionBox>();
   /** 近くの擁壁を受け取る再利用バッファ */
   private readonly nearWallBuf: RetainingWallDescriptor[] = [];
+  /** 近くの高架の壁を受け取る配列（使い回す） */
+  private readonly nearBarrierBuf: ViaductBarrierSegment[] = [];
   /** buildingListsInRect の再利用バッファ */
   private readonly bucketListBuf: BuildingCollisionBox[][] = [];
   private cachedBoxesRef: BuildingCollisionBox[] | undefined = undefined;
@@ -361,8 +389,24 @@ export class MapCollisionQuery {
     if (ws?.retainingWalls) {
       this.markSegmentsInClearCache(cache, ws.retainingWalls, invTs, w, h);
     }
+    this.markBarriersInClearCache(cache);
     this.tileClearCache = cache;
     return cache;
+  }
+
+  /**
+   * 立入禁止の柵とその内側にかかるタイルを、クリアキャッシュ上で要検査にマークする
+   * @param cache キャッシュ配列
+   */
+  private markBarriersInClearCache(cache: Uint8Array): void {
+    const { barriers, width, tileSize: ts } = this.map;
+    if (!barriers) return;
+    // タイルの中心から角までの距離と、高速判定を使う半径の上限 1.5m
+    const reach = ts * Math.SQRT1_2 + 1.5;
+    for (let i = 0; i < cache.length; i++) {
+      const [tx, ty] = [i % width, Math.floor(i / width)];
+      if (barriers.blocks((tx + 0.5) * ts, (ty + 0.5) * ts, reach)) cache[i] = 2;
+    }
   }
 
   /**
@@ -609,11 +653,11 @@ export class MapCollisionQuery {
   }
 
   /**
-   * 擁壁 1 枚を、壁の向きに沿った薄い矩形にする（擁壁は動かないため、作った矩形を使い回す）
-   * @param w 擁壁（長さが 0 でないもの）
+   * 壁 1 枚を、壁の向きに沿った薄い矩形にする（壁は動かないため、作った矩形を使い回す）
+   * @param w 壁（長さが 0 でないもの）
    * @returns 当たり判定の矩形
    */
-  private retainingWallBox(w: RetainingWallDescriptor): BuildingCollisionBox {
+  private wallBox(w: WallSegment): BuildingCollisionBox {
     const cached = this.wallBoxes.get(w);
     if (cached) return cached;
     const dx = w.x1 - w.x0;
@@ -638,13 +682,40 @@ export class MapCollisionQuery {
   }
 
   /**
-   * 擁壁の当たり判定の矩形を、まだ無ければ結果配列へ足す（空間の区切りをまたぐ擁壁は複数回渡される）
-   * @param w 擁壁
+   * 壁の当たり判定の矩形を、まだ無ければ結果配列へ足す（空間の区切りをまたぐ壁は複数回渡される）
+   * @param w 壁（長さが 0 でないもの）
    * @param result 出力配列
    */
-  private addRetainingWallBox(w: RetainingWallDescriptor, result: BuildingCollisionBox[]): void {
-    const box = this.retainingWallBox(w);
+  private addWallBox(w: WallSegment, result: BuildingCollisionBox[]): void {
+    const box = this.wallBox(w);
     if (!result.includes(box)) result.push(box);
+  }
+
+  /**
+   * 高架の壁（壁高欄・防音壁・取付道路の側面の壁）のうち、指定範囲・高度帯に重なるものを結果配列へ追加する
+   * @param minX AABB 最小 X
+   * @param maxX AABB 最大 X
+   * @param minY AABB 最小 Y
+   * @param maxY AABB 最大 Y
+   * @param actorZ 車両の現在 Z 高度
+   * @param result 出力配列
+   */
+  private collectBarrierBoxesNear(
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+    actorZ: number,
+    result: BuildingCollisionBox[],
+  ): void {
+    const barriers = this.nearBarrierBuf;
+    const count = this.options.walkSurface?.writeViaductBarriersNear?.(minX, maxX, minY, maxY, barriers) ?? 0;
+    for (let i = 0; i < count; i++) {
+      const b = barriers[i];
+      // 高架の下を走る車が大半なので、高さから調べる
+      if (!isBarrierAtHeight(b, actorZ) || wallPositionInRect(b, minX, maxX, minY, maxY) < 0) continue;
+      this.addWallBox(b, result);
+    }
   }
 
   /**
@@ -666,26 +737,15 @@ export class MapCollisionQuery {
   ): void {
     const walls = this.nearWallBuf;
     const count = this.options.walkSurface?.writeRetainingWallsNear?.(minX, maxX, minY, maxY, walls) ?? 0;
-    const cx = (minX + maxX) * 0.5;
-    const cy = (minY + maxY) * 0.5;
     for (let i = 0; i < count; i++) {
       const w = walls[i];
-      // 大半の擁壁は離れているので、外接範囲から調べる
-      if (maxX <= Math.min(w.x0, w.x1) - WALL_HALF_THICKNESS || minX >= Math.max(w.x0, w.x1) + WALL_HALF_THICKNESS)
-        continue;
-      if (maxY <= Math.min(w.y0, w.y1) - WALL_HALF_THICKNESS || minY >= Math.max(w.y0, w.y1) + WALL_HALF_THICKNESS)
-        continue;
-      const dx = w.x1 - w.x0;
-      const dy = w.y1 - w.y0;
-      const lenSq = dx * dx + dy * dy;
-      if (lenSq < 1e-6) continue;
-      const t = Math.max(0, Math.min(1, ((cx - w.x0) * dx + (cy - w.y0) * dy) / lenSq));
-      if (isWallAtHeight(w, t, actorZ)) this.addRetainingWallBox(w, result);
+      const t = wallPositionInRect(w, minX, maxX, minY, maxY);
+      if (t >= 0 && isWallAtHeight(w, t, actorZ)) this.addWallBox(w, result);
     }
   }
 
   /**
-   * 指定 AABB に重なる有効な連続建物矩形リストおよび高架橋脚矩形を取得する（車両 SAT 当たり判定用）
+   * 指定 AABB に重なる有効な連続建物矩形・高架橋脚・擁壁・高架の壁を取得する（車両 SAT 当たり判定用）
    * @param minX AABB 最小 X
    * @param maxX AABB 最大 X
    * @param minY AABB 最小 Y
@@ -710,6 +770,7 @@ export class MapCollisionQuery {
     if (actorZ !== undefined) {
       this.collectPillarBoxesNear(minX, maxX, minY, maxY, actorZ, result);
       this.collectRetainingWallBoxesNear(minX, maxX, minY, maxY, actorZ, result);
+      this.collectBarrierBoxesNear(minX, maxX, minY, maxY, actorZ, result);
     }
     return result.length > 0 ? result : EMPTY_BUILDING_BOXES;
   }
@@ -1075,7 +1136,7 @@ export class MapCollisionQuery {
   }
 
   /**
-   * 高架の壁高欄・橋脚または連続建物矩形と重なるか判定する
+   * 立入禁止の柵・高架の壁高欄・橋脚または連続建物矩形と重なるか判定する
    * @param wx 中心 X
    * @param wy 中心 Y
    * @param radius 半径
@@ -1083,6 +1144,7 @@ export class MapCollisionQuery {
    * @returns 衝突する場合 true
    */
   private hitsViaductOrBuildingBox(wx: number, wy: number, radius: number, currentZ?: number): boolean {
+    if (this.map.barriers?.blocks(wx, wy, radius)) return true;
     if (currentZ !== undefined) {
       const ws = this.options.walkSurface;
       if (ws?.isViaductBlocked?.(wx, wy, currentZ, radius) || ws?.isRetainingWallBlocked?.(wx, wy, currentZ, radius)) {

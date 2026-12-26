@@ -252,15 +252,9 @@ describe('川を渡る橋', () => {
 });
 
 describe('沿道の既定の配置物', () => {
-  it('橋の歩道の街灯と自販機は置き、水面に落ちるアイテムは置かない', () => {
+  it('水面に落ちるアイテムは置かない', () => {
     const p = fixture({ nodes: [node('c', 300, 260), node('d', 390, 260)], edges: [edge('dry', 'road', 'c', 'd')] });
-    expect(generateDefaultWorldObjects(p).map((o) => o.id)).toEqual([
-      'bulk_lamp_road',
-      'bulk_vend_road',
-      'bulk_lamp_dry',
-      'bulk_vend_dry',
-      'bulk_pk_dry',
-    ]);
+    expect(generateDefaultWorldObjects(p).map((o) => o.id)).toEqual(['bulk_pk_dry']);
   });
 });
 

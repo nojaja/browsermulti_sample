@@ -31,7 +31,8 @@ export type EdgeKind =
   | 'sidewalk'
   | 'railway'
   | 'station'
-  | 'river';
+  | 'river'
+  | 'barrier';
 
 /** 道路の種類の選択（`street` = 一般道 = スキーマでは省略） */
 export type RoadClassChoice = 'street' | 'expressway';
@@ -69,6 +70,7 @@ export const EDGE_KIND_COLORS: Record<EdgeKind, string> = {
   railway: '#f59e0b',
   station: '#f97316',
   river: '#3b82f6',
+  barrier: '#f43f5e',
 };
 
 export const TILE_ROLE_COLORS: Record<TileRole, string> = {

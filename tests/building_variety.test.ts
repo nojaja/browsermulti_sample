@@ -223,9 +223,12 @@ describe('上階が後退するビル', () => {
     expect(terrace).toBeGreaterThan(0);
   });
 
-  it('カラスは塔の屋上に止まる', () => {
-    const [roost] = collectCrowRoostCandidates([tower], [], () => 0);
-    expect(insideDistance(roofTopRings(tower)[0], [roost.x, roost.y])).toBeGreaterThan(0);
+  it('カラスは塔の屋上に止まり、60m を超える屋上には止まらない', () => {
+    const [low] = build(new PodiumTower(), { hash: 13, mult: 1 });
+    const [roost] = collectCrowRoostCandidates([low], [], () => 0);
+    expect(insideDistance(roofTopRings(low)[0], [roost.x, roost.y])).toBeGreaterThan(0);
+    expect(heightOf(tower)).toBeGreaterThan(60);
+    expect(collectCrowRoostCandidates([tower], [], () => 0)).toEqual([]);
   });
 });
 

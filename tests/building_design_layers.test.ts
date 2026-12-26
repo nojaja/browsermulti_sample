@@ -169,20 +169,20 @@ describe('建物の層を積む手順', () => {
     }
   });
 
-  it('全体の高さは 60m に収め、パラペットが無ければその分も階に使う', () => {
+  it('全体の高さは 650m に収め、パラペットが無ければその分も階に使う', () => {
     /**
      * 上限まで積んだ建物の、中層階の数と高さ
      * @param shape 屋根の形
      * @returns [階数, 接地面からの高さ]
      */
     const tallest = (shape: 'flat_parapet' | 'gable'): number[] => {
-      const layers = new PlainDesign(99).buildLayers(shape, SITE);
+      const layers = new PlainDesign(300).buildLayers(shape, SITE);
       const top = layers[layers.length - 1];
       return [layers[2].repeatY, top.zBottom + top.height - SITE.baseZ];
     };
-    // (60 - 4 - 1.2) / 3.2 = 17.1、(60 - 4) / 3.2 = 17.5
-    expect(tallest('flat_parapet')).toEqual([17, expect.closeTo(59.6, 9)]);
-    expect(tallest('gable')).toEqual([17, expect.closeTo(58.4, 9)]);
+    // (650 - 4 - 1.2) / 3.2 = 201.5、(650 - 4) / 3.2 = 201.9
+    expect(tallest('flat_parapet')).toEqual([201, expect.closeTo(648.4, 9)]);
+    expect(tallest('gable')).toEqual([201, expect.closeTo(647.2, 9)]);
   });
 
   it('高さ倍率は 0.5〜2.5 に収めて階数を決める', () => {

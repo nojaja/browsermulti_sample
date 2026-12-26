@@ -630,13 +630,29 @@ export class VehicleBuildingCollider {
   }
 
   /**
-   * プレイヤー運転車両がプレイ可能境界外へ出ないよう位置と速度を制限する
+   * 柵に触れた車を外へ押し戻し、柵へ向かう速度を消す
+   * @param v 対象車両
+   * @param pad 柵から離す距離 [m]
+   */
+  private pushOutOfBarriers(v: VehicleActor, pad: number): void {
+    const push = this.world.map.barriers?.pushOut(v.x, v.y, pad);
+    if (!push) return;
+    [v.x, v.y] = [push.x, push.y];
+    const inward = Math.min(0, v.vx * push.nx + v.vy * push.ny);
+    v.vx -= inward * push.nx;
+    v.vy -= inward * push.ny;
+  }
+
+  /**
+   * プレイヤー運転車両がプレイ可能境界外・立入禁止の範囲へ出ないよう位置と速度を制限する
    * @param v 対象車両
    */
   clampPlayerVehicleToBounds(v: VehicleActor): void {
     const pb = this.world.map.playableBounds;
-    if (!pb?.hasBorder || !v.driverId || v.isNpc || !this.world.players.has(v.driverId)) return;
+    if (!v.driverId || v.isNpc || !this.world.players.has(v.driverId)) return;
     const pad = VEHICLES[v.category].widthMeters * 0.5;
+    this.pushOutOfBarriers(v, pad);
+    if (!pb?.hasBorder) return;
     const cx = clampAxisWithVelocity(v.x, v.vx, pb.minX + pad, pb.maxX - pad);
     const cy = clampAxisWithVelocity(v.y, v.vy, pb.minY + pad, pb.maxY - pad);
     v.x = cx.pos;

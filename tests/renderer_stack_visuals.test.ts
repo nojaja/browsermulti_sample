@@ -141,7 +141,10 @@ describe('キャラクターの積層描画', () => {
     characters.syncPlayers(world, player.id);
     const standing = mesh.userData.stackMesh as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
     const downed = mesh.userData.downedStackMesh as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
-    expect(ground).toHaveBeenCalledExactlyOnceWith(10, 12);
+    expect(ground.mock.calls).toEqual([
+      [10, 12, 3],
+      [10, 12, 5],
+    ]);
     expect(standing.visible).toBe(false);
     expect(downed.visible).toBe(true);
     expect(downed.material.color.r).toBeCloseTo(0.5);
@@ -341,7 +344,7 @@ describe('キャラクターの積層描画', () => {
     expect(flame).not.toHaveBeenCalled();
     characters.syncPlayers(world, player.id, 0.02);
     expect(flame).toHaveBeenCalledExactlyOnceWith(10, 12, 0.35, false);
-    expect(light).toHaveBeenCalledExactlyOnceWith({ x: 10, y: 12, z: 0.8, kind: 'fire', ttl: 0.14 });
+    expect(light).toHaveBeenCalledExactlyOnceWith({ x: 10, y: 12, z: player.z + 0.8, kind: 'fire', ttl: 0.14 });
     characters.syncPlayers(world, player.id, 0.04);
     expect(flame).toHaveBeenCalledTimes(1);
     characters.syncPlayers(world, player.id, 0.02);

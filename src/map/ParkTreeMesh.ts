@@ -46,19 +46,21 @@ function latticeHash(x: number, y: number, s: number): number {
  * @param x 位置 X（格子単位）
  * @param y 位置 Y（格子単位）
  * @param s コマ番号
+ * @param period 端がつながる周期（格子の数。省略時は繰り返さない）
  * @returns 0..1
  */
-function valueNoise(x: number, y: number, s: number): number {
+export function valueNoise(x: number, y: number, s: number, period = Infinity): number {
   const ix = Math.floor(x);
   const iy = Math.floor(y);
   const fx = x - ix;
   const fy = y - iy;
   const sx = fx * fx * (3 - 2 * fx);
   const sy = fy * fy * (3 - 2 * fy);
+  const [nx, ny] = [ix + 1 === period ? 0 : ix + 1, iy + 1 === period ? 0 : iy + 1];
   const a = latticeHash(ix, iy, s);
-  const b = latticeHash(ix + 1, iy, s);
-  const c = latticeHash(ix, iy + 1, s);
-  const d = latticeHash(ix + 1, iy + 1, s);
+  const b = latticeHash(nx, iy, s);
+  const c = latticeHash(ix, ny, s);
+  const d = latticeHash(nx, ny, s);
   return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
 }
 
@@ -71,6 +73,16 @@ function valueNoise(x: number, y: number, s: number): number {
  */
 function leafDensity(px: number, py: number, s: number): number {
   return 0.6 * valueNoise(px / 11, py / 11, s) + 0.4 * valueNoise(px / 4.5, py / 4.5, s + 50);
+}
+
+/**
+ * 葉の色
+ * @param k 明るさ（0 = 暗い葉、1 = 明るい葉）
+ * @returns RGB（0..255）
+ */
+export function leafColor(k: number): [number, number, number] {
+  const [r, g, b] = LEAF_DARK.map((dark, i) => Math.round(dark + (LEAF_LIGHT[i] - dark) * k));
+  return [r, g, b];
 }
 
 /**
@@ -90,12 +102,7 @@ function canopyPixel(px: number, py: number, s: number): [number, number, number
   // 層をまたぐ大きな葉の塊に、既存の葉密度による細かな陰影を重ねる。
   const cluster = valueNoise(px / 15, py / 15, 121) - 0.5;
   const k = Math.min(1, Math.max(0, (n - 0.5) * 1.55 + cluster * 0.98 + height * 0.43 + 0.35 - 0.24 * d));
-  return [
-    Math.round(LEAF_DARK[0] + (LEAF_LIGHT[0] - LEAF_DARK[0]) * k),
-    Math.round(LEAF_DARK[1] + (LEAF_LIGHT[1] - LEAF_DARK[1]) * k),
-    Math.round(LEAF_DARK[2] + (LEAF_LIGHT[2] - LEAF_DARK[2]) * k),
-    d <= 1 && n > threshold ? 255 : 0,
-  ];
+  return [...leafColor(k), d <= 1 && n > threshold ? 255 : 0];
 }
 
 /**
@@ -272,8 +279,8 @@ export function getParkTreeMaterial(windUniform: WindUniform): THREE.MeshLambert
 }
 
 /** 葉の色のばらつき（濃い緑・黄みの緑） */
-const TINT_DEEP = new THREE.Color(0.88, 1, 0.9);
-const TINT_WARM = new THREE.Color(1.06, 1.03, 0.86);
+export const TINT_DEEP = new THREE.Color(0.88, 1, 0.9);
+export const TINT_WARM = new THREE.Color(1.06, 1.03, 0.86);
 
 /**
  * 公園の木（1 チャンク分を InstancedMesh 1 個に）

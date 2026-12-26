@@ -109,8 +109,11 @@ export type RailStationForm = 'elevated' | 'overtrack';
 
 export interface MapEdge {
   id: string;
-  /** `station` は線路の一種で、線の全長が駅になる（rail_station §2） */
-  kind: 'road' | 'rail' | 'station' | 'sidewalk' | 'river';
+  /**
+   * `station` は線路の一種で、線の全長が駅になる（rail_station §2）。
+   * `barrier` は立入禁止の柵で、囲った内側へ入れなくする（map_architecture_and_editor の「立入禁止の柵」）
+   */
+  kind: 'road' | 'rail' | 'station' | 'sidewalk' | 'river' | 'barrier';
   from: string;
   to: string;
   geometryType: EdgeGeometryKind;
@@ -258,6 +261,8 @@ export interface MapSpecMeta {
   seed: number;
   hasCircularTrain: boolean;
   hasBorderPadding?: boolean;
+  /** 公園・緑地のタイルが並ぶ所を森にするか（省略時はまばらな木。visual_update_daytime_tokyo_spec §7.2.2） */
+  forestParks?: boolean;
   biomes: BiomeDefinition[];
 }
 

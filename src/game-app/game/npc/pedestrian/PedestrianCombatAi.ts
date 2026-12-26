@@ -1,6 +1,7 @@
 import { POLICE_RETURN_VEHICLE_MAX_DIST } from '../../config/npcConfig';
 import { PLAYER_CONFIG, type WeaponId } from '../../constants';
 import { KillCause } from '../../rules/GameRules';
+import { deckLevelOf, isOffFloor, isOtherLevel } from '../../systems/vehicle/VehicleLevels';
 import { computeVehicleObbContact } from '../../systems/VehiclePhysicsSystem';
 import type { NpcPedestrian, PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
 import type { NpcPedRole } from '../NpcTypes';
@@ -69,6 +70,7 @@ export class PedestrianCombatAi {
     const pellets = weaponId === 'shotgun' ? 3 : 1;
     const perPelletDamage = damage / pellets;
     const speed = 45;
+    const deckZ = deckLevelOf(this.world, ped);
     for (let i = 0; i < pellets; i++) {
       const spread = pellets > 1 ? (i - (pellets - 1) / 2) * 0.1 : 0;
       const a = angle + spread;
@@ -82,6 +84,7 @@ export class PedestrianCombatAi {
         rangeMeters / speed,
         perPelletDamage,
         killCause,
+        deckZ,
       );
     }
     this.world.recentShots.push({
@@ -91,6 +94,7 @@ export class PedestrianCombatAi {
       y: ped.y,
       angle,
       isSilenced: weaponId === 'silenced_smg',
+      deckZ,
     });
   }
 
@@ -121,6 +125,7 @@ export class PedestrianCombatAi {
     const attackAngle = Math.atan2(dirY, dirX);
     ped.angle = attackAngle;
     ped.punchTimer = 0.24;
+    const deckZ = deckLevelOf(this.world, ped);
     this.world.recentShots.push({
       playerId: ped.id,
       weaponId: 'fist',
@@ -128,6 +133,7 @@ export class PedestrianCombatAi {
       y: ped.y,
       angle: attackAngle,
       isSilenced: true,
+      deckZ,
     });
     const killCause = ped.role === 'cop' ? KillCause.SUICIDE_OR_COP : KillCause.WEAPON;
     if (targetPlayer) {
@@ -141,6 +147,7 @@ export class PedestrianCombatAi {
         true,
         !targetPlayer.alive,
         Boolean(targetPlayer.isCharred),
+        deckZ,
       );
     } else if (targetPed) {
       this.damagePedestrian(targetPed, 15, ped.id);
@@ -153,10 +160,11 @@ export class PedestrianCombatAi {
         true,
         !targetPed.alive,
         Boolean(targetPed.isCharred),
+        deckZ,
       );
     } else if (targetCar) {
       targetCar.hp = Math.max(0, targetCar.hp - 12);
-      this.world.recordMeleeHit(ped.id, targetCar.x, targetCar.y, dirX, dirY, false, false, false);
+      this.world.recordMeleeHit(ped.id, targetCar.x, targetCar.y, dirX, dirY, false, false, false, deckZ);
     }
   }
 
@@ -341,7 +349,8 @@ export class PedestrianCombatAi {
     }
 
     const footArrestDist = 0.95;
-    const isGroundedTarget = targetPlayer.z - this.world.getGroundElevationAt(targetPlayer.x, targetPlayer.y) < 1.0;
+    // 立体交差の別の段にいる相手には、真上や真下に来ても手が届かない
+    const isGroundedTarget = !isOtherLevel(ped.z, targetPlayer.z) && !isOffFloor(this.world, targetPlayer);
     if (!playerVeh && canArrest && isGroundedTarget && dist <= footArrestDist) {
       this.world.bustPlayer(targetPlayer.id);
       this.tryReturnPoliceToVehicle(ped);

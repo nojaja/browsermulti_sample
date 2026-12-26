@@ -188,8 +188,8 @@ describe('assets_src/<cat>/<id>/ から生成したスライスは public/assets
     assets: Record<string, { path: string; sliceW: number; sliceH: number; sliceCount: number }>;
   };
 
-  it('blueprint 由来のスプライト (提供 4面図で置き換えた車両・sedan 統合分を除く 15 体) がソース化されている', () => {
-    expect(sources).toHaveLength(15);
+  it('blueprint 由来のスプライト (提供 4面図で置き換えた車両・sedan 統合分を除く 14 体) がソース化されている', () => {
+    expect(sources).toHaveLength(14);
   });
 
   it.each(sources.map((s) => [`${s.category}/${s.id}`, s] as const))('%s', (key, source) => {

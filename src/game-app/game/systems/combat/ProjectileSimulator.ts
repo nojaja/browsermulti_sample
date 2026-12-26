@@ -1,11 +1,16 @@
 import { KillCause } from '../../rules/GameRules';
-import type { NpcPedestrian, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
-import { isAboveStreet } from '../vehicle/VehicleLevels';
+import type { NpcPedestrian, PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import { deckLevelOf, reachesLevel } from '../vehicle/VehicleLevels';
 import { computeVehicleObbContact } from '../vehicle/VehicleObbGeometry';
 import type { DamageAndCrimeResolver } from './DamageAndCrimeResolver';
 import type { FireAndExplosionSystem } from './FireAndExplosionSystem';
 
 type ProjectileEntity = WorldState['projectiles'][number];
+
+/** 床がこれより大きく下がったら、坂ではなく床版の端とみなす [m] */
+const DECK_EDGE_DROP = 1.5;
+/** 高架から落ちる物の時限が切れていても、床からこの高さまで落ちるのを待って爆発させる [m] */
+const FALL_BURST_HEIGHT = 1;
 
 /**
  * 弾丸および投擲物の物理移動・壁反射・対人/対車両スイープ命中判定・着弾効果を担当するシミュレータ。
@@ -25,7 +30,7 @@ export class ProjectileSimulator {
 
   /**
    * アクター跳躍中判定。
-   * 指定座標の地面高度より高い位置にいるか、上向き垂直速度を持つ場合に跳躍中とみなす。
+   * いる段の床より高い位置にいるか、上向き垂直速度を持つ場合に跳躍中とみなす。
    * ジャンプ中のプレイヤーに対する地上弾・爆発の回避判定に利用するため。
    * @param x 対象X座標
    * @param y 対象Y座標
@@ -34,7 +39,7 @@ export class ProjectileSimulator {
    * @returns 跳躍中である場合は true
    */
   private isActorJumping(x: number, y: number, z: number, vz: number): boolean {
-    const groundZ = this.world.getGroundElevationAt(x, y);
+    const groundZ = this.world.getGroundElevationAt(x, y, z);
     return z > groundZ + 0.05 || vz > 0;
   }
 
@@ -54,7 +59,7 @@ export class ProjectileSimulator {
     if (z <= 0) {
       prj.z = 0;
       if (prj.weaponId === 'molotov') {
-        this.fireSystem.detonateMolotov(prj.x, prj.y, prj.ownerId);
+        this.fireSystem.detonateMolotov(prj.x, prj.y, prj.ownerId, prj.deckZ);
         return true;
       }
       prj.vz = Math.abs(vz) * 0.45;
@@ -82,8 +87,9 @@ export class ProjectileSimulator {
    */
   private handleProjectileWallHit(prj: ProjectileEntity, prevX: number, prevY: number): boolean {
     if (prj.weaponId === 'grenade') {
-      if (this.world.isPointBlocked(prj.x, prevY, 0.15)) prj.vx = -prj.vx * 0.65;
-      if (this.world.isPointBlocked(prevX, prj.y, 0.15)) prj.vy = -prj.vy * 0.65;
+      const z = this.wallHeightOf(prj);
+      if (this.world.isPointBlocked(prj.x, prevY, 0.15, z)) prj.vx = -prj.vx * 0.65;
+      if (this.world.isPointBlocked(prevX, prj.y, 0.15, z)) prj.vy = -prj.vy * 0.65;
       prj.x = prevX;
       prj.y = prevY;
       return false;
@@ -95,6 +101,7 @@ export class ProjectileSimulator {
       vx: -prj.vx * 0.2,
       vy: -prj.vy * 0.2,
       kind: 'bullet_spark',
+      z: prj.deckZ,
     });
     return true;
   }
@@ -104,26 +111,25 @@ export class ProjectileSimulator {
    * 弾速ベクトルから流血方向を算出し、致死・焦げ状態と合わせてエフェクト配列へ追加する。
    * プレイヤー・歩行者への命中処理で共通利用し重複を防ぐため切り出している。
    * @param prj 命中したプロジェクタイル
-   * @param targetX 被弾者X座標
-   * @param targetY 被弾者Y座標
+   * @param target 被弾者
    * @param isFatal 致死ダメージとなったか
    * @param isCharred 焦げ状態か
    */
   private pushProjectileBloodSpark(
     prj: ProjectileEntity,
-    targetX: number,
-    targetY: number,
+    target: PlayerEntity | NpcPedestrian,
     isFatal: boolean,
     isCharred: boolean,
   ): void {
     const spd = Math.hypot(prj.vx, prj.vy) || 1;
     this.world.recentBloodSparks.push({
-      x: targetX,
-      y: targetY,
+      x: target.x,
+      y: target.y,
       dirX: prj.vx / spd,
       dirY: prj.vy / spd,
       isFatal,
       isCharred,
+      deckZ: deckLevelOf(this.world, target),
     });
   }
 
@@ -169,7 +175,7 @@ export class ProjectileSimulator {
       const isTarget = p.alive && p.id !== prj.ownerId && p.vehicleId === null;
       if (!isTarget || this.isActorJumping(p.x, p.y, p.z, p.vz)) continue;
       const hit = this.closestPointOnSegment(p.x, p.y, prevX, prevY, prj.x, prj.y);
-      if (hit.dist >= 1.0) continue;
+      if (hit.dist >= 1.0 || !reachesLevel(this.world, prj, prj.deckZ, p)) continue;
 
       prj.x = hit.x;
       prj.y = hit.y;
@@ -185,7 +191,7 @@ export class ProjectileSimulator {
           prj.killCause ?? KillCause.WEAPON,
           prj.weaponId,
         );
-        this.pushProjectileBloodSpark(prj, p.x, p.y, !p.alive, Boolean(p.isCharred));
+        this.pushProjectileBloodSpark(prj, p, !p.alive, Boolean(p.isCharred));
       }
       return true;
     }
@@ -208,11 +214,9 @@ export class ProjectileSimulator {
   ): { x: number; y: number } | null {
     if (!ped.alive || ped.id === prj.ownerId) return null;
     if (ped.downed && prj.explosionRadius <= 0) return null;
-    const pedGroundZ = this.world.getGroundElevationAt(ped.x, ped.y);
-    const inAir = this.isActorJumping(ped.x, ped.y, ped.z ?? pedGroundZ, ped.vz ?? 0);
-    if (inAir) return null;
+    if (this.isActorJumping(ped.x, ped.y, ped.z, ped.vz)) return null;
     const hit = this.closestPointOnSegment(ped.x, ped.y, prevX, prevY, prj.x, prj.y);
-    return hit.dist < 0.9 ? { x: hit.x, y: hit.y } : null;
+    return hit.dist < 0.9 && reachesLevel(this.world, prj, prj.deckZ, ped) ? { x: hit.x, y: hit.y } : null;
   }
 
   /**
@@ -237,7 +241,7 @@ export class ProjectileSimulator {
       }
       if (prj.explosionRadius === 0) {
         this.world.npcManager.damagePedestrian(ped, prj.damage, prj.ownerId);
-        this.pushProjectileBloodSpark(prj, ped.x, ped.y, !ped.alive, Boolean(ped.isCharred));
+        this.pushProjectileBloodSpark(prj, ped, !ped.alive, Boolean(ped.isCharred));
       }
       return true;
     }
@@ -301,6 +305,7 @@ export class ProjectileSimulator {
       vx: -prj.vx * 0.2,
       vy: -prj.vy * 0.2,
       kind: 'bullet_spark',
+      z: prj.deckZ,
     });
     if (v.exploded) return;
 
@@ -328,7 +333,7 @@ export class ProjectileSimulator {
     for (const v of this.world.vehicles.values()) {
       if (v.category === 'train' || v.driverId === prj.ownerId) continue;
       if (!computeVehicleObbContact(sx, sy, 0.12, v).hit) continue;
-      if (isAboveStreet(this.world, v) !== (prj.deckZ !== undefined)) continue;
+      if (!reachesLevel(this.world, prj, prj.deckZ, v)) continue;
       this.applyProjectileHitToVehicle(prj, v, sx, sy);
       return true;
     }
@@ -344,15 +349,15 @@ export class ProjectileSimulator {
    */
   private triggerProjectileEndEffects(prj: ProjectileEntity, hitWall: boolean): void {
     if (prj.weaponId === 'molotov') {
-      this.fireSystem.detonateMolotov(prj.x, prj.y, prj.ownerId);
+      this.fireSystem.detonateMolotov(prj.x, prj.y, prj.ownerId, prj.deckZ);
     } else if (hitWall && prj.weaponId === 'rocket') {
-      this.fireSystem.spawnFireZone(prj.x, prj.y, 1.8, 4.0, prj.ownerId, true);
+      this.fireSystem.spawnFireZone(prj.x, prj.y, 1.8, 4.0, prj.ownerId, true, 'fire', prj.deckZ);
     } else if (prj.weaponId === 'flamethrower') {
-      this.fireSystem.spawnFireZone(prj.x, prj.y, 1.2, 2.5, prj.ownerId, false);
+      this.fireSystem.spawnFireZone(prj.x, prj.y, 1.2, 2.5, prj.ownerId, false, 'fire', prj.deckZ);
     }
 
     if (prj.explosionRadius > 0 && prj.weaponId !== 'molotov') {
-      const groundZ = this.world.getGroundElevationAt(prj.x, prj.y, prj.deckZ);
+      const groundZ = prj.deckZ ?? this.world.getGroundElevationAt(prj.x, prj.y);
       this.fireSystem.dispatchExplosion({
         x: prj.x,
         y: prj.y,
@@ -379,7 +384,7 @@ export class ProjectileSimulator {
     const segDx = prj.x - prevX;
     const segDy = prj.y - prevY;
     const steps = Math.max(1, Math.ceil(Math.hypot(segDx, segDy) / 0.35));
-    const prevZ = this.world.getGroundElevationAt(prevX, prevY);
+    const prevZ = this.wallHeightOf(prj) ?? this.world.getGroundElevationAt(prevX, prevY);
     for (let s = 1; s <= steps; s++) {
       const t = s / steps;
       const sx = prevX + segDx * t;
@@ -421,6 +426,43 @@ export class ProjectileSimulator {
   }
 
   /**
+   * 高架から撃った弾の床の高さを、いまの真下の床に合わせて更新する。
+   * 弾は床版の坂に沿って飛び、床版の外では同じ高さを飛び続ける。投げた物は、いまの高さから真下の床（街・下の高架・屋上）へ落ちる。
+   * @param prj 対象プロジェクタイル
+   */
+  private followDeck(prj: ProjectileEntity): void {
+    if (prj.deckZ === undefined) return;
+    if (prj.isThrowable) {
+      const height = prj.deckZ + (prj.z ?? 0);
+      prj.deckZ = this.world.getGroundElevationAt(prj.x, prj.y, height);
+      prj.z = height - prj.deckZ;
+      return;
+    }
+    const floor = this.world.getGroundElevationAt(prj.x, prj.y, prj.deckZ);
+    if (prj.deckZ - floor <= DECK_EDGE_DROP) prj.deckZ = floor;
+  }
+
+  /**
+   * 高架から撃った弾が壁と当たる高さを返す。投げた物は実際の高さで見るので、壁高欄を越えて落とせる。
+   * @param prj 対象プロジェクタイル
+   * @returns 高さ [m]（街の地面から撃ったものは undefined）
+   */
+  private wallHeightOf(prj: ProjectileEntity): number | undefined {
+    if (prj.deckZ === undefined || !prj.isThrowable) return prj.deckZ;
+    return prj.deckZ + (prj.z ?? 0);
+  }
+
+  /**
+   * 爆発・消滅の時間になったか。高架から落ちている途中の物は、着地する高さまで待つ。
+   * @param prj 対象プロジェクタイル
+   * @returns 時間になっていれば true
+   */
+  private isExpired(prj: ProjectileEntity): boolean {
+    if ((prj.fuseTimer ?? prj.ttl) > 0) return false;
+    return !prj.isThrowable || prj.deckZ === undefined || (prj.z ?? 0) <= FALL_BURST_HEIGHT;
+  }
+
+  /**
    * 単一プロジェクタイルの1ティック更新。
    * 座標更新・投擲物理・壁/アクター/車両衝突・寿命判定を行い、削除すべき場合 true を返す。
    * updateProjectiles の認知的複雑度を10以下に抑えるため分離している。
@@ -440,9 +482,9 @@ export class ProjectileSimulator {
     if (hitOrThrownDone) {
       return true;
     }
+    this.followDeck(prj);
 
-    const remainingTime = prj.fuseTimer ?? prj.ttl;
-    if (remainingTime <= 0) {
+    if (this.isExpired(prj)) {
       this.triggerProjectileEndEffects(prj, false);
       return true;
     }

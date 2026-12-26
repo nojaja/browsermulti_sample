@@ -267,6 +267,26 @@ describe('PeerSync (ホストスナップショット構築 & ゲスト補間)',
     expect(guestPk.respawnTimer).toBeGreaterThan(0);
   });
 
+  it('高架の上の弾は、街の地面からの高さに直して送る', () => {
+    const host = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const ground = host.getGroundElevationAt(100, 100);
+    host.projectiles.push({
+      id: 'prj_1',
+      ownerId: 'p1',
+      weaponId: 'rocket',
+      x: 100,
+      y: 100,
+      z: 1,
+      deckZ: ground + 20,
+      vx: 1,
+      vy: 0,
+      ttl: 1,
+      damage: 1,
+      explosionRadius: 1,
+    });
+    expect(buildHostSnapshotEntities(host).find((e) => e.kind === 2)?.z).toBeCloseTo(21);
+  });
+
   it('ホスト側の各種弾丸（銃弾・ロケット・火炎放射等）がスナップショット経由でゲスト側の world.projectiles に同期される', () => {
     const hostWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     const guestWorld = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });

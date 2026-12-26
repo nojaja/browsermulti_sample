@@ -205,10 +205,16 @@ describe('密度 1 の区画', () => {
     expect(pointInPolygon(part.x + part.w / 2, part.y + part.d / 2, box.polygon ?? [])).toBe(true);
   });
 
-  it('高さは 60m を超えない', () => {
-    const { buildings } = landmarksOf(projectWith([office(40, 40, 110, 110, { mergeDensity: 1, heightMeters: 200 })]));
+  it.each([
+    [200, 200],
+    [900, 650],
+  ])('高さの指定 %d m は %d m までの階数で建つ', (heightMeters, limit) => {
+    const { buildings } = landmarksOf(projectWith([office(40, 40, 110, 110, { mergeDensity: 1, heightMeters })]));
     const top = buildings[0].layers.at(-1);
-    expect((top?.zBottom ?? 0) + (top?.height ?? 0) - buildings[0].baseZ).toBeLessThanOrEqual(60);
+    const height = (top?.zBottom ?? 0) + (top?.height ?? 0) - buildings[0].baseZ;
+    // 階の高さで丸めるので、指定からは半階分までずれる
+    expect(Math.abs(height - limit)).toBeLessThan(2);
+    expect(height).toBeLessThanOrEqual(650);
   });
 
   it('区画に新しい項目が無ければ、計画を作らない', () => {

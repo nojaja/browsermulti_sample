@@ -249,6 +249,26 @@ function seatTargetInCar(
   return car;
 }
 
+describe('歩行NPCの戦闘AI（高架の上と下）', () => {
+  it.each([
+    ['真下の街から高架の相手は逮捕できない', 0, true],
+    ['同じ高架の上なら逮捕できる', 20, false],
+  ])('%s', (_name, copZ, alive) => {
+    const { world, ai, target } = setupCombat();
+    const base = world.getGroundElevationAt(target.x, target.y);
+    vi.spyOn(world, 'getGroundElevationAt').mockImplementation((_x, _y, z) =>
+      z !== undefined && z >= base + 18.5 ? base + 20 : base,
+    );
+    Object.assign(target, { z: base + 20, wantedLevel: 2 });
+    const cop = world.npcManager.spawnPedestrian('cop', target.x + 0.5, target.y, undefined, 'fist');
+    Object.assign(cop, { z: base + copZ, state: 'combat', targetId: target.id });
+
+    ai.updateCombatOrArrestPedestrian(cop, 0);
+
+    expect([target.alive, target.hp]).toEqual([alive, target.maxHp]);
+  });
+});
+
 describe('歩行NPCの戦闘AI（標的別の近接・移動・逮捕）', () => {
   it.each([
     { hp: 100, fatal: false },
@@ -274,6 +294,7 @@ describe('歩行NPCの戦闘AI（標的別の近接・移動・逮捕）', () =>
       true,
       fatal,
       false,
+      undefined,
     );
     expect(ped.punchTimer).toBeCloseTo(0.24, 10);
     expect(ped.fireCooldown).toBeCloseTo(0.6, 10);
@@ -310,6 +331,7 @@ describe('歩行NPCの戦闘AI（標的別の近接・移動・逮捕）', () =>
       false,
       false,
       false,
+      undefined,
     );
   });
 
@@ -356,6 +378,7 @@ describe('歩行NPCの戦闘AI（標的別の近接・移動・逮捕）', () =>
         true,
         fatal,
         false,
+        undefined,
       );
     },
   );

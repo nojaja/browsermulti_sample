@@ -12,11 +12,21 @@ import type { MapZone } from '../src/map/MapData';
 const ROOT = process.cwd();
 const ATLAS_META_PATH = path.join(ROOT, 'public', 'assets', 'assets_atlas_meta.json');
 const NEW_VEHICLES = ['adtruck', 'kei_truck', 'postvan'] as const;
-const ADDED_VEHICLES = ['ae86', 'retro_coupe', 'ev_delivery_truck', 'luxury_minivan', 'proto_bike', 'van'] as const;
+const ADDED_VEHICLES = [
+  'ae86',
+  'retro_coupe',
+  'ev_delivery_truck',
+  'luxury_minivan',
+  'proto_bike',
+  'van',
+  'crossover_suv',
+  'hatchback',
+] as const;
 const PROVIDED_WITH_DIMS = [
   'adtruck',
   'ambulance',
   'bus',
+  'compact',
   'kei_truck',
   'postvan',
   'ae86',
@@ -26,6 +36,8 @@ const PROVIDED_WITH_DIMS = [
   'luxury_minivan',
   'proto_bike',
   'van',
+  'crossover_suv',
+  'hatchback',
 ] as const;
 
 /**
@@ -160,20 +172,29 @@ describe('車両の破損・黒焦げ差分テクスチャは atlas メタから
     expect(badPicked.has('ev_delivery_truck')).toBe(true);
     expect(badPicked.has('luxury_minivan')).toBe(true);
     expect(badPicked.has('van')).toBe(true);
+    expect(badPicked.has('crossover_suv')).toBe(true);
+    expect(badPicked.has('hatchback')).toBe(true);
     expect(goodPicked.has('proto_bike')).toBe(true);
     expect(goodPicked.has('retro_coupe')).toBe(true);
   });
 
-  it('カラーバリエーションを持つ更新・新規車種 (sports・kickboard・van) は規定のパレット列数で出力される', () => {
+  it('カラーバリエーションを持つ更新・新規車種 (sports・kickboard・van・compact・crossover_suv・hatchback) は規定のパレット列数で出力される', () => {
     const assets = JSON.parse(fs.readFileSync(ATLAS_META_PATH, 'utf8')).assets;
     expect(assets['vehicles/sports']?.paletteColumns).toBe(2);
     expect(assets['vehicles/kickboard']?.paletteColumns).toBe(3);
     expect(assets['vehicles/van']?.paletteColumns).toBe(4);
+    expect(assets['vehicles/compact']?.paletteColumns).toBe(5);
+    expect(assets['vehicles/crossover_suv']?.paletteColumns).toBe(5);
+    expect(assets['vehicles/hatchback']?.paletteColumns).toBe(5);
     expect(getEngineSoundProfile('retro_coupe')).toBe('sports');
     expect(getHornSoundProfile('retro_coupe')).toBe('car');
     expect(getEngineSoundProfile('proto_bike')).toBe('sports');
     expect(getHornSoundProfile('proto_bike')).toBe('car');
     expect(getEngineSoundProfile('van')).toBe('sedan');
     expect(getHornSoundProfile('van')).toBe('car');
+    expect(getEngineSoundProfile('crossover_suv')).toBe('sedan');
+    expect(getHornSoundProfile('crossover_suv')).toBe('car');
+    expect(getEngineSoundProfile('hatchback')).toBe('sedan');
+    expect(getHornSoundProfile('hatchback')).toBe('car');
   });
 });

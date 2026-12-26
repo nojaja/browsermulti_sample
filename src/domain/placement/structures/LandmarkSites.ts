@@ -27,7 +27,7 @@ import { buildingClearanceOf } from './driveInFacilities';
 import { placePlazaCells } from './OpenBlocks';
 import { computePolygonCenterAndSize } from './PolygonOps';
 import { collectRoadSegments, polylineSegments } from './RoadClearance';
-import { ROOF_COLORS, ROOF_HEIGHTS, hashInt, resolveZoneRole } from './StructureCatalog';
+import { MAX_BUILDING_HEIGHT, ROOF_COLORS, ROOF_HEIGHTS, hashInt, resolveZoneRole } from './StructureCatalog';
 import type {
   ChunkGridContext,
   EnvOutputAccumulator,
@@ -50,7 +50,7 @@ const LOT_INSET = 0.5;
 export const LANDMARK_MIN_SIDE = 8;
 /** 道路・歩道・線路・川から外形までの余白 [m] */
 const CLEARANCE = 2;
-/** 鉄塔の高さの既定値と上限 [m] */
+/** 鉄塔の高さの既定値 [m]（上限はビルと同じ MAX_BUILDING_HEIGHT） */
 const LATTICE_HEIGHT = 120;
 /** 1 棟にまとめるタイルの数の上限（広すぎる区画は建てずに報告する） */
 const MAX_SITE_TILES = 900;
@@ -379,7 +379,7 @@ function raiseLattice(ctx: PlanContext, area: ZoningArea, lot: LandmarkLot): Lat
   const size = Math.min(lot.w, lot.d);
   const { cx, cy } = ownerCell(lot);
   const { minZ, centerZ } = sampleRectTerrainMinMax(ctx.surface, lot.x, lot.y, size, size);
-  const height = Math.min(LATTICE_HEIGHT, area.heightMeters ?? LATTICE_HEIGHT);
+  const height = Math.min(MAX_BUILDING_HEIGHT, area.heightMeters ?? LATTICE_HEIGHT);
   return { cx, cy, x: lot.x, y: lot.y, size, height, minZ, baseZ: centerZ, rotationRad: lot.angle };
 }
 

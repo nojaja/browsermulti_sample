@@ -120,9 +120,9 @@ export interface ProjectileEntity {
   weaponId: WeaponId;
   x: number;
   y: number;
-  /** 地面からの高さ [m]（標高は含めない） */
+  /** 飛んでいる段の床からの高さ [m]（標高は含めない） */
   z?: number;
-  /** 高架の上から撃った・投げたときの、撃った人の標高 [m]（街の地面から撃ったものは無し） */
+  /** 高架の上から撃った・投げたときの床版の標高 [m]。床版の坂に沿って変わる（街の地面から撃ったものは無し） */
   deckZ?: number;
   vx: number;
   vy: number;
@@ -157,6 +157,8 @@ export interface FireZone {
   ownerId: string | null;
   isWallFire: boolean;
   source?: 'molotov' | 'rocket' | 'flamethrower' | 'fire';
+  /** 起きた段の床版の高さ [m]（街で起きたものは無し） */
+  deckZ?: number;
 }
 
 export interface BloodSparkEvent {
@@ -166,6 +168,8 @@ export interface BloodSparkEvent {
   dirY: number;
   isFatal: boolean;
   isCharred: boolean;
+  /** 起きた段の床版の高さ [m]（街で起きたものは無し） */
+  deckZ?: number;
 }
 
 export interface SparkEvent {
@@ -196,6 +200,8 @@ export interface WaterJetEvent {
   y: number;
   angle: number;
   rangeMeters: number;
+  /** 起きた段の床版の高さ [m]（街で起きたものは無し） */
+  deckZ?: number;
 }
 
 export interface CollisionAudioEvent {
@@ -217,8 +223,10 @@ export interface ShotAudioEvent {
   y: number;
   angle?: number;
   isSilenced?: boolean;
-  /** 車載砲の砲口の、地面からの高さ [m]（手持ちの武器では省略） */
+  /** 車載砲の砲口の、足元の床からの高さ [m]（手持ちの武器では省略） */
   muzzleHeight?: number;
+  /** 起きた段の床版の高さ [m]（街で起きたものは無し） */
+  deckZ?: number;
 }
 
 export interface MeleeHitEvent {
@@ -383,6 +391,7 @@ export interface IWorldState {
     withBlood: boolean,
     isFatal: boolean,
     isCharred: boolean,
+    deckZ?: number,
   ): void;
   spawnNpcProjectile(
     ownerId: string,
@@ -394,6 +403,7 @@ export interface IWorldState {
     ttl: number,
     damage: number,
     killCause?: KillCause,
+    deckZ?: number,
   ): void;
   bustPlayer(playerId: string): void;
   getTileAtWorld(wx: number, wy: number): TileType;

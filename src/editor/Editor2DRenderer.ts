@@ -1,5 +1,7 @@
 import { resolveWorldObjects } from '../domain/index';
+import { isPavedEdge } from '../domain/rail/railEdge';
 import { edgeStationSpans, platformArea } from '../domain/rail/railStations';
+import { isBarrierEdge } from '../domain/road/barrierZones';
 import { evaluateEdgeCenterline, pointAtDistance, polylineLength } from '../domain/road/centerline';
 import { isOneway } from '../domain/road/roadLanes';
 import {
@@ -463,7 +465,7 @@ function drawEdge(
   ctx.lineWidth = Math.max(2, edgeWidthMeters(edge) * dc.zoom) + (isSelectedEdge || isHovered ? 4 : 0);
   strokeConnector(dc, edge.geometryType, a, b, edge.controlPoints);
   drawStationName(dc, edge, a, b);
-  if (isOneway(edge) && !isRiverEdge(edge)) drawOnewayArrow(dc, edge, a, b);
+  if (isOneway(edge) && isPavedEdge(edge)) drawOnewayArrow(dc, edge, a, b);
   if (dc.activeLayer === 'graph') drawEdgeHandles(dc, edge, a, b, isSelectedEdge);
 }
 
@@ -488,9 +490,10 @@ function drawCutMark(dc: DrawContext): void {
 /**
  * 処理名: 線の幅
  * @param edge エッジ
- * @returns 幅 [m]（川は川幅、駅はホームまでの幅）
+ * @returns 幅 [m]（川は川幅、駅はホームまでの幅、立入禁止の柵は細い線）
  */
 function edgeWidthMeters(edge: MapProject['edges'][number]): number {
+  if (isBarrierEdge(edge)) return 1;
   if (isRiverEdge(edge)) return riverWidthOf(edge);
   const [station] = edgeStationSpans(edge, []);
   return station ? platformArea(station).halfWidth * 2 : PROFILE_PX_WIDTH[edge.roadProfile];

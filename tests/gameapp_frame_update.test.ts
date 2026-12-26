@@ -416,9 +416,9 @@ describe('GameApp のカメラ追従と透かし', () => {
     const tile = vi.spyOn(world, 'getTileAtWorld').mockReturnValue(TileType.BUILDING);
     app.updateCameraAndSeeThrough(p, null, 0.03, null);
     expect(tile).toHaveBeenCalledWith(10, 20 + world.map.tileSize);
-    const [state, dt] = updateSeeThrough.mock.calls[0] as [{ occluded: boolean; headWorldY: number }, number];
+    const [state, dt] = updateSeeThrough.mock.calls[0] as [{ occluded: boolean; head: THREE.Vector3 }, number];
     expect(state.occluded).toBe(true);
-    expect(state.headWorldY).toBeCloseTo(2.8);
+    expect(state.head.y).toBeCloseTo(2.8);
     expect(dt).toBe(0.03);
     tile.mockReturnValue(TileType.ROAD);
     app.updateCameraAndSeeThrough(p, null, 0.03, null);
@@ -448,6 +448,22 @@ describe('GameApp のカメラ追従と透かし', () => {
     expect(update.mock.calls[2]![4]).toBe(true);
     expect(update.mock.calls[2]![9]).toBe(7);
     expect(update.mock.calls[2]![10]).toBe(0);
+  });
+
+  it('高架の上で降りた徒歩の自機は、真下の地上ではなく床版を基準に映す', () => {
+    const app = createApp();
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const p = world.addPlayer('p1', 'P', false);
+    app.world = world;
+    installRenderStubs(app);
+    vi.spyOn(world, 'getGroundElevationAt').mockImplementation((_x, _y, z = 0) => (z > 18 ? 20 : 0));
+    const update = vi.spyOn(app.cameraCtrl!, 'update');
+    p.z = 20;
+    app.updateViewCamera(p, null, 0.02, 0, 0);
+    expect(update.mock.calls[0]!.slice(9)).toEqual([20, 0]);
+    p.z = 21;
+    app.updateViewCamera(p, null, 0.02, 0, 0);
+    expect(update.mock.calls[1]!.slice(9)).toEqual([20, 1]);
   });
 
   it('自分が復活した瞬間だけ、復活地点へ移して広域表示から寄る', () => {
@@ -500,11 +516,15 @@ describe('GameApp のカメラ追従と透かし', () => {
     app.v3WorldGroup = new THREE.Group();
     app.v3SeeThrough = {};
     const head = new THREE.Vector3(3, 1, 4);
-    const screen = { screenU: 0.5, screenV: 0.5, fragZ: 0.1, resW: 800, resH: 600, radiusPx: 30, headWorldY: 1 };
+    const screen = { radiusMeters: 30, nearCutMeters: 1 };
     app.updateV3SeeThrough(head, screen, 0.05);
     expect(st.detectCameraOcclusion).toHaveBeenCalledTimes(1);
     expect(app.v3OcclusionTimer).toBeCloseTo(0.1);
-    expect(st.updateSeeThroughUniforms).toHaveBeenLastCalledWith(app.v3SeeThrough, { ...screen, occluded: true }, 0.05);
+    expect(st.updateSeeThroughUniforms).toHaveBeenLastCalledWith(
+      app.v3SeeThrough,
+      { ...screen, occluded: true, ceilings: expect.objectContaining({ covered: expect.any(Array) }) },
+      0.05,
+    );
     expect(st.updateV3SceneCulling).toHaveBeenLastCalledWith(app.v3WorldGroup, 3, 4, app.world.elapsedSec);
     app.updateV3SeeThrough(head, screen, 0.05);
     expect(st.detectCameraOcclusion).toHaveBeenCalledTimes(1);
@@ -531,7 +551,7 @@ describe('GameApp のカメラ追従と透かし', () => {
     app.v3SeeThrough = {};
     const streamer = { dispose: vi.fn(), update: vi.fn() };
     app.v4ChunkStreamer = streamer;
-    const screen = { screenU: 0.5, screenV: 0.5, fragZ: 0.1, resW: 800, resH: 600, radiusPx: 30, headWorldY: 1 };
+    const screen = { radiusMeters: 30, nearCutMeters: 1 };
     const area = { x: 200, y: 200, radius: 200 };
     const me = { x: 3, y: 4 };
     app.updateV3SeeThrough(new THREE.Vector3(3, 1, 4), screen, 0.01);
@@ -556,7 +576,7 @@ describe('GameApp のカメラ追従と透かし', () => {
     app.v4ChunkStreamer = streamer;
     p.alive = false;
     app.updateViewCamera(p, null, 0.02, 0, 0);
-    const screen = { screenU: 0.5, screenV: 0.5, fragZ: 0.1, resW: 800, resH: 600, radiusPx: 30, headWorldY: 1 };
+    const screen = { radiusMeters: 30, nearCutMeters: 1 };
     app.updateV3SeeThrough(new THREE.Vector3(3, 1, 4), screen, 0.01);
     expect(streamer.update).toHaveBeenLastCalledWith({ x: 3, y: 4 }, world.elapsedSec, {
       cullCenter: { x: 3, y: 4 },

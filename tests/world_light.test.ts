@@ -155,7 +155,7 @@ describe('雲の影・木漏れ日のシェーダ（visual_update_daytime_tokyo_
       const s = compileWith(m, 'lambert');
       expect(s.fragmentShader).toContain('bayer4x4(gl_FragCoord.xy)');
       expect(s.fragmentShader).toContain('uCloudDepth * smoothstep');
-      expect(s.vertexShader).toContain('vSeeThroughWorldY');
+      expect(s.vertexShader).toContain('vSeeThroughWorld');
       expect(s.vertexShader).toContain('vCloudXZ');
     }
   });

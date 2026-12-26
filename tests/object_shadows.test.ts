@@ -10,7 +10,7 @@ import {
 } from '../src/domain/placement/projectedShadow';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
 import { WorldState } from '../src/game-app/game/WorldState';
-import { buildGrassClumpGroup } from '../src/map/ProceduralMeshBuilder';
+import { GRASS_VISIBLE_SHAPE, buildGrassClumpGroup } from '../src/map/ProceduralMeshBuilder';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { buildGrassShadowMesh, getWorldShadowMaterial } from '../src/map/WorldShadowBuilder';
 import { readTestMapProject } from './helpers/testMaps';
@@ -148,14 +148,16 @@ describe('車両の投影シャドウ (shadow_sfx_and_casual_controls_spec §1.2
 });
 
 describe('草の影 (§1.3)', () => {
-  it('草の影のずらし量は草の高さ × 0.55、大きさは幅 × 0.9 × scale', () => {
+  it('草の影のずらし量は見えている草の高さ × 0.55、大きさは見えている草の幅 × scale', () => {
     const mesh = buildGrassShadowMesh([{ x: 0, y: 0, z: 0, rotationRad: 0, scale: 1, scaleY: 2 }], 1.4, 0.65);
     const m = new THREE.Matrix4();
     mesh!.getMatrixAt(0, m);
     const p = new THREE.Vector3().setFromMatrixPosition(m);
     const s = new THREE.Vector3().setFromMatrixScale(m);
-    expect(p.x).toBeCloseTo(-0.65 * 2 * SHADOW_LENGTH_PER_METER * Math.SQRT1_2, 6);
-    expect(s.x).toBeCloseTo(1.4 * 0.9, 6);
+    const { centerX, diameter, topRatio } = GRASS_VISIBLE_SHAPE;
+    const shift = -0.65 * 2 * topRatio * SHADOW_LENGTH_PER_METER * Math.SQRT1_2;
+    expect(p.x).toBeCloseTo(centerX * 1.4 + shift, 6);
+    expect(s.x).toBeCloseTo(1.4 * diameter, 6);
   });
 });
 

@@ -438,7 +438,7 @@ export class MatchAudioDirector {
    */
   private playBlownPlayerScreams(world: WorldState, local: AudioListenerPosition): void {
     for (const p of world.players.values()) {
-      const blown = isPlayerBlownAirborne(p, world.getGroundElevationAt(p.x, p.y));
+      const blown = isPlayerBlownAirborne(p, world.getGroundElevationAt(p.x, p.y, p.z));
       if (blown && !this.blownPlayerIds.has(p.id)) {
         this.audio.playPlayerBlownScream(Math.hypot(p.x - local.x, p.y - local.y));
       }

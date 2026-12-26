@@ -296,7 +296,7 @@ export async function populateV3SceneGroup(
   addTrafficSignals(worldGroup, project, groundAt, chunkEntries, options);
   // 工事現場のカラーコーン・バリケードは車両で吹き飛ばせる配置物として KnockablePropRenderer が描く
   if (!options.skipWorldBorder) {
-    addWorldBorderWalls(worldGroup, project);
+    addWorldBorderWalls(worldGroup, project, groundAt);
   }
   const standbyRoadObjects = new Map<string, THREE.Object3D[]>();
   pruneOutOfFilterChunks(

@@ -13,15 +13,16 @@ import {
   startClockHours,
 } from '../../domain/vfx/dayCycle';
 import { DEFAULT_NIGHT_TUNING, type NightTuning } from '../../domain/vfx/nightTuning';
+import { applySeeThroughToActors } from '../../map/ActorSeeThrough';
 import { TileType, getV4MapOpfsScope } from '../../map/MapData';
 import { hasOpfsMap } from '../../map/opfsMapStorage';
 import { setV3AviationLightLook } from '../../map/RooftopLayer';
 import {
+  type CeilingSamples,
   type SeeThroughState,
   type SeeThroughUniforms,
   applySeeThroughToGroup,
-  computeCutoutRadiusPx,
-  computePlayerScreenState,
+  computeSeeThroughView,
   createSeeThroughUniforms,
   detectCameraOcclusion,
   updateSeeThroughUniforms,
@@ -86,6 +87,7 @@ import { computeNameTags, computeOrbitArrowPositions, computeRadarIndicators } f
 import { ScoreHudManager } from '../ui/ScoreHudController';
 import { PlayerPointerOverlay } from '../ui/ScreenPointer';
 import { WorldHudRenderer } from '../ui/WorldHudRenderer';
+import { sampleCeilings, travelHeading } from './CeilingLookahead';
 import { resolveChunkStreamRadii } from './chunkStreamRadii';
 import { createCrowActorSource } from './CrowActorSource';
 import { GameViewport } from './GameViewport';
@@ -244,6 +246,8 @@ export abstract class GameSceneRuntime extends GameViewport {
   private v3OcclusionTimer = 0;
 
   protected v3Occluded = false;
+  /** 進行方向と左右の、道を覆う天井（遮蔽と同じ間隔で調べる） */
+  private v3Ceilings: CeilingSamples | undefined;
 
   protected spriteRenderer: SpriteStackRenderer | null = null;
 
@@ -505,10 +509,21 @@ export abstract class GameSceneRuntime extends GameViewport {
   }
 
   /**
+   * 高架の上の車・人物・タイヤ痕・エフェクト・ヘッドライトの照射・鳥を、床版と同じ窓で透かす（graphics_shadow_and_occlusion §2.3）
+   */
+  private attachActorSeeThrough(): void {
+    if (!this.v3SeeThrough) return;
+    for (const layer of [this.spriteRenderer, this.vehicleLightPools, this.crowRenderer, this.pigeonRenderer]) {
+      if (layer) applySeeThroughToActors(layer.group, this.v3SeeThrough);
+    }
+  }
+
+  /**
    * シーンを画面へ描く（ポストエフェクトが有効ならパイプラインを通す。visual_update_daytime_tokyo_spec §6）
    */
   private renderScene(): void {
     if (!this.renderer || !this.scene || !this.cameraCtrl) return;
+    this.attachActorSeeThrough();
     if (this.postFx) {
       this.postFx.render(this.scene, this.cameraCtrl.camera);
     } else {
@@ -639,6 +654,7 @@ export abstract class GameSceneRuntime extends GameViewport {
     const compileScene = () => {
       if (this.spriteRenderer) {
         this.spriteRenderer.explosionVfx.warmUp(() => {
+          this.attachActorSeeThrough();
           renderer.compile(scene, camera);
         });
       } else {
@@ -813,22 +829,17 @@ export abstract class GameSceneRuntime extends GameViewport {
     this.cameraCtrl.camera.updateMatrixWorld();
 
     const head = this.seeThroughHeadTmp.set(local.x, local.z + 0.8, local.y);
-    const { screenU, screenV, fragZ } = computePlayerScreenState(this.cameraCtrl.camera, head);
-    const bufSize = this.renderer.getDrawingBufferSize(this.rendererSizeTmp);
-    const radiusPx = computeCutoutRadiusPx(this.cameraCtrl.camera, head, bufSize.x);
+    const screen = computeSeeThroughView(this.cameraCtrl.camera, head);
+    // 開始のズームではマップの中央から寄るので、自機が見えていてもカメラが高い建物の中を通る
+    screen.nearCutAlways = this.cameraCtrl.isSpawnZooming();
+    // フリーカメラは建物に寄って見るためのものなので、そばの面を抜かない
+    if (this.freeCamera.isActive()) screen.nearCutMeters = 0;
     if (this.chunkRenderer) {
       const southTile = this.world.getTileAtWorld(local.x, local.y + this.world.map.tileSize);
       const occluded = southTile === TileType.BUILDING;
-      this.chunkRenderer.updateSeeThrough(
-        { screenU, screenV, fragZ, resW: bufSize.x, resH: bufSize.y, radiusPx, occluded, headWorldY: head.y },
-        rawDt,
-      );
+      this.chunkRenderer.updateSeeThrough({ ...screen, occluded }, rawDt);
     } else {
-      this.updateV3SeeThrough(
-        head,
-        { screenU, screenV, fragZ, resW: bufSize.x, resH: bufSize.y, radiusPx, headWorldY: head.y },
-        rawDt,
-      );
+      this.updateV3SeeThrough(head, screen, rawDt, travelHeading(veh ?? local));
     }
   }
 
@@ -855,7 +866,8 @@ export abstract class GameSceneRuntime extends GameViewport {
       return;
     }
     this.startRespawnZoom(local);
-    const groundZ = this.world.getGroundElevationAt(local.x, local.y);
+    // 自機のいる段の高さを渡す（省くと、高架の上でも真下の地上の高さになる）
+    const groundZ = this.world.getGroundElevationAt(local.x, local.y, local.z);
     const airHeight = veh ? 0 : Math.max(0, local.z - groundZ);
     this.cameraCtrl.update(
       local.x,
@@ -967,21 +979,44 @@ export abstract class GameSceneRuntime extends GameViewport {
 
   /**
    * 処理名: v3 ワールドの See-Through 更新
-   * 処理概要: カメラ→自機のレイキャストで遮蔽を判定し（0.1 秒ごと）、透かし窓のユニフォームを更新する。
+   * 処理概要: カメラ→自機のレイキャストで遮蔽を、真上からのレイキャストで前と左右の道を覆う天井を調べ（0.1 秒ごと）、透かしのユニフォームを更新する。
    * 実装理由: 南隣の建物タイルだけでは判定できない高架の床版・建物の張り出しの下でも、自機周りを透かすため。
    * @param head 自機の判定点（頭付近のワールド座標）
-   * @param screen 自機の画面位置・深度・描画解像度
+   * @param screen 自機の位置と見せる範囲
    * @param rawDt 経過時間（秒）
+   * @param heading 進行方向 [rad]
    */
-  private updateV3SeeThrough(head: THREE.Vector3, screen: Omit<SeeThroughState, 'occluded'>, rawDt: number): void {
+  private updateV3SeeThrough(
+    head: THREE.Vector3,
+    screen: Omit<SeeThroughState, 'occluded'>,
+    rawDt: number,
+    heading: number,
+  ): void {
     if (!this.v3SeeThrough || !this.v3WorldGroup || !this.cameraCtrl || !this.world) return;
     this.updateV3Chunks(this.v3WorldGroup, this.world, this.cameraCtrl, head);
     this.v3OcclusionTimer -= rawDt;
     if (this.v3OcclusionTimer <= 0) {
       this.v3OcclusionTimer = V3_OCCLUSION_CHECK_INTERVAL_SEC;
-      this.v3Occluded = detectCameraOcclusion(this.cameraCtrl.camera.position, head, this.v3WorldGroup);
+      const { world, v3WorldGroup: group } = this;
+      const camera = this.cameraCtrl.camera.position;
+      const ceilingWorld = {
+        getGroundElevationAt: world.getGroundElevationAt.bind(world),
+        /**
+         * 建物の中か
+         * @param x ワールド X
+         * @param y ワールド Y
+         * @returns 建物のタイルなら true
+         */
+        isInsideBuilding: (x: number, y: number): boolean => world.getTileAtWorld(x, y) === TileType.BUILDING,
+      };
+      this.v3Occluded = detectCameraOcclusion(camera, head, group);
+      this.v3Ceilings = sampleCeilings(head, heading, camera.y, ceilingWorld, group);
     }
-    updateSeeThroughUniforms(this.v3SeeThrough, { ...screen, occluded: this.v3Occluded }, rawDt);
+    updateSeeThroughUniforms(
+      this.v3SeeThrough,
+      { ...screen, occluded: this.v3Occluded, ceilings: this.v3Ceilings },
+      rawDt,
+    );
   }
 
   /**
@@ -1258,8 +1293,6 @@ export abstract class GameSceneRuntime extends GameViewport {
   }
 
   private readonly seeThroughHeadTmp = new THREE.Vector3();
-
-  private readonly rendererSizeTmp = new THREE.Vector2();
 
   protected pointerOverlay: PlayerPointerOverlay | null = null;
 

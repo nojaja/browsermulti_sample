@@ -1,5 +1,6 @@
 import type { RailPath, StationSite } from '../domain/rail/trainStations';
 import type { RailTrack } from '../domain/rail/trainTracks';
+import type { BarrierZones } from '../domain/road/barrierZones';
 import type { MapId } from './MapSpecs';
 
 export type WeaponId =
@@ -418,4 +419,6 @@ export interface CityMapData {
   railTracks?: RailTrack[];
   /** 車両・徒歩アクターの進行を制限するプレイ可能境界（外周1チャンク除く） */
   playableBounds?: { minX: number; maxX: number; minY: number; maxY: number; hasBorder: boolean };
+  /** 立入禁止の柵と、その内側（無ければ null か省略） */
+  barriers?: BarrierZones | null;
 }

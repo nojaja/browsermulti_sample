@@ -84,6 +84,22 @@ export interface WalkSurfaceIndex {
     out: RetainingWallDescriptor[],
   ): number;
   /**
+   * 指定矩形範囲に近接する高架の壁（壁高欄・防音壁・取付道路の側面の壁）を、出力先の先頭から書き出す
+   * @param minX 最小 X
+   * @param maxX 最大 X
+   * @param minY 最小 Y
+   * @param maxY 最大 Y
+   * @param out 出力先（呼び出し側で使い回す）
+   * @returns 書き出した数（空間の区切りをまたぐ壁は複数回含まれる）
+   */
+  writeViaductBarriersNear?(
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+    out: ViaductBarrierSegment[],
+  ): number;
+  /**
    * @param x ワールド X [m]
    * @param y ワールド Y [m]
    * @returns いずれかの路面三角形の内部なら true
@@ -113,6 +129,8 @@ const VIADUCT_GRID_METERS = 16;
 
 /** 乗り越え不能な擁壁・段差の最小高さ差 [m]（MapCollisionQuery の段差閾値 0.65m と統一） */
 const RETAINING_WALL_BLOCK_HEIGHT = 0.65;
+/** 壁高欄を跳び越えられる、上端からの余裕 [m] */
+const BARRIER_JUMP_CLEARANCE = 0.15;
 
 /**
  * 点 (px, py) と線分上のパラメータ t の点との距離の2乗を返す
@@ -228,6 +246,18 @@ function hitsPillarList(
 }
 
 /**
+ * 高架の壁が、その高さにいるアクターの進路をふさぐか（壁高欄は上端の 15cm 下まで跳べば越えられる）
+ * @param b 高架の壁
+ * @param actorZ アクターの足元の高さ [m]
+ * @returns ふさぐなら true
+ */
+export function isBarrierAtHeight(b: ViaductBarrierSegment, actorZ: number): boolean {
+  // 路面の下をふさぐ壁は、坂の途中にいる長い車の先端が掛かっても当てない
+  const clearance = b.underDeck ? RETAINING_WALL_BLOCK_HEIGHT : BARRIER_JUMP_CLEARANCE;
+  return actorZ >= b.zBottom - 0.5 && actorZ < b.zTop - clearance;
+}
+
+/**
  * セル内の高架壁高欄と衝突しているか判定する
  * @param list セル内壁高欄リスト
  * @param x X 座標
@@ -245,13 +275,7 @@ function hitsBarrierList(
 ): boolean {
   if (!list) return false;
   for (const b of list) {
-    if (
-      actorZ >= b.zBottom - 0.5 &&
-      actorZ < b.zTop - 0.15 &&
-      distPointToSegmentSq(x, y, b.x0, b.y0, b.x1, b.y1) < limitSq
-    ) {
-      return true;
-    }
+    if (isBarrierAtHeight(b, actorZ) && distPointToSegmentSq(x, y, b.x0, b.y0, b.x1, b.y1) < limitSq) return true;
   }
   return false;
 }
@@ -327,23 +351,23 @@ function hitsRetainingWallGrid(grid: PackedWallGrid, x: number, y: number, actor
 }
 
 /**
- * 矩形範囲に掛かる空間グリッドのマスの擁壁を、出力先の先頭から順に書き出す
+ * 矩形範囲に掛かる空間グリッドのマスの壁を、出力先の先頭から順に書き出す
  * 車両ごとに毎ティック呼ばれるため、配列を作らず呼び出し側の配列を使い回す（余った後ろの要素は前回のまま残る）。
- * @param grid 擁壁空間グリッド
+ * @param grid 壁の空間グリッド
  * @param minX 最小 X
  * @param maxX 最大 X
  * @param minY 最小 Y
  * @param maxY 最大 Y
  * @param out 出力先
- * @returns 書き出した数（マスをまたぐ擁壁は複数回数える）
+ * @returns 書き出した数（マスをまたぐ壁は複数回数える）
  */
-function writeRetainingWallsInRect(
-  grid: Map<number, RetainingWallDescriptor[]>,
+function writeSegmentsInRect<T extends PlanSegment>(
+  grid: Map<number, T[]>,
   minX: number,
   maxX: number,
   minY: number,
   maxY: number,
-  out: RetainingWallDescriptor[],
+  out: T[],
 ): number {
   const gx0 = Math.floor(minX / VIADUCT_GRID_METERS);
   const gy0 = Math.floor(minY / VIADUCT_GRID_METERS);
@@ -476,7 +500,25 @@ export function buildWalkSurfaceIndex(
       maxY: number,
       out: RetainingWallDescriptor[],
     ): number {
-      return writeRetainingWallsInRect(retainingWallGrid, minX, maxX, minY, maxY, out);
+      return writeSegmentsInRect(retainingWallGrid, minX, maxX, minY, maxY, out);
+    },
+    /**
+     * 指定矩形範囲に近接する高架の壁を書き出す
+     * @param minX 最小 X
+     * @param maxX 最大 X
+     * @param minY 最小 Y
+     * @param maxY 最大 Y
+     * @param out 出力先
+     * @returns 書き出した数
+     */
+    writeViaductBarriersNear(
+      minX: number,
+      maxX: number,
+      minY: number,
+      maxY: number,
+      out: ViaductBarrierSegment[],
+    ): number {
+      return writeSegmentsInRect(barrierGrid, minX, maxX, minY, maxY, out);
     },
     /**
      * 指定座標がいずれかの路面三角形に含まれるか（早期終了版）

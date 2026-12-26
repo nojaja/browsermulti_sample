@@ -81,6 +81,8 @@ const VEHICLE_OPTIONS: SelectOptions = [
   ['retro_coupe', '80sスポーツクーペ (retro_coupe)'],
   ['proto_bike', '試験型高速二輪車 (proto_bike)'],
   ['van', '商用ワンボックスバン (van)'],
+  ['crossover_suv', 'クロスオーバーSUV (crossover_suv)'],
+  ['hatchback', 'コンパクトハッチバック (hatchback)'],
 ];
 
 const NODE_OVERRIDE_OPTIONS: SelectOptions = [
@@ -488,6 +490,7 @@ function edgeDetailHtml(sel: EdgeSel): string {
     `<b>線の描画方式:</b><br/>` +
     selectHtml('detail-edge-geometry', Object.entries(CONNECTOR_LABELS), sel.geometryType) +
     `<br/>`;
+  if (sel.edgeKind === 'barrier') return `${headHtml}柵で囲った内側へは、人も車も入れません。`;
   if (sel.riverWidthMeters !== undefined) {
     return `${headHtml}<b>川幅 (m):</b> <input id="detail-edge-river-width" type="number" min="6" max="80" value="${sel.riverWidthMeters}" style="${INPUT_STYLE}" />`;
   }

@@ -54,13 +54,9 @@
 
 ### 2.2 仕様
 
-* 透かし窓で抜く画素の条件を次の **両方を満たすもの** に変更する。
-  1. 深度が自機の頭より手前: `gl_FragCoord.z < uPlayerDepth`（従来どおり）
-  2. **ワールド高さが自機の頭の高さより上**: `vSeeThroughWorldY > uPlayerHeadY`（新設）
-* 頂点シェーダでワールド座標の高さ（`InstancedMesh` は `instanceMatrix` 込み）を varying `vSeeThroughWorldY` で渡す。
-* `SeeThroughState.headWorldY`（自機の頭のワールド高さ）を新設し、`updateSeeThroughUniforms` が `uPlayerHeadY` へ反映する。省略時は `-1e9`（= 条件 2 は常に真で従来の挙動）。
-* 標準（真上）カメラでは条件 1 と条件 2 は同値のため見た目は変わらない。
-* 参照実装 `shouldSeeThroughDiscard(fragDepth, fragWorldY, playerDepth, playerHeadY)` をシェーダと同じ式で公開し、テストで検証する。
+* 自機の頭より上にあり、カメラと自機を結ぶ線のそばにある画素だけを抜く。深度と画面上の距離では判定しない。範囲は面の種類ごとに決める（[graphics_shadow_and_occlusion.md](./graphics_shadow_and_occlusion.md) §2.3「透かす範囲（双円錐）」）。
+* 頂点シェーダでワールド座標（`InstancedMesh` は `instanceMatrix` 込み）を varying `vSeeThroughWorld` で渡す。
+* 参照実装 `computeSeeThroughFade` をシェーダと同じ式で公開し、テストで検証する。
 * **X-Ray 透過時の建物位置視認キャップ**: 柱式橋脚・ラーメン橋脚（`viaductPillarCapVertices`）と同じ仕組みで、建物が X-Ray（See-Through）透過された際もビルの場所・輪郭が視認できるよう、各ビルのプレイヤー高さ付近（`min(topZ - 0.15, baseZ + 1.85)`）に `noSeeThrough` 属性の水平断面キャップメッシュを配置する（通常時は建物外壁の内側に隠れ、透過時のみ輪郭として表示される）。
 
 ---

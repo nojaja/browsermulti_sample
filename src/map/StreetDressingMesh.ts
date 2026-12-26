@@ -485,6 +485,23 @@ export function flagShadowCasters(f: FlagPlacement): ShadowCaster[] {
   ];
 }
 
+/** 短い柵で、支柱 1 本が受け持つ長さ [m] */
+const GUARDRAIL_POST_SPACING = 1.2;
+/** この長さ以上の柵は、両端と中間に支柱を 4 本立てる [m] */
+const GUARDRAIL_FULL_LENGTH = 3.6;
+
+/**
+ * 支柱の位置（カーブで短く分けた柵は、つなぎ目で支柱が並ばないよう内側へ等間隔に置く）
+ * @param length 柵の長さ [m]
+ * @returns 柵の中心からの距離 [m]
+ */
+function guardrailPostOffsets(length: number): number[] {
+  const half = length * 0.5;
+  if (length >= GUARDRAIL_FULL_LENGTH) return [-half + 0.18, -half * 0.33, half * 0.33, half - 0.18];
+  const count = Math.max(1, Math.round(length / GUARDRAIL_POST_SPACING));
+  return Array.from({ length: count }, (_, i) => ((i + 0.5) / count - 0.5) * length);
+}
+
 /** ガードパイプの色（渋谷都心風のダークメタリックグレー） */
 const GUARDRAIL_TOP = new THREE.Color(0x525b67);
 const GUARDRAIL_MID = new THREE.Color(0x363d46);
@@ -497,7 +514,6 @@ const GUARDRAIL_SHADOW = new THREE.Color(0x1f242c);
  * @param g ガードレール配置
  */
 function pushGuardrail(sink: Sink, g: GuardrailPlacement): void {
-  const half = g.length * 0.5;
   const tx = Math.cos(g.angleRad);
   const ty = Math.sin(g.angleRad);
   // 足元の細い接地影ライン（俯瞰時の輪郭を際立たせる）
@@ -517,8 +533,7 @@ function pushGuardrail(sink: Sink, g: GuardrailPlacement): void {
     { x: g.x, y: g.y, z0: g.z + 0.36, z1: g.z + 0.48, angle: g.angleRad, length: g.length, width: 0.1 },
     GUARDRAIL_MID,
   );
-  // 両端と中間の支柱（4 本）
-  for (const offset of [-half + 0.18, -half * 0.33, half * 0.33, half - 0.18]) {
+  for (const offset of guardrailPostOffsets(g.length)) {
     pushBox(
       sink,
       {

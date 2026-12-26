@@ -277,6 +277,28 @@ describe('高速道路を走る一般車', () => {
     expect(lowest).toBeGreaterThan(DECK - 0.5);
   });
 
+  it('高架の上の爆発で吹き飛んだ歩行者は、床版に落ちたところで死ぬ', () => {
+    const at = lanePointAt(pathOf(lanesOf(world).deck.paths, 'main1>M#0'), 60);
+    const ped = world.npcManager.spawnPedestrian('civilian', at.x, at.y, undefined, 'fist');
+    Object.assign(ped, { z: DECK, onDeck: true });
+    world.triggerExplosionEvent(at.x, at.y, 'EXPLODE_NORMAL', 50, null, undefined, DECK);
+    expect(ped.pendingExplosionKill).not.toBeNull();
+    runWorld(world, 4);
+    expect([ped.alive, ped.pendingExplosionKill]).toEqual([false, null]);
+  });
+
+  it('同じ場所の上下の段にいる人どうしは押し合わず、同じ高架の上なら押し合う', () => {
+    const at = lanePointAt(pathOf(lanesOf(world).deck.paths, 'main1>M#0'), 60);
+    const [upper, lower] = ['upper', 'lower'].map((id) => world.addPlayer(id, id, false));
+    Object.assign(upper, { x: at.x, y: at.y, z: DECK });
+    Object.assign(lower, { x: at.x + 0.2, y: at.y, z: world.getGroundElevationAt(at.x, at.y) });
+    runWorld(world, 0.1);
+    expect(Math.hypot(upper.x - lower.x, upper.y - lower.y)).toBeCloseTo(0.2, 3);
+    Object.assign(lower, { z: upper.z });
+    runWorld(world, 0.1);
+    expect(Math.hypot(upper.x - lower.x, upper.y - lower.y)).toBeGreaterThan(0.4);
+  });
+
   it('街で吹き飛ばされて高く上がった歩行者は、高架に乗らず街へ落ちる', () => {
     const at = lanePointAt(pathOf(lanesOf(world).deck.paths, 'main1>M#0'), 60);
     const ped = world.npcManager.spawnPedestrian('civilian', at.x, at.y, undefined, 'fist');

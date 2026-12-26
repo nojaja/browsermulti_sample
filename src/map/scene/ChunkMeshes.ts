@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { sleeperColors } from '../RailFinish';
 import { markSidewalkEdges, splitColoredTrianglesByChunk } from '../RoadSurfaceLayers';
+import type { SeeThroughKind } from '../SeeThroughShader';
 import type { GroundHeightFn } from '../WorldShadowBuilder';
 import type { V3ChunkRenderEntry } from './SceneTypes';
 
@@ -179,6 +180,7 @@ export function addTerrainChunkMesh(
   const terrainMesh = new THREE.Mesh(tGeo, material);
   terrainMesh.name = 'terrainMesh';
   terrainMesh.userData.noOcclusion = true;
+  markSeeThroughKind(terrainMesh, 'ground');
   terrainMesh.userData.v3TerrainOrEnv = true;
   ensureChunkEntry(chunkEntries, worldGroup, cx, cy).group.add(terrainMesh);
 }
@@ -288,6 +290,26 @@ export function toChunkIdx(coord: number): number {
 export function markNoOcclusion<T extends THREE.Object3D | null>(obj: T): T {
   if (obj) obj.userData.noOcclusion = true;
   return obj;
+}
+
+/**
+ * 透かしの面の種類を付けて返す（graphics_shadow_and_occlusion §2.3）
+ * @param obj 対象オブジェクト
+ * @param kind 面の種類
+ * @returns 同じオブジェクト（null の場合は null）
+ */
+export function markSeeThroughKind<T extends THREE.Object3D | null>(obj: T, kind: SeeThroughKind): T {
+  if (obj) obj.userData.seeThroughKind = kind;
+  return obj;
+}
+
+/**
+ * 地面に貼り付く物として、遮蔽の判定から外し、坂道や段差で消えないようにする
+ * @param obj 対象オブジェクト
+ * @returns 同じオブジェクト（null の場合は null）
+ */
+export function markGround<T extends THREE.Object3D | null>(obj: T): T {
+  return markSeeThroughKind(markNoOcclusion(obj), 'ground');
 }
 
 /**

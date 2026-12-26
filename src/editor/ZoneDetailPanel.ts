@@ -1,6 +1,7 @@
 /**
  * 選択中の区画の詳細（用途・優先度・街並み・結合の密度と、目印の建物の向き・高さ・型）
  */
+import { MAX_BUILDING_HEIGHT } from '../domain/placement/proceduralStructures';
 import type { LandmarkDesignId, Streetscape } from '../domain/schema/mapSchema';
 import {
   bindMixedValue,
@@ -67,10 +68,10 @@ const LANDMARK_FIELDS: readonly NumberField[] = [
   },
   {
     id: 'detail-zone-height',
-    label: '高さ (m)。ビルは 60、鉄塔は 120 まで',
+    label: `高さ (m)。${MAX_BUILDING_HEIGHT} まで`,
     key: 'heightMeters',
     min: 12,
-    max: 120,
+    max: MAX_BUILDING_HEIGHT,
     step: 1,
     blank: '自動',
   },

@@ -4,12 +4,13 @@
 import * as THREE from 'three';
 import {
   type LatticeMember,
-  latticeDeckCorners,
+  type LatticeSolid,
   latticeTowerDecks,
+  latticeTowerHull,
   latticeTowerMembers,
 } from '../domain/placement/latticeTower';
 import type { LatticeTowerDescriptor } from '../domain/placement/structures/StructureTypes';
-import { type Sink, pushQuad, sinkToMesh } from './StreetDressingMesh';
+import { type Sink, pushQuad, pushTri, sinkToMesh } from './StreetDressingMesh';
 
 /** 平面の点と標高 */
 type Point3 = [number, number, number];
@@ -50,18 +51,19 @@ function pushMember(sink: Sink, member: LatticeMember): void {
 }
 
 /**
- * 塔の展望台を書く
+ * 立体を、側面と上の面で書く
  * @param sink 書き込み先
- * @param tower 塔
+ * @param solid 立体
+ * @param wall 側面の色
+ * @param roof 上の面の色
  */
-function pushDecks(sink: Sink, tower: LatticeTowerDescriptor): void {
-  for (const { half, z0, z1, colorHex } of latticeTowerDecks(tower)) {
-    const color = new THREE.Color(colorHex);
-    const plan = latticeDeckCorners(tower, half);
-    const low = plan.map(([x, y]): Point3 => [x, y, z0]);
-    const high = plan.map(([x, y]): Point3 => [x, y, z1]);
-    for (let i = 0; i < 4; i++) pushQuad(sink, low[i], low[(i + 1) % 4], high[(i + 1) % 4], high[i], color);
-    pushQuad(sink, high[0], high[1], high[2], high[3], color);
+function pushSolid(sink: Sink, solid: LatticeSolid, wall: THREE.Color, roof: THREE.Color): void {
+  const low = solid.low.map(([x, y]): Point3 => [x, y, solid.z0]);
+  const high = solid.high.map(([x, y]): Point3 => [x, y, solid.z1]);
+  for (const [i, corner] of high.entries()) {
+    const next = (i + 1) % high.length;
+    pushQuad(sink, low[i], low[next], high[next], corner, wall);
+    if (i >= 2) pushTri(sink, [high[0], high[i - 1], corner], roof);
   }
 }
 
@@ -75,7 +77,29 @@ export function buildLatticeTowerMesh(towers: readonly LatticeTowerDescriptor[])
   const sink: Sink = { pos: [], col: [] };
   for (const tower of towers) {
     for (const member of latticeTowerMembers(tower)) pushMember(sink, member);
-    pushDecks(sink, tower);
+    for (const deck of latticeTowerDecks(tower)) {
+      pushSolid(sink, deck, new THREE.Color(deck.colorHex), new THREE.Color(deck.roofHex));
+    }
   }
   return sinkToMesh(sink, 'latticeTower');
+}
+
+/** 遮蔽判定だけに使うマテリアル（描かない。塔の中にあるカメラからも当たるよう両面） */
+const hullMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, visible: false });
+
+/**
+ * 鉄塔の外形を包む、描かれないメッシュ。透かし窓の遮蔽判定（視線が鋼材の隙間を抜けて開かないのを防ぐ）に使う
+ * @param towers 塔
+ * @returns メッシュ（塔が無ければ null）
+ */
+export function buildLatticeTowerHullMesh(towers: readonly LatticeTowerDescriptor[]): THREE.Mesh | null {
+  if (towers.length === 0) return null;
+  const sink: Sink = { pos: [], col: [] };
+  const color = new THREE.Color(0xffffff);
+  for (const solid of towers.flatMap(latticeTowerHull)) pushSolid(sink, solid, color, color);
+  const mesh = sinkToMesh(sink, 'latticeTowerHull');
+  mesh.material = hullMaterial;
+  // 描かないので、透かしのシェーダも付けない
+  mesh.userData.noSeeThrough = true;
+  return mesh;
 }

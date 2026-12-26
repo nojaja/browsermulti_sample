@@ -532,7 +532,7 @@ describe('延焼ゾーンの同期', () => {
       [0, 1, 2, true],
     ]);
     expect(h.lightPool.spawnLight.mock.calls.map((c) => c[0])).toEqual(
-      [0, 1, 2, 3].map(() => ({ x: 0, y: 1, z: 0.7, kind: 'fire', ttl: 0.16 })),
+      [0, 1, 2, 3].map(() => ({ x: 0, y: 1, z: 2.7, kind: 'fire', ttl: 0.16 })),
     );
   });
 

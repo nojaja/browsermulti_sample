@@ -267,20 +267,22 @@ export class CharacterStackVisuals {
   }
 
   /**
-   * アクター位置の地面高度をキャッシュ付きで取得する
+   * アクターがいる段（高架の上なら床版）の地面高度をキャッシュ付きで取得する
    * @param actor キャラクターアクター
    * @param mesh キャラクターメッシュグループ
    * @param world ワールド状態
    * @returns 地面高度（メートル）
    */
   private resolveActorGroundZ(actor: CharacterActor, mesh: THREE.Group, world: WorldState): number {
-    if (mesh.userData.lastGroundX === actor.x && mesh.userData.lastGroundY === actor.y) {
-      return mesh.userData.lastGroundZ as number;
+    const cache = mesh.userData;
+    if (cache.lastGroundX === actor.x && cache.lastGroundY === actor.y && cache.lastGroundActorZ === actor.z) {
+      return cache.lastGroundZ as number;
     }
-    const groundZ = world.getGroundElevationAt(actor.x, actor.y);
-    mesh.userData.lastGroundX = actor.x;
-    mesh.userData.lastGroundY = actor.y;
-    mesh.userData.lastGroundZ = groundZ;
+    const groundZ = world.getGroundElevationAt(actor.x, actor.y, actor.z);
+    cache.lastGroundX = actor.x;
+    cache.lastGroundY = actor.y;
+    cache.lastGroundActorZ = actor.z;
+    cache.lastGroundZ = groundZ;
     return groundZ;
   }
 
@@ -422,8 +424,10 @@ export class CharacterStackVisuals {
       return;
     }
     mesh.userData.fireVfxAccum = accum % 0.07;
+    this.vfxPool.setSpawnBaseHeight(actor.z);
     this.vfxPool.spawnFireZoneFlame(actor.x, actor.y, 0.35, false);
-    this.lightPool.spawnLight({ x: actor.x, y: actor.y, z: 0.8, kind: 'fire', ttl: 0.14 });
+    this.vfxPool.setSpawnBaseHeight(null);
+    this.lightPool.spawnLight({ x: actor.x, y: actor.y, z: actor.z + 0.8, kind: 'fire', ttl: 0.14 });
   }
 
   /**

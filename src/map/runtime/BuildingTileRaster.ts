@@ -4,7 +4,7 @@
 import { buildProceduralEnvironment, buildRoundedBarrelPolygon, getProjectTerrainSurface } from '../../domain/index';
 import { type Bounds, pointsBounds } from '../../domain/math/bounds';
 import { evenPositions } from '../../domain/math/cellGrid';
-import { centeredRectPolygon, closestPointOnSegment } from '../../domain/math/scalar';
+import { closestPointOnSegment } from '../../domain/math/scalar';
 import { latticeTowerLegs } from '../../domain/placement/latticeTower';
 import type { LatticeTowerDescriptor } from '../../domain/placement/proceduralStructures';
 import { buildingSteps, stepOutline } from '../../domain/placement/structures/buildingSteps';
@@ -333,9 +333,8 @@ function applySubwayEntrances(cityMap: CityMapData, project: MapProject, ts: num
  */
 function applyLatticeLegs(cityMap: CityMapData, tower: LatticeTowerDescriptor, ts: number): void {
   const { parts, topZ } = latticeTowerLegs(tower);
-  for (const { x, y, w, d } of parts) {
-    const polygon = centeredRectPolygon(x, y, w, d);
-    (cityMap.buildingBoxes ??= []).push({ ...pointsBounds(polygon), topZ });
+  for (const { x, y, polygon } of parts) {
+    (cityMap.buildingBoxes ??= []).push({ ...pointsBounds(polygon), topZ, polygon });
     for (const [px, py] of [...polygon, [x, y]]) markBuildingTileAtWorld(cityMap, px, py, ts);
   }
 }

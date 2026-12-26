@@ -1150,6 +1150,16 @@ export interface WindUniform {
 export const GRASS_SHELL_LAYERS = 4;
 /** 1 チャンクで描く草パッチの上限（超過分は決定論的に間引く） */
 export const GRASS_MAX_INSTANCES_PER_CHUNK = 1500;
+/**
+ * 草パッチのうち、実際に草が見えている範囲（板の幅・草の高さを 1 とし、位置は板の中心から）。
+ * grass_shells.png の葉は断面の左上に寄り、上の 2 層はほぼ空なので、板の大きさより小さい。影はこの範囲に合わせる。
+ */
+export const GRASS_VISIBLE_SHAPE = {
+  centerX: -0.22,
+  centerZ: -0.21,
+  diameter: 0.55,
+  topRatio: 0.05 + 0.95 / 3,
+} as const;
 /** grass_shells.png に並ぶ断面の枚数 */
 const GRASS_TEXTURE_SLICES = 16;
 /** 間引いたときの水平スケール補正の上限 */

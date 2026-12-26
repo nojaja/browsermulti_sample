@@ -590,7 +590,7 @@ export class ChunkRenderer {
     const bldgTex = assets.getTexture(timeOfDay === 'noon' ? 'building_window_noon' : 'building_window_night');
     const boxGeo = new THREE.BoxGeometry(ts * 0.96, 1, ts * 0.96);
     const bldgMat = new THREE.MeshLambertMaterial({ map: bldgTex });
-    attachSeeThroughShader(bldgMat, this.bldgUniforms);
+    attachSeeThroughShader(bldgMat, this.bldgUniforms, 'solid');
     this.bldgMat = bldgMat;
 
     const bldgMesh = new THREE.InstancedMesh(boxGeo, bldgMat, buildingIndices.length);
@@ -1083,8 +1083,8 @@ export class ChunkRenderer {
    * 建物透視シェーダユニフォーム更新
    *
    * ビル裏に自機がいる場合の Bayer ディザ・カットアウト用ユニフォームを更新する。
-   * プレイヤーのスクリーン座標と遮蔽状態に追従して滑らかにカットアウトをフェードさせるため。
-   * @param state 自機の画面位置・深度・解像度・透かし窓の半径・遮蔽状態
+   * プレイヤーの位置と遮蔽状態に追従して滑らかにカットアウトをフェードさせるため。
+   * @param state 自機の位置・見せる範囲・遮蔽状態
    * @param dt 経過時間（秒）
    */
   updateSeeThrough(state: SeeThroughState, dt: number): void {

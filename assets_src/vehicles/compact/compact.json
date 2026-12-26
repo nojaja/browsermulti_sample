@@ -1,17 +1,15 @@
 {
   "sprite": {
-    "slicer": "legacy",
-    "frame": {
-      "sliceW": 20,
-      "sliceH": 34,
-      "sliceCount": 13,
-      "zOffset": 0
-    },
+    "slicer": "cook",
     "bakeUiIcon": true
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
   },
   "spec": {
     "name": "コンパクトカー",
-    "seats": 4,
     "maxSpeed": 31,
     "accel": 24,
     "turnRate": 3.4,
@@ -22,10 +20,11 @@
     "handbrakeSlide": 0.65,
     "skidThreshold": 0.45,
     "antiStrength": 1.4,
-    "colorHex": "#38bdf8",
-    "widthMeters": 1.8,
-    "lengthMeters": 3.6,
+    "colorHex": "#eceff3",
+    "widthMeters": 2,
+    "lengthMeters": 4,
     "heightMeters": 1.5,
+    "seats": 5,
     "specialAction": "none",
     "classKey": "standard",
     "skidSize": "small",
@@ -33,10 +32,5 @@
     "hornSound": "car",
     "trafficBucket": "bad_car",
     "syncOrder": 0
-  },
-  "credit": {
-    "author": "Project Team",
-    "license": "Original",
-    "attributionRequired": false
   }
 }

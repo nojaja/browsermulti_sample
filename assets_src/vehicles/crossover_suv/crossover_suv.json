@@ -1,0 +1,36 @@
+{
+  "sprite": {
+    "slicer": "cook",
+    "bakeUiIcon": true
+  },
+  "credit": {
+    "author": "Project Team",
+    "license": "Original",
+    "attributionRequired": false
+  },
+  "spec": {
+    "name": "クロスオーバーSUV",
+    "maxSpeed": 35,
+    "accel": 27,
+    "turnRate": 2.6,
+    "maxHp": 300,
+    "seats": 5,
+    "massRatio": 1.3,
+    "rearEndStability": 2.4,
+    "brakeFriction": 1.9,
+    "handbrakeSlide": 0.48,
+    "skidThreshold": 0.54,
+    "antiStrength": 0.9,
+    "colorHex": "#ced3d9",
+    "widthMeters": 2.2,
+    "lengthMeters": 4.6,
+    "heightMeters": 1.7,
+    "specialAction": "none",
+    "classKey": "standard",
+    "skidSize": "medium",
+    "engineSound": "sedan",
+    "hornSound": "car",
+    "trafficBucket": "bad_car",
+    "syncOrder": 30
+  }
+}

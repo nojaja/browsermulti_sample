@@ -16,6 +16,7 @@ import {
   roadWarningSeverity,
 } from '../src/domain/index';
 import { isRailEdge } from '../src/domain/rail/railEdge';
+import { BARRIER_NOT_CLOSED, findOpenBarrierNodes } from '../src/domain/road/barrierZones';
 import {
   type AssetManifest,
   type AssetManifestItem,
@@ -1037,6 +1038,16 @@ export function runLintMap(project: MapProject, _manifest: AssetManifest): LintI
         y: node.y,
       });
     }
+  }
+
+  for (const { id, x, y } of findOpenBarrierNodes(project.nodes, project.edges)) {
+    issues.push({
+      severity: 'error',
+      code: BARRIER_NOT_CLOSED,
+      message: `Barrier is not closed at node ${id}`,
+      x,
+      y,
+    });
   }
 
   // ノード無しの平面交差（エディタでは確定時に自動ノード化される。road_geometry_and_junction_spec §7）

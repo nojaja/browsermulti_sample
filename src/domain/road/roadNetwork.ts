@@ -33,7 +33,13 @@ import { emitJunctionCornerGapWalls } from './network/GapWalls';
 import { emitNodeDecals } from './network/JunctionDecals';
 import { buildGroundNodeLevelMap, createJunctionZFn } from './network/JunctionLevel';
 import { buildJunctionSurfaces } from './network/JunctionSurfaces';
-import { buildEdgeMarkings, buildExpresswayMarkings, dashSetbackAt, edgeEndContext } from './network/LaneMarkings';
+import {
+  DASH_SETBACK_FROM_MOUTH,
+  buildEdgeMarkings,
+  buildExpresswayMarkings,
+  dashSetbackAt,
+  edgeEndContext,
+} from './network/LaneMarkings';
 import {
   type Decal,
   type EdgeCenterlineEntry,
@@ -166,10 +172,21 @@ function collectGroundRoadRefs(
   edgeMap: Map<string, MapEdge>,
 ): GroundRoadRef[] {
   const out: GroundRoadRef[] = [];
+  /**
+   * 端から交差点とみなす長さ（口元の先の横断歩道まで含む）
+   * @param nodeId 端のノード
+   * @param trim ノードから口元までの長さ [m]
+   * @returns 長さ [m]（道路が 3 本以上つながらない端は 0）
+   */
+  const junctionReach = (nodeId: string, trim: number): number => {
+    const roads = layout.nodes.get(nodeId)?.arms.filter((arm) => edgeMap.get(arm.edgeId)?.kind === 'road') ?? [];
+    return roads.length < 3 ? 0 : trim + DASH_SETBACK_FROM_MOUTH;
+  };
   for (const [edgeId, le] of layout.edges) {
     const e = edgeMap.get(edgeId);
     if (!e || e.kind !== 'road' || e.elevationMode !== 'ground') continue;
     out.push({
+      junctionEnds: [junctionReach(e.from, le.trimStart), junctionReach(e.to, le.trimEnd)],
       pts: le.centerline,
       halfWidth: ROAD_WIDTH_METERS[e.roadProfile] * 0.5,
       hasMedian: MEDIAN_PROFILES.has(e.roadProfile),

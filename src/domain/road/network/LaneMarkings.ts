@@ -24,7 +24,7 @@ export const STOP_LINE_FROM_CROSSWALK = 3.2;
 export const MIN_MARKED_LENGTH = 8;
 
 /** 横断歩道・停止線を置く端で、車線破線・進路実線を始める距離（停止線位置, 口元から 5.2m） */
-const DASH_SETBACK_FROM_MOUTH = CROSSWALK_FROM_MOUTH + STOP_LINE_FROM_CROSSWALK;
+export const DASH_SETBACK_FROM_MOUTH = CROSSWALK_FROM_MOUTH + STOP_LINE_FROM_CROSSWALK;
 
 /** 停止線手前で車線境界を実線にする区間長（m） */
 const SOLID_APPROACH_METERS = 3.0;

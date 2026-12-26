@@ -347,6 +347,18 @@ function lightUpSigns(buildings: readonly ProceduralBuildingDescriptor[]): void 
 }
 
 /**
+ * 道路などに掛かり、広場の舗装にするブロックか。森のあるマップでは、公園・緑地を道路際まで緑のままにする
+ * @param project マッププロジェクト
+ * @param ctx チャンクグリッド文脈
+ * @param idx ブロックの番号
+ * @returns 舗装にするなら true
+ */
+function isPavedRoadside(project: MapProject, ctx: ChunkGridContext, idx: number): boolean {
+  if (!ctx.graphBlocked[idx]) return false;
+  return !(project.spec.forestParks && ctx.roles[idx] === 'park');
+}
+
+/**
  * 1 ブロックに水域・広場・公園・駅・建物（またはパーキング）を配置する
  * @param project マッププロジェクト
  * @param nodeMap ノード辞書
@@ -375,7 +387,7 @@ function placeSingleBlock(
   const role = ctx.roles[idx];
   const hash = hashInt(cx * N + bx, cy * N + by, role.length, project.spec.seed);
 
-  if (ctx.graphBlocked[idx]) {
+  if (isPavedRoadside(project, ctx, idx)) {
     markSpanOccupied(ctx, bx, by, [1, 1], 'plaza');
     placePlazaSpan(project, surface, cx, cy, bx, by, [1, 1], out);
     return;

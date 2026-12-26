@@ -82,7 +82,7 @@ export function addRoadLayers(
       'roadSurface',
       'noSeeThrough',
     );
-    addChunkedTriangleMesh(worldGroup, roadSplit.elevated, mats.road, chunkEntries, undefined, 'roadSurface');
+    addChunkedTriangleMesh(worldGroup, roadSplit.elevated, mats.roadElevated, chunkEntries, undefined, 'roadSurface');
     addChunkedTriangleMesh(
       worldGroup,
       swSplit.ground,
@@ -92,7 +92,14 @@ export function addRoadLayers(
       'sidewalkSurface',
       'noSeeThrough',
     );
-    addChunkedTriangleMesh(worldGroup, swSplit.elevated, mats.sidewalk, chunkEntries, undefined, 'sidewalkSurface');
+    addChunkedTriangleMesh(
+      worldGroup,
+      swSplit.elevated,
+      mats.sidewalkElevated,
+      chunkEntries,
+      undefined,
+      'sidewalkSurface',
+    );
   } else {
     addChunkedTriangleMesh(worldGroup, desc.roadVertices, mats.road, chunkEntries, undefined, 'roadSurface');
     addChunkedTriangleMesh(
@@ -302,7 +309,7 @@ function mountCachedRoadChunks(
     if (!data) continue;
     const group = ensureChunkEntry(entries, worldGroup, data.cx, data.cy).group;
     addSingleChunkMesh(group, data.roadGround, mats.road, undefined, 'noOcclusion', 'roadSurface', 'noSeeThrough');
-    addSingleChunkMesh(group, data.roadElevated, mats.road, undefined, undefined, 'roadSurface');
+    addSingleChunkMesh(group, data.roadElevated, mats.roadElevated, undefined, undefined, 'roadSurface');
     addSingleChunkMesh(
       group,
       data.sidewalkGround,
@@ -312,7 +319,7 @@ function mountCachedRoadChunks(
       'sidewalkSurface',
       'noSeeThrough',
     );
-    addSingleChunkMesh(group, data.sidewalkElevated, mats.sidewalk, undefined, undefined, 'sidewalkSurface');
+    addSingleChunkMesh(group, data.sidewalkElevated, mats.sidewalkElevated, undefined, undefined, 'sidewalkSurface');
     addSingleChunkMesh(group, data.tint?.verts, mats.tint, data.tint?.colors, 'noOcclusion', 'roadTint');
     addSingleChunkMesh(group, data.line, getRoadLineMaterial(), undefined, 'noOcclusion');
     addSingleChunkMesh(group, data.decal, getRoadDecalMaterial(), undefined, 'noOcclusion');

@@ -3,6 +3,7 @@
  */
 import * as THREE from 'three';
 import { planBuildingSignage } from '../../domain/placement/buildingSignage';
+import type { ForestCrown } from '../../domain/placement/forestCanopy';
 import { latticeTowerShadowCasters } from '../../domain/placement/latticeTower';
 import type { LatticeTowerDescriptor } from '../../domain/placement/proceduralStructures';
 import { type ShadowCaster, type ShadowField, buildingShadowCasters } from '../../domain/placement/projectedShadow';
@@ -16,22 +17,24 @@ import {
   awningShadowCaster,
 } from '../../domain/placement/streetDressing';
 import { getProjectStreetFront } from '../../domain/placement/streetFront';
-import { planGuardrails } from '../../domain/placement/streetFurniture';
+import { planGuardrails, type RoadLineLookup } from '../../domain/placement/streetFurniture';
 import { type StreetLightPlacement, streetLightShadowCasters } from '../../domain/placement/streetLights';
 import type { StreetTreePlacement } from '../../domain/placement/streetTrees';
 import { type TactileTile, planTactilePaving } from '../../domain/placement/tactilePaving';
 import type { StationStructure } from '../../domain/rail/stationStructure';
 import type { BusStopPlacement } from '../../domain/road/busStops';
 import { getProjectTerrainSurface } from '../../domain/road/roadCorridor';
+import { getCachedRoadLayout } from '../../domain/road/roadLayout';
 import { getProjectRoadSurfaces } from '../../domain/road/walkSurface';
 import type { MapProject } from '../../domain/schema/mapSchema';
 import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
 import { buildBuildingSignageMesh } from '../BuildingSignageMesh';
 import { buildBusStopPolesGroup, busStopShadowCasters } from '../BusStopMesh';
 import { compactStaticGeometry } from '../CompactGeometry';
+import { buildForestCanopyMesh } from '../ForestCanopyMesh';
 import { buildGiantVisionGlowMesh, buildGiantVisionMesh } from '../GiantVisionMesh';
 import { buildGlassGlareMesh } from '../GlassGlareMesh';
-import { buildLatticeTowerMesh } from '../LatticeTowerMesh';
+import { buildLatticeTowerHullMesh, buildLatticeTowerMesh } from '../LatticeTowerMesh';
 import { buildParkingLotsMesh } from '../ParkingLotMesh';
 import { buildParkTreeMesh } from '../ParkTreeMesh';
 import {
@@ -65,7 +68,7 @@ import {
   buildShadowCastersMesh,
 } from '../WorldShadowBuilder';
 import { DETAIL_CULL_NAMES, GRASS_SUB_CELL_METERS } from './ChunkCulling';
-import { ensureChunkEntry, markNoOcclusion, toChunkIdx } from './ChunkMeshes';
+import { ensureChunkEntry, markGround, markNoOcclusion, markSeeThroughKind, toChunkIdx } from './ChunkMeshes';
 import { getGrassShellTexture, getPlazaTexture, loadBuildingAtlas } from './SceneTextures';
 import type {
   ChunkEnvAssets,
@@ -88,6 +91,8 @@ interface ChunkEnvBucket {
   riverStrips: PreviewSceneDescriptor['proceduralEnv']['riverStrips'];
   grassClumps: PreviewSceneDescriptor['proceduralEnv']['grassClumps'];
   parkTrees: PreviewSceneDescriptor['proceduralEnv']['parkTrees'];
+  /** 森の樹冠（visual_update_daytime_tokyo_spec §7.2.2） */
+  forestCrowns: ForestCrown[];
   retainingWalls: PreviewSceneDescriptor['proceduralEnv']['retainingWalls'];
   /** 日除け・のぼり旗（visual_update_daytime_tokyo_spec §9.2） */
   awnings: AwningPlacement[];
@@ -131,6 +136,7 @@ function getOrCreateChunkBucket(buckets: Map<string, ChunkEnvBucket>, cx: number
       riverStrips: [],
       grassClumps: [],
       parkTrees: [],
+      forestCrowns: [],
       retainingWalls: [],
       awnings: [],
       entrances: [],
@@ -182,6 +188,8 @@ export function splitEnvByChunk(
     getOrCreateChunkBucket(buckets, toChunkIdx(g.x), toChunkIdx(g.y)).grassClumps.push(g);
   for (const t of env.parkTrees ?? [])
     getOrCreateChunkBucket(buckets, toChunkIdx(t.x), toChunkIdx(t.y)).parkTrees.push(t);
+  for (const t of env.forestCrowns ?? [])
+    getOrCreateChunkBucket(buckets, toChunkIdx(t.x), toChunkIdx(t.y)).forestCrowns.push(t);
   for (const rw of env.retainingWalls)
     getOrCreateChunkBucket(buckets, toChunkIdx(rw.x0), toChunkIdx(rw.y0)).retainingWalls.push(rw);
   splitStationsByChunk(buckets, env.stations);
@@ -281,7 +289,7 @@ export function buildChunkGrassGroup(
   }
 
   const grassGroup = new THREE.Group();
-  grassGroup.userData.noOcclusion = true;
+  markGround(grassGroup);
   grassGroup.userData.gpuWindUniform = assets.windUniform;
   const subCells: GrassSubCellEntry[] = [];
 
@@ -313,19 +321,20 @@ export function buildChunkGrassGroup(
 }
 
 /**
- * 公園の木と木の影（チャンクごとに各 1 メッシュ。影を先に描く。visual_update_daytime_tokyo_spec §7.2）
- * @param trees チャンク内の木
+ * 公園の木・街路樹・森と、その影（チャンクごとに各 1 メッシュ。影を先に描く。visual_update_daytime_tokyo_spec §7.2）
+ * @param bucket チャンクバケット
  * @param assets 共有アセット
  * @returns 影と木（描かない指定なら空、木が無ければ null）
  */
-function buildChunkParkTrees(
-  trees: PreviewSceneDescriptor['proceduralEnv']['parkTrees'],
-  assets: ChunkEnvAssets,
-): Array<THREE.Object3D | null> {
+function buildChunkParkTrees(bucket: ChunkEnvBucket, assets: ChunkEnvAssets): Array<THREE.Object3D | null> {
   if (!assets.parkTrees) return [];
+  // 街路樹は公園の木と同じメッシュにまとめる（ドローコールを増やさない）
+  const trees = [...bucket.parkTrees, ...bucket.streetTrees];
+  const rim = bucket.forestCrowns.filter((c) => c.isRim);
   return [
-    buildParkTreeShadowMesh(trees, assets.groundAt),
-    buildParkTreeMesh(trees, assets.windUniform, assets.shadowField),
+    markSeeThroughKind(buildParkTreeShadowMesh([...trees, ...rim], assets.groundAt), 'ground'),
+    markSeeThroughKind(buildParkTreeMesh(trees, assets.windUniform, assets.shadowField), 'foliage'),
+    markSeeThroughKind(buildForestCanopyMesh(bucket.forestCrowns, assets.shadowField), 'foliage'),
   ];
 }
 
@@ -379,30 +388,32 @@ export function buildChunkEnvGroup(
       : undefined,
   );
   const candidates: Array<THREE.Object3D | null> = [
-    buildProceduralBuildingsMesh(bucket.buildings, meta, tex, { roofFinish: Boolean(assets.rooftop) }),
+    markSeeThroughKind(
+      buildProceduralBuildingsMesh(bucket.buildings, meta, tex, { roofFinish: Boolean(assets.rooftop) }),
+      'solid',
+    ),
     buildProceduralBuildingsXrayCapsMesh(bucket.buildings),
-    roofs,
-    markNoOcclusion(buildParkPadsMesh(bucket.parkPads, assets.surface)),
-    markNoOcclusion(buildPlazaPadsMesh(bucket.plazaPads, plazaTex, assets.surface)),
-    markNoOcclusion(buildParkingLotsMesh(bucket.parkingLots, groundAt)),
-    markNoOcclusion(buildWaterShoreCurvesMesh(bucket.waterShoreCurves)),
+    markSeeThroughKind(roofs, 'solid'),
+    markGround(buildParkPadsMesh(bucket.parkPads, assets.surface)),
+    markGround(buildPlazaPadsMesh(bucket.plazaPads, plazaTex, assets.surface)),
+    markGround(buildParkingLotsMesh(bucket.parkingLots, groundAt)),
+    markGround(buildWaterShoreCurvesMesh(bucket.waterShoreCurves)),
   ];
   // 水面は四角い水域パッドではなく Dual-Grid の表示格子セルで描く（env_water_grass_and_emergency_vfx_spec §3・§4）
   const water = buildDualGridWaterMeshes(bucket.dualWaterCells, meta, tex, windUniform);
   const river = buildRiverWaterMeshes(bucket.riverStrips, windUniform);
   candidates.push(
-    markNoOcclusion(river.bedMesh),
-    markNoOcclusion(river.waterMesh),
-    markNoOcclusion(water.bedMesh),
-    markNoOcclusion(water.waterMesh),
-    water.wallMesh,
-    buildRetainingWallsMesh(bucket.retainingWalls, meta, tex),
+    markGround(river.bedMesh),
+    markGround(river.waterMesh),
+    markGround(water.bedMesh),
+    markGround(water.waterMesh),
+    markSeeThroughKind(water.wallMesh, 'ground'),
+    markSeeThroughKind(buildRetainingWallsMesh(bucket.retainingWalls, meta, tex), 'ground'),
   );
   candidates.push(...buildChunkShadowMeshes(bucket, assets, roofs));
   // 窓ガラスの照り返し（チャンクごとに 1 メッシュ。visual_update_daytime_tokyo_spec §7.3）
-  if (assets.glassGlare) candidates.push(buildGlassGlareMesh(bucket.buildings, groundAt));
-  // 街路樹は公園の木と同じメッシュにまとめる（ドローコールを増やさない）
-  candidates.push(...buildChunkParkTrees([...bucket.parkTrees, ...bucket.streetTrees], assets));
+  if (assets.glassGlare) candidates.push(markSeeThroughKind(buildGlassGlareMesh(bucket.buildings, groundAt), 'solid'));
+  candidates.push(...buildChunkParkTrees(bucket, assets));
   // のぼり旗・日除け（チャンクごとに静的メッシュ 1 つと旗の布の InstancedMesh 1 つ。§9.2）
   candidates.push(
     markNoOcclusion(
@@ -415,7 +426,11 @@ export function buildChunkEnvGroup(
   candidates.push(markNoOcclusion(buildFlagClothMesh(bucket.flags, windUniform)));
   candidates.push(markNoOcclusion(buildBusStopPolesGroup(bucket.busStops)));
   candidates.push(buildStationGroup(bucket.station));
-  candidates.push(markNoOcclusion(buildLatticeTowerMesh(bucket.latticeTowers)));
+  // 遮蔽の判定は外形を包むメッシュで行い、骨組みの細かい三角形は調べない
+  candidates.push(
+    markSeeThroughKind(markNoOcclusion(buildLatticeTowerMesh(bucket.latticeTowers)), 'solid'),
+    buildLatticeTowerHullMesh(bucket.latticeTowers),
+  );
   candidates.push(...buildChunkSignageAndFurniture(bucket, assets));
   const builtGrass = buildChunkGrassGroup(bucket.grassClumps, assets);
   // 草が無ければエントリ作成時の既定（grassGroup = null・サブセル無し）のまま
@@ -445,12 +460,17 @@ function buildChunkSignageAndFurniture(bucket: ChunkEnvBucket, assets: ChunkEnvA
   const surfaces = assets.roadSurfaces;
   // 歩道の範囲は地形セルのあるマップでだけ求まる。街灯もそのときだけ置かれる
   if (!surfaces) return [];
-  const guardrails = planGuardrails(bucket.streetLights, assets.groundAt, (x, y) => surfaces.isSidewalk(x, y));
+  const guardrails = planGuardrails(
+    bucket.streetLights,
+    assets.groundAt,
+    (x, y) => surfaces.isSidewalk(x, y),
+    assets.roadLineOf,
+  );
   const signage = planBuildingSignage(bucket.buildings, surfaces);
   return [
-    buildBuildingSignageMesh(signage),
-    buildGiantVisionMesh(signage),
-    assets.nightLights ? buildGiantVisionGlowMesh(signage, assets.groundAt) : null,
+    markSeeThroughKind(buildBuildingSignageMesh(signage), 'solid'),
+    markSeeThroughKind(buildGiantVisionMesh(signage), 'solid'),
+    assets.nightLights ? markGround(buildGiantVisionGlowMesh(signage, assets.groundAt)) : null,
     markNoOcclusion(buildGuardrailMesh(guardrails)),
   ];
 }
@@ -472,15 +492,15 @@ function buildChunkShadowMeshes(
   const buildingCasters = bucket.buildings.flatMap(buildingShadowCasters);
   if (assets.footprintAo) {
     // 建物の足元の接地 AO 帯（影と同じ描画順で影より先に追加する。visual_update_daytime_tokyo_spec §3.4）
-    const ao = markNoOcclusion(buildFootprintAoMesh(buildingCasters, groundAt));
+    const ao = markGround(buildFootprintAoMesh(buildingCasters, groundAt));
     if (ao) ao.name = 'footprintAo';
     out.push(ao);
   }
   // 建物の投影シャドウ（collision_dent_shadow_and_vehicle_tuning_spec §3）
-  out.push(markNoOcclusion(buildShadowCastersMesh(withDressingCasters(buildingCasters, bucket, groundAt), groundAt)));
+  out.push(markGround(buildShadowCastersMesh(withDressingCasters(buildingCasters, bucket, groundAt), groundAt)));
   // 屋上設備・パラペットの影（屋上設備のあるチャンクだけ 1 メッシュ。今の太陽へずらす。visual_update_daytime_tokyo_spec §10.6）
   const rooftopShadows = roofs?.userData.rooftopShadows as RooftopShadow[] | undefined;
-  if (rooftopShadows) out.push(markNoOcclusion(buildRooftopShadowMesh(rooftopShadows)));
+  if (rooftopShadows) out.push(markSeeThroughKind(markNoOcclusion(buildRooftopShadowMesh(rooftopShadows)), 'solid'));
   return out;
 }
 
@@ -536,6 +556,7 @@ export async function maybeYieldToMain(
  * @param extra.busStops 4車線道路のバス停標識柱
  * @param extra.streetTrees 街路樹
  * @param extra.roadSurfaces 道路・歩道の範囲判定
+ * @param extra.roadLineOf 道路の線（ガードレールをカーブに沿わせる）
  * @param extra.chunkKeysFilter メッシュを生成するチャンクの集合
  * @param extra.signal チャンク構築の中断通知
  * @returns 構築に使用した共有アセット一式
@@ -560,6 +581,7 @@ export async function addProceduralEnvironment(
     busStops?: BusStopPlacement[];
     streetTrees?: StreetTreePlacement[];
     roadSurfaces?: StreetDressingSurfaces;
+    roadLineOf?: RoadLineLookup;
     chunkKeysFilter?: Set<string>;
     signal?: AbortSignal;
   } = {},
@@ -582,6 +604,7 @@ export async function addProceduralEnvironment(
     parkTrees: extra.parkTrees ?? false,
     nightLights: extra.nightLights ?? false,
     roadSurfaces: extra.roadSurfaces,
+    roadLineOf: extra.roadLineOf,
   };
   const buckets = splitEnvByChunk(
     env,
@@ -649,6 +672,12 @@ export function proceduralEnvExtra(
     streetLights,
     busStops,
     roadSurfaces: hasCells ? getProjectRoadSurfaces(project) : undefined,
+    /**
+     * 道路の中心線
+     * @param edgeId エッジ ID
+     * @returns 中心線（道路でなければ undefined）
+     */
+    roadLineOf: (edgeId) => getCachedRoadLayout(project.nodes, project.edges).edges.get(edgeId)?.base,
     chunkKeysFilter: options.chunkKeysFilter,
     signal: options.preview?.signal,
   };

@@ -228,18 +228,20 @@ function appendVehicleSnapshots(world: WorldState, list: SnapshotEntity[]): void
  * 弾丸エンティティのスナップショット構築
  * ワールド内の全プロジェクタイルをバイナリスナップショット配列へ追加する。
  * buildHostSnapshotEntitiesの認知的複雑度を下げ、種別ごとの変換を分離するために実装。
+ * ゲストは真下の地面を基準に描くので、高架の上の弾は床版の高さを足して送る。
  * @param world ワールド状態
  * @param list 出力先スナップショット配列
  */
 function appendProjectileSnapshots(world: WorldState, list: SnapshotEntity[]): void {
   for (const prj of world.projectiles) {
     const weaponIdx = Math.max(0, WEAPON_IDS.indexOf(prj.weaponId));
+    const lift = prj.deckZ === undefined ? 0 : prj.deckZ - world.getGroundElevationAt(prj.x, prj.y);
     list.push({
       numericId: getProjectileNumericId(prj),
       kind: 2,
       x: prj.x,
       y: prj.y,
-      z: prj.z ?? 0.9,
+      z: (prj.z ?? 0.9) + lift,
       angle: Math.atan2(prj.vy, prj.vx),
       vx: prj.vx,
       vy: prj.vy,

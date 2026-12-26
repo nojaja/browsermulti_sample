@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 
 /**
  * 既存の差し込み（透かし窓・草の風揺れ等）を残したまま、シェーダの差し込みを 1 つ足す
@@ -16,7 +16,12 @@ export function chainShaderInjection(
   if (material.userData[flag]) return;
   material.userData[flag] = true;
   const prevOnBeforeCompile = material.onBeforeCompile.bind(material);
-  const prevCacheKey = material.customProgramCacheKey.bind(material);
+  // 既定のキーは「今の onBeforeCompile の文字列」なので、差し替える前の文字列を控える（どの差し込みも同じキーになるのを防ぐ）
+  const prevHookSource = material.onBeforeCompile.toString();
+  const prevCacheKey =
+    material.customProgramCacheKey === THREE.Material.prototype.customProgramCacheKey
+      ? () => prevHookSource
+      : material.customProgramCacheKey.bind(material);
   /**
    * 既存の差し込みの後に足す
    * @param shader コンパイル前のシェーダ

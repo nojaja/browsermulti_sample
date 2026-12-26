@@ -200,7 +200,7 @@ describe('自由俯瞰では X-Ray を使わない', () => {
      * 1 フレーム進める
      * @returns なし
      */
-    const tick = () => st.update(camera, group, { x: 0, y: 0, z: 0 }, { w: 100, h: 100 }, 0.05);
+    const tick = () => st.update(camera, group, { x: 0, y: 0, z: 0 }, 0.05);
     tick();
     expect(st.uniforms.uOccludedFactor.value).toBeGreaterThan(0);
     st.disable();

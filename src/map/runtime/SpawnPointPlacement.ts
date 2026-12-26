@@ -42,6 +42,7 @@ export function isSafeSpawnTile(cityMap: CityMapData, tx: number, ty: number): b
   if (pb?.hasBorder && (wx < pb.minX + 10 || wx > pb.maxX - 10 || wy < pb.minY + 10 || wy > pb.maxY - 10)) {
     return false;
   }
+  if (cityMap.barriers?.blocks(wx, wy, cityMap.tileSize)) return false;
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       const t = cityMap.tiles[(ty + dy) * cityMap.width + (tx + dx)];

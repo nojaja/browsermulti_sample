@@ -1,7 +1,7 @@
 /**
  * 川を渡る地上の道路・線路の橋と、橋を避けて立てる護岸（river_and_bridge §5・§6）
  */
-import { isRailEdge } from '../../rail/railEdge';
+import { isPavedEdge, isRailEdge } from '../../rail/railEdge';
 import type { MapEdge, RetainingWallDescriptor } from '../../schema/mapSchema';
 import type { TerrainSurface } from '../../terrain/terrainSurface';
 import type { RiverReach } from '../../water/riverNetwork';
@@ -44,7 +44,7 @@ interface ProfiledLine {
  * @returns 左右の端（対象外なら null）
  */
 function deckEdgesOf(edge: MapEdge): DeckEdges | null {
-  if (edge.elevationMode !== 'ground' || edge.kind === 'river') return null;
+  if (edge.elevationMode !== 'ground' || !isPavedEdge(edge)) return null;
   if (isRailEdge(edge)) {
     const half = computeRailBallastHalfWidth(edge.roadProfile);
     return { left: half, right: -half };

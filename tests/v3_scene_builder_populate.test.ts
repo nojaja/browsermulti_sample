@@ -10,6 +10,7 @@ import { type MapProject, projectPlayableBounds } from '../src/domain/schema/map
 import { compactStaticGeometry } from '../src/map/CompactGeometry';
 import { buildProceduralBuildingsMesh } from '../src/map/ProceduralMeshBuilder';
 import { getRoadDecalMaterial, getRoadLineMaterial } from '../src/map/RoadMarkingMaterial';
+import { applySeeThroughToGroup, createSeeThroughUniforms } from '../src/map/SeeThroughShader';
 import { buildPreviewSceneDescriptor } from '../src/map/V3RuntimeBridge';
 import {
   addElevatedShadows,
@@ -473,6 +474,21 @@ describe('道路の層', () => {
     expect(caps.length).toBeGreaterThan(0);
     const capColor = ((caps[0] as THREE.Mesh).material as THREE.MeshLambertMaterial).color.getHex();
     expect(capColor).toBe(0x9aa3ad);
+  });
+
+  it('坂道の地面が消えないよう、地上と高架の車道・歩道でマテリアルを分ける', () => {
+    const desc = buildPreviewSceneDescriptor(viaductProject());
+    const world = new THREE.Group();
+    addRoadLayers(world, desc, new Map(), {}, (x) => (x < 200 ? 0 : 100));
+    applySeeThroughToGroup(world, createSeeThroughUniforms());
+    const surfaces = collect(world, (o) => o.name === 'roadSurface' || o.name === 'sidewalkSurface');
+    const grounds = surfaces.filter((o) => o.userData.noSeeThrough);
+    expect(grounds.length).toBeGreaterThan(0);
+    expect(grounds.length).toBeLessThan(surfaces.length);
+    for (const o of surfaces) {
+      const key = ((o as THREE.Mesh).material as THREE.Material).customProgramCacheKey();
+      expect(key.includes('see-through'), o.name).toBe(!o.userData.noSeeThrough);
+    }
   });
 
   it('地面関数が無ければ車道・歩道を分けずに名前だけ付ける。線路・枕木・橋脚の頂部も色で描く', () => {
