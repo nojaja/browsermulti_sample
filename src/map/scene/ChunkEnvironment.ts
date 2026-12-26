@@ -5,7 +5,11 @@ import * as THREE from 'three';
 import { planBuildingSignage } from '../../domain/placement/buildingSignage';
 import { type ForestCrown, splitForestRim } from '../../domain/placement/forestCanopy';
 import { latticeTowerShadowCasters } from '../../domain/placement/latticeTower';
-import type { LatticeTowerDescriptor } from '../../domain/placement/proceduralStructures';
+import type {
+  BrickCurbDescriptor,
+  GroundEdgePadDescriptor,
+  LatticeTowerDescriptor,
+} from '../../domain/placement/proceduralStructures';
 import { type ShadowCaster, type ShadowField, buildingShadowCasters } from '../../domain/placement/projectedShadow';
 import type { RooftopShadow } from '../../domain/placement/rooftopMesh';
 import {
@@ -33,6 +37,7 @@ import { buildBusStopPolesGroup, busStopShadowCasters } from '../BusStopMesh';
 import { compactStaticGeometry } from '../CompactGeometry';
 import { buildGiantVisionGlowMesh, buildGiantVisionMesh } from '../GiantVisionMesh';
 import { buildGlassGlareMesh } from '../GlassGlareMesh';
+import { buildBrickCurbMesh, buildGroundEdgeMesh } from '../GroundEdgeMesh';
 import { buildLatticeTowerHullMesh, buildLatticeTowerMesh } from '../LatticeTowerMesh';
 import { buildParkingLotsMesh } from '../ParkingLotMesh';
 import { buildParkTreeMesh } from '../ParkTreeMesh';
@@ -86,6 +91,9 @@ interface ChunkEnvBucket {
   plazaPads: PreviewSceneDescriptor['proceduralEnv']['plazaPads'];
   waterShoreCurves: PreviewSceneDescriptor['proceduralEnv']['waterShoreCurves'];
   dualWaterCells: PreviewSceneDescriptor['proceduralEnv']['dualWaterCells'];
+  /** 種別が混ざるセルの地面と、岸のレンガの縁（env_water_grass_and_emergency_vfx_spec §3.5・§3.6） */
+  groundEdgePads: GroundEdgePadDescriptor[];
+  brickCurbs: BrickCurbDescriptor[];
   /** 河川エッジの水面の帯（river_and_bridge §4） */
   riverStrips: PreviewSceneDescriptor['proceduralEnv']['riverStrips'];
   grassClumps: PreviewSceneDescriptor['proceduralEnv']['grassClumps'];
@@ -145,6 +153,8 @@ function getOrCreateChunkBucket(buckets: Map<string, ChunkEnvBucket>, cx: number
       plazaPads: [],
       waterShoreCurves: [],
       dualWaterCells: [],
+      groundEdgePads: [],
+      brickCurbs: [],
       riverStrips: [],
       grassClumps: [],
       parkTrees: [],
@@ -193,6 +203,7 @@ export function splitEnvByChunk(
     getOrCreateChunkBucket(buckets, toChunkIdx(s.x0), toChunkIdx(s.y0)).waterShoreCurves.push(s);
   for (const d of env.dualWaterCells)
     getOrCreateChunkBucket(buckets, toChunkIdx(d.cx), toChunkIdx(d.cy)).dualWaterCells.push(d);
+  splitGroundEdgesByChunk(buckets, env);
   for (const r of env.riverStrips ?? []) {
     const [[x0, y0], [x1, y1]] = r.center;
     getOrCreateChunkBucket(buckets, toChunkIdx((x0 + x1) / 2), toChunkIdx((y0 + y1) / 2)).riverStrips.push(r);
@@ -207,6 +218,21 @@ export function splitEnvByChunk(
   splitStationsByChunk(buckets, env.stations);
   splitDressingByChunk(buckets, dressing, tactile, streetLights, busStops, streetTrees);
   return buckets;
+}
+
+/**
+ * 境界の地面と岸のレンガの縁をチャンクのバケットへ振り分ける
+ * @param buckets チャンクバケット辞書
+ * @param env 環境記述子
+ */
+function splitGroundEdgesByChunk(
+  buckets: Map<string, ChunkEnvBucket>,
+  env: PreviewSceneDescriptor['proceduralEnv'],
+): void {
+  for (const p of env.groundEdgePads ?? [])
+    getOrCreateChunkBucket(buckets, toChunkIdx(p.x), toChunkIdx(p.y)).groundEdgePads.push(p);
+  for (const c of env.brickCurbs ?? [])
+    getOrCreateChunkBucket(buckets, toChunkIdx(c.cx), toChunkIdx(c.cy)).brickCurbs.push(c);
 }
 
 /**
@@ -411,14 +437,15 @@ export function buildChunkEnvGroup(
     markGround(buildWaterShoreCurvesMesh(bucket.waterShoreCurves)),
   ];
   // 水面は四角い水域パッドではなく Dual-Grid の表示格子セルで描く（env_water_grass_and_emergency_vfx_spec §3・§4）
-  const water = buildDualGridWaterMeshes(bucket.dualWaterCells, meta, tex, windUniform);
+  const water = buildDualGridWaterMeshes(bucket.dualWaterCells, windUniform);
   const river = buildRiverWaterMeshes(bucket.riverStrips, windUniform);
   candidates.push(
     markGround(river.bedMesh),
     markGround(river.waterMesh),
     markGround(water.bedMesh),
     markGround(water.waterMesh),
-    markSeeThroughKind(water.wallMesh, 'ground'),
+    markGround(buildGroundEdgeMesh(bucket.groundEdgePads, plazaTex, assets.surface)),
+    markSeeThroughKind(buildBrickCurbMesh(bucket.brickCurbs), 'ground'),
     markSeeThroughKind(buildRetainingWallsMesh(bucket.retainingWalls, meta, tex), 'ground'),
   );
   candidates.push(...buildChunkShadowMeshes(bucket, assets, roofs));

@@ -5,6 +5,7 @@ import type { GridCell } from '../../math/gridClusters';
 import type { StationStructure } from '../../rail/stationStructure';
 import type { RetainingWallDescriptor, Streetscape } from '../../schema/mapSchema';
 import type { RiverStrip } from '../../water/riverSurface';
+import type { GroundCell } from '../dualGridGround';
 import type { ForestCrown } from '../forestCanopy';
 import type { ParkingLotDescriptor } from '../parkingLots';
 import type { ParkTreePlacement } from '../parkTrees';
@@ -128,6 +129,33 @@ export interface ParkPadDescriptor {
   zSE?: number;
 }
 
+/** 地表の種別が混ざるセルの地面（形と塗り分けは描画時に決める。env_water_grass_and_emergency_vfx_spec §3.5） */
+export interface GroundEdgePadDescriptor extends Omit<ParkPadDescriptor, 'colorHex'>, GroundCell {
+  parkColorHex: number;
+  plazaColorHex: number;
+}
+
+/** 岸のレンガの縁の 1 区間（同 §3.6） */
+export interface BrickCurbDescriptor {
+  /** セルの中心 */
+  cx: number;
+  cy: number;
+  /** 岸線の両端 */
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** 両端での、水の側を向く単位ベクトル */
+  n0: [number, number];
+  n1: [number, number];
+  /** 両端の地形の高さ */
+  z0: number;
+  z1: number;
+  /** 両端の、レンガの個数で数えた位置 */
+  u0: number;
+  u1: number;
+}
+
 /** 水域と緑地をカーブでなだらかに接続する岸辺スロープ記述子 */
 export interface WaterShoreCurveDescriptor {
   x0: number;
@@ -166,6 +194,10 @@ export interface ProceduralEnvironmentResult {
   waterPads: ParkPadDescriptor[];
   waterShoreCurves: WaterShoreCurveDescriptor[];
   dualWaterCells: DualWaterCellDescriptor[];
+  /** 種別が混ざるセルの地面 */
+  groundEdgePads?: GroundEdgePadDescriptor[];
+  /** 広場に面する岸のレンガの縁 */
+  brickCurbs?: BrickCurbDescriptor[];
   /** 河川エッジの水面の帯（river_and_bridge §4） */
   riverStrips: RiverStrip[];
   grassClumps: GrassClumpPlacement[];

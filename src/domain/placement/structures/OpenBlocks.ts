@@ -27,7 +27,7 @@ import {
 const PARK_TREE_ROAD_MARGIN = 1.5;
 
 /** 森の地面の色（樹冠の下の日陰） */
-const FOREST_FLOOR = 0x1f2a12;
+export const FOREST_FLOOR = 0x1f2a12;
 
 /** 公園の 1 ブロックに植える草の株数の候補 */
 const PARK_GRASS_COUNTS = [18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30] as const;

@@ -185,10 +185,10 @@ describe('密度 1 の区画', () => {
 
   it('残りの敷地は広場になり、ほかの建物は建たない', () => {
     const project = projectWith([office(20, 20, 120, 120, { mergeDensity: 1, rotationDeg: 45 })]);
-    const { buildings, plazaPads } = buildProceduralEnvironment(project);
+    const { buildings, plazaPads, groundEdgePads = [] } = buildProceduralEnvironment(project);
     const inside = buildings.filter((b) => b.x > 20 && b.x < 120 && b.y > 20 && b.y < 120);
     expect(inside).toHaveLength(1);
-    const paved = plazaPads.filter((p) => p.x > 20 && p.x < 120 && p.y > 20 && p.y < 120);
+    const paved = [...plazaPads, ...groundEdgePads].filter((p) => p.x > 20 && p.x < 120 && p.y > 20 && p.y < 120);
     expect(paved.reduce((sum, p) => sum + p.w * p.d, 0)).toBeCloseTo(10_000);
   });
 

@@ -1,6 +1,7 @@
 import { type Bounds, boundsOverlap, pointsBounds } from '../math/bounds';
 import { cellSpan } from '../math/cellGrid';
 import { getProjectTerrainSurface } from '../road/roadCorridor';
+import { getCachedRoadLayout, type RoadLayout } from '../road/roadLayout';
 import {
   CHUNK_METERS,
   type MapNode,
@@ -25,6 +26,7 @@ import { buildGroundCarriagewayMask, overlapsCarriageway } from './structures/Ca
 import { type ChunkRoadBlocks, getChunkRoadBlocks } from './structures/ChunkRoadBlocks';
 import { getChunkSteepSlopes } from './structures/ChunkSlopes';
 import { buildingClearanceOf } from './structures/driveInFacilities';
+import { smoothGroundEdges } from './structures/GroundEdges';
 import { placeLandmarks, planLandmarks } from './structures/LandmarkSites';
 import { markSpanOccupied, placeParkBlock, placePlazaSpan, placeWaterBlock } from './structures/OpenBlocks';
 import { collectRetainingWalls } from './structures/RetainingWalls';
@@ -44,11 +46,13 @@ import type {
 import { collectDualWaterCells } from './structures/WaterCells';
 
 export {
+  type BrickCurbDescriptor,
   type BuildingCollisionPart,
   type BuildingKind,
   type DualWaterCellDescriptor,
   type FootprintShape,
   type GrassClumpPlacement,
+  type GroundEdgePadDescriptor,
   type LatticeTowerDescriptor,
   type ParkPadDescriptor,
   type ProceduralBuildingDescriptor,
@@ -108,6 +112,8 @@ function createAccumulator(
     waterPads: [],
     waterShoreCurves: [],
     dualWaterCells: [],
+    groundEdgePads: [],
+    brickCurbs: [],
     riverStrips: [],
     grassClumps: [],
     parkTrees: [],
@@ -442,19 +448,23 @@ function placeSingleBlock(
 
 /**
  * チャンクの地表種別をマップ全体の格子へ書き写す
- * @param ctx チャンクグリッド文脈
+ * @param kinds チャンクの地表種別（行優先）
  * @param cx チャンク X
  * @param cy チャンク Y
- * @param out 出力先アキュムレータ
+ * @param grid マップ全体の格子（無ければ何もしない）
  */
-function copyChunkSurfaceKinds(ctx: ChunkGridContext, cx: number, cy: number, out: EnvOutputAccumulator): void {
-  const grid = out.surfaceGrid;
+function copyChunkSurfaceKinds(
+  kinds: readonly SurfaceKind[],
+  cx: number,
+  cy: number,
+  grid: SurfaceKind[][] | null,
+): void {
   if (!grid) return;
   const N = PLACEMENT_BLOCKS_PER_CHUNK;
   for (let by = 0; by < N; by++) {
     const rowOff = by * N;
     const dstRow = grid[cy * N + by];
-    for (let bx = 0; bx < N; bx++) dstRow[cx * N + bx] = ctx.surfaceKinds[rowOff + bx];
+    for (let bx = 0; bx < N; bx++) dstRow[cx * N + bx] = kinds[rowOff + bx];
   }
 }
 
@@ -466,6 +476,7 @@ function copyChunkSurfaceKinds(ctx: ChunkGridContext, cx: number, cy: number, ou
  * @param cx チャンク X
  * @param cy チャンク Y
  * @param out 出力先アキュムレータ
+ * @returns チャンクの地表種別（行優先）
  */
 function populateChunk(
   project: MapProject,
@@ -474,7 +485,7 @@ function populateChunk(
   cx: number,
   cy: number,
   out: EnvOutputAccumulator,
-): void {
+): readonly SurfaceKind[] {
   const N = PLACEMENT_BLOCKS_PER_CHUNK;
   const ctx = buildChunkGridContext(project, surface, nodeMap, cx, cy, out.roadSegments);
   const firstBuilding = out.buildings.length;
@@ -487,7 +498,83 @@ function populateChunk(
     }
   }
   if (out.includeVisualDetails) markBlindSides(out.buildings.slice(firstBuilding));
-  copyChunkSurfaceKinds(ctx, cx, cy, out);
+  copyChunkSurfaceKinds(ctx.surfaceKinds, cx, cy, out.surfaceGrid);
+  return ctx.surfaceKinds;
+}
+
+/** チャンクの地表種別と、求めたときの入力 */
+interface ChunkKindsEntry {
+  inputs: readonly unknown[];
+  kinds: Map<string, readonly SurfaceKind[]>;
+}
+
+/** 道路形状ごとの地表種別（区画・地形などが変わったら求め直す） */
+const chunkKindsCache = new WeakMap<RoadLayout, ChunkKindsEntry>();
+
+/**
+ * 作るチャンクの番号
+ * @param project マッププロジェクト
+ * @param filter 作るチャンク（省略時は全部）
+ * @returns 番号（行優先）
+ */
+function targetChunks(project: MapProject, filter?: ReadonlySet<string>): Array<[number, number]> {
+  const { chunksX, chunksY } = project.spec;
+  return Array.from({ length: chunksX * chunksY }, (_, i): [number, number] => [
+    i % chunksX,
+    Math.floor(i / chunksX),
+  ]).filter((chunk) => !filter || filter.has(chunk.join()));
+}
+
+/**
+ * 処理名: 周りのチャンクの地表種別の補充
+ *
+ * 処理概要:
+ * 作るチャンクの周り 8 チャンクの地表種別を求め、マップ全体の格子へ書き足す
+ *
+ * 実装理由:
+ * 一部のチャンクだけを作るときも、チャンクの境で水際や公園の縁の形を隣と一致させるため
+ * @param project マッププロジェクト
+ * @param surface 地形表面
+ * @param nodeMap ノード辞書
+ * @param chunks 作ったチャンク
+ * @param out 生成中の出力先（駅・目印の建物の計画と、書き足す格子）
+ */
+function fillNeighborKinds(
+  project: MapProject,
+  surface: TerrainSurface | undefined,
+  nodeMap: Map<string, MapNode>,
+  chunks: ReadonlyArray<readonly [number, number]>,
+  out: EnvOutputAccumulator,
+): void {
+  const { spec, terrainCells, tileRoles, zoningAreas, objects } = project;
+  const inputs = [spec, terrainCells, tileRoles, zoningAreas, objects];
+  const layout = getCachedRoadLayout(project.nodes, project.edges);
+  let entry = chunkKindsCache.get(layout);
+  if (!entry || entry.inputs.some((input, i) => input !== inputs[i])) {
+    entry = { inputs, kinds: new Map() };
+    chunkKindsCache.set(layout, entry);
+  }
+  const done = new Set(chunks.map((chunk) => chunk.join()));
+  const around = new Set(
+    chunks.flatMap(([cx, cy]) => [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => `${cx + dx},${cy + dy}`))),
+  );
+  const { stationPlan, landmarkPlan, roadSegments } = out;
+  for (const [cx, cy] of targetChunks(project, around)) {
+    const key = `${cx},${cy}`;
+    if (done.has(key)) continue;
+    let kinds = entry.kinds.get(key);
+    if (!kinds) {
+      const scratch = createAccumulator({
+        includeVisualDetails: false,
+        skipBuildings: true,
+        roadSegments,
+        surfaceGrid: null,
+      });
+      kinds = populateChunk(project, surface, nodeMap, cx, cy, Object.assign(scratch, { stationPlan, landmarkPlan }));
+      entry.kinds.set(key, kinds);
+    }
+    copyChunkSurfaceKinds(kinds, cx, cy, out.surfaceGrid);
+  }
 }
 
 /**
@@ -523,6 +610,46 @@ function attachStations(
   if (out.includeVisualDetails && out.stationPlan) out.stations = out.stationPlan.structure;
 }
 
+/** 地表の仕上げの条件 */
+interface GroundFinish {
+  /** 作るチャンク（省略時は全部） */
+  filter?: ReadonlySet<string>;
+  /** 水面セルが渡されておらず、ここで求めるか */
+  needsWater: boolean;
+  /** 全域の水面セルを求めないか */
+  skipGlobal: boolean;
+}
+
+/**
+ * 全チャンクの種別が決まった後に、水面セルを求め、種別の境界をなだらかにする
+ * @param project マッププロジェクト
+ * @param surface 地形表面
+ * @param nodeMap ノード辞書
+ * @param finish 仕上げの条件
+ * @param out 出力先（格子が無ければ何もしない）
+ */
+function finishGround(
+  project: MapProject,
+  surface: TerrainSurface | undefined,
+  nodeMap: Map<string, MapNode>,
+  finish: GroundFinish,
+  out: EnvOutputAccumulator,
+): void {
+  const { surfaceGrid } = out;
+  if (!surfaceGrid) return;
+  const { filter, needsWater, skipGlobal } = finish;
+  const chunks = targetChunks(project, filter);
+  if (filter) fillNeighborKinds(project, surface, nodeMap, chunks, out);
+  if (needsWater && (filter || !skipGlobal)) {
+    const cells = collectDualWaterCells(project, surface, surfaceGrid);
+    // 一部のチャンクだけを作るときは、その分だけを残す
+    out.dualWaterCells = filter
+      ? cells.filter((c) => filter.has(`${Math.floor(c.cx / CHUNK_METERS)},${Math.floor(c.cy / CHUNK_METERS)}`))
+      : cells;
+  }
+  smoothGroundEdges(project, surface, surfaceGrid, chunks, out);
+}
+
 /**
  * チャンク単位の環境生成を進める。中断や実行間隔は呼び出し元が管理する。
  * @param project マッププロジェクト
@@ -543,7 +670,7 @@ export function* generateProceduralEnvironment(
   const out = createAccumulator({
     includeVisualDetails,
     roadSegments: collectRoadSegments(project),
-    surfaceGrid: includeVisualDetails && !water ? createEmptySurfaceGrid(project) : null,
+    surfaceGrid: includeVisualDetails ? createEmptySurfaceGrid(project) : null,
   });
   if (water) out.dualWaterCells = water.slice();
   out.carriagewayMask = options?.cachedCarriagewayMask;
@@ -557,9 +684,7 @@ export function* generateProceduralEnvironment(
   }
 
   yield* populateAllChunks(project, surface, nodeMap, out, options?.chunkKeysFilter);
-  if (!water && !skipGlobal) {
-    out.dualWaterCells = collectDualWaterCells(project, surface, out.surfaceGrid);
-  }
+  finishGround(project, surface, nodeMap, { filter: options?.chunkKeysFilter, needsWater: !water, skipGlobal }, out);
   // 判定用の全体格子は結果に含めない
   out.surfaceGrid = null;
   delete out.stationPlan;

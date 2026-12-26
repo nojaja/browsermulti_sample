@@ -54,7 +54,11 @@ describe('森にするタイル（visual_update_daytime_tokyo_spec §7.2.2）', 
     expect(plain.forestCrowns).toBeUndefined();
     expect(plain.grassClumps.length).toBeGreaterThan(0);
     const forest = buildProceduralEnvironment(parkMap(block, true));
-    expect(forest.forestCrowns).toHaveLength(9 * 4);
+    // 縁は広場へなだらかに丸まるので、縁の木は減るが、中央の 1 タイルの 4 本は必ず残る
+    const crowns = forest.forestCrowns ?? [];
+    expect(crowns.length).toBeGreaterThan(9 * 2);
+    expect(crowns.length).toBeLessThan(9 * 4);
+    expect(crowns.filter((c) => Math.floor(c.x / 10) === 5 && Math.floor(c.y / 10) === 5)).toHaveLength(4);
     // 並んでいない 2 タイルには、これまでどおり草が生える
     expect(forest.grassClumps.length).toBeLessThan(plain.grassClumps.length);
     expect(forest.grassClumps.every((g) => g.x >= 100)).toBe(true);

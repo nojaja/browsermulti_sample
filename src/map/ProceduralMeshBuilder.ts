@@ -61,7 +61,7 @@ export interface GrassSliceOptions {
   shadowField?: ShadowField;
 }
 
-type Vec3 = [number, number, number];
+export type Vec3 = [number, number, number];
 export type Vec2 = [number, number];
 type Rgb = [number, number, number];
 
@@ -174,7 +174,7 @@ class GeometryBufferBuilder {
  * @param mul 明度乗数
  * @returns RGB 配列
  */
-function hexToRgb(hex: number, mul = 1.0): Rgb {
+export function hexToRgb(hex: number, mul = 1.0): Rgb {
   const c = new THREE.Color(hex);
   return [Math.min(1, c.r * mul), Math.min(1, c.g * mul), Math.min(1, c.b * mul)];
 }
@@ -907,7 +907,7 @@ export function buildProceduralRoofsMesh(
  * @param uvRepeatMeters UV 1枚あたりのメートル数（0 以下なら [0, 0]）
  * @returns UV 座標
  */
-function resolvePadUv(x: number, y: number, uvRepeatMeters: number): Vec2 {
+export function resolvePadUv(x: number, y: number, uvRepeatMeters: number): Vec2 {
   return uvRepeatMeters > 0 ? [x / uvRepeatMeters, y / uvRepeatMeters] : [0, 0];
 }
 
@@ -998,8 +998,11 @@ function buildPadsMesh(
   return new THREE.Mesh(geo, makeTexturedMat(tex, matParams));
 }
 
+/** 広場の舗装の模様 1 枚の長さ [m] */
+export const PLAZA_TEXTURE_METERS = 4;
+
 /** 歩道と同高度（+0.12m）のタイルが歩道と重なった際に Z-fighting を防ぐためのマテリアル設定 */
-const TILE_PAD_MAT_PARAMS: THREE.MeshLambertMaterialParameters = {
+export const TILE_PAD_MAT_PARAMS: THREE.MeshLambertMaterialParameters = {
   polygonOffset: true,
   polygonOffsetFactor: 1,
   polygonOffsetUnits: 1,
@@ -1027,7 +1030,7 @@ export function buildPlazaPadsMesh(
   plazaTex: THREE.Texture | null,
   surface?: TerrainSurface,
 ): THREE.Mesh | null {
-  return buildPadsMesh(plazaPads, plazaTex, 4.0, TILE_PAD_MAT_PARAMS, surface);
+  return buildPadsMesh(plazaPads, plazaTex, PLAZA_TEXTURE_METERS, TILE_PAD_MAT_PARAMS, surface);
 }
 
 /**

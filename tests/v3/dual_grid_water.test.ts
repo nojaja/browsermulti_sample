@@ -239,7 +239,7 @@ describe('水面・岸メッシュ (WaterSurfaceBuilder)', () => {
 
   it('セルごとに四角形 1 枚を作り、セル内座標とマスクを頂点属性で渡す', () => {
     const time = { value: 0 };
-    const { waterMesh, bedMesh, wallMesh } = buildDualGridWaterMeshes(cells, null, null, time);
+    const { waterMesh, bedMesh } = buildDualGridWaterMeshes(cells, time);
     expect(waterMesh).toBeInstanceOf(THREE.Mesh);
     expect(bedMesh).toBeInstanceOf(THREE.Mesh);
     const geo = waterMesh!.geometry;
@@ -251,15 +251,13 @@ describe('水面・岸メッシュ (WaterSurfaceBuilder)', () => {
     const wy = geo.getAttribute('position').getY(0);
     const by = bedMesh!.geometry.getAttribute('position').getY(0);
     expect(wy).toBeGreaterThan(by);
-    // 擁壁は広場側の境界セル (マスク 3) にだけ立つ
-    expect(wallMesh).toBeInstanceOf(THREE.Mesh);
     const mat = waterMesh!.material as THREE.Material;
     expect(mat.transparent).toBe(true);
   });
 
   it('水面シェーダに Dual-Grid 距離・うねり・泡・きらめきを注入し、時間 uniform を共有する', () => {
     const time = { value: 0 };
-    const { waterMesh } = buildDualGridWaterMeshes(cells, null, null, time);
+    const { waterMesh } = buildDualGridWaterMeshes(cells, time);
     const shader = {
       uniforms: {} as Record<string, unknown>,
       vertexShader: '#include <common>\n#include <begin_vertex>\n#include <project_vertex>',

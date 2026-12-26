@@ -236,17 +236,18 @@ describe('プロシージャル構造物・環境生成 (proceduralStructures)',
   });
 
   it('緑地の草が長さバリエーション付きで歩道に発生せず、急斜面は緑地になる', () => {
-    // 1ブロックだけの公園で草密度 (18〜30個。collision_dent_shadow_and_vehicle_tuning_spec §4) と scale バリエーションを確認
+    // 周りも公園のブロック 1 つで草密度 (18〜30個。collision_dent_shadow_and_vehicle_tuning_spec §4) と scale バリエーションを確認
     const singleParkRoles: Record<string, string> = {};
     for (let by = 0; by < 20; by++) {
       for (let bx = 0; bx < 20; bx++) {
-        singleParkRoles[`${bx},${by}`] = bx === 0 && by === 0 ? 'park' : 'plaza';
+        singleParkRoles[`${bx},${by}`] = bx <= 1 && by <= 1 ? 'park' : 'plaza';
       }
     }
     const parkOnly = makeBaseProject({ nodes: [], edges: [], tileRoles: singleParkRoles });
     const parkRes = buildProceduralEnvironment(parkOnly);
-    expect(parkRes.grassClumps.length).toBeGreaterThanOrEqual(18);
-    expect(parkRes.grassClumps.length).toBeLessThanOrEqual(30);
+    const inBlock = parkRes.grassClumps.filter((g) => g.x < 10 && g.y < 10);
+    expect(inBlock.length).toBeGreaterThanOrEqual(18);
+    expect(inBlock.length).toBeLessThanOrEqual(30);
     const scales = parkRes.grassClumps.map((g) => g.scale);
     expect(Math.min(...scales)).toBeGreaterThanOrEqual(0.8);
     expect(Math.max(...scales)).toBeLessThanOrEqual(1.6);
@@ -278,7 +279,7 @@ describe('プロシージャル構造物・環境生成 (proceduralStructures)',
     expect(steepRes.parkPads.length).toBeGreaterThan(200);
   });
 
-  it('Dual-Grid により水域は緑地とカーブで、広場とは擁壁で角まで連続接続する', () => {
+  it('Dual-Grid により水域は緑地とも広場とも角まで連続接続する', () => {
     const tileRoles: Record<string, string> = {};
     for (let by = 0; by < 20; by++) {
       for (let bx = 0; bx < 20; bx++) {
@@ -366,8 +367,9 @@ describe('プロシージャル構造物・環境生成 (proceduralStructures)',
     const tileRoles: Record<string, string> = { '2,2': 'park', '3,2': 'plaza' };
     const proj = makeBaseProject({ nodes: [], edges: [], terrainCells: slopeCells, tileRoles });
     const res = buildProceduralEnvironment(proj);
-    const subPark = res.parkPads.filter((p) => p.x >= 20 && p.x <= 30 && p.y >= 20 && p.y <= 30);
-    const subPlaza = res.plazaPads.filter((p) => p.x >= 30 && p.x <= 40 && p.y >= 20 && p.y <= 30);
+    const edges = res.groundEdgePads!;
+    const subPark = [...res.parkPads, ...edges].filter((p) => p.x >= 20 && p.x <= 30 && p.y >= 20 && p.y <= 30);
+    const subPlaza = [...res.plazaPads, ...edges].filter((p) => p.x >= 30 && p.x <= 40 && p.y >= 20 && p.y <= 30);
     expect(subPark.length).toBeGreaterThanOrEqual(16);
     expect(subPlaza.length).toBeGreaterThanOrEqual(16);
   });
