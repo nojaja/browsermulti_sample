@@ -8,6 +8,7 @@ import { resolveRoadLayout } from '../src/domain/road/roadLayout';
 import { buildRoadNetworkGeometry } from '../src/domain/road/roadNetwork';
 import type { MapEdge, MapNode } from '../src/domain/schema/mapSchema';
 import type { TerrainSurface } from '../src/domain/terrain/terrainSurface';
+import { flatMeshPart } from './helpers/meshTerrain';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 
 /**
@@ -16,7 +17,7 @@ import { gedge, gnode } from './helpers/roadGraphWorld';
  * @returns 地形表面
  */
 const surfaceOf = (height: (x: number, y: number) => number): TerrainSurface =>
-  ({ heightAt: height, meshHeightAt: height, cliffRamps: [] }) as unknown as TerrainSurface;
+  ({ heightAt: height, meshHeightAt: height, cliffRamps: [], ...flatMeshPart(-99) }) as unknown as TerrainSurface;
 
 /**
  * 幅 80m の谷と尾根が並び、とがった峰もある地形

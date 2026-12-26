@@ -17,6 +17,7 @@ import { insetPolygonRingUniform, outwardEdgeNormal } from '../domain/placement/
 import { drapeTriangle } from '../domain/terrain/terrainDrape';
 import type { TerrainSurface } from '../domain/terrain/terrainSurface';
 import { facadeStyle, type FacadeStyle, facadeTint, patternStyle, shapeFacadeRing, wallStyle } from './Facade';
+import { applyWallTileRepeat } from './RetainingWallShader';
 import { applyRoadDetail } from './RoadDetailShader';
 import { applyRoofDetails, setRoofDetails } from './RoofDetailShader';
 import { planWallRelief } from './WallPanels';
@@ -64,6 +65,9 @@ export interface GrassSliceOptions {
 export type Vec3 = [number, number, number];
 export type Vec2 = [number, number];
 type Rgb = [number, number, number];
+
+/** 擁壁のブロックの絵柄 1 枚（横 2 個 × 縦 4 段）の大きさ [m]。1 個は幅 2m・高さ 1m */
+const WALL_TILE_METERS = 4;
 
 const DEFAULT_UV: FaceUvRect = { u0: 0, v0: 0, u1: 1, v1: 1 };
 
@@ -1049,12 +1053,38 @@ export function buildWaterPadsMesh(waterPads: ParkPadDescriptor[]): THREE.Mesh |
 }
 
 /**
+ * 擁壁の面を、ブロックの絵柄の枚数で数えた UV で追加する（高さが違ってもブロックの大きさは変わらない）
+ * @param builder ジオメトリビルダー
+ * @param corners 左下・右下・右上・左上
+ * @param us 始点側と終点側の、壁に沿った距離 [m]
+ * @param slant 高さ 1m あたりの、面に沿った長さ（垂直な壁は 1）
+ * @param rgb 頂点カラー
+ */
+function pushBlockQuad(
+  builder: GeometryBufferBuilder,
+  corners: [Vec3, Vec3, Vec3, Vec3],
+  us: Vec2,
+  slant: number,
+  rgb: Rgb,
+): void {
+  const [bl, br, tr, tl] = corners;
+  const base = bl[1];
+  const [uvBl, uvBr, uvTr, uvTl] = corners.map((p, i): Vec2 => {
+    const along = i === 1 || i === 2 ? us[1] : us[0];
+    // 段は標高にそろえ、隣の区間と水平につなげる
+    return [along / WALL_TILE_METERS, (base + (p[1] - base) * slant) / WALL_TILE_METERS];
+  });
+  builder.pushTri(bl, br, tr, uvBl, uvBr, uvTr, rgb);
+  builder.pushTri(bl, tr, tl, uvBl, uvTr, uvTl, rgb);
+}
+
+/**
  * 1 本の擁壁セグメントをビルダーへ追加する
  * @param builder ジオメトリビルダー
  * @param w 擁壁記述子
- * @param wallUv 壁 UV
+ * @param us 始点側と終点側の、壁に沿った距離 [m]
  */
-function emitSingleRetainingWall(builder: GeometryBufferBuilder, w: RetainingWallDescriptor, wallUv: FaceUvRect): void {
+function emitSingleRetainingWall(builder: GeometryBufferBuilder, w: RetainingWallDescriptor, us: Vec2): void {
   const wallRgb: Rgb = [0.95, 0.96, 0.98];
   const railRgb: Rgb = [0.75, 0.8, 0.85];
   const zb0 = w.zBottom;
@@ -1065,11 +1095,13 @@ function emitSingleRetainingWall(builder: GeometryBufferBuilder, w: RetainingWal
   const b1: Vec3 = [w.x1 + w.batterX, zb1, w.y1 + w.batterY];
   const t0: Vec3 = [w.x0, zt0, w.y0];
   const t1: Vec3 = [w.x1, zt1, w.y1];
-  builder.pushQuad(b0, b1, t1, t0, wallUv, wallRgb);
+  const height = Math.max(zt0 - zb0, zt1 - zb1);
+  const slant = height > 0 ? Math.hypot(height, w.batterX, w.batterY) / height : 1;
+  pushBlockQuad(builder, [b0, b1, t1, t0], us, slant, wallRgb);
   if (w.noRail) return;
   const r0: Vec3 = [w.x0, zt0 + 0.65, w.y0];
   const r1: Vec3 = [w.x1, zt1 + 0.65, w.y1];
-  builder.pushQuad(t0, t1, r1, r0, wallUv, railRgb);
+  pushBlockQuad(builder, [t0, t1, r1, r0], us, 1, railRgb);
 }
 
 /**
@@ -1085,18 +1117,23 @@ export function buildRetainingWallsMesh(
   atlasTex: THREE.Texture | null,
 ): THREE.Mesh | null {
   const builder = new GeometryBufferBuilder();
-  const wallUv = resolveModuleFaces(meta, 'retaining_wall').front;
-  for (const w of walls) emitSingleRetainingWall(builder, w, wallUv);
+  let along = 0;
+  for (const [i, w] of walls.entries()) {
+    const prev = walls[i - 1];
+    // 前の区間の続きなら、ブロックの横の位置をつなげる。離れた壁は座標から決め、軸に沿う崖がセルをまたいでもそろえる
+    const start = prev?.x1 === w.x0 && prev.y1 === w.y0 ? along : w.x0 + w.y0;
+    along = start + Math.hypot(w.x1 - w.x0, w.y1 - w.y0);
+    emitSingleRetainingWall(builder, w, [start, along]);
+  }
   const geo = builder.build();
   if (!geo) return null;
-  return new THREE.Mesh(
-    geo,
-    makeTexturedMat(atlasTex, {
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    }),
-  );
+  const mat = makeTexturedMat(atlasTex, {
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  if (atlasTex) applyWallTileRepeat(mat, resolveModuleFaces(meta, 'retaining_wall').front);
+  return new THREE.Mesh(geo, mat);
 }
 
 /**

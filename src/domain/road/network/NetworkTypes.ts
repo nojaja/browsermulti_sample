@@ -16,6 +16,9 @@ import type { ViaductBarrierSegment, ViaductDeckOutline, ViaductPillarBox } from
 export interface ProceduralRoadMeshData {
   layer1RoadVertices: Float32Array;
   layer1SidewalkVertices: Float32Array;
+  /** 車道・歩道の三角形ごとに、地上の道路の路面なら 1（急斜面で地形から高く離れても高架とみなさない） */
+  layer1RoadOnGround: Uint8Array;
+  layer1SidewalkOnGround: Uint8Array;
   layer2LineVertices: Float32Array;
   /** 鉄道の枕木メッシュ頂点 */
   railSleeperVertices?: Float32Array;
@@ -121,6 +124,21 @@ export function holdBackwards(center: Vec2[], edge: Vec2[]): Vec2[] {
 /** 三角形頂点を [x, 高さ, y] で積むバッファ */
 export class TriangleSink {
   readonly data: number[] = [];
+  /** 三角形ごとに、地上の道路の路面なら 1（markOnGround を呼んだ所まで） */
+  readonly onGround: number[] = [];
+
+  /**
+   * 前回の呼び出しより後に積んだ三角形が、地上の道路の路面かを記録する
+   * @param isOnGround 三角形の重心 → 地上の道路の路面か
+   */
+  markOnGround(isOnGround: (x: number, y: number) => boolean): void {
+    const { data, onGround } = this;
+    for (let i = onGround.length * 9; i < data.length; i += 9) {
+      const x = (data[i] + data[i + 3] + data[i + 6]) / 3;
+      const y = (data[i + 2] + data[i + 5] + data[i + 8]) / 3;
+      onGround.push(isOnGround(x, y) ? 1 : 0);
+    }
+  }
 
   /**
    * 三角形を 1 枚追加する

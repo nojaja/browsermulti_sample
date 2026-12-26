@@ -25,7 +25,7 @@ const PAD_SURFACE_ELEVATION = 0.12;
  * その上にいるエンティティの接地高さは地形ではなく描画している車道・歩道の上面にする。
  */
 
-/** 地上の路面とみなす地形からの高さの上限 [m]（これより高い高架の床版などは接地面にしない） */
+/** 高架・取付道路・橋の床版のうち、地上の路面とみなす地形からの高さの上限 [m]（これより高い床版は接地面にしない） */
 export const WALK_SURFACE_MAX_LIFT = 5.0;
 
 /** 地形の高さ参照 */
@@ -394,6 +394,7 @@ function writeSegmentsInRect<T extends PlanSegment>(
  * @param pillars 高架橋脚矩形
  * @param padHeightAt 広場・公園タイル等のパッド上面高さ参照関数
  * @param retainingWalls 道路ギャップ擁壁配列
+ * @param onGround layers ごとの、三角形が地上の道路の路面なら 1 の並び（地形からの高さによらず接地面にする）
  * @returns 路面の高さ参照
  */
 export function buildWalkSurfaceIndex(
@@ -403,12 +404,14 @@ export function buildWalkSurfaceIndex(
   pillars: ViaductPillarBox[] = [],
   padHeightAt?: (x: number, y: number) => number | null,
   retainingWalls: RetainingWallDescriptor[] = [],
+  onGround: ReadonlyArray<Uint8Array> = [],
 ): Required<WalkSurfaceIndex> {
   const groundBuilder = new TriangleGridBuilder();
   const elevatedBuilder = new TriangleGridBuilder();
-  for (const v of layers) {
+  for (const [n, v] of layers.entries()) {
     for (let i = 0; i + 9 <= v.length; i += 9) {
-      (isGroundTriangle(v, i, terrain) ? groundBuilder : elevatedBuilder).add(v, i);
+      const isGround = onGround[n]?.[i / 9] === 1 || isGroundTriangle(v, i, terrain);
+      (isGround ? groundBuilder : elevatedBuilder).add(v, i);
     }
   }
   const cells = groundBuilder.build();
@@ -643,9 +646,18 @@ function projectSurfaces(project: WalkProject): CacheEntry {
     road.viaductPillars,
     padHeightAt,
     [...road.retainingWalls, ...(road.riverBankWalls ?? [])],
+    [road.layer1RoadOnGround, road.layer1SidewalkOnGround],
   );
-  const roadOnly = buildWalkSurfaceIndex([road.layer1RoadVertices], terrain);
-  const sidewalk = buildWalkSurfaceIndex([road.layer1SidewalkVertices], terrain);
+  /**
+   * 1 つの層だけの範囲（壁などの当たり判定は持たない）
+   * @param verts 三角形頂点
+   * @param onGround 三角形が地上の道路の路面なら 1 の並び
+   * @returns 路面の高さ参照
+   */
+  const layerIndex = (verts: Float32Array, onGround: Uint8Array): Required<WalkSurfaceIndex> =>
+    buildWalkSurfaceIndex([verts], terrain, [], [], undefined, [], [onGround]);
+  const roadOnly = layerIndex(road.layer1RoadVertices, road.layer1RoadOnGround);
+  const sidewalk = layerIndex(road.layer1SidewalkVertices, road.layer1SidewalkOnGround);
   const surfaces: RoadSurfaceQuery = {
     /**
      * 指定座標が歩道に重ならない車道かどうかを判定する

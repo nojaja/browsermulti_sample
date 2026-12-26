@@ -114,7 +114,7 @@ describe('カーブの防護柵', () => {
      * @returns 頂点数
      */
     const count = (length: number): number =>
-      buildGuardrailMesh([{ x: 0, y: 0, z: 0, angleRad: 0, length }])?.geometry.getAttribute('position').count ?? 0;
+      buildGuardrailMesh([{ x: 0, y: 0, z: 0, angleRad: 0, length, slope: 0 }])?.geometry.getAttribute('position').count ?? 0;
     const perBox = count(4.8) / 7;
     expect(count(2.4)).toBe(perBox * 5);
     expect(count(1.6)).toBe(perBox * 4);

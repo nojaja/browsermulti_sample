@@ -9,14 +9,11 @@ import { ROAD_WIDTH_METERS, SIDEWALK_WIDTH_METERS } from '../profiles';
 import type { LayoutEdge } from '../roadLayout';
 import type { ViaductCrossingRaise } from '../viaductHeight';
 import { computeRampOffsets, edgeSurfaceZ, terrainHeightMax } from './EdgeElevation';
-import { resolveJunctionEndZ } from './JunctionLevel';
 import { type GroundNodeLevel, type TerrainRef, computeRailBallastHalfWidth } from './NetworkTypes';
+import { type SurfaceBand, liftLineOverTerrain } from './TerrainClearance';
 
 /** 地形追従のための細分化間隔（m） */
 const TERRAIN_FOLLOW_STEP = 6;
-
-/** 1 区間の中で地形の凸部を探す刻みの数の上限（細分化した区間は通常 3 刻みで足りる） */
-const CREST_MAX_STEPS = 8;
 
 /** 交差点の水平標高から枝の地形標高へ滑らかに繋ぐ距離（m） */
 const JUNCTION_Z_BLEND_METERS = 16;
@@ -134,6 +131,17 @@ function blendWithJunctionZ(
   return Math.max(baseZ, junctionZ * (1 - s) + baseZ * s);
 }
 
+/**
+ * 交差点の面を道路の下まで延ばした高さ（下り側だけ面に沿わせ、上り側は口元の高さで止めて浮き上がりを防ぐ）
+ * @param level 交差点の路面標高モデル
+ * @param p 中心線上の点
+ * @param mouth 口元
+ * @returns 標高（交差点でなければ undefined）
+ */
+function extendedLevelZ(level: GroundNodeLevel | undefined, p: Vec2, mouth: Vec2): number | undefined {
+  return level && Math.min(level.zAt(p), level.zAt(mouth));
+}
+
 /** 道路の中心から左右の外縁までの距離 [m] */
 interface RoadSpans {
   left: number;
@@ -158,53 +166,30 @@ function edgeSpans(edge: MapEdge): RoadSpans {
 }
 
 /**
- * 区間の中間を凸部まで上げるために、端を上げる量
- * @param diff 凸部に足りない高さ [m]
- * @param ratio 反対の端から凸部までの、区間に対する割合
- * @param alone 反対の端が固定で、この端だけを上げるか（余分に上げる。2 倍まで）
- * @returns 上げる量 [m]
- */
-function crestLift(diff: number, ratio: number, alone: boolean): number {
-  return alone ? diff / Math.max(0.5, ratio) : diff;
-}
-
-/**
- * 単一セグメント pts[i]..pts[i+1] の中間に地形の凸部があれば、固定されていない端の標高を引き上げる
- * @param pts 中心線ポリライン
- * @param zs 中心線標高配列（破壊的に更新）
- * @param i セグメント開始インデックス
- * @param terrain 地形参照
+ * 路面として描く帯（車道と左右の歩道。線路は道床 1 本）
+ * @param edge エッジ
  * @param spans 外縁までの距離
- * @param fixed 始点側・終点側が固定か
+ * @returns 帯
  */
-function liftSegmentTerrainCrests(
-  pts: Vec2[],
-  zs: number[],
-  i: number,
-  terrain: TerrainRef,
-  spans: RoadSpans,
-  fixed: [boolean, boolean],
-): void {
-  const [a, b] = [pts[i], pts[i + 1]];
-  const steps = Math.min(CREST_MAX_STEPS, Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2.0)));
-  for (let k = 1; k < steps; k++) {
-    const t = k / steps;
-    const mid: Vec2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-    const zLine = zs[i] + (zs[i + 1] - zs[i]) * t;
-    const diff = Math.max(0, crossSectionMaxZ(terrain, mid, [a, b], spans, zs[i]) - zLine);
-    if (!fixed[0]) zs[i] += crestLift(diff, 1 - t, fixed[1]);
-    if (!fixed[1]) zs[i + 1] += crestLift(diff, t, fixed[0]);
-  }
+function surfaceBands(edge: MapEdge, spans: RoadSpans): SurfaceBand[] {
+  if (isRailEdge(edge)) return [[-spans.right, spans.left]];
+  const half = ROAD_WIDTH_METERS[edge.roadProfile] * 0.5;
+  return [
+    [-half, half],
+    [half, spans.left],
+    [-spans.right, -half],
+  ];
 }
 
 /**
- * 点 p を通り進行方向に直交する横断面（左外縁〜右外縁）の、最大の地形標高を返す
+ * 点 p を通り進行方向に直交する横断面（左外縁〜右外縁）が地形に潜らない、最も低い中心の標高を返す
  * @param terrain 地形参照
  * @param p 中心点
  * @param along 進行方向の始点と終点
  * @param spans 外縁までの距離
  * @param fallbackZ 地形が無い場合の標高
- * @returns 横断面内の最大地形標高
+ * @param tiltAt 中心の標高に足す、横方向の傾き（省略時は水平）
+ * @returns 中心の標高
  */
 function crossSectionMaxZ(
   terrain: TerrainRef,
@@ -212,14 +197,16 @@ function crossSectionMaxZ(
   along: [Vec2, Vec2],
   spans: RoadSpans,
   fallbackZ: number,
+  tiltAt: (q: Vec2) => number = () => 0,
 ): number {
   const [prev, next] = along;
   const dx = next[0] - prev[0];
   const dy = next[1] - prev[1];
   const len = Math.hypot(dx, dy) || 1;
-  const heights = [0, -spans.right, -spans.right * 0.5, spans.left * 0.5, spans.left].map((off) =>
-    terrainHeightMax(terrain, [p[0] - (dy / len) * off, p[1] + (dx / len) * off], fallbackZ),
-  );
+  const heights = [0, -spans.right, -spans.right * 0.5, spans.left * 0.5, spans.left].map((off) => {
+    const q: Vec2 = [p[0] - (dy / len) * off, p[1] + (dx / len) * off];
+    return terrainHeightMax(terrain, q, fallbackZ) - tiltAt(q);
+  });
   return Math.max(...heights);
 }
 
@@ -275,19 +262,24 @@ function computeEdgeCenterlineZs(
   }
 
   const blendLen = junctionBlendLength(cum);
-  const fromJZ = resolveJunctionEndZ(edge, edge.from, pts[0], terrain, junctionLevelZ);
-  const toJZ = resolveJunctionEndZ(edge, edge.to, pts[last], terrain, junctionLevelZ);
+  const [from, to] = [junctionLevelZ.get(edge.from), junctionLevelZ.get(edge.to)];
+  /**
+   * 交差点の傾いた面に合わせて足す、横方向の傾き（線路は水平）
+   * @param q 位置
+   * @param i 中心線の点の番号
+   * @returns 中心線からの高さの差
+   */
+  const tiltAt = (q: Vec2, i: number): number =>
+    isRailEdge(edge) ? 0 : applyJunctionCrossTilt(0, cum[i], cum, q, pts[i], [from, to]);
   const spans = edgeSpans(edge);
   const zs = pts.map((p, i) => {
     const along: [Vec2, Vec2] = [pts[Math.max(0, i - 1)], pts[Math.min(last, i + 1)]];
-    const z = crossSectionMaxZ(terrain, p, along, spans, nodeZs[i]);
-    return blendWithJunctionZ(blendWithJunctionZ(z, cum[i], blendLen, fromJZ), clippedLen - cum[i], blendLen, toJZ);
+    const z = crossSectionMaxZ(terrain, p, along, spans, nodeZs[i], (q) => tiltAt(q, i));
+    const fromStart = blendWithJunctionZ(z, cum[i], blendLen, extendedLevelZ(from, p, pts[0]));
+    return blendWithJunctionZ(fromStart, clippedLen - cum[i], blendLen, extendedLevelZ(to, p, pts[last]));
   });
-  // 区間の中間に地形の凸部（尾根・崖角）があれば、道路が地形を潜らないよう引き上げる。交差点の口元は動かさない
-  for (let i = 0; i < last; i++) {
-    const fixed: [boolean, boolean] = [i === 0 && fromJZ !== undefined, i + 1 === last && toJZ !== undefined];
-    liftSegmentTerrainCrests(pts, zs, i, terrain, spans, fixed);
-  }
+  // 点と点の間の凸部（尾根・崖角）でも地形に潜らないよう引き上げる。交差点の口元は動かさない
+  liftLineOverTerrain(terrain.surface, { pts, zs, tiltAt, fixed: [!!from, !!to] }, surfaceBands(edge, spans));
   return zs;
 }
 
@@ -340,6 +332,29 @@ export function buildGroundEdgeZAt(
 }
 
 /**
+ * 地上道路の任意の位置の路面標高を返す関数を作る（デカール・路面標示・区画線用）
+ * @param pts 細分化済み中心線
+ * @param cum 累積弧長配列
+ * @param centerZs 中心線各点の標高
+ * @param fromLevel 始点側交差点標高モデル
+ * @param toLevel 終点側交差点標高モデル
+ * @returns 位置 → 標高
+ */
+export function groundSurfaceAt(
+  pts: Vec2[],
+  cum: number[],
+  centerZs: number[],
+  fromLevel: GroundNodeLevel | undefined,
+  toLevel: GroundNodeLevel | undefined,
+): (p: Vec2) => number {
+  return (p) => {
+    const at = closestOnCenterline(pts, p);
+    const dist = valueOnCenterline(cum, at);
+    return applyJunctionCrossTilt(valueOnCenterline(centerZs, at), dist, cum, p, at.point, [fromLevel, toLevel]);
+  };
+}
+
+/**
  * 1本の道路エッジに対する細分化中心線・標高・表面標高関数を構築する
  * @param edge エッジ
  * @param ends 始点・終点ノード
@@ -376,15 +391,5 @@ export function buildEdgeCenterlineEntry(
   const levels: EndLevels = terrain.surface
     ? [junctionLevelZ.get(edge.from), junctionLevelZ.get(edge.to)]
     : [undefined, undefined];
-  /**
-   * 任意の位置の路面標高（デカール・路面標示用）
-   * @param p 位置
-   * @returns 標高
-   */
-  const surfaceAt = (p: Vec2): number => {
-    const at = closestOnCenterline(pts, p);
-    const dist = valueOnCenterline(cum, at);
-    return applyJunctionCrossTilt(valueOnCenterline(centerZs, at), dist, cum, p, at.point, levels);
-  };
-  return { pts, cum, centerZs, surfaceAt };
+  return { pts, cum, centerZs, surfaceAt: groundSurfaceAt(pts, cum, centerZs, ...levels) };
 }

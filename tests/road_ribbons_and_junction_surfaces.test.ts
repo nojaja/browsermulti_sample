@@ -14,6 +14,7 @@ import type { LayoutEdge, LayoutNode } from '../src/domain/road/roadLayout';
 import { buildRoadNetworkGeometry, roadWarningSeverity } from '../src/domain/road/roadNetwork';
 import type { MapEdge } from '../src/domain/schema/mapSchema';
 import type { TerrainSurface } from '../src/domain/terrain/terrainSurface';
+import { flatMeshPart } from './helpers/meshTerrain';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 
 /**
@@ -35,7 +36,12 @@ const seaLevel = (): number => 0;
  * @returns 地形の表面
  */
 function flatSurface(cliffRamps: TerrainSurface['cliffRamps'] = []): TerrainSurface {
-  return { heightAt: seaLevel, meshHeightAt: seaLevel, cliffRamps } as unknown as TerrainSurface;
+  return {
+    heightAt: seaLevel,
+    meshHeightAt: seaLevel,
+    ...flatMeshPart(0),
+    cliffRamps,
+  } as unknown as TerrainSurface;
 }
 
 /**

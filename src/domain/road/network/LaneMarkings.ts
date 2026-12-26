@@ -225,14 +225,14 @@ export function edgeEndContext(
  * 地上の道路エッジに、東京らしい路面標示・色付き層・中央分離帯の植栽を出す（visual_update_daytime_tokyo_spec §4）
  * @param edge エッジ
  * @param pts 細分化済み中心線
- * @param centerZs 中心線各点の標高
+ * @param zAt 位置 → 路面標高
  * @param ends 始点側・終点側の端の情報
  * @param out 出力先
  */
 export function buildEdgeMarkings(
   edge: MapEdge,
   pts: Vec2[],
-  centerZs: number[],
+  zAt: (p: Vec2) => number,
   ends: [EdgeEndContext, EdgeEndContext],
   out: EdgeMarkingMeshes,
 ): void {
@@ -268,7 +268,7 @@ export function buildEdgeMarkings(
     plan.shapes.push(busStopMarkingShape(slot));
     plan.strips.push(...busStopCurbStrips(slot));
   }
-  emitEdgeMarkings(plan, pts, (p) => projectCenterlineZ(pts, centerZs, p), undefined, out);
+  emitEdgeMarkings(plan, pts, zAt, undefined, out);
 }
 
 /**

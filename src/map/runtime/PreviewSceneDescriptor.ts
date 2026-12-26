@@ -25,6 +25,9 @@ export interface PreviewSceneDescriptor {
   terrainVertices: Float32Array[];
   roadVertices: Float32Array;
   sidewalkVertices: Float32Array;
+  /** 車道・歩道の三角形ごとに、地上の道路の路面なら 1（省略時は地面からの高さだけで高架を見分ける） */
+  roadOnGround?: Uint8Array;
+  sidewalkOnGround?: Uint8Array;
   lineVertices: Float32Array;
   decalVertices: Float32Array;
   /** 東京らしい白い路面標示（visual_update_daytime_tokyo_spec §4.2） */
@@ -209,6 +212,8 @@ function collectSceneDescriptor(
     terrainVertices,
     roadVertices: road.layer1RoadVertices,
     sidewalkVertices: road.layer1SidewalkVertices,
+    roadOnGround: road.layer1RoadOnGround,
+    sidewalkOnGround: road.layer1SidewalkOnGround,
     lineVertices: road.layer2LineVertices,
     decalVertices: road.layer3DecalVertices,
     markingVertices: road.layer3MarkingVertices,

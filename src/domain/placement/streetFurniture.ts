@@ -16,11 +16,13 @@ export interface GuardrailPlacement {
   x: number;
   /** 中心 Y [m] */
   y: number;
-  /** 足元の標高 [m] */
+  /** 中心の足元の標高 [m] */
   z: number;
+  /** 長手方向の勾配（角度の向きへ水平に 1m 進むごとの標高差 [m]） */
+  slope: number;
   /** 長手方向の角度 [rad] */
   angleRad: number;
-  /** 長さ [m] */
+  /** 水平に測った長さ [m] */
   length: number;
 }
 
@@ -34,6 +36,8 @@ const GUARDRAIL_OFFSETS = [-8.4, -3.2, 3.2, 8.4] as const;
 const GUARDRAIL_CURB_SHIFT = 0.2;
 /** まっすぐな柵と縁石の線との、許すずれ [m]。これを超えるカーブでは柵を短く分ける */
 const GUARDRAIL_MAX_SAGITTA = 0.05;
+/** 勾配の変わり目で 1 本分を分ける数の上限（1 枚 1.2m = 支柱 1 本分） */
+const GUARDRAIL_MAX_SLOPE_PIECES = 4;
 
 /** 道路の線（交差点を除いた中心線。無ければ街灯の前をまっすぐな道とみなす） */
 export type RoadLineLookup = (edgeId: string) => Vec2[] | undefined;
@@ -99,7 +103,20 @@ function roundLength(length: number): number {
 }
 
 /**
- * 1 本分の範囲に、縁石の線から離れないよう必要な数だけ分けた柵を並べる
+ * 勾配の変わり目（坂の頂上・谷）で、柵が地面から離れないために必要な枚数を求める
+ * @param curb 縁石に沿った線
+ * @param start 街灯から柵の端までの距離 [m]
+ * @param groundAt 地面の高さ取得関数
+ * @returns 枚数（一定の勾配なら 1）
+ */
+function slopePieceCount(curb: CurbLine, start: number, groundAt: (x: number, y: number) => number): number {
+  const [z0, z1, z2, z3, z4] = [0, 0.25, 0.5, 0.75, 1].map((t) => groundAt(...curb(start + GUARDRAIL_LENGTH * t)));
+  const gap = Math.max(...[z1, z2, z3].map((z, i) => Math.abs(z - z0 - ((z4 - z0) * (i + 1)) / 4)));
+  return Math.min(GUARDRAIL_MAX_SLOPE_PIECES, Math.max(1, Math.ceil(gap / GUARDRAIL_MAX_SAGITTA)));
+}
+
+/**
+ * 1 本分の範囲に、縁石の線と地面から離れないよう必要な数だけ分けた柵を、両端を地面に乗せて並べる
  * @param curb 縁石に沿った線
  * @param offset 街灯から中心までの距離 [m]
  * @param groundAt 地面の高さ取得関数
@@ -109,13 +126,23 @@ function railPieces(curb: CurbLine, offset: number, groundAt: (x: number, y: num
   const start = offset - GUARDRAIL_LENGTH * 0.5;
   const [a, m, b] = [start, offset, start + GUARDRAIL_LENGTH].map(curb);
   const sagitta = Math.hypot(m[0] - (a[0] + b[0]) / 2, m[1] - (a[1] + b[1]) / 2);
-  const count = Math.max(1, Math.ceil(Math.sqrt(sagitta / GUARDRAIL_MAX_SAGITTA)));
+  const curveCount = Math.ceil(Math.sqrt(sagitta / GUARDRAIL_MAX_SAGITTA));
+  const count = Math.max(curveCount, slopePieceCount(curb, start, groundAt));
   return Array.from({ length: count }, (_, i) => {
     const p = curb(start + (GUARDRAIL_LENGTH * i) / count);
     const q = curb(start + (GUARDRAIL_LENGTH * (i + 1)) / count);
     const [x, y] = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
     const [dx, dy] = [q[0] - p[0], q[1] - p[1]];
-    return { x, y, z: groundAt(x, y), angleRad: Math.atan2(dy, dx), length: roundLength(Math.hypot(dx, dy)) };
+    const [zp, zq] = [groundAt(...p), groundAt(...q)];
+    const length = Math.hypot(dx, dy);
+    return {
+      x,
+      y,
+      z: (zp + zq) / 2,
+      slope: (zq - zp) / length,
+      angleRad: Math.atan2(dy, dx),
+      length: roundLength(length),
+    };
   });
 }
 

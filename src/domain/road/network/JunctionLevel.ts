@@ -7,6 +7,8 @@ import { ROAD_WIDTH_METERS, SIDEWALK_WIDTH_METERS } from '../profiles';
 import { type LayoutArm, type LayoutNode, STRAIGHT_TOLERANCE, resolveRoadLayout } from '../roadLayout';
 import { isCustomLevelJunction, isElevatedJunction, junctionSurfaceZ, terrainHeightMax } from './EdgeElevation';
 import type { GroundNodeLevel, TerrainRef } from './NetworkTypes';
+import { triangulate } from './PolygonTriangulation';
+import { terrainPointsUnder } from './TerrainClearance';
 
 /** 交差点で水平化からスロープ平面フィットへ切り替える高低差閾値（m） */
 const JUNCTION_SLOPE_FIT_MIN_SPAN = 6.5;
@@ -64,12 +66,65 @@ function collectJunctionTerrainSamples(
 }
 
 /**
+ * 舗装・隅の歩道の下の地形メッシュと、枝の口元の横断面から、面が下回ってはいけない点を集める
+ * @param ln レイアウトノード
+ * @param node ノード
+ * @param terrain 地形参照
+ * @param above これより高い所のある地形だけを調べる（省略時はすべて）
+ * @returns 地形の点
+ */
+function collectFootprintPoints(
+  ln: LayoutNode,
+  node: MapNode,
+  terrain: TerrainRef,
+  above?: number,
+): TerrainSamplePoint[] {
+  const { surface } = terrain;
+  if (!surface) return [];
+  const tris = triangulate(ln.carriageway).map((t) => t.map((i) => ln.carriageway[i]) as [Vec2, Vec2, Vec2]);
+  for (const { inner, outer } of ln.sidewalkCorners) {
+    for (let k = 0; k < inner.length - 1; k++) {
+      tris.push([inner[k], outer[k], inner[k + 1]], [outer[k], outer[k + 1], inner[k + 1]]);
+    }
+  }
+  const mouths = ln.arms.flatMap(({ mouth, angle, halfWidth, sidewalkPlus, sidewalkMinus }) =>
+    [halfWidth + sidewalkPlus, -halfWidth - sidewalkMinus].flatMap((span) =>
+      [0.25, 0.5, 0.75, 1].map((k): TerrainSamplePoint => {
+        const p: Vec2 = [mouth[0] - Math.sin(angle) * span * k, mouth[1] + Math.cos(angle) * span * k];
+        return { x: p[0], y: p[1], z: terrainHeightMax(terrain, p, node.z) };
+      }),
+    ),
+  );
+  return [
+    ...tris.flatMap((t) => terrainPointsUnder(surface, t, above)).map(({ p, z }) => ({ x: p[0], y: p[1], z })),
+    ...mouths,
+  ];
+}
+
+/**
+ * 決まった傾きの平面を、どの点でも地形以上になるまで持ち上げる
+ * @param gx X 方向の勾配
+ * @param gy Y 方向の勾配
+ * @param points 地形の点
+ * @returns 任意座標での標高取得関数
+ */
+function planeOver(gx: number, gy: number, points: ReadonlyArray<TerrainSamplePoint>): (p: Vec2) => number {
+  const z0 = Math.max(...points.map((s) => s.z - gx * s.x - gy * s.y));
+  return (p) => z0 + gx * p[0] + gy * p[1];
+}
+
+/**
  * サンプル点群に最小二乗で合わせた平面を、どの点でも地形以上になるまで持ち上げる
  * @param samples 地形サンプル点群
+ * @param footprint 面が下回ってはいけない点
  * @param fallbackZ 点が一直線に並び、平面が決まらないときの標高
  * @returns 任意座標での標高取得関数
  */
-function fitJunctionPlane(samples: ReadonlyArray<TerrainSamplePoint>, fallbackZ: number): (p: Vec2) => number {
+function fitJunctionPlane(
+  samples: ReadonlyArray<TerrainSamplePoint>,
+  footprint: ReadonlyArray<TerrainSamplePoint>,
+  fallbackZ: number,
+): (p: Vec2) => number {
   /**
    * サンプル点ごとの値の平均
    * @param f 点の値
@@ -87,17 +142,16 @@ function fitJunctionPlane(samples: ReadonlyArray<TerrainSamplePoint>, fallbackZ:
   if (det < 1e-6) return () => fallbackZ;
   const gx = (xz * yy - yz * xy) / det;
   const gy = (yz * xx - xz * xy) / det;
-  const z0 = Math.max(...samples.map((s) => s.z - gx * (s.x - mx) - gy * (s.y - my)));
-  return (p) => z0 + gx * (p[0] - mx) + gy * (p[1] - my);
+  return planeOver(gx, gy, [...samples, ...footprint]);
 }
 
 /**
- * 単一の地上交差点ノードの路面標高モデルを求める（緩斜面は水平、急斜面は最小持ち上げ傾斜平面）
+ * 単一の地上交差点ノードの路面標高モデルを求める（緩斜面は水平、急斜面は最小持ち上げ傾斜平面、単路の横断歩道は道に沿った傾きの平面）
  * @param ln レイアウトノード
  * @param node ノード
  * @param edgeMap エッジ辞書
  * @param terrain 地形参照
- * @returns 路面標高モデル（高架・単路横断歩道は null）
+ * @returns 路面標高モデル（高架・指定高さと、地形の無い単路の横断歩道は null）
  */
 function computeGroundNodeLevel(
   ln: LayoutNode,
@@ -106,14 +160,17 @@ function computeGroundNodeLevel(
   terrain: TerrainRef,
 ): GroundNodeLevel | null {
   if (ln.carriageway.length < 3 || !node) return null;
-  if (isStraightCrossing(ln)) return null;
   const armEdges = ln.arms.map((arm) => edgeMap.get(arm.edgeId)).filter((e): e is MapEdge => !!e);
   if (isElevatedJunction(armEdges) || isCustomLevelJunction(armEdges)) return null;
   const samples = collectJunctionTerrainSamples(ln, node, edgeMap, terrain);
+  if (isStraightCrossing(ln)) {
+    return terrain.surface ? { zAt: straightCrossingPlane(ln, node, terrain) } : null;
+  }
   const zs = samples.map((s) => s.z);
-  const maxZ = Math.max(...zs);
-  const isGentle = maxZ - Math.min(...zs) <= JUNCTION_SLOPE_FIT_MIN_SPAN;
-  return { zAt: isGentle ? () => maxZ : fitJunctionPlane(samples, maxZ) };
+  const isGentle = Math.max(...zs) - Math.min(...zs) <= JUNCTION_SLOPE_FIT_MIN_SPAN;
+  const footprint = collectFootprintPoints(ln, node, terrain, isGentle ? Math.max(...zs) : undefined);
+  const maxZ = Math.max(...zs, ...footprint.map((s) => s.z));
+  return { zAt: isGentle ? () => maxZ : fitJunctionPlane(samples, footprint, maxZ) };
 }
 
 /**
@@ -136,26 +193,6 @@ export function buildGroundNodeLevelMap(
     if (level !== null) levels.set(nodeId, level);
   }
   return levels;
-}
-
-/**
- * 地上エッジ端の交差点接続標高を取得する
- * @param edge エッジ
- * @param nodeId 端ノードID
- * @param endPt 端口元XY座標
- * @param terrain 地形参照
- * @param junctionLevelZ 地上交差点路面標高マップ
- * @returns 接続標高（非地上・未登録なら undefined）
- */
-export function resolveJunctionEndZ(
-  edge: MapEdge,
-  nodeId: string,
-  endPt: Vec2,
-  terrain: TerrainRef,
-  junctionLevelZ: Map<string, GroundNodeLevel>,
-): number | undefined {
-  if (edge.elevationMode !== 'ground' || !terrain.surface) return undefined;
-  return junctionLevelZ.get(nodeId)?.zAt(endPt);
 }
 
 /**
@@ -201,23 +238,37 @@ function straightCrossingZ(ln: LayoutNode, node: MapNode, terrain: TerrainRef, p
 }
 
 /**
- * 交差点ノードの路面標高関数を構築する
+ * 一直線の横断歩道の面（両側の口元を結ぶ傾きで、横断方向は水平）
  * @param ln レイアウトノード
+ * @param node ノード
+ * @param terrain 地形参照
+ * @returns 任意座標での標高取得関数
+ */
+function straightCrossingPlane(ln: LayoutNode, node: MapNode, terrain: TerrainRef): (p: Vec2) => number {
+  const { angle } = ln.arms[0];
+  const [dirX, dirY] = [Math.cos(angle), Math.sin(angle)];
+  const [a, b] = ln.arms.map(({ mouth }) => ({
+    s: (mouth[0] - node.x) * dirX + (mouth[1] - node.y) * dirY,
+    z: straightCrossingZ(ln, node, terrain, mouth),
+  }));
+  const grade = Math.abs(a.s - b.s) > 1e-6 ? (a.z - b.z) / (a.s - b.s) : 0;
+  return planeOver(grade * dirX, grade * dirY, collectFootprintPoints(ln, node, terrain));
+}
+
+/**
+ * 交差点ノードの路面標高関数を構築する
  * @param node ノード
  * @param armEdges 接続エッジ配列
  * @param terrain 地形参照
- * @param level 地上の交差点の路面標高モデル（高架・指定高さ・単路の横断歩道には無い）
+ * @param level 地上の交差点の路面標高モデル（高架・指定高さには無い）
  * @returns 位置 → 路面標高
  */
 export function createJunctionZFn(
-  ln: LayoutNode,
   node: MapNode,
   armEdges: MapEdge[],
   terrain: TerrainRef,
   level: GroundNodeLevel | undefined,
 ): (p: Vec2) => number {
   if (level) return level.zAt;
-  const isFixed = isElevatedJunction(armEdges) || isCustomLevelJunction(armEdges);
-  if (!isFixed && terrain.surface && isStraightCrossing(ln)) return (p) => straightCrossingZ(ln, node, terrain, p);
   return (p) => junctionSurfaceZ(armEdges, terrain, p, node.z);
 }

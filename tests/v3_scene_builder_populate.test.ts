@@ -522,8 +522,15 @@ describe('道路の層', () => {
     const groundWalks = collect(ground, (o) => o.name === 'sidewalkSurface');
     expect(groundWalks.length).toBeGreaterThan(0);
     for (const w of groundWalks) expect(w.userData).toEqual({ noOcclusion: true, noSeeThrough: true });
+    // 地上の道路は、地面からどれだけ離れていても高架にしない
+    const steep = new THREE.Group();
+    addRoadLayers(steep, desc, new Map(), {}, () => -100);
+    for (const w of collect(steep, (o) => o.name === 'sidewalkSurface')) expect(w.userData.noSeeThrough).toBe(true);
+    const roads = crossRoads(false);
+    const raised = roads.edges.map((e): typeof e => ({ ...e, elevationMode: 'custom', customHeightMeters: 8 }));
     const elevated = new THREE.Group();
-    addRoadLayers(elevated, desc, new Map(), {}, () => -100);
+    const raisedDesc = buildPreviewSceneDescriptor(parkProject(2, { ...roads, edges: raised }));
+    addRoadLayers(elevated, raisedDesc, new Map(), {}, flatGround);
     const elevatedWalks = collect(elevated, (o) => o.name === 'sidewalkSurface');
     expect(elevatedWalks.length).toBeGreaterThan(0);
     for (const w of elevatedWalks) expect(w.userData).toEqual({});

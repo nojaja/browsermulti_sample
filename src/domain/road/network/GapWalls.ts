@@ -84,7 +84,7 @@ function emitGapWallSegment(
  * @param walls 擁壁出力先
  * @param surface 地形表面
  * @param pts 細分化済み中心線
- * @param centerZs 中心線標高配列
+ * @param zAt 外縁の点（中心線の i 番目に対応）の路面標高
  * @param offset 中心線からのオフセット (m)
  * @param zSurfaceOffset 外縁上面の高さオフセット (m)
  */
@@ -92,7 +92,7 @@ export function emitEdgeOuterGapWalls(
   walls: RetainingWallDescriptor[],
   surface: TerrainSurface,
   pts: Vec2[],
-  centerZs: number[],
+  zAt: (p: Vec2, i: number) => number,
   offset: number,
   zSurfaceOffset: number,
 ): void {
@@ -103,8 +103,8 @@ export function emitEdgeOuterGapWalls(
       surface,
       outer[i],
       outer[i + 1],
-      centerZs[i] + zSurfaceOffset,
-      centerZs[i + 1] + zSurfaceOffset,
+      zAt(outer[i], i) + zSurfaceOffset,
+      zAt(outer[i + 1], i + 1) + zSurfaceOffset,
     );
   }
 }

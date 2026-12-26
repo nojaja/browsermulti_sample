@@ -71,8 +71,18 @@ export function addRoadLayers(
   const mats = createRoadLayerMaterials(roadSurface.detail, desc.roadVertices);
   const layers = composeRoadLayerArrays(desc, roadSurface);
   if (groundAt) {
-    const roadSplit = splitRoadTrianglesByElevation(desc.roadVertices, groundAt, ELEVATED_SHADOW_MIN_HEIGHT);
-    const swSplit = splitRoadTrianglesByElevation(desc.sidewalkVertices, groundAt, ELEVATED_SHADOW_MIN_HEIGHT);
+    const roadSplit = splitRoadTrianglesByElevation(
+      desc.roadVertices,
+      groundAt,
+      ELEVATED_SHADOW_MIN_HEIGHT,
+      desc.roadOnGround,
+    );
+    const swSplit = splitRoadTrianglesByElevation(
+      desc.sidewalkVertices,
+      groundAt,
+      ELEVATED_SHADOW_MIN_HEIGHT,
+      desc.sidewalkOnGround,
+    );
     addChunkedTriangleMesh(
       worldGroup,
       roadSplit.ground,
@@ -237,8 +247,18 @@ function buildPreviewRoadCache(
   const chunks = new Map<string, V3PreviewRoadChunkData>();
   const mats = createRoadLayerMaterials(roadSurface.detail, desc.roadVertices);
   const layers = composeRoadLayerArrays(desc, roadSurface);
-  const roadSplit = splitRoadTrianglesByElevation(desc.roadVertices, groundAt, ELEVATED_SHADOW_MIN_HEIGHT);
-  const swSplit = splitRoadTrianglesByElevation(desc.sidewalkVertices, groundAt, ELEVATED_SHADOW_MIN_HEIGHT);
+  const roadSplit = splitRoadTrianglesByElevation(
+    desc.roadVertices,
+    groundAt,
+    ELEVATED_SHADOW_MIN_HEIGHT,
+    desc.roadOnGround,
+  );
+  const swSplit = splitRoadTrianglesByElevation(
+    desc.sidewalkVertices,
+    groundAt,
+    ELEVATED_SHADOW_MIN_HEIGHT,
+    desc.sidewalkOnGround,
+  );
   assignChunkVerts(chunks, roadSplit.ground, 'roadGround');
   assignChunkVerts(chunks, roadSplit.elevated, 'roadElevated');
   assignChunkVerts(chunks, swSplit.ground, 'sidewalkGround');

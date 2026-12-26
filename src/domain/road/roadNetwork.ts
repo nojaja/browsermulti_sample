@@ -20,7 +20,7 @@ import {
   planExpresswaySigns,
 } from './expressway';
 import { collectDeckRefs } from './expresswayPillars';
-import { buildEdgeCenterlineEntry } from './network/CenterlineProfile';
+import { buildEdgeCenterlineEntry, projectCenterlineZ } from './network/CenterlineProfile';
 import { createDeckProfile } from './network/DeckProfile';
 import {
   STEEP_CLIFF_RAMP_GRADE,
@@ -31,7 +31,7 @@ import {
 import { mergeSideAt, planExpresswayForkMarkings } from './network/ExpresswayMerge';
 import { emitJunctionCornerGapWalls } from './network/GapWalls';
 import { emitNodeDecals } from './network/JunctionDecals';
-import { buildGroundNodeLevelMap, createJunctionZFn } from './network/JunctionLevel';
+import { buildGroundNodeLevelMap, createJunctionZFn, isStraightCrossing } from './network/JunctionLevel';
 import { buildJunctionSurfaces } from './network/JunctionSurfaces';
 import {
   DASH_SETBACK_FROM_MOUTH,
@@ -117,10 +117,11 @@ function buildNodeOutputs(
   const level = junctionLevelZ.get(node.id);
   const isViaductJunc = isElevatedJunction(armEdges);
   const isElevated = isViaductJunc || isCustomLevelJunction(armEdges);
-  const jz = createJunctionZFn(ln, node, armEdges, terrain, level);
+  const jz = createJunctionZFn(node, armEdges, terrain, level);
   const hasPavement = ln.carriageway.length >= 3;
   if (hasPavement) {
-    const fanCenter: Vec2 | undefined = !isElevated && level === undefined ? [node.x, node.y] : undefined;
+    const isFlatCrossing = level === undefined || isStraightCrossing(ln);
+    const fanCenter: Vec2 | undefined = !isElevated && isFlatCrossing ? [node.x, node.y] : undefined;
     buildJunctionSurfaces(ln, jz, sinks, isViaductJunc, fanCenter);
     emitCornerWallsIfNeeded(ln, terrain, level, sinks);
   }
@@ -139,6 +140,33 @@ function buildNodeOutputs(
   if (!isElevated) emitRightTurnMarkings(ln, node, edgeMap, jz, sinks.markings.white);
   const core = hasPavement ? { nodeId: node.id, polygon: ln.carriageway } : null;
   return { core, decals, rims: collectFittedRims(ln, edgeMap, jz) };
+}
+
+/**
+ * 直前に積んだ車道・歩道の三角形が、地上の道路の路面かを記録する（川に架かる所は橋なので、地上に含めない）
+ * @param sinks メッシュ出力先
+ * @param terrain 地形
+ * @param isGround 地上の道路・交差点か
+ */
+function markGroundSurfaces(sinks: Sinks, terrain: TerrainRef, isGround: boolean): void {
+  for (const sink of [sinks.road, sinks.sidewalk]) {
+    sink.markOnGround((x, y) => isGround && (terrain.riverBedAt?.(x, y) ?? null) === null);
+  }
+}
+
+/**
+ * 地上の交差点か（地上の路面標高があるか、つながる線がすべて地上）
+ * @param ln レイアウトノード
+ * @param edgeMap エッジ ID → エッジ
+ * @param junctionLevelZ 地上交差点路面標高マップ
+ * @returns 地上の交差点なら true
+ */
+function isGroundNode(
+  ln: LayoutNode,
+  edgeMap: Map<string, MapEdge>,
+  junctionLevelZ: Map<string, GroundNodeLevel>,
+): boolean {
+  return junctionLevelZ.has(ln.nodeId) || ln.arms.every((arm) => edgeMap.get(arm.edgeId)?.elevationMode === 'ground');
 }
 
 /**
@@ -311,13 +339,14 @@ export function buildRoadNetworkGeometry(
       [edge.from, edge.to].flatMap((id) => railBranchDecks(edgesByNode.get(id) ?? [], layout.edges, edgeId)),
       stations.map(platformArea),
     );
+    markGroundSurfaces(sinks, terrain, edge.elevationMode === 'ground');
     fittedDecks.push({ edge, pts, centerZs, own: new Set(sinks.viaductDecks.slice(deckCount)) });
     emitStationSupports(stations, a.z, terrain, groundRoads, { layout, edgeMap }, sinks);
     const ends: [EdgeEndContext, EdgeEndContext] = [
       edgeEndContext(layout.nodes.get(edge.from), a, setback[0], edgeMap),
       edgeEndContext(layout.nodes.get(edge.to), b, setback[1], edgeMap),
     ];
-    buildEdgeMarkings(edge, pts, centerZs, ends, sinks.markings);
+    buildEdgeMarkings(edge, pts, surfaceAt ?? ((p) => projectCenterlineZ(pts, centerZs, p)), ends, sinks.markings);
     expresswaySigns.push(...emitExpresswayFurniture(edge, entry, setback, edgesByNode, layout, edgeMap, sinks));
   }
 
@@ -325,6 +354,7 @@ export function buildRoadNetworkGeometry(
     const node = nodeMap.get(nodeId);
     if (!node) continue;
     const out = buildNodeOutputs(ln, node, edgeMap, layout.edges, terrain, junctionLevelZ, edgeCenterlines, sinks);
+    markGroundSurfaces(sinks, terrain, isGroundNode(ln, edgeMap, junctionLevelZ));
     if (out.core) intersectionCores.push(out.core);
     decals.push(...out.decals);
     fittedRims.push(...out.rims);
@@ -337,6 +367,8 @@ export function buildRoadNetworkGeometry(
   return {
     layer1RoadVertices: new Float32Array(sinks.road.data),
     layer1SidewalkVertices: new Float32Array(sinks.sidewalk.data),
+    layer1RoadOnGround: Uint8Array.from(sinks.road.onGround),
+    layer1SidewalkOnGround: Uint8Array.from(sinks.sidewalk.onGround),
     layer2LineVertices: new Float32Array(sinks.lines.data),
     layer3DecalVertices: new Float32Array(sinks.decals.data),
     layer3MarkingVertices: new Float32Array(sinks.markings.white),

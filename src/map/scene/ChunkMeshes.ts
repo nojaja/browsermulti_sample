@@ -222,12 +222,14 @@ export function addChunkedTriangleMesh(
  * @param verts 三角形頂点列 ([x, y, z, ...])
  * @param groundAt 地面高さ取得関数
  * @param minElevatedHeight 高架とみなす地面からの最小高さ [m]
+ * @param onGround 三角形ごとに、地上の道路の路面なら 1（急斜面で高く離れても高架にしない）
  * @returns 地上・スロープ頂点列と高架頂点列
  */
 export function splitRoadTrianglesByElevation(
   verts: Float32Array,
   groundAt: GroundHeightFn,
   minElevatedHeight: number,
+  onGround?: Uint8Array,
 ): { ground: Float32Array; elevated: Float32Array } {
   const ground: number[] = [];
   const elevated: number[] = [];
@@ -235,7 +237,8 @@ export function splitRoadTrianglesByElevation(
     const cx = (verts[i] + verts[i + 3] + verts[i + 6]) / 3;
     const cy = (verts[i + 1] + verts[i + 4] + verts[i + 7]) / 3;
     const cz = (verts[i + 2] + verts[i + 5] + verts[i + 8]) / 3;
-    const target = cy - groundAt(cx, cz) >= minElevatedHeight ? elevated : ground;
+    const isElevated = onGround?.[i / 9] !== 1 && cy - groundAt(cx, cz) >= minElevatedHeight;
+    const target = isElevated ? elevated : ground;
     for (let k = 0; k < 9; k++) target.push(verts[i + k]);
   }
   return { ground: new Float32Array(ground), elevated: new Float32Array(elevated) };

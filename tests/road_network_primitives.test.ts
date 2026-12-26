@@ -157,7 +157,7 @@ describe('路面と地形の段差をふさぐ壁', () => {
   function walls(centerZs: number[], ground = 0, pts = LINE): RetainingWallDescriptor[] {
     const out: RetainingWallDescriptor[] = [];
     const surface = { meshHeightAt: vi.fn(() => ground) } as unknown as TerrainSurface;
-    emitEdgeOuterGapWalls(out, surface, pts, centerZs, 2, 0.5);
+    emitEdgeOuterGapWalls(out, surface, pts, (_p, i) => centerZs[i], 2, 0.5);
     return out;
   }
 
@@ -185,7 +185,7 @@ describe('路面と地形の段差をふさぐ壁', () => {
       [16, 28],
     ];
     // 縁は (8.4, 21.2)→(14.4, 29.2)、地面は 4.2m→7.2m、路面は 5.2m→4.2m
-    emitEdgeOuterGapWalls(out, surface, pts, [4.7, 3.7], 2, 0.5);
+    emitEdgeOuterGapWalls(out, surface, pts, (_p, i) => [4.7, 3.7][i], 2, 0.5);
     const want = [
       [8.4, 21.2, 9.9, 23.2, 4.2, 5.2, 4.95, 4.95],
       [9.9, 23.2, 14.4, 29.2, 4.95, 4.95, 4.2, 7.2],

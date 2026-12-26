@@ -180,7 +180,7 @@ export function buildRailEdgeRibbons(
   sinks.road.ribbon(pts, -railBallastHalf, railBallastHalf, ROAD_SURFACE_OFFSET, zAt);
   if (edge.elevationMode === 'ground' && terrain.surface) {
     for (const offset of [railBallastHalf, -railBallastHalf]) {
-      emitEdgeOuterGapWalls(sinks.retainingWalls, terrain.surface, pts, centerZs, offset, ROAD_SURFACE_OFFSET);
+      emitEdgeOuterGapWalls(sinks.retainingWalls, terrain.surface, pts, zAt, offset, ROAD_SURFACE_OFFSET);
     }
   }
   if (edge.elevationMode === 'viaduct' || edge.elevationMode === 'ramp') {

@@ -472,7 +472,7 @@ describe('道路の端の扱い', () => {
       [0, 0],
       [len, 0],
     ];
-    buildEdgeMarkings(gedge('e', 'J', 'x', extra), pts, [0, 0], [end, end], out);
+    buildEdgeMarkings(gedge('e', 'J', 'x', extra), pts, () => 0, [end, end], out);
     return out;
   }
 
