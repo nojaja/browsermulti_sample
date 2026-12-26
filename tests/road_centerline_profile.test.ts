@@ -203,15 +203,15 @@ describe('地形に沿わない道路の高さ', () => {
 });
 
 describe('地上の道路の高さ', () => {
-  it.each<[string, Partial<MapEdge>, number]>([
-    ['左の歩道の外縁', {}, LEFT],
-    ['左の半分', {}, LEFT / 2],
-    ['中央', {}, 0],
-    ['右の半分', {}, -RIGHT / 2],
-    ['右の歩道の外縁', {}, -RIGHT],
-    ['線路の道床の左端', { kind: 'rail' }, RAIL],
-    ['線路の道床の右端', { kind: 'rail' }, -RAIL],
-  ])('横断面の最も高い所に合わせる（%s）', (_label, extra, at) => {
+  it.each<[string, Partial<MapEdge>, number, number]>([
+    ['左の歩道の外縁', {}, LEFT, 2.5],
+    ['左の半分', {}, LEFT / 2, 2.5],
+    ['中央', {}, 0, 2.5],
+    ['右の半分', {}, -RIGHT / 2, 2.5],
+    ['右の歩道の外縁', {}, -RIGHT, 2.5],
+    ['線路の道床の左端', { kind: 'rail' }, RAIL, 5],
+    ['線路の道床の右端', { kind: 'rail' }, -RAIL, 5],
+  ])('道路は横断面の低い方と高い方の平均、線路は高い方に合わせる（%s）', (_label, extra, at, want) => {
     /**
      * 道路に沿った高さ 5m の細い盛り上がり
      * @param _x X
@@ -223,7 +223,7 @@ describe('地上の道路の高さ', () => {
     const { centerZs } = profileOf({ edge, height: bump });
     expectHeights(
       centerZs,
-      Array.from({ length: 11 }, () => 5),
+      Array.from({ length: 11 }, () => want),
     );
   });
 
@@ -234,8 +234,8 @@ describe('地上の道路の高さ', () => {
     expectHeights(profileOf({ from: high, to: high, len: 12 }).centerZs, [8, 0, 8]);
   });
 
-  it('交差点が地形より低くても、地形には潜らせない', () => {
-    expectHeights(profileOf({ from: level(() => -3) }).centerZs, heights({}));
+  it('交差点が地形より低い所でも、同じように交差点の高さへなめらかに移る', () => {
+    expectHeights(profileOf({ from: level(() => -3) }).centerZs, heights({ 0: -3, 1: -2.05078125, 2: -0.46875 }));
   });
 });
 

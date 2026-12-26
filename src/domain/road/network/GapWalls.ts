@@ -1,11 +1,10 @@
 /**
- * 路面と地形の段差をふさぐ壁
+ * 線路の道床と地形の段差をふさぐ壁（道路の外縁は Roadside.ts）
  */
 import type { RetainingWallDescriptor } from '../../schema/mapSchema';
 import type { TerrainSurface } from '../../terrain/terrainSurface';
 import { type Vec2, lerp, offsetPolyline } from '../centerline';
-import type { LayoutNode } from '../roadLayout';
-import { type GroundNodeLevel, SIDEWALK_SURFACE_OFFSET, type Sinks, holdBackwards } from './NetworkTypes';
+import { holdBackwards } from './NetworkTypes';
 
 /** 道路外縁と地形のギャップを擁壁で埋める最小標高差（m） */
 const GAP_WALL_MIN_DIFF = 0.03;
@@ -106,34 +105,5 @@ export function emitEdgeOuterGapWalls(
       zAt(outer[i], i) + zSurfaceOffset,
       zAt(outer[i + 1], i + 1) + zSurfaceOffset,
     );
-  }
-}
-
-/**
- * 交差点隅歩道の外縁と地形のギャップを擁壁で埋める
- * @param ln レイアウトノード
- * @param surface 地形表面
- * @param level 交差点路面標高モデル
- * @param sinks 出力先
- */
-export function emitJunctionCornerGapWalls(
-  ln: LayoutNode,
-  surface: TerrainSurface,
-  level: GroundNodeLevel,
-  sinks: Sinks,
-): void {
-  for (const corner of ln.sidewalkCorners) {
-    for (let k = 0; k < corner.outer.length - 1; k++) {
-      const p0 = corner.outer[k];
-      const p1 = corner.outer[k + 1];
-      emitGapWallSegment(
-        sinks.retainingWalls,
-        surface,
-        p0,
-        p1,
-        level.zAt(p0) + SIDEWALK_SURFACE_OFFSET,
-        level.zAt(p1) + SIDEWALK_SURFACE_OFFSET,
-      );
-    }
   }
 }

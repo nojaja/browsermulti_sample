@@ -27,6 +27,7 @@ import type { StreetTreePlacement } from '../../domain/placement/streetTrees';
 import { type TactileTile, planTactilePaving } from '../../domain/placement/tactilePaving';
 import type { StationStructure } from '../../domain/rail/stationStructure';
 import type { BusStopPlacement } from '../../domain/road/busStops';
+import type { GroundFootprint } from '../../domain/road/groundFootprint';
 import { getProjectTerrainSurface } from '../../domain/road/roadCorridor';
 import { getCachedRoadLayout } from '../../domain/road/roadLayout';
 import { getProjectRoadSurfaces } from '../../domain/road/walkSurface';
@@ -72,7 +73,14 @@ import {
   buildShadowCastersMesh,
 } from '../WorldShadowBuilder';
 import { DETAIL_CULL_NAMES, GRASS_SUB_CELL_METERS } from './ChunkCulling';
-import { ensureChunkEntry, markGround, markNoOcclusion, markSeeThroughKind, toChunkIdx } from './ChunkMeshes';
+import {
+  ensureChunkEntry,
+  markGround,
+  markNoOcclusion,
+  markSeeThroughKind,
+  reusableChunkFilter,
+  toChunkIdx,
+} from './ChunkMeshes';
 import { getGrassShellTexture, getPlazaTexture, loadBuildingAtlas } from './SceneTextures';
 import type {
   ChunkEnvAssets,
@@ -123,14 +131,24 @@ interface ChunkEnvBucket {
 }
 
 /**
- * 森の木を、縁と内側に分けてチャンクへ振り分ける
+ * 森の木を、縁と内側に分けてチャンクへ振り分ける。
+ * 縁はチャンクの中の木だけで決める（隣のチャンクを読み込んでいるかどうかで、描く物が変わらないように）
  * @param buckets チャンクバケット
  * @param crowns 森の木
  */
 function distributeForest(buckets: Map<string, ChunkEnvBucket>, crowns: readonly ForestCrown[]): void {
-  const { rim, inner } = splitForestRim(crowns);
-  for (const t of rim) getOrCreateChunkBucket(buckets, toChunkIdx(t.x), toChunkIdx(t.y)).forestRim.push(t);
-  for (const t of inner) getOrCreateChunkBucket(buckets, toChunkIdx(t.x), toChunkIdx(t.y)).forestInner.push(t);
+  const byChunk = new Map<ChunkEnvBucket, ForestCrown[]>();
+  for (const t of crowns) {
+    const bucket = getOrCreateChunkBucket(buckets, toChunkIdx(t.x), toChunkIdx(t.y));
+    const list = byChunk.get(bucket);
+    if (list) list.push(t);
+    else byChunk.set(bucket, [t]);
+  }
+  for (const [bucket, list] of byChunk) {
+    const { rim, inner } = splitForestRim(list);
+    bucket.forestRim = rim;
+    bucket.forestInner = inner;
+  }
 }
 
 /**
@@ -295,6 +313,16 @@ function splitDressingByChunk(
     getOrCreateChunkBucket(buckets, toChunkIdx(bs.poleX), toChunkIdx(bs.poleY)).busStops.push(bs);
 }
 
+/**
+ * チャンクを読み直すときに作り直さず使い回す印を付ける（擁壁は全域の道路から求めるので、チャンク 1 つ分だけでは作れない）
+ * @param obj 対象オブジェクト
+ * @returns 同じオブジェクト（null の場合は null）
+ */
+function markStreamReusable<T extends THREE.Object3D | null>(obj: T): T {
+  if (obj) obj.userData.streamReusable = true;
+  return obj;
+}
+
 /** 草パッチの幅・高さ [m] */
 const GRASS_WIDTH_METERS = 1.4;
 
@@ -398,6 +426,30 @@ function withDressingCasters(
 }
 
 /**
+ * 1 チャンク分の擁壁（チャンクを読み直すときに使い回す）
+ * @param bucket チャンク環境バケット
+ * @param assets 共有アセット
+ * @returns メッシュ（擁壁が無ければ null）
+ */
+function buildChunkRetainingWalls(bucket: ChunkEnvBucket, assets: ChunkEnvAssets): THREE.Object3D | null {
+  const mesh = buildRetainingWallsMesh(bucket.retainingWalls, assets.meta, assets.tex);
+  return markStreamReusable(markSeeThroughKind(mesh, 'ground'));
+}
+
+/**
+ * まだ読み込まないチャンクの擁壁を作っておく（後から読み込むときに待機から取り出す）
+ * @param group チャンクのグループ
+ * @param bucket チャンク環境バケット
+ * @param assets 共有アセット
+ */
+function addRetainingWalls(group: THREE.Group, bucket: ChunkEnvBucket, assets: ChunkEnvAssets): void {
+  const walls = buildChunkRetainingWalls(bucket, assets);
+  if (!walls) return;
+  compactStaticGeometry(walls);
+  group.add(walls);
+}
+
+/**
  * 1 チャンク分のプロシージャル構造物メッシュ群を構築する
  * @param bucket チャンク環境バケット
  * @param assets 共有アセット（アトラス・テクスチャ・風 uniform・地面の高さ）
@@ -431,8 +483,8 @@ export function buildChunkEnvGroup(
     ),
     buildProceduralBuildingsXrayCapsMesh(bucket.buildings),
     markSeeThroughKind(roofs, 'solid'),
-    markGround(buildParkPadsMesh(bucket.parkPads, assets.surface)),
-    markGround(buildPlazaPadsMesh(bucket.plazaPads, plazaTex, assets.surface)),
+    markGround(buildParkPadsMesh(bucket.parkPads, assets.surface, assets.footprint)),
+    markGround(buildPlazaPadsMesh(bucket.plazaPads, plazaTex, assets.surface, assets.footprint)),
     markGround(buildParkingLotsMesh(bucket.parkingLots, groundAt)),
     markGround(buildWaterShoreCurvesMesh(bucket.waterShoreCurves)),
   ];
@@ -444,9 +496,9 @@ export function buildChunkEnvGroup(
     markGround(river.waterMesh),
     markGround(water.bedMesh),
     markGround(water.waterMesh),
-    markGround(buildGroundEdgeMesh(bucket.groundEdgePads, plazaTex, assets.surface)),
+    markGround(buildGroundEdgeMesh(bucket.groundEdgePads, plazaTex, assets.surface, assets.footprint)),
     markSeeThroughKind(buildBrickCurbMesh(bucket.brickCurbs), 'ground'),
-    markSeeThroughKind(buildRetainingWallsMesh(bucket.retainingWalls, meta, tex), 'ground'),
+    buildChunkRetainingWalls(bucket, assets),
   );
   candidates.push(...buildChunkShadowMeshes(bucket, assets, roofs));
   // 窓ガラスの照り返し（チャンクごとに 1 メッシュ。visual_update_daytime_tokyo_spec §7.3）
@@ -583,6 +635,7 @@ export async function maybeYieldToMain(
  * @param sliceState.sliceStart タイムスライス開始時刻（ms）
  * @param extra 追加の指定
  * @param extra.surface 地形表面（タイルを歩道と同じ地形メッシュへ厳密密着させるため）
+ * @param extra.footprint 道路・歩道・道路脇の斜面が覆う範囲
  * @param extra.footprintAo 建物の足元の接地 AO 帯を描くか
  * @param extra.rooftop 屋上設備（バイオームを引く関数と三角形の上限）
  * @param extra.glassGlare 窓ガラスの照り返しを描くか
@@ -596,6 +649,7 @@ export async function maybeYieldToMain(
  * @param extra.roadSurfaces 道路・歩道の範囲判定
  * @param extra.roadLineOf 道路の線（ガードレールをカーブに沿わせる）
  * @param extra.chunkKeysFilter メッシュを生成するチャンクの集合
+ * @param extra.keepsOtherWalls 逐次読込のために、範囲外のチャンクの擁壁も作っておくか
  * @param extra.signal チャンク構築の中断通知
  * @returns 構築に使用した共有アセット一式
  */
@@ -608,6 +662,7 @@ export async function addProceduralEnvironment(
   sliceState: { sliceStart: number },
   extra: {
     surface?: TerrainSurface;
+    footprint?: GroundFootprint;
     footprintAo?: boolean;
     rooftop?: ChunkEnvAssets['rooftop'];
     glassGlare?: boolean;
@@ -621,10 +676,11 @@ export async function addProceduralEnvironment(
     roadSurfaces?: StreetDressingSurfaces;
     roadLineOf?: RoadLineLookup;
     chunkKeysFilter?: Set<string>;
+    keepsOtherWalls?: boolean;
     signal?: AbortSignal;
   } = {},
 ): Promise<ChunkEnvAssets> {
-  const { surface } = extra;
+  const { surface, footprint } = extra;
   const { meta, tex } = await loadBuildingAtlas();
   const windUniform = { value: 0 };
   const assets: ChunkEnvAssets = {
@@ -636,6 +692,7 @@ export async function addProceduralEnvironment(
     groundAt,
     shadowField,
     surface,
+    footprint,
     footprintAo: extra.footprintAo ?? false,
     rooftop: extra.rooftop,
     glassGlare: extra.glassGlare ?? false,
@@ -654,12 +711,18 @@ export async function addProceduralEnvironment(
   );
   for (const [key, bucket] of buckets) {
     extra.signal?.throwIfAborted();
-    if (extra.chunkKeysFilter && !extra.chunkKeysFilter.has(key)) continue;
+    const isInside = extra.chunkKeysFilter?.has(key) !== false;
+    if (!isInside && !(extra.keepsOtherWalls && bucket.retainingWalls.length > 0)) continue;
     const entry = ensureChunkEntry(chunkEntries, worldGroup, bucket.cx, bucket.cy);
+    if (!isInside) {
+      addRetainingWalls(entry.group, bucket, assets);
+      continue;
+    }
     const prevLen = entry.group.children.length;
     buildChunkEnvGroup(bucket, assets, entry);
     for (let i = prevLen; i < entry.group.children.length; i++) {
-      entry.group.children[i].userData.v3TerrainOrEnv = true;
+      const child = entry.group.children[i];
+      child.userData.v3TerrainOrEnv = child.userData.streamReusable !== true;
     }
     await maybeYieldToMain(sliceState);
   }
@@ -688,7 +751,7 @@ export function proceduralEnvExtra(
   // 地形セルのあるマップでだけ地形・歩道の範囲が求まる
   const hasCells = project.terrainCells.length > 0;
   const tactile = hasCells
-    ? planTactilePaving(project, getProjectRoadSurfaces(project), groundAt, options.chunkKeysFilter)
+    ? planTactilePaving(project, getProjectRoadSurfaces(project), groundAt, reusableChunkFilter(options))
     : undefined;
   return {
     surface: hasCells ? getProjectTerrainSurface(project) : undefined,
@@ -717,6 +780,7 @@ export function proceduralEnvExtra(
      */
     roadLineOf: (edgeId) => getCachedRoadLayout(project.nodes, project.edges).edges.get(edgeId)?.base,
     chunkKeysFilter: options.chunkKeysFilter,
+    keepsOtherWalls: options.enableStreamCache,
     signal: options.preview?.signal,
   };
 }

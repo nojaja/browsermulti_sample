@@ -1,3 +1,4 @@
+import { getRoadFootprint } from '../../src/domain/road/groundFootprint';
 import { buildProjectTerrainSurface } from '../../src/domain/road/roadCorridor';
 import { buildRoadNetworkGeometry, type ProceduralRoadMeshData } from '../../src/domain/road/roadNetwork';
 import { CHUNK_METERS, type MapEdge, type MapNode, type MapProject } from '../../src/domain/schema/mapSchema';
@@ -14,6 +15,7 @@ export const SLOPE_VIEW_HALF = 75;
 
 export interface SlopeCaseRun {
   mesh: ProceduralRoadMeshData;
+  /** 描画する地形（路面・斜面より上に出る所を下げたもの） */
   terrainVerts: Float32Array;
   nodes: MapNode[];
   /** 理想形状の評価に使うエッジ（浅角度で曲げた枝は曲げ後の中心線） */
@@ -43,7 +45,7 @@ export function slopePatternSurface(project: MapProject): TerrainSurface {
 export function runSlopeCase(project: MapProject, c: SlopePatternCase, surface: TerrainSurface): SlopeCaseRun {
   const { nodes, edges } = pickCase(project, c.id);
   const mesh = buildRoadNetworkGeometry(nodes, edges, project.terrainCells, project.spec.chunksX, surface);
-  const terrainVerts = buildTerrainChunkMeshVertices(project, c.cx, c.cy, surface);
+  const terrainVerts = buildTerrainChunkMeshVertices(project, c.cx, c.cy, surface, getRoadFootprint(mesh));
   const cx = c.cx * CHUNK_METERS + CHUNK_METERS / 2;
   const cy = c.cy * CHUNK_METERS + CHUNK_METERS / 2;
   const bounds = {
@@ -57,6 +59,7 @@ export function runSlopeCase(project: MapProject, c: SlopePatternCase, surface: 
   const measured = measureSlopePattern({
     road: mesh,
     terrainVertices: terrainVerts,
+    uncutTerrainVertices: buildTerrainChunkMeshVertices(project, c.cx, c.cy, surface),
     cells: project.terrainCells,
     chunksX: project.spec.chunksX,
     bounds,

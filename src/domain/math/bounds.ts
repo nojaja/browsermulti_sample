@@ -36,6 +36,16 @@ export function boundsOverlap(a: Bounds, b: Bounds): boolean {
 }
 
 /**
+ * 2 つの外接矩形の内側どうしが重なるか（辺が触れるだけなら重なりとしない）
+ * @param a 矩形 A
+ * @param b 矩形 B
+ * @returns 重なるなら true
+ */
+export function boundsInteriorOverlap(a: Bounds, b: Bounds): boolean {
+  return a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY;
+}
+
+/**
  * 1 点だけの矩形
  * @param x X 座標
  * @param y Y 座標

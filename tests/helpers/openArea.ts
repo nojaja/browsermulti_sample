@@ -11,11 +11,14 @@ export interface OpenAreaOptions {
   allowedTiles?: readonly TileType[];
 }
 
+/** 車道と歩道の段差（7cm）までは平坦とみなす [m] */
+const CURB_STEP = 0.08;
+
 /**
  * 処理名: 開けた平坦エリア探索
  *
  * 処理概要:
- * 指定範囲のタイルがすべて許容種別で、地面標高が中心と同じタイル中心のワールド座標を返す
+ * 指定範囲のタイルがすべて許容種別で、地面標高が中心と縁石 1 段の差まで同じタイル中心のワールド座標を返す
  *
  * 実装理由:
  * v3 マップはエディタ編集でレイアウトが変わるため、固定座標ではなく
@@ -50,7 +53,7 @@ export function findOpenFlatArea(world: WorldState, options: OpenAreaOptions): {
  * 処理名: エリア開放・平坦判定
  *
  * 処理概要:
- * 中心タイル周辺の全タイルが許容種別かつ同一標高かを判定する
+ * 中心タイル周辺の全タイルが許容種別かつ縁石 1 段の差までの同一標高かを判定する
  *
  * 実装理由:
  * findOpenFlatArea の多重ループを分割して可読性を保つため
@@ -77,7 +80,7 @@ function isAreaOpenAndFlat(
   for (let ty = cy - hh; ty <= cy + hh; ty++) {
     for (let tx = cx - hw; tx <= cx + hw; tx++) {
       if (!allowed.includes(map.tiles[ty * map.width + tx])) return false;
-      if (Math.abs(world.getGroundElevationAt((tx + 0.5) * ts, (ty + 0.5) * ts) - baseZ) > 0.01) return false;
+      if (Math.abs(world.getGroundElevationAt((tx + 0.5) * ts, (ty + 0.5) * ts) - baseZ) > CURB_STEP) return false;
     }
   }
   return true;

@@ -173,7 +173,7 @@ function buildSceneSunShadowField(desc: PreviewSceneDescriptor, groundAt: Ground
 }
 
 /**
- * 影を貼る地面の高さ（地形と地上の車道・歩道の上面の高い方。高架の床版は含まない）
+ * 影を貼る地面の高さ（地上の車道・歩道・道路脇の斜面の上ではその上面、ほかは地形。高架の床版は含まない）
  * @param project マッププロジェクト
  * @returns 地面の高さ
  */

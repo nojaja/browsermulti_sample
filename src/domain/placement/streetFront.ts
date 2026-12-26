@@ -6,7 +6,7 @@
  */
 
 import { getProjectTerrainSurface } from '../road/roadCorridor';
-import { getProjectRoadSurfaces, getProjectWalkSurface } from '../road/walkSurface';
+import { getProjectRoadSurfaces, getProjectWalkSurface, standingHeight } from '../road/walkSurface';
 import type { MapProject } from '../schema/mapSchema';
 import { getProjectGroundSurface } from '../water/riverSurface';
 import type { ParkingLotDescriptor } from './parkingLots';
@@ -17,7 +17,7 @@ import { planStreetDressing, type StreetDressingPlan } from './streetDressing';
 export type StreetGroundFn = (x: number, y: number) => number;
 
 /**
- * 地面の高さ（地形と地上の車道・歩道の上面の高い方。高架の床版は含まない）
+ * 地面の高さ（地上の車道・歩道・道路脇の斜面の上ではその上面、ほかは地形。高架の床版は含まない）
  * @param project マップ
  * @returns 地面の高さ
  */
@@ -25,16 +25,17 @@ export function createStreetGroundFn(project: MapProject): StreetGroundFn {
   if (project.terrainCells.length === 0) return () => 0;
   const surface = getProjectGroundSurface(project);
   const walk = getProjectWalkSurface(project);
-  return (x, y) => {
-    const ground = surface.meshHeightAt(x, y);
-    return Math.max(ground, walk.heightAt(x, y) ?? ground);
-  };
+  return (x, y) => standingHeight(walk, x, y, walk.heightAt(x, y), surface.meshHeightAt(x, y));
 }
 
 interface StreetFrontCacheEntry {
   plan: StreetDressingPlan;
   parkingLots: readonly ParkingLotDescriptor[];
+  structures?: ProjectStructures;
 }
+
+/** マップ全域の建物と鉄塔 */
+export type ProjectStructures = Pick<ReturnType<typeof buildProceduralEnvironment>, 'buildings' | 'latticeTowers'>;
 
 /** 地形セルの無いマップの配置 */
 const EMPTY_ENTRY: StreetFrontCacheEntry = {
@@ -54,13 +55,13 @@ function getOrBuildStreetFrontEntry(project: MapProject): StreetFrontCacheEntry 
   if (cached) return cached;
   const surface = getProjectTerrainSurface(project);
   // 描画側（includeVisualDetails: true）とパーキングの車道重なり判定を一致させるため carriagewayMask を渡す
-  const { buildings, parkingLots } = buildProceduralEnvironment(project, {
+  const { buildings, latticeTowers, parkingLots } = buildProceduralEnvironment(project, {
     includeVisualDetails: false,
     cachedSurface: surface,
     cachedCarriagewayMask: buildGroundCarriagewayMask(project, surface),
   });
   const plan = planStreetDressing(buildings, getProjectRoadSurfaces(project), createStreetGroundFn(project));
-  const entry: StreetFrontCacheEntry = { plan, parkingLots };
+  const entry: StreetFrontCacheEntry = { plan, parkingLots, structures: { buildings, latticeTowers } };
   entryCache.set(project, entry);
   return entry;
 }
@@ -82,4 +83,15 @@ export function getProjectStreetFront(project: MapProject): StreetDressingPlan {
  */
 export function getProjectParkingLots(project: MapProject): readonly ParkingLotDescriptor[] {
   return getOrBuildStreetFrontEntry(project).parkingLots;
+}
+
+/**
+ * マップ全域の建物と鉄塔（描画の範囲を絞っていても、影・カラスの止まり場を全域から求めるため）
+ *
+ * 描画側の建物と同じ配置だが、外壁の柄にだけ使う「窓のない側面」は求めない
+ * @param project マップ
+ * @returns 建物と鉄塔（地形セルの無いマップは undefined）
+ */
+export function getProjectStructures(project: MapProject): ProjectStructures | undefined {
+  return getOrBuildStreetFrontEntry(project).structures;
 }

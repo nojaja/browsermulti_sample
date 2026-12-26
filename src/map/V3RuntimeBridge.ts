@@ -28,6 +28,7 @@ export {
   type PreviewSceneDescriptor,
   buildPreviewSceneDescriptor,
   buildPreviewSceneDescriptorInSlices,
+  settlePlants,
 } from './runtime/PreviewSceneDescriptor';
 export {
   type LoadV4MapOptions,

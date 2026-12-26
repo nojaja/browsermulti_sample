@@ -5,7 +5,6 @@ import {
   type ProceduralEnvironmentResult,
   type TerrainSurface,
   buildProceduralEnvironment,
-  buildRoadNetworkGeometry,
   buildTerrainChunkMeshVertices,
   getProjectTerrainSurface,
   resolveWorldObjects,
@@ -18,6 +17,9 @@ import {
 } from '../../domain/placement/proceduralStructures';
 import type { DeckFittings } from '../../domain/road/deckFittings';
 import type { ExpresswaySign } from '../../domain/road/expressway';
+import { type GroundFootprint, getRoadFootprint } from '../../domain/road/groundFootprint';
+import type { WallGuardrail } from '../../domain/road/network/WallGuardrails';
+import { buildProjectRoadGeometry } from '../../domain/road/projectRoads';
 import type { ViaductDeckOutline, ViaductPillarBox } from '../../domain/road/viaductStructure';
 import type { MapProject, RetainingWallDescriptor } from '../../domain/schema/mapSchema';
 
@@ -50,6 +52,12 @@ export interface PreviewSceneDescriptor {
   expresswaySigns?: ExpresswaySign[];
   /** 高架道路の防音壁と照明柱（無ければ省略。同 §9.8） */
   deckFittings?: DeckFittings;
+  /** 道路・歩道・道路脇の斜面が覆う範囲（地面をこの下へ下げる。terrain_elevation_and_road_draping §6.5） */
+  footprint?: GroundFootprint;
+  /** 道路脇の斜面（同 §6.5） */
+  slopeVertices?: Float32Array;
+  /** 擁壁の上の白いガードレール（同 §6.6） */
+  wallGuardrails?: WallGuardrail[];
   crosswalkDecals: Array<{ kind: string; x: number; y: number; z: number; angle: number; width?: number }>;
   pickupMarkers: Array<{ id: string; kind: string; x: number; y: number; z: number }>;
   proceduralEnv: ProceduralEnvironmentResult;
@@ -103,12 +111,14 @@ function resolveTerrainSurface(project: MapProject): TerrainSurface | undefined 
  * 全チャンクの地形メッシュ
  * @param project マッププロジェクト
  * @param surface 地形表面（地形セルが空なら undefined = 平坦）
+ * @param footprint 道路が覆う範囲
  * @param chunkKeysFilter 構築対象チャンクキー集合
  * @returns チャンク（行優先）ごとの頂点
  */
 function chunkTerrainVertices(
   project: MapProject,
   surface: TerrainSurface | undefined,
+  footprint: GroundFootprint | undefined,
   chunkKeysFilter?: Set<string>,
 ): Float32Array[] {
   const out: Float32Array[] = [];
@@ -118,16 +128,28 @@ function chunkTerrainVertices(
       if (chunkKeysFilter && !chunkKeysFilter.has(`${cx},${cy}`)) {
         out.push(new Float32Array(0));
       } else {
-        out.push(buildTerrainChunkMeshVertices(project, cx, cy, surface));
+        out.push(buildTerrainChunkMeshVertices(project, cx, cy, surface, footprint));
       }
     }
   }
   return out;
 }
 
+/**
+ * 道路脇の斜面に掛かる草と木を、斜面の高さに合わせる
+ * @param env 生成済みの環境（草と木の高さを書き換える）
+ * @param footprint 道路・歩道・道路脇の斜面が覆う範囲
+ */
+export function settlePlants(env: ProceduralEnvironmentResult, footprint: GroundFootprint | undefined): void {
+  if (!footprint) return;
+  for (const plants of [env.grassClumps, env.parkTrees ?? [], env.forestCrowns ?? []]) {
+    for (const plant of plants) plant.z = footprint.heightAt(plant.x, plant.y) ?? plant.z;
+  }
+}
+
 /** 同じ編集内容で再利用できる道路・水面・車道マスク・擁壁の記述子 */
 export interface PreviewDescriptorCache {
-  geometry?: ReturnType<typeof buildRoadNetworkGeometry>;
+  geometry?: ReturnType<typeof buildProjectRoadGeometry>;
   water?: ReturnType<typeof buildProjectDualWaterCells>;
   carriagewayMask?: ReturnType<typeof buildGroundCarriagewayMask>;
   retainingWalls?: RetainingWallDescriptor[];
@@ -201,12 +223,12 @@ function collectSceneDescriptor(
   roadCache?: PreviewDescriptorCache,
 ): PreviewSceneDescriptor {
   const surface = resolveTerrainSurface(project);
-  const terrainVertices = chunkTerrainVertices(project, surface, chunkKeysFilter);
-  const road =
-    roadCache?.geometry ??
-    buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.spec.chunksX, surface);
+  const road = roadCache?.geometry ?? buildProjectRoadGeometry(project, surface);
   if (roadCache) roadCache.geometry = road;
-  proceduralEnv.retainingWalls.push(...road.retainingWalls);
+  const footprint = surface && getRoadFootprint(road);
+  const terrainVertices = chunkTerrainVertices(project, surface, footprint, chunkKeysFilter);
+  for (const wall of road.retainingWalls) proceduralEnv.retainingWalls.push(wall);
+  settlePlants(proceduralEnv, footprint);
   const pickupMarkers = collectPickupMarkers(project, surface);
   return {
     terrainVertices,
@@ -229,6 +251,9 @@ function collectSceneDescriptor(
     viaductPillars: road.viaductPillars,
     expresswaySigns: road.expresswaySigns,
     deckFittings: road.deckFittings,
+    footprint,
+    slopeVertices: road.roadsideSlopeVertices,
+    wallGuardrails: road.wallGuardrails,
     crosswalkDecals: road.layer3DecalPlacements,
     pickupMarkers,
     proceduralEnv,

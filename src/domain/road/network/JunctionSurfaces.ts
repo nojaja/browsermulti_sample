@@ -4,7 +4,13 @@
 import type { Vec2 } from '../centerline';
 import type { LayoutNode } from '../roadLayout';
 import { emitViaductCornerBarrier } from '../viaductStructure';
-import { ROAD_SURFACE_OFFSET, SIDEWALK_SURFACE_OFFSET, type Sinks, type TriangleSink } from './NetworkTypes';
+import {
+  type GroundNodeLevel,
+  ROAD_SURFACE_OFFSET,
+  SIDEWALK_SURFACE_OFFSET,
+  type Sinks,
+  type TriangleSink,
+} from './NetworkTypes';
 import { triangulate } from './PolygonTriangulation';
 
 /**
@@ -63,6 +69,25 @@ export function buildJunctionSurfaces(
       const [zi0, zi1, zo0, zo1] = [i0, i1, o0, o1].map((p) => jz(p) + SIDEWALK_SURFACE_OFFSET);
       sinks.sidewalk.tri(i0, o0, i1, [zi0, zo0, zi1]);
       sinks.sidewalk.tri(o0, o1, i1, [zo0, zo1, zi1]);
+    }
+  }
+}
+
+/**
+ * 交差点の隅の歩道の外縁を、段差を処理する線として記録する
+ * @param ln レイアウトノード
+ * @param level 交差点の路面標高（地上の交差点でなければ undefined。何も記録しない）
+ * @param sinks 出力先
+ */
+export function emitJunctionOutlines(ln: LayoutNode, level: GroundNodeLevel | undefined, sinks: Sinks): void {
+  if (!level) return;
+  for (const { inner, outer } of ln.sidewalkCorners) {
+    for (let k = 0; k + 1 < outer.length; k++) {
+      const [p0, p1, q] = [outer[k], outer[k + 1], inner[k]];
+      // 内側（車道の側）が左にあれば、道路の外は右
+      const turn = (p1[0] - p0[0]) * (q[1] - p0[1]) - (p1[1] - p0[1]) * (q[0] - p0[0]);
+      const [z0, z1] = [p0, p1].map((p) => level.zAt(p) + SIDEWALK_SURFACE_OFFSET);
+      sinks.outlines.push({ p0, p1, z0, z1, side: turn > 0 ? -1 : 1 });
     }
   }
 }

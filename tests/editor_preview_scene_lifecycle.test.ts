@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MapProject } from '../src/domain/schema/mapSchema';
-import { EditorPreviewScene, type EditorPreviewSceneOptions } from '../src/editor/EditorPreviewScene';
+import type { EditorPreviewScene as PreviewScene, EditorPreviewSceneOptions } from '../src/editor/EditorPreviewScene';
 import type { PopulateV3SceneOptions } from '../src/map/V3SceneBuilder';
 import { createTestMapProject } from './helpers/testMapProject';
 
@@ -26,6 +26,13 @@ vi.mock('../src/map/V3SceneBuilder', () => ({
   populateV3SceneGroup: mocks.populate,
 }));
 vi.mock('../src/map/NightGlowMesh', () => ({ buildNightGlowMeshInSlices: mocks.glow }));
+
+// 同じワーカーのほかのテストと、差し替えたモジュール・本物のモジュールを混ぜない
+vi.resetModules();
+const { EditorPreviewScene } = await import('../src/editor/EditorPreviewScene');
+afterAll(() => {
+  vi.resetModules();
+});
 
 /** 構築の呼び出しの記録と、構築の途中で割り込む処理 */
 let calls: BuildCall[] = [];
@@ -93,14 +100,14 @@ interface Entry {
  * @param preview プレビュー
  * @returns チャンク
  */
-const entriesOf = (preview: EditorPreviewScene) => (preview.group.userData.v3ChunkEntries ?? []) as Entry[];
+const entriesOf = (preview: PreviewScene) => (preview.group.userData.v3ChunkEntries ?? []) as Entry[];
 
 /**
  * 表示中のチャンクのキー
  * @param preview プレビュー
  * @returns キー（並べ替え済み）
  */
-const keysOf = (preview: EditorPreviewScene) =>
+const keysOf = (preview: PreviewScene) =>
   entriesOf(preview)
     .map((e) => `${e.cx},${e.cy}`)
     .sort();
@@ -281,7 +288,7 @@ describe('エディタプレビューの夜の照明の中断', () => {
    * @param preview プレビュー
    * @returns 列
    */
-  const lit = (preview: EditorPreviewScene) =>
+  const lit = (preview: PreviewScene) =>
     entriesOf(preview)
       .filter((e) => e.nightGlow === undefined)
       .map((e) => e.cx)

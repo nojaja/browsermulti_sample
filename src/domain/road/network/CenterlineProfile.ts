@@ -128,18 +128,7 @@ function blendWithJunctionZ(
 ): number {
   if (junctionZ === undefined) return baseZ;
   const s = smoothstep(0, blendLen, distFromEnd);
-  return Math.max(baseZ, junctionZ * (1 - s) + baseZ * s);
-}
-
-/**
- * 交差点の面を道路の下まで延ばした高さ（下り側だけ面に沿わせ、上り側は口元の高さで止めて浮き上がりを防ぐ）
- * @param level 交差点の路面標高モデル
- * @param p 中心線上の点
- * @param mouth 口元
- * @returns 標高（交差点でなければ undefined）
- */
-function extendedLevelZ(level: GroundNodeLevel | undefined, p: Vec2, mouth: Vec2): number | undefined {
-  return level && Math.min(level.zAt(p), level.zAt(mouth));
+  return junctionZ * (1 - s) + baseZ * s;
 }
 
 /** 道路の中心から左右の外縁までの距離 [m] */
@@ -166,39 +155,23 @@ function edgeSpans(edge: MapEdge): RoadSpans {
 }
 
 /**
- * 路面として描く帯（車道と左右の歩道。線路は道床 1 本）
- * @param edge エッジ
- * @param spans 外縁までの距離
- * @returns 帯
- */
-function surfaceBands(edge: MapEdge, spans: RoadSpans): SurfaceBand[] {
-  if (isRailEdge(edge)) return [[-spans.right, spans.left]];
-  const half = ROAD_WIDTH_METERS[edge.roadProfile] * 0.5;
-  return [
-    [-half, half],
-    [half, spans.left],
-    [-spans.right, -half],
-  ];
-}
-
-/**
- * 点 p を通り進行方向に直交する横断面（左外縁〜右外縁）が地形に潜らない、最も低い中心の標高を返す
+ * 点 p を通り進行方向に直交する横断面（左外縁〜右外縁）の、最も低い地形と最も高い地形
  * @param terrain 地形参照
  * @param p 中心点
  * @param along 進行方向の始点と終点
  * @param spans 外縁までの距離
  * @param fallbackZ 地形が無い場合の標高
- * @param tiltAt 中心の標高に足す、横方向の傾き（省略時は水平）
- * @returns 中心の標高
+ * @param tiltAt 中心の標高に足す、横方向の傾き
+ * @returns 中心の標高に直した [最も低い, 最も高い]
  */
-function crossSectionMaxZ(
+function crossSectionRange(
   terrain: TerrainRef,
   p: Vec2,
   along: [Vec2, Vec2],
   spans: RoadSpans,
   fallbackZ: number,
-  tiltAt: (q: Vec2) => number = () => 0,
-): number {
+  tiltAt: (q: Vec2) => number,
+): [number, number] {
   const [prev, next] = along;
   const dx = next[0] - prev[0];
   const dy = next[1] - prev[1];
@@ -207,7 +180,7 @@ function crossSectionMaxZ(
     const q: Vec2 = [p[0] - (dy / len) * off, p[1] + (dx / len) * off];
     return terrainHeightMax(terrain, q, fallbackZ) - tiltAt(q);
   });
-  return Math.max(...heights);
+  return [Math.min(...heights), Math.max(...heights)];
 }
 
 /**
@@ -227,7 +200,7 @@ export function edgeParamAt(edge: MapEdge, le: LayoutEdge, cumI: number, totalLe
 }
 
 /**
- * 細分化された中心線各点の標高配列を算出する（地上道路は横断面最大地形標高と交差点路面モデルで接続）
+ * 細分化された中心線各点の標高配列を算出する（地上道路は横断面の地形の低い方と高い方の平均、線路は高い方に合わせ、交差点路面モデルへつなぐ）
  * @param edge エッジ
  * @param ends 始点・終点ノード
  * @param le レイアウトエッジ
@@ -263,6 +236,7 @@ function computeEdgeCenterlineZs(
 
   const blendLen = junctionBlendLength(cum);
   const [from, to] = [junctionLevelZ.get(edge.from), junctionLevelZ.get(edge.to)];
+  const isRail = isRailEdge(edge);
   /**
    * 交差点の傾いた面に合わせて足す、横方向の傾き（線路は水平）
    * @param q 位置
@@ -270,16 +244,20 @@ function computeEdgeCenterlineZs(
    * @returns 中心線からの高さの差
    */
   const tiltAt = (q: Vec2, i: number): number =>
-    isRailEdge(edge) ? 0 : applyJunctionCrossTilt(0, cum[i], cum, q, pts[i], [from, to]);
+    isRail ? 0 : applyJunctionCrossTilt(0, cum[i], cum, q, pts[i], [from, to]);
   const spans = edgeSpans(edge);
   const zs = pts.map((p, i) => {
     const along: [Vec2, Vec2] = [pts[Math.max(0, i - 1)], pts[Math.min(last, i + 1)]];
-    const z = crossSectionMaxZ(terrain, p, along, spans, nodeZs[i], (q) => tiltAt(q, i));
-    const fromStart = blendWithJunctionZ(z, cum[i], blendLen, extendedLevelZ(from, p, pts[0]));
-    return blendWithJunctionZ(fromStart, clippedLen - cum[i], blendLen, extendedLevelZ(to, p, pts[last]));
+    const [low, high] = crossSectionRange(terrain, p, along, spans, nodeZs[i], (q) => tiltAt(q, i));
+    const z = isRail ? high : (low + high) / 2;
+    const fromStart = blendWithJunctionZ(z, cum[i], blendLen, from?.zAt(p));
+    return blendWithJunctionZ(fromStart, clippedLen - cum[i], blendLen, to?.zAt(p));
   });
-  // 点と点の間の凸部（尾根・崖角）でも地形に潜らないよう引き上げる。交差点の口元は動かさない
-  liftLineOverTerrain(terrain.surface, { pts, zs, tiltAt, fixed: [!!from, !!to] }, surfaceBands(edge, spans));
+  if (isRail) {
+    // 線路は地面を削らないので、点と点の間の凸部（尾根・崖角）でも地形に潜らないよう引き上げる
+    const ballast: SurfaceBand = [-spans.right, spans.left];
+    liftLineOverTerrain(terrain.surface, { pts, zs, tiltAt, fixed: [!!from, !!to] }, [ballast]);
+  }
   return zs;
 }
 

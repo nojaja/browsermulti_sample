@@ -6,7 +6,7 @@ import { sleeperColors } from '../RailFinish';
 import { markSidewalkEdges, splitColoredTrianglesByChunk } from '../RoadSurfaceLayers';
 import type { SeeThroughKind } from '../SeeThroughShader';
 import type { GroundHeightFn } from '../WorldShadowBuilder';
-import type { V3ChunkRenderEntry } from './SceneTypes';
+import type { PopulateV3SceneOptions, V3ChunkRenderEntry } from './SceneTypes';
 
 /**
  * チャンクバケット辞書またはエントリ辞書から (cx, cy) のレンダリングエントリを取得・作成する
@@ -275,6 +275,18 @@ export function addChunkedTintMesh(
 export const EMPTY_VERTICES = new Float32Array(0);
 
 const CHUNK_SIZE_METERS = 200;
+
+/**
+ * マップ全域から求め、チャンクの読み込みで使い回す物を作る範囲
+ *
+ * 逐次読込では、後から読み込むチャンクで作り直せないので、最初に全域分を作って待機へ回す。
+ * これを通さずに `chunkKeysFilter` で絞ると、ゲーム本体でだけ、後から読み込んだチャンクの物が欠ける。
+ * @param options 構築する範囲の指定
+ * @returns 作るチャンク（undefined なら全域）
+ */
+export function reusableChunkFilter(options: PopulateV3SceneOptions): Set<string> | undefined {
+  return options.enableStreamCache ? undefined : options.chunkKeysFilter;
+}
 
 /**
  * ワールド座標をチャンクインデックスへ変換する

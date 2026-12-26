@@ -16,7 +16,7 @@ const BED_OFFSET_METERS = 0.04;
 const WATER_OFFSET_METERS = 0.07;
 /** dualGridWaterSdf の GLSL 版（負 = 水、半セル = 1、[-1, 1] にクランプ） */
 export const DUAL_GRID_SDF_GLSL = `
-float dualGridBit(float mask, float bit) { return mod(floor(mask / bit), 2.0); }
+float dualGridBit(float mask, float bit) { return mod(floor(floor(mask + 0.5) / bit), 2.0); }
 float dualGridSdf(vec2 p, float mask) {
   float m = floor(mask + 0.5);
   if (m < 0.5) return 1.0;

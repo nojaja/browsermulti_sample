@@ -989,7 +989,7 @@ describe('スロープ組み合わせパターン（大小中）の網羅検証�
     const surface = buildTerrainSurface({ cells: project.terrainCells, chunksX: 1, corridors: [] });
     const geo = buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, 1, surface);
     expect(geo.layer1RoadVertices.length).toBeGreaterThan(0);
-    let minClearance = Infinity;
+    let maxSink = 0;
     let maxFloat = -Infinity;
     for (let i = 0; i < geo.layer1RoadVertices.length; i += 3) {
       const vx = geo.layer1RoadVertices[i];
@@ -997,12 +997,13 @@ describe('スロープ組み合わせパターン（大小中）の網羅検証�
       const vz = geo.layer1RoadVertices[i + 2];
       expect(Number.isFinite(vy)).toBe(true);
       const gz = surface.heightAt(vx, vz);
-      minClearance = Math.min(minClearance, vy - gz);
+      maxSink = Math.max(maxSink, gz - vy);
       maxFloat = Math.max(maxFloat, vy - gz);
     }
-    expect(minClearance).toBeGreaterThanOrEqual(-0.02);
-    // 急斜面交差点を水平持ち上げした時のような過大な浮き上がり（diff=36で23.8m等）が起きないこと
-    expect(maxFloat).toBeLessThanOrEqual(Math.max(5.5, diff * 0.45));
+    // 路面は地形の低い方と高い方の平均に置くので、掘り下げも浮き上がりも、片側に寄せたとき（diff=36で23.8m等）より小さい
+    const limit = Math.max(3.3, diff * 0.3);
+    expect(maxSink).toBeLessThanOrEqual(limit);
+    expect(maxFloat).toBeLessThanOrEqual(limit);
   });
 
   it.each(SLOPE_PATTERN_CASES)('17. スロープ通過時の車両埋没・ジャンプ破綻なし ($label)', ({ kind, diff }) => {
@@ -1029,7 +1030,8 @@ describe('スロープ組み合わせパターン（大小中）の網羅検証�
     for (let step = 0; step < 120; step++) {
       world.applyInput('p1', { seq: step + 1, moveX: 0, moveY: -1, aimAngle: 0, actions: 0 });
       world.step(1 / 60);
-      if (kind !== 'checker_AB_BA') expect(car.vz).toBe(0);
+      // 坂を登り切って下りに転じる形（市松・尾根）では、頂上から飛び出してよい
+      if (kind !== 'checker_AB_BA' && kind !== 'ridge_ABA') expect(car.vz).toBe(0);
       /**
        * 車両現在高さ付近の地面高さを返す
        * @param gx X座標

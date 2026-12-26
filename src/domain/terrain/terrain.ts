@@ -3,6 +3,17 @@ import { cutRivers } from '../water/riverCutout';
 import { getRiverNetwork } from '../water/riverNetwork';
 import { buildTerrainSurface, SUB_CELL_METERS, TERRAIN_SUBDIVISIONS, type TerrainSurface } from './terrainSurface';
 
+/** 地面を覆うもの（road/groundFootprint の一部） */
+export interface GroundCover {
+  /**
+   * 覆う面より上に出た地面を切り取る
+   * @param verts 地面の三角形
+   * @param keepFloor 切り取った所に、面のすぐ下まで下げた地面を残すか
+   * @returns 切り取った三角形
+   */
+  cut(verts: number[], keepFloor: boolean): number[];
+}
+
 /** 擁壁スカートを立てる標高の食い違い（m, terrain_elevation_and_road_draping_spec §4.2） */
 const SKIRT_EPS = 0.05;
 
@@ -162,6 +173,7 @@ function pushSubdividedCell(surface: TerrainSurface, rx: number, ry: number, ver
  * @param cx チャンク X
  * @param cy チャンク Y
  * @param surface 地形表面（省略時は道路帯なし = 崖のスロープ化なしで構築する。地形セルが空なら平坦な地面）
+ * @param cover 道路が覆う範囲（その上に出る地面を、路面のすぐ下まで下げる。§6.5）
  * @returns 頂点配列
  */
 export function buildTerrainChunkMeshVertices(
@@ -169,6 +181,7 @@ export function buildTerrainChunkMeshVertices(
   cx: number,
   cy: number,
   surface: TerrainSurface = defaultSurface(project),
+  cover?: GroundCover,
 ): Float32Array {
   const verts: number[] = [];
   const ryEnd = Math.min(surface.rows, (cy + 1) * TERRAIN_CELLS_PER_CHUNK);
@@ -179,7 +192,8 @@ export function buildTerrainChunkMeshVertices(
       else pushSubdividedCell(surface, rx, ry, verts);
     }
   }
-  return new Float32Array(cutRivers(verts, getRiverNetwork(project.nodes, project.edges)));
+  const land = cutRivers(verts, getRiverNetwork(project.nodes, project.edges));
+  return new Float32Array(cover ? cover.cut(land, true) : land);
 }
 
 /**

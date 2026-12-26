@@ -27,7 +27,20 @@ import {
 const PARK_TREE_ROAD_MARGIN = 1.5;
 
 /** 森の地面の色（樹冠の下の日陰） */
-export const FOREST_FLOOR = 0x1f2a12;
+const FOREST_FLOOR = 0x1f2a12;
+
+/**
+ * 公園の地面の色
+ * @param x X
+ * @param y Y
+ * @param seed マップのシード値
+ * @param forest 森の中か（樹冠の下なので暗くする）
+ * @returns 16 進カラー
+ */
+export function parkGroundColor(x: number, y: number, seed: number, forest: boolean): number {
+  const green = smoothGreenColor(x, y, seed);
+  return forest ? lerpHex(green, FOREST_FLOOR, 0.6) : green;
+}
 
 /** 公園の 1 ブロックに植える草の株数の候補 */
 const PARK_GRASS_COUNTS = [18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30] as const;
@@ -90,7 +103,6 @@ export function placeParkBlock(
   if (isForestTile(project, gx, gy)) pushForestCrownsInBlock(trees, crowns);
   // 道路や川に近くて樹冠を 1 つも置けないタイルは、これまでどおりの芝にする
   const forest = crowns.length > 0;
-  const green = smoothGreenColor(wx, wy, project.spec.seed);
   pushAdaptiveSurfacePads(
     surface,
     out.parkPads,
@@ -99,7 +111,7 @@ export function placeParkBlock(
     PLACEMENT_BLOCK_METERS,
     PLACEMENT_BLOCK_METERS,
     TILE_SURFACE_OFFSET,
-    forest ? lerpHex(green, FOREST_FLOOR, 0.6) : green,
+    parkGroundColor(wx, wy, project.spec.seed, forest),
     out.carriagewayMask,
   );
   if (forest) {

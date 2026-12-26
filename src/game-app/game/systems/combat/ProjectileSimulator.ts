@@ -7,6 +7,8 @@ import type { FireAndExplosionSystem } from './FireAndExplosionSystem';
 
 type ProjectileEntity = WorldState['projectiles'][number];
 
+/** 足元が床からこれより離れていたら跳躍中とみなす [m]（7cm の縁石を車道へ降りた直後は、跳躍ではない） */
+const JUMP_LIFT = 0.1;
 /** 床がこれより大きく下がったら、坂ではなく床版の端とみなす [m] */
 const DECK_EDGE_DROP = 1.5;
 /** 高架から落ちる物の時限が切れていても、床からこの高さまで落ちるのを待って爆発させる [m] */
@@ -40,7 +42,7 @@ export class ProjectileSimulator {
    */
   private isActorJumping(x: number, y: number, z: number, vz: number): boolean {
     const groundZ = this.world.getGroundElevationAt(x, y, z);
-    return z > groundZ + 0.05 || vz > 0;
+    return z > groundZ + JUMP_LIFT || vz > 0;
   }
 
   /**

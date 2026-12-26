@@ -4,7 +4,7 @@
 import { isRailEdge } from '../../rail/railEdge';
 import type { MapEdge, MapNode } from '../../schema/mapSchema';
 import type { DeckArea } from '../barrierOpenings';
-import { type Vec2, polylineLength } from '../centerline';
+import { type Vec2, offsetPolyline, polylineLength } from '../centerline';
 import { ROAD_WIDTH_METERS, SIDEWALK_WIDTH_METERS } from '../profiles';
 import { edgeLineOffset } from '../roadLanes';
 import type { LayoutEdge } from '../roadLayout';
@@ -12,7 +12,6 @@ import type { ViaductCrossingRaise } from '../viaductHeight';
 import type { GroundRoadRef } from '../viaductStructure';
 import { buildGroundEdgeZAt, edgeParamAt, groundSurfaceAt, projectCenterlineZ } from './CenterlineProfile';
 import { computeRampOffsets, edgeSurfaceZ, footingZ } from './EdgeElevation';
-import { emitEdgeOuterGapWalls } from './GapWalls';
 import { emitLaneAndCenterMarkings } from './LaneMarkings';
 import {
   type GroundNodeLevel,
@@ -23,6 +22,7 @@ import {
   SIDEWALK_SURFACE_OFFSET,
   type Sinks,
   type TerrainRef,
+  holdBackwards,
 } from './NetworkTypes';
 import { buildRailEdgeRibbons, emitElevatedOrRampStructures } from './RailRibbons';
 
@@ -51,7 +51,7 @@ export function pushEdgeWarnings(
 }
 
 /**
- * 道路エッジの歩道帯・外縁擁壁または高架・ランプ構造物を出力する
+ * 道路エッジの歩道帯・外縁または高架・ランプ構造物を出力する
  * @param edge エッジ
  * @param h 車道半幅
  * @param pts 細分化済み中心線
@@ -81,7 +81,11 @@ function emitRoadSidewalksOrStructures(
   sinks.sidewalk.ribbon(pts, right, -h, SIDEWALK_SURFACE_OFFSET, zAt);
   if (edge.elevationMode !== 'ground' || !terrain.surface) return;
   for (const outer of [left, right]) {
-    emitEdgeOuterGapWalls(sinks.retainingWalls, terrain.surface, pts, zAt, outer, SIDEWALK_SURFACE_OFFSET);
+    const rim = holdBackwards(pts, offsetPolyline(pts, outer));
+    const zs = rim.map((p, i) => zAt(p, i) + SIDEWALK_SURFACE_OFFSET);
+    for (let i = 0; i + 1 < rim.length; i++) {
+      sinks.outlines.push({ p0: rim[i], p1: rim[i + 1], z0: zs[i], z1: zs[i + 1], side: outer > 0 ? 1 : -1 });
+    }
   }
 }
 

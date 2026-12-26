@@ -529,22 +529,22 @@ export function buildNightGlowMesh(
  * 光だまりの間で入力と描画に制御を返しながら、夜間照明メッシュを作る
  * @param quads 光る板
  * @param groundAt 地面の高さ
- * @param signal プレビュー移動や終了による中断通知
+ * @param signal プレビュー移動や終了による中断通知（省略時は最後まで作る）
  * @returns 発光メッシュ（板が無いか中断時は null）
  */
 export async function buildNightGlowMeshInSlices(
   quads: readonly GlowQuad[],
   groundAt: (x: number, y: number) => number,
-  signal: AbortSignal,
+  signal?: AbortSignal,
 ): Promise<THREE.Mesh | null> {
-  if (quads.length === 0 || signal.aborted) return null;
+  if (quads.length === 0 || signal?.aborted) return null;
   const writer = writeNightGlowMesh(quads, groundAt);
   let sliceStart = performance.now();
   let step = writer.next();
   while (!step.done) {
     if (performance.now() - sliceStart >= 6) {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
-      if (signal.aborted) return null;
+      if (signal?.aborted) return null;
       sliceStart = performance.now();
     }
     step = writer.next();

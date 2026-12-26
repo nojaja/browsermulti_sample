@@ -14,6 +14,7 @@ import { buildRooftopTriangles, type RoofTriangles } from '../domain/placement/r
 import { hasFlatRoof, type RooftopPlan, roofFinishOf } from '../domain/placement/rooftopPlan';
 import { turnPoint } from '../domain/placement/rooftopRotation';
 import { insetPolygonRingUniform, outwardEdgeNormal } from '../domain/placement/structures/PolygonOps';
+import type { GroundCover } from '../domain/terrain/terrain';
 import { drapeTriangle } from '../domain/terrain/terrainDrape';
 import type { TerrainSurface } from '../domain/terrain/terrainSurface';
 import { facadeStyle, type FacadeStyle, facadeTint, patternStyle, shapeFacadeRing, wallStyle } from './Facade';
@@ -922,6 +923,7 @@ export function resolvePadUv(x: number, y: number, uvRepeatMeters: number): Vec2
  * @param surface 地形表面
  * @param surfaceOffset 地形からの高さオフセット [m]
  * @param uvRepeatMeters UV 1枚あたりのメートル数
+ * @param cover 道路が覆う範囲（その上に出る部分を切り取る）
  */
 function pushDrapedPad(
   builder: GeometryBufferBuilder,
@@ -929,6 +931,7 @@ function pushDrapedPad(
   surface: TerrainSurface,
   surfaceOffset: number,
   uvRepeatMeters: number,
+  cover?: GroundCover,
 ): void {
   const hw = pad.w * 0.5;
   const hd = pad.d * 0.5;
@@ -939,21 +942,60 @@ function pushDrapedPad(
   const draped: number[] = [];
   drapeTriangle(surface, nw, sw, se, surfaceOffset, draped);
   drapeTriangle(surface, nw, se, ne, surfaceOffset, draped);
+  const visible = cover ? cover.cut(draped, false) : draped;
   const rgb = hexToRgb(pad.colorHex);
-  for (let i = 0; i < draped.length; i += 9) {
-    const a: Vec3 = [draped[i], draped[i + 1], draped[i + 2]];
-    const b: Vec3 = [draped[i + 3], draped[i + 4], draped[i + 5]];
-    const c: Vec3 = [draped[i + 6], draped[i + 7], draped[i + 8]];
-    builder.pushTri(
-      a,
-      b,
-      c,
-      resolvePadUv(a[0], a[2], uvRepeatMeters),
-      resolvePadUv(b[0], b[2], uvRepeatMeters),
-      resolvePadUv(c[0], c[2], uvRepeatMeters),
-      rgb,
-    );
+  for (let i = 0; i < visible.length; i += 9) pushGroundTriangle(builder, visible, i, uvRepeatMeters, rgb);
+}
+
+/**
+ * 地面の三角形を、ワールド座標に固定した模様で積む
+ * @param builder ジオメトリビルダー
+ * @param v 頂点（x, 高さ, y）の並び
+ * @param i 三角形の先頭
+ * @param uvRepeatMeters UV 1 枚あたりのメートル数
+ * @param rgb 頂点カラー
+ */
+function pushGroundTriangle(
+  builder: GeometryBufferBuilder,
+  v: ArrayLike<number>,
+  i: number,
+  uvRepeatMeters: number,
+  rgb: Rgb,
+): void {
+  const [a, b, c] = [0, 3, 6].map((k): Vec3 => [v[i + k], v[i + k + 1], v[i + k + 2]]);
+  const [ua, ub, uc] = [a, b, c].map((p) => resolvePadUv(p[0], p[2], uvRepeatMeters));
+  builder.pushTri(a, b, c, ua, ub, uc, rgb);
+}
+
+/** 道路脇の斜面のうち、色のそろった三角形の並び（terrain_elevation_and_road_draping §6.5） */
+export interface RoadsideSlopeTriangle {
+  /** 頂点（x, 高さ, y を 3 頂点ずつ） */
+  vertices: ArrayLike<number>;
+  colorHex: number;
+}
+
+/**
+ * 道路脇の斜面のメッシュ（広場・公園のパッドと同じ質感）
+ * @param triangles 斜面の三角形
+ * @param tex 広場の舗装の模様（芝の斜面は null）
+ * @returns メッシュ（無ければ null）
+ */
+export function buildRoadsideSlopeMesh(
+  triangles: readonly RoadsideSlopeTriangle[],
+  tex: THREE.Texture | null,
+): THREE.Mesh | null {
+  const builder = new GeometryBufferBuilder();
+  for (const { vertices, colorHex } of triangles) {
+    const rgb = hexToRgb(colorHex);
+    for (let i = 0; i < vertices.length; i += 9) {
+      pushGroundTriangle(builder, vertices, i, tex ? PLAZA_TEXTURE_METERS : 0, rgb);
+    }
   }
+  const geo = builder.build();
+  if (!geo) return null;
+  const mesh = new THREE.Mesh(geo, makeTexturedMat(tex, TILE_PAD_MAT_PARAMS));
+  mesh.name = 'roadsideSlope';
+  return mesh;
 }
 
 /**
@@ -964,6 +1006,7 @@ function pushDrapedPad(
  * @param matParams マテリアルパラメータ
  * @param surface 地形表面（指定時は歩道と同じく地形メッシュへ厳密密着させる）
  * @param surfaceOffset 地形密着時の高さオフセット [m]
+ * @param cover 道路が覆う範囲（その上に出る部分を切り取る）
  * @returns 結合 Mesh（0 件時は null）
  */
 function buildPadsMesh(
@@ -973,11 +1016,12 @@ function buildPadsMesh(
   matParams: THREE.MeshLambertMaterialParameters = {},
   surface?: TerrainSurface,
   surfaceOffset = 0.12,
+  cover?: GroundCover,
 ): THREE.Mesh | null {
   const builder = new GeometryBufferBuilder();
   for (const pad of pads) {
     if (surface) {
-      pushDrapedPad(builder, pad, surface, surfaceOffset, uvRepeatMeters);
+      pushDrapedPad(builder, pad, surface, surfaceOffset, uvRepeatMeters, cover);
       continue;
     }
     const hw = pad.w * 0.5;
@@ -1016,10 +1060,15 @@ export const TILE_PAD_MAT_PARAMS: THREE.MeshLambertMaterialParameters = {
  * 公園・緑地の地面パッドを結合 Mesh として生成する
  * @param parkPads 公園パッド記述子配列
  * @param surface 地形表面（指定時は歩道と同じく地形メッシュへ厳密密着させる）
+ * @param cover 道路が覆う範囲（その上に出る部分を切り取る）
  * @returns 公園パッド Mesh（0 件時は null）
  */
-export function buildParkPadsMesh(parkPads: ParkPadDescriptor[], surface?: TerrainSurface): THREE.Mesh | null {
-  return buildPadsMesh(parkPads, null, 0, TILE_PAD_MAT_PARAMS, surface);
+export function buildParkPadsMesh(
+  parkPads: ParkPadDescriptor[],
+  surface?: TerrainSurface,
+  cover?: GroundCover,
+): THREE.Mesh | null {
+  return buildPadsMesh(parkPads, null, 0, TILE_PAD_MAT_PARAMS, surface, undefined, cover);
 }
 
 /**
@@ -1027,14 +1076,16 @@ export function buildParkPadsMesh(parkPads: ParkPadDescriptor[], surface?: Terra
  * @param plazaPads 広場パッド記述子配列
  * @param plazaTex 広場タイル舗装テクスチャ
  * @param surface 地形表面（指定時は歩道と同じく地形メッシュへ厳密密着させる）
+ * @param cover 道路が覆う範囲（その上に出る部分を切り取る）
  * @returns 広場 Mesh（0 件時は null）
  */
 export function buildPlazaPadsMesh(
   plazaPads: ParkPadDescriptor[],
   plazaTex: THREE.Texture | null,
   surface?: TerrainSurface,
+  cover?: GroundCover,
 ): THREE.Mesh | null {
-  return buildPadsMesh(plazaPads, plazaTex, PLAZA_TEXTURE_METERS, TILE_PAD_MAT_PARAMS, surface);
+  return buildPadsMesh(plazaPads, plazaTex, PLAZA_TEXTURE_METERS, TILE_PAD_MAT_PARAMS, surface, undefined, cover);
 }
 
 /**

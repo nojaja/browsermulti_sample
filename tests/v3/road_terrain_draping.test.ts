@@ -6,10 +6,12 @@ import {
   type ProceduralRoadMeshData,
   roadWarningSeverity,
 } from '../../src/domain/road/roadNetwork';
+import { TriangleGridBuilder, triangleGridHeightAt } from '../../src/domain/road/triangleGrid';
 import type { MapEdge, MapNode } from '../../src/domain/schema/mapSchema';
 import type { TerrainSurface } from '../../src/domain/terrain/terrainSurface';
 import { pickCase } from '../road_patterns/roadPatternFixture';
-import { buildSlopePatternProject } from '../slope_patterns/slopePatternFixture';
+import { SLOPE_PATTERN_CASES, buildSlopePatternProject } from '../slope_patterns/slopePatternFixture';
+import { runSlopeCase } from '../slope_patterns/slopePatternRun';
 
 /**
  * terrain_elevation_and_road_draping_spec.md §6〜§7・§9 の道路・路面標示の地形密着と警告
@@ -67,6 +69,37 @@ function maxCrossSectionTilt(verts: Float32Array): number {
   return maxTilt;
 }
 
+/**
+ * 描画する地形（路面より上に出る所を下げたもの）から、道路の三角形の中心がどれだけ上にあるか
+ * @param verts 道路の三角形
+ * @param land 描画する地形の三角形
+ * @returns 最も低い所の、地形からの高さ（負なら地形に埋まっている）
+ */
+function clearanceOverDrawnLand(verts: Float32Array, land: Float32Array): number {
+  const builder = new TriangleGridBuilder();
+  for (let i = 0; i < land.length; i += 9) builder.add(land, i);
+  const grid = builder.build();
+  let worst = Infinity;
+  for (let t = 0; t < verts.length; t += 9) {
+    const [x, z, y] = [0, 1, 2].map((k) => (verts[t + k] + verts[t + k + 3] + verts[t + k + 6]) / 3);
+    const ground = triangleGridHeightAt(grid, x, y);
+    if (ground !== null) worst = Math.min(worst, z - ground);
+  }
+  return worst;
+}
+
+/**
+ * ケースの道路と、その道路に合わせて下げた地形
+ * @param id ケース ID
+ * @returns 道路メッシュと地形
+ */
+function drawnCase(id: string): { mesh: ProceduralRoadMeshData; land: Float32Array } {
+  const c = SLOPE_PATTERN_CASES.find((p) => p.id === id);
+  if (!c) throw new Error(id);
+  const { mesh, terrainVerts } = runSlopeCase(project, c, surface);
+  return { mesh, land: terrainVerts };
+}
+
 describe('道路横断面の水平化とギャップ擁壁（§6）', () => {
   it.each([
     'S04_straight_along_ridge',
@@ -75,17 +108,20 @@ describe('道路横断面の水平化とギャップ擁壁（§6）', () => {
     'C02_spline90_hill',
     'J11_cross_steep_hill',
   ])('%s: 車道・歩道・区画線は地形に埋まらず、ギャップを擁壁で埋める', (id) => {
-    const mesh = caseMesh(id);
+    const { mesh, land } = drawnCase(id);
     expect(mesh.layer1RoadVertices.length).toBeGreaterThan(0);
-    expect(minGroundClearance(mesh.layer1RoadVertices, surface, 0.05)).toBeGreaterThan(-0.02);
-    expect(minGroundClearance(mesh.layer1SidewalkVertices, surface, 0.12)).toBeGreaterThan(-0.02);
-    expect(minGroundClearance(mesh.layer2LineVertices, surface, 0.15)).toBeGreaterThan(-0.02);
+    expect(clearanceOverDrawnLand(mesh.layer1RoadVertices, land)).toBeGreaterThan(-0.001);
+    expect(clearanceOverDrawnLand(mesh.layer1SidewalkVertices, land)).toBeGreaterThan(-0.001);
+    expect(clearanceOverDrawnLand(mesh.layer2LineVertices, land)).toBeGreaterThan(0.09);
     expect(mesh.retainingWalls.length).toBeGreaterThan(0);
     for (const w of mesh.retainingWalls) {
       expect(w.noRail).toBe(true);
       expect(w.batterX).toBe(0);
       expect(w.batterY).toBe(0);
-      expect(w.zTop).toBeGreaterThan(w.zBottom);
+      // 斜面へ移る所では、片方の端の高さが 0 になる
+      const heights = [w.zTop - w.zBottom, (w.zTop1 ?? w.zTop) - (w.zBottom1 ?? w.zBottom)];
+      expect(Math.min(...heights)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(...heights)).toBeGreaterThan(0);
     }
   });
 
@@ -108,9 +144,9 @@ describe('道路横断面の水平化とギャップ擁壁（§6）', () => {
   });
 
   it('崖を横切る道路（S07）も、横断面が水平でスロープ化した地形に埋まらない', () => {
-    const mesh = caseMesh('S07_straight_cliff');
+    const { mesh, land } = drawnCase('S07_straight_cliff');
     expect(maxCrossSectionTilt(mesh.layer1SidewalkVertices)).toBeLessThan(1e-6);
-    expect(minGroundClearance(mesh.layer1RoadVertices, surface, 0.05)).toBeGreaterThan(-0.02);
+    expect(clearanceOverDrawnLand(mesh.layer1RoadVertices, land)).toBeGreaterThan(-0.001);
   });
 
   it('高架エッジは密着させず、地形 +10m の現行規則のまま', () => {
@@ -161,9 +197,9 @@ describe('路面標示の水平道路整合（§7）', () => {
     'J05_tee_valley',
     'J07_mixed_width_steep',
   ])('%s: 横断歩道・停止線のメッシュは地形に埋まらず水平道路の上に配置される', (id) => {
-    const mesh = caseMesh(id);
+    const { mesh, land } = drawnCase(id);
     expect(mesh.layer3DecalVertices.length).toBeGreaterThan(0);
-    expect(minGroundClearance(mesh.layer3DecalVertices, surface, 0.17)).toBeGreaterThan(-0.02);
+    expect(clearanceOverDrawnLand(mesh.layer3DecalVertices, land)).toBeGreaterThan(0.11);
   });
 
   it('横断歩道 1 本は縞の本数分、停止線は 1 枚の四角形を密着メッシュで覆う（面積が描画寸法と一致）', () => {

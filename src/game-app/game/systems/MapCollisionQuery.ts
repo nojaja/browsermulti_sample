@@ -1,5 +1,5 @@
 import type { ViaductBarrierSegment } from '../../../domain/road/viaductStructure';
-import { type WalkSurfaceIndex, isBarrierAtHeight } from '../../../domain/road/walkSurface';
+import { type WalkSurfaceIndex, isBarrierAtHeight, standingHeight } from '../../../domain/road/walkSurface';
 import type { RetainingWallDescriptor } from '../../../domain/schema/mapSchema';
 import type { TerrainSurface } from '../../../domain/terrain/terrainSurface';
 import { pointInPolygon } from '../../../map/MapCompiler';
@@ -1039,7 +1039,7 @@ export class MapCollisionQuery {
     const ws = this.options.walkSurface;
     const paved =
       actorZ !== undefined && ws?.heightAtForZ ? ws.heightAtForZ(wx, wy, actorZ) : (ws?.heightAt(wx, wy) ?? null);
-    return paved !== null ? Math.max(paved, ground) : ground;
+    return ws ? standingHeight(ws, wx, wy, paved, ground) : ground;
   }
 
   /**

@@ -2,13 +2,12 @@
  * 地表の種別が混ざるセルの地面と、岸のレンガの縁（env_water_grass_and_emergency_vfx_spec §3.5・§3.6）
  */
 import { cellSpan } from '../../math/cellGrid';
-import { lerpHex } from '../../math/scalar';
 import { type MapProject, PLACEMENT_BLOCKS_PER_CHUNK, PLACEMENT_BLOCK_METERS } from '../../schema/mapSchema';
 import type { TerrainSurface } from '../../terrain/terrainSurface';
 import { GROUND_CELL_HALF, type GroundCell, parkEdgeField } from '../dualGridGround';
 import { dualGridWaterSdf, resolveDualGridShoreSegments } from '../dualGridWater';
 import { isForestTile } from '../forestCanopy';
-import { FOREST_FLOOR, WATER_SURFACE_OFFSET } from './OpenBlocks';
+import { WATER_SURFACE_OFFSET, parkGroundColor } from './OpenBlocks';
 import type {
   BrickCurbDescriptor,
   EnvOutputAccumulator,
@@ -16,7 +15,7 @@ import type {
   ParkPadDescriptor,
   SurfaceKind,
 } from './StructureTypes';
-import { TILE_SURFACE_OFFSET, smoothGreenColor, smoothPlazaColor, terrainMeshHeight } from './SurfacePads';
+import { TILE_SURFACE_OFFSET, smoothPlazaColor, terrainMeshHeight } from './SurfacePads';
 import { sampleSurfaceGrid } from './WaterCells';
 
 /** レンガ 1 個の長さの目安 [m]（1 続きの岸線の長さが整数個になるように伸び縮みさせる） */
@@ -34,7 +33,7 @@ interface MixedCell extends GroundCell {
 }
 
 /** 種別の混ざるセルを引く（調べたセルは覚えておき、地面・縁・植物で使い回す） */
-class MixedCells {
+export class MixedCells {
   private readonly cells = new Map<number, MixedCell | null>();
   private readonly stride: number;
 
@@ -208,7 +207,6 @@ function moveMixedPads(
       if (!cell) return [part];
       const { colorHex, ...rect } = part;
       const { forest, ...ground } = cell;
-      const green = smoothGreenColor(part.x, part.y, seed);
       const { zNW = part.z, zNE = part.z, zSW = part.z, zSE = part.z } = rect;
       const { lift } = source;
       out.push({
@@ -219,7 +217,7 @@ function moveMixedPads(
         zNE: zNE + lift,
         zSW: zSW + lift,
         zSE: zSE + lift,
-        parkColorHex: source.kind === 'park' ? colorHex : forest ? lerpHex(green, FOREST_FLOOR, 0.6) : green,
+        parkColorHex: source.kind === 'park' ? colorHex : parkGroundColor(part.x, part.y, seed, forest),
         plazaColorHex: source.kind === 'plaza' ? colorHex : smoothPlazaColor(part.x, part.y, seed),
       });
       return [];

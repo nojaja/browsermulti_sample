@@ -12,6 +12,8 @@ import type { Bounds } from '../road_patterns/roadPatternMetrics';
 
 /** 計測グリッド解像度（m） */
 const CELL = 0.25;
+/** 三角形の辺の上とみなす重心座標の誤差（切り分けた頂点は float32 の丸めで 0.1mm ほどずれる） */
+const EDGE_EPS = 1e-4;
 /** 地形が路面と同じ高さ以上なら「地形が出ている」（Z ファイティング含む）とみなす余裕（m） */
 const POKE_EPS = 0.02;
 /** 路面が地形から浮いているとみなす高さ（m）。路面オフセット 0.05m + 0.5m */
@@ -186,7 +188,7 @@ export class HeightRaster {
     const l1 = ((t.by - t.cy) * (px - t.cx) + (t.cx - t.bx) * (py - t.cy)) / det;
     const l2 = ((t.cy - t.ay) * (px - t.cx) + (t.ax - t.cx) * (py - t.cy)) / det;
     const l3 = 1 - l1 - l2;
-    if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) return;
+    if (l1 < -EDGE_EPS || l2 < -EDGE_EPS || l3 < -EDGE_EPS) return;
     const z = l1 * t.az + l2 * t.bz + l3 * t.cz;
     const k = j * this.cols + i;
     if (z > this.top[k]) this.top[k] = z;
@@ -314,7 +316,10 @@ function insideQuad(pts: Array<[number, number]>, x: number, y: number): boolean
 export interface SlopeMeasureInput {
   /** 道路メッシュ。路面標示の描画メッシュ（layer3DecalVertices）があればデカールはそれで計測する */
   road: ProceduralRoadMeshData & { layer3DecalVertices?: Float32Array };
+  /** 描画する地形（路面より上に出る所を下げたもの。§6.5） */
   terrainVertices: Float32Array;
+  /** 下げる前の地形（理想地表との比較用） */
+  uncutTerrainVertices: Float32Array;
   cells: TerrainCell[];
   chunksX: number;
   bounds: Bounds;
@@ -366,6 +371,7 @@ class SlopeMeasurement {
   readonly rasters: SlopeRasters;
   readonly masks: SlopePatternMasks;
   private readonly decalRaster: HeightRaster | null;
+  private readonly uncut: HeightRaster;
   private readonly c: Counters = {
     pokeRoad: 0,
     pokeSidewalk: 0,
@@ -391,6 +397,8 @@ class SlopeMeasurement {
     const road = new HeightRaster(bounds);
     const sidewalk = new HeightRaster(bounds);
     terrain.addTriangles(input.terrainVertices);
+    this.uncut = new HeightRaster(bounds);
+    this.uncut.addTriangles(input.uncutTerrainVertices);
     road.addTriangles(input.road.layer1RoadVertices);
     sidewalk.addTriangles(input.road.layer1SidewalkVertices);
     // 路面標示メッシュがあれば、配置情報から作る水平な箱ではなく実際の描画面の高さで埋没を判定する
@@ -470,7 +478,7 @@ class SlopeMeasurement {
       this.c.crack++;
       return;
     }
-    const d = Math.abs(terrain.top[k] - g);
+    const d = Math.abs(this.uncut.top[k] - g);
     if (d > SPEC_TOL) this.c.terrainSpec++;
     if (d > this.c.maxTerrainSpec) this.c.maxTerrainSpec = d;
   }

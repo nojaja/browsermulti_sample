@@ -397,7 +397,8 @@ describe('チャンクの絞り込みとストリーミング', () => {
       enableStreamCache: true,
     });
     expect(plain).toBeGreaterThan(0);
-    expect(dispose).toHaveBeenCalledTimes(plain);
+    // キャッシュがあると、後から読み込むチャンクの分（道路脇の斜面など）も作って待機させるので、解放する数は減らない
+    expect(dispose.mock.calls.length).toBeGreaterThanOrEqual(plain);
   });
 
   it('キャッシュ経由の追加では対象チャンクの公園の草を描き、地形セルの無いマップには地形を描かない', async () => {
@@ -428,12 +429,12 @@ describe('チャンクの絞り込みとストリーミング', () => {
     expect(createElement).not.toHaveBeenCalled();
   });
 
-  it('キャッシュ経由の追加はチャンクごとに 3 回フレームを譲る', async () => {
+  it('キャッシュ経由の追加はチャンクごとに 5 回フレームを譲る（建物の光を作る前と途中の 2 回を含む）', async () => {
     const project = parkProject(2);
     const world = new THREE.Group();
     await populateV3SceneGroup(world, project, { chunkKeysFilter: new Set(['0,0']), enableStreamCache: true });
     const pauses = await countYields(() => appendV3SceneChunks(world, project, new Set(['1,0'])));
-    expect(pauses).toBe(3);
+    expect(pauses).toBe(5);
   });
 
   it('キャッシュが無ければ一時グループで構築し、未追加のチャンクだけ移す。空の指定は何もしない', async () => {

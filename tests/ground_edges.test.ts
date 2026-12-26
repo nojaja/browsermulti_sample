@@ -8,11 +8,16 @@ import {
   parkShare,
 } from '../src/domain/placement/dualGridGround';
 import { dualGridWaterSdf } from '../src/domain/placement/dualGridWater';
-import { buildProceduralEnvironment, buildProjectDualWaterCells } from '../src/domain/placement/proceduralStructures';
+import {
+  buildProceduralEnvironment,
+  buildProjectDualWaterCells,
+  buildSurfaceKindGrid,
+} from '../src/domain/placement/proceduralStructures';
+import { type GroundPatch, paintGroundTriangle } from '../src/domain/placement/structures/GroundPatches';
 import type { ParkPadDescriptor } from '../src/domain/placement/structures/StructureTypes';
 import type { MapProject } from '../src/domain/schema/mapSchema';
-import { buildBrickCurbMesh, buildGroundEdgeMesh } from '../src/map/GroundEdgeMesh';
 import { compactStaticGeometry } from '../src/map/CompactGeometry';
+import { buildBrickCurbMesh, buildGroundEdgeMesh, buildGroundPatchMesh } from '../src/map/GroundEdgeMesh';
 import { createTestMapProject } from './helpers/testMapProject';
 
 /**
@@ -194,7 +199,8 @@ describe('岸のレンガの縁', () => {
     const loose = [...ends(painted(['WWP', 'WWP'])).values()].filter((n) => n === 1);
     expect(loose).toHaveLength(2);
     const roles: Record<string, string> = {};
-    for (let y = 0; y < 20; y++) for (let x = 0; x < 20; x++) roles[`${x},${y}`] = x === 9 && y === 9 ? 'water' : 'park';
+    for (let y = 0; y < 20; y++)
+      for (let x = 0; x < 20; x++) roles[`${x},${y}`] = x === 9 && y === 9 ? 'water' : 'park';
     const inPark = { ...createTestMapProject({ chunksX: 1, chunksY: 1 }), tileRoles: roles };
     expect(buildProceduralEnvironment(inPark).brickCurbs).toEqual([]);
   });
@@ -279,10 +285,17 @@ describe('境界の描画', () => {
     }
     const { vertexShader, fragmentShader } = inject(mesh);
     expect(vertexShader).toContain('vCell = aCell;');
-    expect(fragmentShader).toContain('if (shore < 0.0) discard;');
+    expect(fragmentShader).toContain('if (shore < 0.0 && vMasks.z < 0.5) discard;');
     expect(fragmentShader).toContain('parkEdgeField');
     const material = mesh.material as THREE.MeshLambertMaterial;
     expect([material.polygonOffset, material.polygonOffsetFactor]).toEqual([true, 1]);
+  });
+
+  it('頂点から補間した種別の番号がわずかにずれても、隅の種別を取り違えない（芝と舗装が粒状に混ざらない）', () => {
+    const { fragmentShader } = inject(buildGroundEdgeMesh(env.groundEdgePads!, null)!);
+    const body = /float dualGridBit\(float mask, float bit\) \{ return (.+); \}/.exec(fragmentShader)?.[1];
+    // 四捨五入してからビットを取り出す（13 が 12.99999 になっても 13 とみなす）
+    expect(body).toBe('mod(floor(floor(mask + 0.5) / bit), 2.0)');
   });
 
   it('頂点は、詰めた後で 1 つ 48 バイト以下になる', () => {
@@ -312,5 +325,75 @@ describe('境界の描画', () => {
 
   it('境界が無ければ何も作らない', () => {
     expect([buildGroundEdgeMesh([], null), buildBrickCurbMesh([])]).toEqual([null, null]);
+  });
+});
+
+describe('道路脇の斜面の塗り分け（隣の地面と同じ境にする）', () => {
+  const project = painted(['PPP', 'PPP', 'PPP']);
+  const paint = paintGroundTriangle(project, buildSurfaceKindGrid(project));
+  /** 公園の区画（50〜80m）の角から広場へまたがる、傾いた斜面 */
+  const triangle = [42, 1, 42, 78, 2, 44, 46, 3, 73];
+
+  /**
+   * 三角形の並びの、平面図での面積
+   * @param v 頂点の並び
+   * @returns 面積 [m²]
+   */
+  function planArea(v: ArrayLike<number>): number {
+    let sum = 0;
+    for (let i = 0; i < v.length; i += 9) {
+      sum += Math.abs((v[i + 3] - v[i]) * (v[i + 8] - v[i + 2]) - (v[i + 6] - v[i]) * (v[i + 5] - v[i + 2])) / 2;
+    }
+    return sum;
+  }
+
+  /**
+   * 三角形の重心
+   * @param v 頂点の並び
+   * @param i 三角形の先頭
+   * @returns 重心 [x, y]
+   */
+  const centerOf = (v: number[], i: number): [number, number] => [
+    (v[i] + v[i + 3] + v[i + 6]) / 3,
+    (v[i + 2] + v[i + 5] + v[i + 8]) / 3,
+  ];
+
+  it('境のセルごとに分け、隣の地面と同じ種別・同じ色の決め方を渡す', () => {
+    const patches = paint(triangle);
+    expect(patches.reduce((sum, p) => sum + planArea(p.vertices), 0)).toBeCloseTo(planArea(triangle), 6);
+    const pads = buildProceduralEnvironment(project).groundEdgePads!;
+    const mixed = patches.filter((p) => p.cell);
+    expect(mixed.length).toBeGreaterThan(2);
+    for (const { cell, vertices } of mixed) {
+      expect(pads).toContainEqual(expect.objectContaining({ ...cell }));
+      for (let i = 0; i < vertices.length; i += 3) {
+        expect(Math.abs(vertices[i] - cell!.cellX)).toBeLessThanOrEqual(5 + 1e-6);
+        expect(Math.abs(vertices[i + 2] - cell!.cellY)).toBeLessThanOrEqual(5 + 1e-6);
+      }
+    }
+  });
+
+  it('混ざらないセルは、公園の中なら芝、ほかは舗装にする', () => {
+    const plain = paint(triangle).filter((p) => !p.cell);
+    expect(new Set(plain.map((p) => p.isPark))).toEqual(new Set([true, false]));
+    for (const { vertices, isPark } of plain) {
+      const [x, y] = centerOf(vertices, 0);
+      expect(isPark).toBe(x > 50 && x < 80 && y > 50 && y < 80);
+    }
+  });
+
+  it('岸に掛かる斜面は、水の側でも穴を開けない', () => {
+    const patch: GroundPatch = {
+      vertices: [48, 0, 48, 52, 0, 48, 48, 0, 52],
+      cell: cellOf(1, 8),
+      isPark: false,
+      parkColorHex: 0x00ff00,
+      plazaColorHex: 0xffffff,
+    };
+    const masks = buildGroundPatchMesh([patch], null)!.geometry.getAttribute('aMasks');
+    expect([masks.getX(0), masks.getY(0), masks.getZ(0)]).toEqual([1, 8, 1]);
+    const pads = buildGroundEdgeMesh(buildProceduralEnvironment(project).groundEdgePads!, null)!;
+    expect(pads.geometry.getAttribute('aMasks').getZ(0)).toBe(0);
+    expect(buildGroundPatchMesh([], null)).toBeNull();
   });
 });

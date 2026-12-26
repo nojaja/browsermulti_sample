@@ -12,13 +12,20 @@ import { type SignalPole, planSignalPoles } from '../../domain/road/signalPoles'
 import type { MapProject } from '../../domain/schema/mapSchema';
 import { buildDeckLightsMesh, buildSoundWallsGroup } from '../DeckFittingsMesh';
 import { buildExpresswaySignsGroup } from '../ExpresswaySignMesh';
-import { addNightGlow, buildNightGlowMesh, collectNightGlowQuads } from '../NightGlowMesh';
-import { type RooftopOptions, addAviationLights, createBiomeLookup } from '../RooftopLayer';
+import { addNightGlow, buildNightGlowMesh, buildNightGlowMeshInSlices, collectNightGlowQuads } from '../NightGlowMesh';
+import {
+  type RooftopOptions,
+  addAviationLights,
+  buildAviationLights,
+  createBiomeLookup,
+  shareAviationLightUniforms,
+} from '../RooftopLayer';
 import { buildSubwayEntrancesGroup } from '../SubwayEntranceMesh';
 import { TrafficSignalLights, buildSignalPoleMesh, signalShadowCasters } from '../TrafficSignalMesh';
 import { type GroundHeightFn, buildShadowCastersMesh } from '../WorldShadowBuilder';
-import { ensureChunkEntry, markNoOcclusion, pushByChunk, toChunkIdx } from './ChunkMeshes';
+import { ensureChunkEntry, markNoOcclusion, pushByChunk, reusableChunkFilter, toChunkIdx } from './ChunkMeshes';
 import type {
+  ChunkBuildingLights,
   PopulateV3SceneOptions,
   PreviewSceneDescriptor,
   V3ChunkRenderEntry,
@@ -86,7 +93,7 @@ function resolveSignalPolesByChunk(
  * @param project マッププロジェクト
  * @param groundAt 路面の高さ
  * @param chunkEntries チャンクエントリ辞書
- * @param options 範囲指定時は対象チャンクの柱・灯火のみを構築し、編集プレビューではチャンクごとに灯火を配置する
+ * @param options 範囲指定時は対象チャンクの柱・灯火のみを構築し（逐次読込では全域）、編集プレビューではチャンクごとに灯火を配置する
  */
 export function addTrafficSignals(
   worldGroup: THREE.Group,
@@ -96,7 +103,7 @@ export function addTrafficSignals(
   options: PopulateV3SceneOptions,
 ): void {
   const byChunk = resolveSignalPolesByChunk(project, groundAt, options.preview?.cache);
-  const filter = options.chunkKeysFilter;
+  const filter = reusableChunkFilter(options);
   const batches = [...byChunk].filter(([key]) => filter?.has(key) !== false);
   for (const [key, list] of batches) {
     const [cx, cy] = key.split(',').map(Number);
@@ -132,7 +139,7 @@ export function addByChunk<T extends { x: number; y: number }>(
 ): void {
   const byChunk = new Map<string, T[]>();
   for (const item of items) pushByChunk(byChunk, item);
-  const filter = options.enableStreamCache ? undefined : options.chunkKeysFilter;
+  const filter = reusableChunkFilter(options);
   for (const [key, list] of byChunk) {
     if (filter?.has(key) === false) continue;
     const [cx, cy] = key.split(',').map(Number);
@@ -226,7 +233,9 @@ export function addSceneLights(
   previewStreetDressing?: StreetDressingPlan,
 ): void {
   const scoped = options.preview && chunkEntries;
-  addSceneAviationLights(worldGroup, buildings, project, options.rooftop, scoped);
+  // 逐次読込では、建物の光を建物と同じチャンクが持つ（addChunkBuildingLights）
+  const worldBuildings = options.enableStreamCache ? [] : buildings;
+  addSceneAviationLights(worldGroup, worldBuildings, project, options.rooftop, scoped);
   if (!options.nightLights) return;
   // 屋上広告塔は屋上設備を描くときだけ置かれる
   const biomeAt = options.rooftop?.equipment ? createBiomeLookup(project) : null;
@@ -235,7 +244,7 @@ export function addSceneLights(
   const front = previewStreetDressing ?? getProjectStreetFront(project);
   const args: Parameters<typeof collectNightGlowQuads> = [
     project,
-    buildings,
+    worldBuildings,
     groundAt,
     biomeAt,
     {
@@ -250,6 +259,60 @@ export function addSceneLights(
     addChunkNightGlows(worldGroup, chunkEntries, options.chunkKeysFilter, args);
   } else {
     addNightGlow(worldGroup, ...args);
+  }
+}
+
+/**
+ * 逐次読込で、建物の光をチャンクごとに作る指定を用意する
+ * @param worldGroup ワールド（航空障害灯の大きさ・点滅の更新を受ける）
+ * @param project マップ
+ * @param groundAt 地面の高さ
+ * @param options シーン構築の指定
+ * @returns 建物の光の指定
+ */
+export function planChunkBuildingLights(
+  worldGroup: THREE.Group,
+  project: MapProject,
+  groundAt: GroundHeightFn,
+  options: PopulateV3SceneOptions,
+): ChunkBuildingLights {
+  return {
+    project: { ...project, objects: [] },
+    groundAt,
+    biomeAt: options.rooftop?.equipment ? createBiomeLookup(project) : null,
+    nightLights: options.nightLights === true,
+    aviation: options.rooftop?.aviationLights ? shareAviationLightUniforms(worldGroup) : undefined,
+  };
+}
+
+/**
+ * 1 チャンクの建物の夜の光と航空障害灯を加える。
+ * マップ全体で 1 つにすると広いマップで頂点データが 80MB を超えるため、建物と一緒に作り、離れたら一緒に捨てる。
+ * @param group チャンクのグループ
+ * @param buildings チャンクの建物
+ * @param lights 建物の光の指定
+ * @param pause 入力と描画に制御を返す処理
+ * @returns 加え終わったら完了（夜の光も、入力と描画に制御を返しながら作る）
+ */
+export async function addChunkBuildingLights(
+  group: THREE.Group,
+  buildings: PreviewSceneDescriptor['proceduralEnv']['buildings'],
+  lights: ChunkBuildingLights,
+  pause: () => Promise<void>,
+): Promise<void> {
+  const { project, groundAt, biomeAt } = lights;
+  const aviation = lights.aviation ? buildAviationLights(buildings, biomeAt, lights.aviation) : null;
+  await pause();
+  const glow = lights.nightLights
+    ? await buildNightGlowMeshInSlices(
+        collectNightGlowQuads(project, buildings, groundAt, biomeAt, { windowSpill: true }),
+        groundAt,
+      )
+    : null;
+  for (const mesh of [aviation, glow]) {
+    if (!mesh) continue;
+    mesh.userData.v3TerrainOrEnv = true;
+    group.add(mesh);
   }
 }
 

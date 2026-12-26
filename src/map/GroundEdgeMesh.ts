@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { BrickCurbDescriptor, GroundEdgePadDescriptor } from '../domain/index';
-import { GROUND_CELL_HALF, PARK_EDGE_GLSL } from '../domain/placement/dualGridGround';
+import { GROUND_CELL_HALF, type GroundCell, PARK_EDGE_GLSL } from '../domain/placement/dualGridGround';
+import type { GroundPatch } from '../domain/placement/structures/GroundPatches';
+import type { GroundCover } from '../domain/terrain/terrain';
 import { drapeTriangle } from '../domain/terrain/terrainDrape';
 import type { TerrainSurface } from '../domain/terrain/terrainSurface';
 import {
@@ -30,11 +32,11 @@ const SIDE_TILT = Math.SQRT1_2;
 
 const EDGE_VERTEX_HEADER = `
 attribute vec2 aCell;
-attribute vec2 aMasks;
+attribute vec3 aMasks;
 attribute vec3 aParkColor;
 attribute vec3 aPlazaColor;
 varying vec2 vCell;
-varying vec2 vMasks;
+varying vec3 vMasks;
 varying vec3 vParkColor;
 varying vec3 vPlazaColor;
 varying vec2 vGroundXZ;
@@ -48,7 +50,7 @@ vGroundXZ = (modelMatrix * vec4(transformed, 1.0)).xz;
 `;
 const EDGE_FRAGMENT_HEADER = `
 varying vec2 vCell;
-varying vec2 vMasks;
+varying vec3 vMasks;
 varying vec3 vParkColor;
 varying vec3 vPlazaColor;
 varying vec2 vGroundXZ;
@@ -60,7 +62,7 @@ ${PARK_EDGE_GLSL}
 const EDGE_COLOR_FRAGMENT = `#include <color_fragment>
 {
   float shore = dualGridSdf(vCell, vMasks.y);
-  if (shore < 0.0) discard;
+  if (shore < 0.0 && vMasks.z < 0.5) discard;
   float field = parkEdgeField(vCell, vGroundXZ, vMasks.x, vMasks.y);
   // 境からの距離 [m]（傾きで割って、どこでも同じ太さにする）
   float e = 0.05;
@@ -147,9 +149,14 @@ function withShader(material: THREE.MeshLambertMaterial, parts: ShaderParts): TH
  * 地面 1 枚の三角形（地形があれば密着させる）
  * @param pad 境界の地面
  * @param surface 地形表面
+ * @param cover 道路が覆う範囲（その上に出る部分を切り取る）
  * @returns 頂点の [x, 高さ, y] の並び
  */
-function padTriangles(pad: GroundEdgePadDescriptor, surface: TerrainSurface | undefined): number[] {
+function padTriangles(
+  pad: GroundEdgePadDescriptor,
+  surface: TerrainSurface | undefined,
+  cover: GroundCover | undefined,
+): number[] {
   const [x0, x1, y0, y1] = [pad.x - pad.w / 2, pad.x + pad.w / 2, pad.y - pad.d / 2, pad.y + pad.d / 2];
   const [nw, ne, sw, se]: Vec2[] = [
     [x0, y0],
@@ -161,7 +168,7 @@ function padTriangles(pad: GroundEdgePadDescriptor, surface: TerrainSurface | un
     const out: number[] = [];
     drapeTriangle(surface, nw, sw, se, GROUND_OFFSET, out);
     drapeTriangle(surface, nw, se, ne, GROUND_OFFSET, out);
-    return out;
+    return cover ? cover.cut(out, false) : out;
   }
   const { zNW = pad.z, zNE = pad.z, zSW = pad.z, zSE = pad.z } = pad;
   const [a, b, c, d]: Vec3[] = [
@@ -192,24 +199,62 @@ function geometryOf(attributes: Record<string, [number[], number]>): THREE.Buffe
  * @param pads 境界の地面
  * @param plazaTex 広場の舗装の模様
  * @param surface 地形表面（指定時は地形メッシュへ密着させる）
+ * @param cover 道路が覆う範囲（その上に出る部分を切り取る）
  * @returns メッシュ（無ければ null）
  */
 export function buildGroundEdgeMesh(
   pads: readonly GroundEdgePadDescriptor[],
   plazaTex: THREE.Texture | null,
   surface?: TerrainSurface,
+  cover?: GroundCover,
 ): THREE.Mesh | null {
-  if (pads.length === 0) return null;
+  return buildEdgeMesh(
+    pads.map((pad) => ({ ...pad, cell: pad, vertices: padTriangles(pad, surface, cover), keepsShore: false })),
+    plazaTex,
+  );
+}
+
+/**
+ * 道路脇の斜面のうち、公園とほかの種別が混ざるセルの部分のメッシュ（隣の境界の地面と同じ塗り分け）
+ * @param patches 塗り分ける三角形
+ * @param plazaTex 広場の舗装の模様
+ * @returns メッシュ（無ければ null）
+ */
+export function buildGroundPatchMesh(
+  patches: readonly GroundPatch[],
+  plazaTex: THREE.Texture | null,
+): THREE.Mesh | null {
+  // 斜面の下の地形は切り下げてあるので、水の側に掛かっても描く（穴にしない）
+  return buildEdgeMesh(
+    patches.flatMap((patch) => (patch.cell ? [{ ...patch, cell: patch.cell, keepsShore: true }] : [])),
+    plazaTex,
+  );
+}
+
+/** 境の形で塗り分ける三角形の並び */
+interface EdgePart extends Pick<GroundPatch, 'vertices' | 'parkColorHex' | 'plazaColorHex'> {
+  cell: GroundCell;
+  /** 水の側に掛かる部分も描くか */
+  keepsShore: boolean;
+}
+
+/**
+ * 境の形で塗り分けるメッシュを作る
+ * @param parts 三角形の並び
+ * @param plazaTex 広場の舗装の模様
+ * @returns メッシュ（無ければ null）
+ */
+function buildEdgeMesh(parts: readonly EdgePart[], plazaTex: THREE.Texture | null): THREE.Mesh | null {
+  if (parts.length === 0) return null;
   const [position, uv, cell, masks, park, plaza]: number[][] = [[], [], [], [], [], []];
-  for (const pad of pads) {
-    const vertices = padTriangles(pad, surface);
-    const [parkColor, plazaColor] = [hexToRgb(pad.parkColorHex), hexToRgb(pad.plazaColorHex)];
+  for (const { cell: at, vertices, parkColorHex, plazaColorHex, keepsShore } of parts) {
+    const [parkColor, plazaColor] = [hexToRgb(parkColorHex), hexToRgb(plazaColorHex)];
     for (let i = 0; i < vertices.length; i += 3) {
       const [x, height, y] = [vertices[i], vertices[i + 1], vertices[i + 2]];
       position.push(x, height, y);
       uv.push(...resolvePadUv(x, y, PLAZA_TEXTURE_METERS));
-      cell.push((x - pad.cellX) / GROUND_CELL_HALF, (y - pad.cellY) / GROUND_CELL_HALF);
-      masks.push(pad.parkMask, pad.waterMask, 0, 0);
+      cell.push((x - at.cellX) / GROUND_CELL_HALF, (y - at.cellY) / GROUND_CELL_HALF);
+      masks.push(at.parkMask, at.waterMask, keepsShore ? 1 : 0, 0);
       park.push(...parkColor);
       plaza.push(...plazaColor);
     }

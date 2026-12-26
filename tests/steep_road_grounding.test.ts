@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildProjectTerrainSurface } from '../src/domain/road/roadCorridor';
 import { buildRoadNetworkGeometry } from '../src/domain/road/roadNetwork';
-import { WALK_SURFACE_MAX_LIFT, getProjectWalkSurface } from '../src/domain/road/walkSurface';
+import { getProjectWalkSurface } from '../src/domain/road/walkSurface';
 import type { MapEdge } from '../src/domain/schema/mapSchema';
 import { splitRoadTrianglesByElevation } from '../src/map/scene/ChunkMeshes';
 import { gedge, gnode } from './helpers/roadGraphWorld';
@@ -48,13 +48,13 @@ describe('急斜面で地形から高く離れた地上の道路', () => {
   it('試した道路には、地形から高架とみなす高さより離れた路面がある', () => {
     const lifts = STEEP_ROADS.flatMap(([, nodes, edges]) => {
       const { terrain, mesh } = steepRoad(nodes, edges);
-      const v = mesh.layer1RoadVertices;
+      const v = mesh.layer1SidewalkVertices;
       return Array.from({ length: v.length / 3 }, (_, i) => {
         const [x, z, y] = v.subarray(i * 3, i * 3 + 3);
         return z - terrain.meshHeightAt(x, y);
       });
     });
-    expect(Math.max(...lifts)).toBeGreaterThan(WALK_SURFACE_MAX_LIFT);
+    expect(Math.max(...lifts)).toBeGreaterThan(ELEVATED_MIN);
   });
 
   it.each(STEEP_ROADS)('%s: 透かしと高架の影の対象にしない', (_name, nodes, edges) => {

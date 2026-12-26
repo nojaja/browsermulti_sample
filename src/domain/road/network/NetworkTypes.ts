@@ -12,6 +12,7 @@ import { ROAD_LANE_COUNT } from '../profiles';
 import type { JunctionKind } from '../roadLayout';
 import type { EdgeMarkingMeshes } from '../roadMarkings';
 import type { ViaductBarrierSegment, ViaductDeckOutline, ViaductPillarBox } from '../viaductStructure';
+import type { WallGuardrail } from './WallGuardrails';
 
 export interface ProceduralRoadMeshData {
   layer1RoadVertices: Float32Array;
@@ -53,6 +54,11 @@ export interface ProceduralRoadMeshData {
   }>;
   /** 道路横断面水平化により外縁と地形の間に生じたギャップを埋める擁壁 */
   retainingWalls: RetainingWallDescriptor[];
+  /** 段差 65cm 未満の外縁から地面へなじませる斜面（terrain_elevation_and_road_draping §6.5） */
+  roadsideSlopeVertices: Float32Array;
+  /** 段差 65cm 以上の擁壁の上の白いガードレールと、その当たり判定（同 §6.6） */
+  wallGuardrails: WallGuardrail[];
+  guardrailBarriers: ViaductBarrierSegment[];
   /** 川の護岸の当たり判定（描画は viaductStructureVertices に含む。river_and_bridge §5） */
   riverBankWalls?: RetainingWallDescriptor[];
   /** 高速道路の標識（road_geometry_and_junction §9.7） */
@@ -63,6 +69,17 @@ export interface ProceduralRoadMeshData {
 }
 
 export type Decal = ProceduralRoadMeshData['layer3DecalPlacements'][number];
+
+/** 道路の外縁の 1 区間 */
+export interface RoadOutline {
+  p0: Vec2;
+  p1: Vec2;
+  /** 外縁の上面の高さ */
+  z0: number;
+  z1: number;
+  /** 道路の外が p0→p1 の左（法線 (-dy, dx) の側）なら 1、右なら -1 */
+  side: 1 | -1;
+}
 
 /** 層の高さ（road_geometry_and_junction_spec §3） */
 export const ROAD_SURFACE_OFFSET = 0.05;
@@ -188,6 +205,8 @@ export interface Sinks {
   viaductPillars: ViaductPillarBox[];
   viaductDecks: ViaductDeckOutline[];
   retainingWalls: RetainingWallDescriptor[];
+  /** 地上の道路の外縁（すべての路面を積んだ後で、斜面と擁壁にする） */
+  outlines: RoadOutline[];
 }
 
 /**
@@ -208,6 +227,7 @@ export function createSinks(): Sinks {
     viaductPillars: [],
     viaductDecks: [],
     retainingWalls: [],
+    outlines: [],
   };
 }
 

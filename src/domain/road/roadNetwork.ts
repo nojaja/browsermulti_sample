@@ -20,6 +20,7 @@ import {
   planExpresswaySigns,
 } from './expressway';
 import { collectDeckRefs } from './expresswayPillars';
+import { createGroundFootprint } from './groundFootprint';
 import { buildEdgeCenterlineEntry, projectCenterlineZ } from './network/CenterlineProfile';
 import { createDeckProfile } from './network/DeckProfile';
 import {
@@ -29,10 +30,9 @@ import {
   isElevatedJunction,
 } from './network/EdgeElevation';
 import { mergeSideAt, planExpresswayForkMarkings } from './network/ExpresswayMerge';
-import { emitJunctionCornerGapWalls } from './network/GapWalls';
 import { emitNodeDecals } from './network/JunctionDecals';
 import { buildGroundNodeLevelMap, createJunctionZFn, isStraightCrossing } from './network/JunctionLevel';
-import { buildJunctionSurfaces } from './network/JunctionSurfaces';
+import { buildJunctionSurfaces, emitJunctionOutlines } from './network/JunctionSurfaces';
 import {
   DASH_SETBACK_FROM_MOUTH,
   buildEdgeMarkings,
@@ -54,7 +54,9 @@ import { emitRailNodeJoint, railBranchDecks } from './network/RailRibbons';
 import { emitRightTurnMarkings, pushWhiteQuad } from './network/RightTurnMarkings';
 import { emitRiverBridgesAndBanks } from './network/RiverBridges';
 import { buildEdgeRibbons, pushEdgeWarnings } from './network/RoadRibbons';
+import { type GroundKindAt, buildRoadside } from './network/Roadside';
 import { emitStationSupports } from './network/StationSupports';
+import { planWallGuardrails, wallGuardrailBarriers } from './network/WallGuardrails';
 import { ROAD_WIDTH_METERS, SIDEWALK_WIDTH_METERS } from './profiles';
 import { collectGroundCorridors } from './roadCorridor';
 import {
@@ -72,19 +74,14 @@ export { type ProceduralRoadMeshData, computeRailBallastHalfWidth } from './netw
 export { VIADUCT_HEIGHT_OFFSET_METERS, resolveEdgeEffectiveMode } from './network/EdgeElevation';
 
 /**
- * 地形表面と路面標高がそろう交差点に、隅の段差をふさぐ壁を出す
+ * 地上の交差点の舗装を、扇形に張るときの中心
  * @param ln レイアウトノード
- * @param terrain 地形
- * @param level 地上交差点の路面標高
- * @param sinks メッシュ出力先
+ * @param node ノード
+ * @param level 交差点の面（無ければ平坦）
+ * @returns 中心（扇形に張らない交差点なら undefined）
  */
-function emitCornerWallsIfNeeded(
-  ln: LayoutNode,
-  terrain: TerrainRef,
-  level: GroundNodeLevel | undefined,
-  sinks: Sinks,
-): void {
-  if (terrain.surface && level) emitJunctionCornerGapWalls(ln, terrain.surface, level, sinks);
+function fanCenterOf(ln: LayoutNode, node: MapNode, level: GroundNodeLevel | undefined): Vec2 | undefined {
+  return level === undefined || isStraightCrossing(ln) ? [node.x, node.y] : undefined;
 }
 
 /**
@@ -120,10 +117,8 @@ function buildNodeOutputs(
   const jz = createJunctionZFn(node, armEdges, terrain, level);
   const hasPavement = ln.carriageway.length >= 3;
   if (hasPavement) {
-    const isFlatCrossing = level === undefined || isStraightCrossing(ln);
-    const fanCenter: Vec2 | undefined = !isElevated && isFlatCrossing ? [node.x, node.y] : undefined;
-    buildJunctionSurfaces(ln, jz, sinks, isViaductJunc, fanCenter);
-    emitCornerWallsIfNeeded(ln, terrain, level, sinks);
+    buildJunctionSurfaces(ln, jz, sinks, isViaductJunc, isElevated ? undefined : fanCenterOf(ln, node, level));
+    emitJunctionOutlines(ln, terrain.surface && level, sinks);
   }
   const decals = emitNodeDecals(
     ln,
@@ -143,6 +138,17 @@ function buildNodeOutputs(
 }
 
 /**
+ * 川の上の点か
+ * @param terrain 地形
+ * @param x ワールド X
+ * @param y ワールド Y
+ * @returns 川の上なら true
+ */
+function isOverRiver(terrain: TerrainRef, x: number, y: number): boolean {
+  return (terrain.riverBedAt?.(x, y) ?? null) !== null;
+}
+
+/**
  * 直前に積んだ車道・歩道の三角形が、地上の道路の路面かを記録する（川に架かる所は橋なので、地上に含めない）
  * @param sinks メッシュ出力先
  * @param terrain 地形
@@ -150,8 +156,55 @@ function buildNodeOutputs(
  */
 function markGroundSurfaces(sinks: Sinks, terrain: TerrainRef, isGround: boolean): void {
   for (const sink of [sinks.road, sinks.sidewalk]) {
-    sink.markOnGround((x, y) => isGround && (terrain.riverBedAt?.(x, y) ?? null) === null);
+    sink.markOnGround((x, y) => isGround && !isOverRiver(terrain, x, y));
   }
+}
+
+/**
+ * 地上の道路の外縁に沿って、斜面・擁壁・ガードレールを作る（すべての路面を積んだ後に呼ぶ）
+ * @param sinks メッシュ出力先（擁壁を足す）
+ * @param terrain 地形
+ * @param kindAt 地面の種別（省略時は区別しない）
+ * @returns 斜面とガードレール
+ */
+function emitRoadside(
+  sinks: Sinks,
+  terrain: TerrainRef,
+  kindAt: GroundKindAt = () => undefined,
+): Pick<ProceduralRoadMeshData, 'roadsideSlopeVertices' | 'wallGuardrails' | 'guardrailBarriers'> {
+  const { surface } = terrain;
+  if (!surface) {
+    return {
+      roadsideSlopeVertices: new Float32Array(0),
+      wallGuardrails: [],
+      guardrailBarriers: [],
+    };
+  }
+  const roads = createGroundFootprint(
+    [sinks.road, sinks.sidewalk].map((s) => ({
+      vertices: Float32Array.from(s.data),
+      onGround: Uint8Array.from(s.onGround),
+    })),
+  );
+  const side = buildRoadside(sinks.outlines, {
+    surface,
+    roadAt: roads.heightAt,
+    /**
+     * 川の上か
+     * @param x ワールド X
+     * @param y ワールド Y
+     * @returns 川の上なら true
+     */
+    isRiver: (x, y) => isOverRiver(terrain, x, y),
+    kindAt,
+  });
+  for (const wall of side.walls) sinks.retainingWalls.push(wall);
+  const wallGuardrails = planWallGuardrails(side.wallTops);
+  return {
+    roadsideSlopeVertices: Float32Array.from(side.slopes.data),
+    wallGuardrails,
+    guardrailBarriers: wallGuardrailBarriers(wallGuardrails),
+  };
 }
 
 /**
@@ -268,6 +321,7 @@ function emitExpresswayFurniture(
  * @param terrainCells 地形セル（省略時は平坦＝ノード標高補間）
  * @param chunksX 地形の横チャンク数
  * @param surface 地形表面（省略時は terrainCells と、このグラフの地上道路の道路帯から構築する）
+ * @param kindAt 地面の種別（道路脇の斜面の色と、水面を避けるため。省略時は区別しない）
  * @returns 4レイヤーメッシュ・デカール・プロップ・交差点コア・警告一覧
  */
 export function buildRoadNetworkGeometry(
@@ -276,6 +330,7 @@ export function buildRoadNetworkGeometry(
   terrainCells?: TerrainCell[],
   chunksX?: number,
   surface?: TerrainSurface,
+  kindAt?: GroundKindAt,
 ): ProceduralRoadMeshData {
   const nodeMap = new Map<string, MapNode>(nodes.map((n) => [n.id, n]));
   const edgeMap = new Map<string, MapEdge>(edges.map((e) => [e.id, e]));
@@ -362,6 +417,7 @@ export function buildRoadNetworkGeometry(
 
   const fittings = emitDeckFittings(fittedDecks, fittedRims, sinks);
   const riverBankWalls = emitRiverBridgesAndBanks(edges, layout, edgeCenterlines, river, terrain.surface, sinks);
+  const roadside = emitRoadside(sinks, terrain, kindAt);
   const pillarCapVerts = buildPillarCapVertices(sinks.viaductPillars);
 
   return {
@@ -393,6 +449,7 @@ export function buildRoadNetworkGeometry(
     retainingWalls: sinks.retainingWalls,
     riverBankWalls,
     expresswaySigns,
+    ...roadside,
     ...fittings,
     warnings,
   };

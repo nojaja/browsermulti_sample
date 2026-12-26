@@ -209,12 +209,11 @@ describe('地上の交差点の舗装面', () => {
     return buildGroundNodeLevelMap(layout, byId, new Map(edges.map((e) => [e.id, e])), terrain).get('J');
   }
 
-  it('緩い坂では、範囲の中で最も高い地面に合わせた水平な面にする', () => {
+  it('緩い坂では、範囲の中の低い方と高い方の平均に合わせた水平な面にする', () => {
     const level = levelOf(terrainOf((x) => x / 100));
     const [a, b] = [level?.zAt([80, 100]), level?.zAt([120, 100])];
     expect(a).toBe(b);
-    expect(a).toBeGreaterThan(1.05);
-    expect(a).toBeLessThan(1.3);
+    expect(a).toBeCloseTo(1, 6);
   });
 
   it('急な坂では、坂と同じ傾きの面にする', () => {
@@ -229,7 +228,7 @@ describe('地上の交差点の舗装面', () => {
     }
   });
 
-  it('でこぼこした急な坂では、地面より低くならない所まで持ち上げる', () => {
+  it('でこぼこした急な坂では、地面が上と下へ同じだけはみ出す高さに置く', () => {
     /**
      * 中心だけが 3m 盛り上がった坂
      * @param x X
@@ -238,7 +237,7 @@ describe('地上の交差点の舗装面', () => {
      */
     const bump = (x: number, y: number): number => (x - 100) * 0.5 + (Math.hypot(x - 100, y - 100) < 1 ? 3 : 0);
     const level = levelOf(terrainOf(bump));
-    expect(level?.zAt([100, 100])).toBeCloseTo(3, 6);
+    expect(level?.zAt([100, 100])).toBeCloseTo(1.5, 6);
     expect((level?.zAt([110, 100]) ?? 0) - (level?.zAt([100, 100]) ?? 0)).toBeCloseTo(5, 6);
   });
 
@@ -306,9 +305,8 @@ describe('舗装面の高さを決める地点', () => {
       [20, 6.25],
       [20, -5.75],
     ];
-    // その後に、口元の横断面を細かく調べる
-    expect(sampled('ground').slice(0, 11)).toEqual([[0, 0], ...mouth, ...around]);
-    expect(sampled('ramp').slice(0, 8)).toEqual([[0, 0], ...around]);
+    expect(sampled('ground')).toEqual([[0, 0], ...mouth, ...around]);
+    expect(sampled('ramp')).toEqual([[0, 0], ...around]);
   });
 
   it('斜めの枝では、枝の向きに直角な方向の歩道の外縁を調べる', () => {
@@ -328,12 +326,12 @@ describe('舗装面の高さを決める地点', () => {
     ]);
   });
 
-  it('高低差が 6.5m までは最も高い地点の水平面、それを超えると坂に沿う面にする', () => {
+  it('高低差が 6.5m までは平均の高さの水平面、それを超えると坂に沿う面にする', () => {
     const gentle = levelAt(
       terrainOf((x) => (x * 6.5) / 16),
       { carriageway: square },
     );
-    expect([gentle?.zAt([-8, 0]), gentle?.zAt([8, 0])]).toEqual([3.25, 3.25]);
+    expect([gentle?.zAt([-8, 0]), gentle?.zAt([8, 0])]).toEqual([0, 0]);
     const steep = levelAt(
       terrainOf((x) => x * 0.5),
       { carriageway: square },
@@ -357,7 +355,7 @@ describe('舗装面の高さを決める地点', () => {
     expect(level?.zAt([0, 10])).toBeCloseTo(-1, 6);
   });
 
-  it('調べた地点が一直線に並ぶときは、最も高い地点の水平面にする', () => {
+  it('調べた地点が一直線に並ぶときは、低い方と高い方の平均の水平面にする', () => {
     const line: Vec2[] = [
       [10, 5],
       [20, 10],
@@ -367,7 +365,7 @@ describe('舗装面の高さを決める地点', () => {
       terrainOf((x) => x),
       { carriageway: line },
     );
-    expect([level?.zAt([0, 0]), level?.zAt([-10, 9])]).toEqual([20, 20]);
+    expect([level?.zAt([0, 0]), level?.zAt([-10, 9])]).toEqual([5, 5]);
   });
 
   it('車道の角が 3 つに満たない交差点と、地形の無い一直線の横断歩道は対象外にする', () => {
@@ -398,7 +396,7 @@ describe('一直線の横断歩道', () => {
     expect(isStraightCrossing(crossing([0, Math.PI], 'waypoint'))).toBe(false);
   });
 
-  it('道に沿った坂と同じ傾きにし、横断方向は水平のまま、高い側の地面に合わせる', () => {
+  it('道に沿った坂と同じ傾きにし、横断方向は水平のまま、低い側と高い側の平均に合わせる', () => {
     const [plus, minus] = [
       { edgeId: 'E', angle: 0, mouth: [5, 0], halfWidth: 3, sidewalkPlus: 1, sidewalkMinus: 1 },
       { edgeId: 'E', angle: Math.PI, mouth: [-5, 0], halfWidth: 3, sidewalkPlus: 1, sidewalkMinus: 1 },
@@ -416,10 +414,10 @@ describe('一直線の横断歩道', () => {
         kind: 'pedestrian_crossing',
       },
     )?.zAt;
-    // 歩道の外縁（中心から 4m）の地面が最も高い
-    expect(zAt?.([0, 0])).toBeCloseTo(10.4, 9);
-    expect(zAt?.([5, -4])).toBeCloseTo(11.9, 9);
-    expect(zAt?.([-5, 4])).toBeCloseTo(8.9, 9);
+    // 歩道の外縁（中心から左右へ 4m）の地面の平均は、中心の地面と同じ
+    expect(zAt?.([0, 0])).toBeCloseTo(10, 9);
+    expect(zAt?.([5, -4])).toBeCloseTo(11.5, 9);
+    expect(zAt?.([-5, 4])).toBeCloseTo(8.5, 9);
   });
 
   it('舗装面があればその高さ、高架・高さ指定・地形なしなら交差点の高さを使う', () => {

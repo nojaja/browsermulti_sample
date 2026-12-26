@@ -184,18 +184,18 @@ describe('道路 1 本の帯', () => {
     ]);
   });
 
-  it('地上の道路だけ、歩道の外側と地面との段差をふさぐ', () => {
+  it('地上の道路だけ、歩道の外縁を段差を処理する線として記録する', () => {
     const terrain = { surface: flatSurface() };
     const edge: Partial<MapEdge> = { sidewalkLeft: 'S2_BOULEVARD' };
-    const { retainingWalls } = ribbonsOf({ edge, terrain, centerZs: [3, 4] });
-    expect(retainingWalls.map((w) => [w.y0, w.y1, w.zBottom, w.zTop, w.zTop1].map((v) => r4(v ?? NaN)))).toEqual([
-      [11, 11, 0, 3.12, 4.12],
-      [-9, -9, 0, 3.12, 4.12],
+    const { outlines } = ribbonsOf({ edge, terrain, centerZs: [3, 4] });
+    expect(outlines.map((o) => [o.p0[1], o.p1[1], o.z0, o.z1, o.side].map(r4))).toEqual([
+      [11, 11, 3.12, 4.12, 1],
+      [-9, -9, 3.12, 4.12, -1],
     ]);
-    expect(ribbonsOf({ edge }).retainingWalls).toEqual([]);
+    expect(ribbonsOf({ edge }).outlines).toEqual([]);
     const custom: Partial<MapEdge> = { elevationMode: 'custom', customHeightMeters: 5 };
     const fixed = ribbonsOf({ edge: custom, terrain });
-    expect([fixed.retainingWalls.length, bands(fixed.road.data)]).toEqual([0, [[-6.5, 6.5, 5.05, 5.05]]]);
+    expect([fixed.outlines.length, bands(fixed.road.data)]).toEqual([0, [[-6.5, 6.5, 5.05, 5.05]]]);
   });
 
   it('高架は、両端のノードの間を進んだ割合の標高から持ち上げ、歩道の代わりに壁高欄を付ける', () => {
