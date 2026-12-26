@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveSlidingStep } from '../src/game-app/game/CharacterActor';
+import { moveWithSliding } from '../src/game-app/game/CharacterActor';
 
 type Probe = { x: number; y: number; r: number; z: number };
 
@@ -59,27 +59,52 @@ function expectedSlideProbes(dx: number, dy: number): Array<{ x: number; y: numb
   return out;
 }
 
-describe('resolveSlidingStep の壁ずり探索', () => {
+/**
+ * 指定の位置から動かし、動いた後の座標と移動有無を返す
+ * @param x 現在 X
+ * @param y 現在 Y
+ * @param dx X 方向移動量
+ * @param dy Y 方向移動量
+ * @param r 衝突半径
+ * @param z 高さ
+ * @param isPointBlocked 遮蔽判定
+ * @returns 動いた後の座標と移動有無
+ */
+function slideFrom(
+  x: number,
+  y: number,
+  dx: number,
+  dy: number,
+  r: number,
+  z: number,
+  isPointBlocked: (x: number, y: number, r: number, z: number) => boolean,
+) {
+  const pos = { x, y };
+  const moved = moveWithSliding(pos, dx, dy, r, z, isPointBlocked);
+  return { ...pos, moved };
+}
+
+describe('moveWithSliding の壁ずり探索', () => {
   it('移動量が 1e-6 以下なら遮蔽判定を呼ばずに移動なしを返す', () => {
     for (const [dx, dy] of [
       [0, 0],
       [1e-6, 0],
     ]) {
       const { probes, isPointBlocked } = recordingBlocker(() => true);
-      expect(resolveSlidingStep(3, 4, dx, dy, 0.4, 1, isPointBlocked)).toEqual({ x: 3, y: 4, moved: false });
+      expect(slideFrom(3, 4, dx, dy, 0.4, 1, isPointBlocked)).toEqual({ x: 3, y: 4, moved: false });
       expect(probes).toHaveLength(0);
     }
   });
 
   it('目標が空いていればそのまま移動し、半径と高さを遮蔽判定へ渡す', () => {
     const { probes, isPointBlocked } = recordingBlocker(() => true);
-    expect(resolveSlidingStep(1, 2, 0.5, -0.25, 0.4, 3, isPointBlocked)).toEqual({ x: 1.5, y: 1.75, moved: true });
+    expect(slideFrom(1, 2, 0.5, -0.25, 0.4, 3, isPointBlocked)).toEqual({ x: 1.5, y: 1.75, moved: true });
     expect(probes).toEqual([{ x: 1.5, y: 1.75, r: 0.4, z: 3 }]);
   });
 
   it('全方向が塞がれていると 15° 刻みで左右交互に探索し、最後に軸ごとの移動を試す', () => {
     const { probes, isPointBlocked } = recordingBlocker(() => false);
-    const res = resolveSlidingStep(0, 0, 0.6, 0.8, 0.4, 2, isPointBlocked);
+    const res = slideFrom(0, 0, 0.6, 0.8, 0.4, 2, isPointBlocked);
     expect(res).toEqual({ x: 0, y: 0, moved: false });
 
     const expected = [{ x: 0.6, y: 0.8 }, ...expectedSlideProbes(0.6, 0.8), { x: 0.6, y: 0 }, { x: 0, y: 0.8 }];
@@ -95,7 +120,7 @@ describe('resolveSlidingStep の壁ずり探索', () => {
   it('+側の探索点が空いていればその点へ移動する', () => {
     const target = expectedSlideProbes(1, 0)[4];
     const { isPointBlocked } = recordingBlocker((x, y) => near(x, y, target.x, target.y));
-    const res = resolveSlidingStep(0, 0, 1, 0, 0.4, 0, isPointBlocked);
+    const res = slideFrom(0, 0, 1, 0, 0.4, 0, isPointBlocked);
     expect(res.moved).toBe(true);
     expect(res.x).toBeCloseTo(target.x, 9);
     expect(res.y).toBeCloseTo(target.y, 9);
@@ -104,7 +129,7 @@ describe('resolveSlidingStep の壁ずり探索', () => {
   it('-側の探索点だけが空いていればその点へ移動する', () => {
     const target = expectedSlideProbes(0, 1)[3];
     const { isPointBlocked } = recordingBlocker((x, y) => near(x, y, target.x, target.y));
-    const res = resolveSlidingStep(0, 0, 0, 1, 0.4, 0, isPointBlocked);
+    const res = slideFrom(0, 0, 0, 1, 0.4, 0, isPointBlocked);
     expect(res.moved).toBe(true);
     expect(res.x).toBeCloseTo(target.x, 9);
     expect(res.y).toBeCloseTo(target.y, 9);
@@ -115,7 +140,7 @@ describe('resolveSlidingStep の壁ずり探索', () => {
     { axis: 'Y', openX: 10, openY: 5.5 },
   ])('探索点が全滅でも $axis 軸だけ進めるなら $axis 方向へ移動する', ({ openX, openY }) => {
     const { isPointBlocked } = recordingBlocker((x, y) => near(x, y, openX, openY));
-    expect(resolveSlidingStep(10, 5, 0.75, 0.5, 0.4, 0, isPointBlocked)).toEqual({ x: openX, y: openY, moved: true });
+    expect(slideFrom(10, 5, 0.75, 0.5, 0.4, 0, isPointBlocked)).toEqual({ x: openX, y: openY, moved: true });
   });
 
   it('移動量が 1e-6 以下の軸は軸フォールバックで移動扱いしない', () => {
@@ -130,7 +155,7 @@ describe('resolveSlidingStep の壁ずり探索', () => {
       const { isPointBlocked } = recordingBlocker(
         (x, y) => near(x, y, 0, 0) || (Math.abs(dx) <= 1e-6 ? x === dx && y === 0 : x === 0 && y === dy),
       );
-      expect(resolveSlidingStep(0, 0, dx, dy, 0.4, 0, isPointBlocked)).toEqual({ x: 0, y: 0, moved: false });
+      expect(slideFrom(0, 0, dx, dy, 0.4, 0, isPointBlocked)).toEqual({ x: 0, y: 0, moved: false });
     }
   });
 });

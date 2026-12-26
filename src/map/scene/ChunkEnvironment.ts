@@ -3,6 +3,8 @@
  */
 import * as THREE from 'three';
 import { planBuildingSignage } from '../../domain/placement/buildingSignage';
+import { latticeTowerShadowCasters } from '../../domain/placement/latticeTower';
+import type { LatticeTowerDescriptor } from '../../domain/placement/proceduralStructures';
 import { type ShadowCaster, type ShadowField, buildingShadowCasters } from '../../domain/placement/projectedShadow';
 import type { RooftopShadow } from '../../domain/placement/rooftopMesh';
 import {
@@ -29,6 +31,7 @@ import { buildBusStopPolesGroup, busStopShadowCasters } from '../BusStopMesh';
 import { compactStaticGeometry } from '../CompactGeometry';
 import { buildGiantVisionGlowMesh, buildGiantVisionMesh } from '../GiantVisionMesh';
 import { buildGlassGlareMesh } from '../GlassGlareMesh';
+import { buildLatticeTowerMesh } from '../LatticeTowerMesh';
 import { buildParkingLotsMesh } from '../ParkingLotMesh';
 import { buildParkTreeMesh } from '../ParkTreeMesh';
 import {
@@ -101,6 +104,8 @@ interface ChunkEnvBucket {
   streetTrees: StreetTreePlacement[];
   /** 駅のホーム・上屋・駅舎と看板（rail_station §3） */
   station: StationStructure;
+  /** 鉄塔（roppongi_plateau_map §6.2） */
+  latticeTowers: LatticeTowerDescriptor[];
 }
 
 /**
@@ -135,6 +140,7 @@ function getOrCreateChunkBucket(buckets: Map<string, ChunkEnvBucket>, cx: number
       busStops: [],
       streetTrees: [],
       station: { solids: [], signs: [] },
+      latticeTowers: [],
     };
     buckets.set(key, b);
   }
@@ -160,7 +166,7 @@ export function splitEnvByChunk(
   streetTrees: readonly StreetTreePlacement[] = [],
 ): Map<string, ChunkEnvBucket> {
   const buckets = new Map<string, ChunkEnvBucket>();
-  for (const b of env.buildings) getOrCreateChunkBucket(buckets, b.cx, b.cy).buildings.push(b);
+  splitBuildingsByChunk(buckets, env);
   for (const p of env.parkingLots ?? []) getOrCreateChunkBucket(buckets, p.cx, p.cy).parkingLots.push(p);
   for (const p of env.parkPads) getOrCreateChunkBucket(buckets, toChunkIdx(p.x), toChunkIdx(p.y)).parkPads.push(p);
   for (const p of env.plazaPads) getOrCreateChunkBucket(buckets, toChunkIdx(p.x), toChunkIdx(p.y)).plazaPads.push(p);
@@ -181,6 +187,19 @@ export function splitEnvByChunk(
   splitStationsByChunk(buckets, env.stations);
   splitDressingByChunk(buckets, dressing, tactile, streetLights, busStops, streetTrees);
   return buckets;
+}
+
+/**
+ * 建物と鉄塔をチャンクのバケットへ振り分ける
+ * @param buckets チャンクバケット辞書
+ * @param env 環境記述子
+ */
+function splitBuildingsByChunk(
+  buckets: Map<string, ChunkEnvBucket>,
+  env: PreviewSceneDescriptor['proceduralEnv'],
+): void {
+  for (const b of env.buildings) getOrCreateChunkBucket(buckets, b.cx, b.cy).buildings.push(b);
+  for (const t of env.latticeTowers ?? []) getOrCreateChunkBucket(buckets, t.cx, t.cy).latticeTowers.push(t);
 }
 
 /**
@@ -328,6 +347,7 @@ function withDressingCasters(
   for (const l of bucket.streetLights) casters.push(...streetLightShadowCasters(l));
   for (const bs of bucket.busStops) casters.push(...busStopShadowCasters(bs));
   casters.push(...stationShadowCasters(bucket.station.solids, groundAt));
+  casters.push(...bucket.latticeTowers.flatMap(latticeTowerShadowCasters));
   return casters;
 }
 
@@ -395,6 +415,7 @@ export function buildChunkEnvGroup(
   candidates.push(markNoOcclusion(buildFlagClothMesh(bucket.flags, windUniform)));
   candidates.push(markNoOcclusion(buildBusStopPolesGroup(bucket.busStops)));
   candidates.push(buildStationGroup(bucket.station));
+  candidates.push(markNoOcclusion(buildLatticeTowerMesh(bucket.latticeTowers)));
   candidates.push(...buildChunkSignageAndFurniture(bucket, assets));
   const builtGrass = buildChunkGrassGroup(bucket.grassClumps, assets);
   // 草が無ければエントリ作成時の既定（grassGroup = null・サブセル無し）のまま

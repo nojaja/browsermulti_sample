@@ -1,6 +1,6 @@
 import { type Bounds, pointsBounds } from '../math/bounds';
 import { insertIntoCells, packCellKey } from '../math/cellGrid';
-import { centeredRectPolygon } from '../math/scalar';
+import { centeredRectPolygon, pointInPolygon } from '../math/scalar';
 import type { ProceduralBuildingDescriptor } from './proceduralStructures';
 import { buildingSteps, stepOutline } from './structures/buildingSteps';
 
@@ -307,25 +307,6 @@ interface ShadowPolygonEntry extends Bounds {
 }
 
 /**
- * 点が多角形の中か（交差数判定。巻き方向は問わない）
- * @param poly 多角形
- * @param x 点 X
- * @param y 点 Y
- * @returns 中なら true
- */
-export function pointInPolygon(poly: ReadonlyArray<[number, number]>, x: number, y: number): boolean {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const xi = poly[i][0];
-    const yi = poly[i][1];
-    const xj = poly[j][0];
-    const yj = poly[j][1];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
-
-/**
  * AABB チェック付きで点が影多角形エントリ内に含まれるか判定する。
  * @param e 影多角形エントリ
  * @param x ワールド X
@@ -334,7 +315,7 @@ export function pointInPolygon(poly: ReadonlyArray<[number, number]>, x: number,
  */
 function isPointInShadowEntry(e: ShadowPolygonEntry, x: number, y: number): boolean {
   if (x < e.minX || x > e.maxX || y < e.minY || y > e.maxY) return false;
-  return pointInPolygon(e.poly, x, y);
+  return pointInPolygon(x, y, e.poly);
 }
 
 /**

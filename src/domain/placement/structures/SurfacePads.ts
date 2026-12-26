@@ -4,7 +4,7 @@
 import { lerpHex } from '../../math/scalar';
 import type { MapNode, MapProject } from '../../schema/mapSchema';
 import type { TerrainSurface } from '../../terrain/terrainSurface';
-import { isWorldPointBlockedByGraph } from '../placement';
+import { isClearOfRoads } from '../placement';
 import { overlapsCarriageway } from './CarriagewayMask';
 import { hashInt } from './StructureCatalog';
 import type { GrassClumpPlacement, GroundCarriagewayMask, ParkPadDescriptor } from './StructureTypes';
@@ -95,8 +95,7 @@ export function pushGrassClumpsInRect(
     const hy = hashInt(i, Math.round(cy), Math.round(cx), seed + 29);
     const gx = cx + ((hx % 1000) / 1000 - 0.5) * (w - 0.8);
     const gy = cy + ((hy % 1000) / 1000 - 0.5) * (d - 0.8);
-    const hit = isWorldPointBlockedByGraph(project, nodeMap, gx, gy);
-    if (hit.blocked || hit.minRoadDist < hit.minClearance + GRASS_ROAD_MARGIN) continue;
+    if (!isClearOfRoads(project, nodeMap, gx, gy, GRASS_ROAD_MARGIN)) continue;
     out.push({
       x: gx,
       y: gy,

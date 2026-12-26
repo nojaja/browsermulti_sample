@@ -196,3 +196,15 @@ describe('populateV3SceneGroup の建物の足元 AO', () => {
     expect(await countAoVertices(undefined)).toBe(0);
   }, 240000);
 });
+
+describe('AO 帯の外周の扱い', () => {
+  it('最初と最後が同じ点の外周や、続けて同じ点がある外周も、重複の無い外周と同じ帯になる', () => {
+    const plain = [...computeFootprintAoRing(SQUARE)];
+    expect([...computeFootprintAoRing([...SQUARE, SQUARE[0]])]).toEqual(plain);
+    expect([...computeFootprintAoRing([...SQUARE, SQUARE[0], SQUARE[0]])]).toEqual(plain);
+    expect([...computeFootprintAoRing(SQUARE.flatMap((p) => [p, p]))]).toEqual(plain);
+    // 片方の座標だけが同じ点は消さない
+    expect(plain).toHaveLength(4 * VERTS_PER_EDGE * 3);
+    expect(computeFootprintAoRing([SQUARE[0], SQUARE[0], SQUARE[0]])).toHaveLength(0);
+  });
+});

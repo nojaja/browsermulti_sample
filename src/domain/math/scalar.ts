@@ -15,6 +15,17 @@ export function smoothstep(e0: number, e1: number, x: number): number {
 }
 
 /**
+ * 平面ベクトルの長さ。
+ * 毎ティック全車両・全歩行者から呼ばれる箇所で使う（Math.hypot は組み込み関数の呼び出しになり、呼ぶたびに値の入れ物が作られる）。
+ * @param x X 成分
+ * @param y Y 成分
+ * @returns 長さ
+ */
+export function vectorLength(x: number, y: number): number {
+  return Math.sqrt(x * x + y * y);
+}
+
+/**
  * 2 つの 16 進 RGB カラーを成分ごとに線形補間する
  * @param a 開始色（0xRRGGBB）
  * @param b 終了色（0xRRGGBB）
@@ -97,9 +108,12 @@ export function hash2i(a: number, b: number, salt = 0, mulA = 0x27d4eb2d, mulB =
 export function pointInPolygon(x: number, y: number, poly: ReadonlyArray<readonly [number, number]>): boolean {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, yi] = poly[i];
-    const [xj, yj] = poly[j];
-    const intersect = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi + 1e-9) + xi;
+    // 分割代入は頂点ごとに反復子を作るため、添字で読む
+    const a = poly[i];
+    const b = poly[j];
+    const yi = a[1];
+    const yj = b[1];
+    const intersect = yi > y !== yj > y && x < ((b[0] - a[0]) * (y - yi)) / (yj - yi + 1e-9) + a[0];
     if (intersect) inside = !inside;
   }
   return inside;

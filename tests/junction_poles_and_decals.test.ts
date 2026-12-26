@@ -3,6 +3,7 @@ import { collectGroundCorridors, getProjectTerrainSurface } from '../src/domain/
 import { type DecalPlacement, decalQuads, emitDecalMesh, type Vec2 } from '../src/domain/road/roadDecals';
 import { getCachedRoadLayout } from '../src/domain/road/roadLayout';
 import { planSignalPoles } from '../src/domain/road/signalPoles';
+import { SCRAMBLE_SIGNAL_CYCLE_SEC, SIGNAL_CYCLE_SEC } from '../src/domain/road/signalTiming';
 import {
   computeViaductCrossingRaises,
   normalizeViaductHeight,
@@ -62,6 +63,39 @@ describe('信号柱の位置と向き', () => {
       [212.5, 6, 206.5],
       [186.5, 6, 192.5],
     ]);
+  });
+
+  it('どの向きの枝でも、枝から見て同じ側の歩道に立て、車道の上へ腕を伸ばす', () => {
+    const { nodes, edges } = crossRoads(true);
+    const arms = getCachedRoadLayout(nodes, edges).nodes.get('J')?.arms ?? [];
+    const poles = planSignalPoles(nodes, edges, () => 0);
+    expect(poles).toHaveLength(4);
+    poles.forEach((pole, i) => {
+      const { mouth, dir } = arms[i];
+      /**
+       * 枝の向きを前とした、口元からの位置
+       * @param x X
+       * @param y Y
+       * @returns 前後と、左右の位置
+       */
+      const local = (x: number, y: number): [number, number] => {
+        const [dx, dy] = [x - mouth[0], y - mouth[1]];
+        return [near(dx * dir[0] + dy * dir[1]), near(dy * dir[0] - dx * dir[1])];
+      };
+      expect(local(pole.x, pole.y)).toEqual([0, 7.75]);
+      expect(local(pole.headX, pole.headY)).toEqual([0, 2.6]);
+      const tip = [Math.cos(pole.armAngle), Math.sin(pole.armAngle)].map((v) => v * pole.armLength);
+      expect([near(pole.x + tip[0]), near(pole.y + tip[1])]).toEqual([near(pole.headX), near(pole.headY)]);
+    });
+    expect(new Set(arms.map((a) => a.dir.map(near).join())).size).toBe(4);
+  });
+
+  it('スクランブル交差点では、歩行者だけの時間を含む長い周期にする', () => {
+    const { nodes, edges } = crossRoads(true);
+    const scramble = nodes.map((n) => (n.id === 'J' ? { ...n, override: 'scramble' as const } : n));
+    const [pole] = planSignalPoles(scramble, edges, () => 0);
+    expect(pole.timing).toMatchObject({ cycleSec: SCRAMBLE_SIGNAL_CYCLE_SEC, isScramble: true });
+    expect(SCRAMBLE_SIGNAL_CYCLE_SEC).toBeGreaterThan(SIGNAL_CYCLE_SEC);
   });
 
   it('狭い道路では、歩道の幅に応じた短い腕にする', () => {

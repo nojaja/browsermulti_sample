@@ -1,4 +1,4 @@
-import type { RoadProfileId } from '../schema/mapSchema';
+import type { MapEdge, RoadProfileId } from '../schema/mapSchema';
 import { roadHalfWidth } from './profiles';
 
 /**
@@ -19,6 +19,16 @@ const LANES_PER_SIDE: Record<RoadProfileId, number> = {
 /** 中央分離帯のある断面（分離帯の実線の外側 0.65m を内側の境界にする） */
 const MEDIAN_INNER = 0.65;
 export const MEDIAN_PROFILES: ReadonlySet<RoadProfileId> = new Set(['R3_4L_MED', 'R4_6L_MED']);
+
+/**
+ * 一方通行の道路か（1 車線の道路と、進行方向を決めた高速道路の 2 車線の線。road_geometry_and_junction §9.7）
+ * @param edge 線
+ * @returns 一方通行なら true
+ */
+export function isOneway(edge: Pick<MapEdge, 'roadProfile' | 'roadClass' | 'onewayDirection'>): boolean {
+  if (edge.roadProfile === 'R1_1L') return true;
+  return edge.roadProfile === 'R1_2L' && edge.roadClass === 'expressway' && edge.onewayDirection !== undefined;
+}
 
 /**
  * 路肩実線の中心線からの距離

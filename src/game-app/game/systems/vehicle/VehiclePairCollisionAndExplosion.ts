@@ -335,11 +335,11 @@ export class VehicleCombatAndPairResolver {
    * @param b 車両B
    */
   private resolveVehiclePair(a: VehicleActor, b: VehicleActor): void {
-    // 連結中のトラクタヘッドとセミトレーラ同士はジョイントで拘束しているため衝突解決しない
-    if (a.attachedTrailerId === b.id || b.attachedTrailerId === a.id) return;
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     if (dx * dx + dy * dy > 256.0) return;
+    // 連結中のトラクタヘッドとセミトレーラ同士はジョイントで拘束しているため衝突解決しない
+    if (a.attachedTrailerId === b.id || b.attachedTrailerId === a.id) return;
 
     // 特殊キー非押下で接続部同士が接触した未連結トラクタ・トレーラは押し戻さずに連結する
     if (tryAttachTrailerOnContact(a, b)) return;
@@ -405,7 +405,6 @@ export class VehicleCombatAndPairResolver {
     for (const v of this.world.vehicles.values()) {
       if (v.category !== 'train') list.push(v);
     }
-    // フレーム間でほぼ整列済みのため、整列（TimSort）は O(N) に近い
     list.sort((a, b) => a.x - b.x);
     for (let i = 0; i < list.length; i++) {
       const a = list[i];

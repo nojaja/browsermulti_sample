@@ -11,7 +11,6 @@ import {
   STREET_LIGHT_POOL_RADIUS_RATIO,
   STREET_LIGHT_SPACING,
   STREET_LIGHT_STAGGER,
-  STREET_LIGHT_TALL_HEIGHT,
   type StreetLightPlacement,
   streetLightGlowQuads,
   streetLightShadowCasters,
@@ -93,7 +92,6 @@ describe('道路沿いの街灯の配置（visual_update_daytime_tokyo_spec §10
 
   it('柱の高さは信号機と同じ 5.6m', () => {
     expect(STREET_LIGHT_HEIGHT).toBe(SIGNAL_POLE_HEIGHT);
-    expect(STREET_LIGHT_TALL_HEIGHT).toBe(SIGNAL_POLE_HEIGHT);
     for (const l of lights) {
       expect(l.height).toBe(SIGNAL_POLE_HEIGHT);
     }

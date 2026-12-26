@@ -161,7 +161,8 @@ export function blendColorGradeLuts(a: TimeOfDay, b: TimeOfDay, t: number, out: 
     out.set(lb);
     return out;
   }
-  for (let i = 0; i < out.length; i++) out[i] = Math.round(la[i] + (lb[i] - la[i]) * t);
+  // 0 以上の値なので、0.5 を足して書き込み時の切り捨てに任せると四捨五入になる
+  for (let i = 0; i < out.length; i++) out[i] = la[i] + (lb[i] - la[i]) * t + 0.5;
   return out;
 }
 

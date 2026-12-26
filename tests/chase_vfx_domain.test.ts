@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { tiledValueNoise } from '../src/domain/math/valueNoise';
 import { computeSunLightPosition, SHADOW_DIR } from '../src/domain/placement/projectedShadow';
 import {
   CRASH_DEBRIS_MAX_PIECES,
@@ -100,13 +101,32 @@ describe('煙の片側からの光（visual_update_daytime_tokyo_spec §8.1）',
     expect(SMOKE_SUN_DIR.x * SHADOW_DIR.x + SMOKE_SUN_DIR.z * SHADOW_DIR.y).toBeLessThan(0);
   });
 
+  it('ノイズは、大きい塊 62% と小さい塊 38% を重ね、濃淡を 1.7 倍に広げた値にする', async () => {
+    // 作った結果は使い回されるので、読み込み直して作らせる
+    vi.resetModules();
+    const fresh = await import('../src/domain/vfx/smokeShading');
+    const data = fresh.getSmokeNoiseData();
+    const expected = Array.from({ length: 64 * 64 }, (_, p) => {
+      const [i, j] = [p % 64, Math.floor(p / 64)];
+      const mixed = tiledValueNoise(i, j, 8, 64, 41) * 0.62 + tiledValueNoise(i, j, 4, 64, 53) * 0.38;
+      const value = Math.round(Math.min(1, Math.max(0, 0.5 + (mixed - 0.5) * 1.7)) * 255);
+      return [value, value, value, 255];
+    });
+    expect([...data]).toEqual(expected.flat());
+  });
+
   it('板の上の擬似法線は中心で正面、縁で横向きの単位ベクトル', () => {
     expect(smokePseudoNormal(0, 0)).toEqual([0, 0, 1]);
     const edge = smokePseudoNormal(1, 0);
     expect(edge[0]).toBeCloseTo(1, 6);
     expect(edge[2]).toBeCloseTo(0, 6);
+    const outside = smokePseudoNormal(3, -4);
+    expect(outside).toEqual([expect.closeTo(0.6, 9), expect.closeTo(-0.8, 9), 0]);
     const mid = smokePseudoNormal(0.3, -0.4);
+    expect(mid[2]).toBeCloseTo(Math.sqrt(0.75), 9);
     expect(Math.hypot(...mid)).toBeCloseTo(1, 6);
+    expect(smokeHalfLambert(0.6, 0, 0.8, 0.6, 0, 0.8)).toBeCloseTo(1, 9);
+    expect(smokeHalfLambert(0, 0.6, 0.5, 0, 0.5, 0.4)).toBeCloseTo(0.75, 9);
     // 板の外は縁と同じ（平方根の中を 0 で止める）
     expect(smokePseudoNormal(2, 0)[2]).toBe(0);
   });

@@ -5,8 +5,9 @@ import { isRailEdge } from '../../rail/railEdge';
 import type { MapEdge, MapNode } from '../../schema/mapSchema';
 import { busStopCurbStrips, busStopMarkingShape, overlapsBusStopDiamond, planEdgeBusStopSlots } from '../busStops';
 import { type Vec2, offsetPolyline, polylineLength, trimPolyline } from '../centerline';
+import { type ExpresswayEnd, isExpressway, planCurveZebra, planExpresswayMarkings } from '../expressway';
 import { SIDEWALK_WIDTH_METERS } from '../profiles';
-import { laneDashOffsets } from '../roadLanes';
+import { isOneway, laneDashOffsets } from '../roadLanes';
 import type { LayoutNode } from '../roadLayout';
 import { type EdgeEndContext, type EdgeMarkingMeshes, emitEdgeMarkings, planEdgeMarkings } from '../roadMarkings';
 import { isSignalizedJunction } from '../trafficSignals';
@@ -28,29 +29,44 @@ const DASH_SETBACK_FROM_MOUTH = CROSSWALK_FROM_MOUTH + STOP_LINE_FROM_CROSSWALK;
 /** 停止線手前で車線境界を実線にする区間長（m） */
 const SOLID_APPROACH_METERS = 3.0;
 
-/** 車線の破線 1 本の長さ（m） */
-const DASH_METERS = 3;
+/** 車線の破線の [1 本の長さ, 始点の間隔]（m。3m 塗り / 3m 空白） */
+const STREET_DASH = [3, 6] as const;
 
-/** 車線の破線の始点の間隔（m。3m 塗り / 3m 空白） */
-const DASH_PERIOD_METERS = 6;
+/** 高速道路の車線の破線（8m 塗り / 12m 空白。road_geometry_and_junction §9.7） */
+export const EXPRESSWAY_DASH = [8, 20] as const;
+
+/** 実線の中央線の横の範囲（m。一般道は 1 本、高速道路は二重線） */
+const SINGLE_CENTER_LINE: ReadonlyArray<readonly [number, number]> = [[-0.1, 0.1]];
+const DOUBLE_CENTER_LINE: ReadonlyArray<readonly [number, number]> = [
+  [-0.35, -0.15],
+  [0.15, 0.35],
+];
 
 /** 1 本の道路で路面表示を描く長さの上限（m。実際のマップの最長の道路は約 2.2km） */
 const MARKED_LENGTH_MAX = 6000;
 
 /**
- * 破線（実距離基準 3m 塗り / 3m 空白）。オフセット後の線に沿って弧長で切り出す
+ * 破線（実距離基準）。オフセット後の線に沿って弧長で切り出す
  * @param sink 出力先
  * @param pts 中心線
  * @param off 線の中心オフセット
  * @param halfW 線の半幅
  * @param z 位置 → 路面標高
+ * @param dash [1 本の長さ, 始点の間隔]
  */
-function addDashedLine(sink: TriangleSink, pts: Vec2[], off: number, halfW: number, z: (p: Vec2) => number): void {
+function addDashedLine(
+  sink: TriangleSink,
+  pts: Vec2[],
+  off: number,
+  halfW: number,
+  z: (p: Vec2) => number,
+  dash: readonly [number, number],
+): void {
   const line = offsetPolyline(pts, off);
   const cum = cumulativeLengths(line);
   const len = Math.min(MARKED_LENGTH_MAX, cum[cum.length - 1]);
-  for (let s = 0; s + 0.05 < len; s += DASH_PERIOD_METERS) {
-    sink.ribbon(sliceByDistance(line, cum, s, Math.min(len, s + DASH_METERS)), -halfW, halfW, LINE_SURFACE_OFFSET, z);
+  for (let s = 0; s + 0.05 < len; s += dash[1]) {
+    sink.ribbon(sliceByDistance(line, cum, s, Math.min(len, s + dash[0])), -halfW, halfW, LINE_SURFACE_OFFSET, z);
   }
 }
 
@@ -62,6 +78,7 @@ function addDashedLine(sink: TriangleSink, pts: Vec2[], off: number, halfW: numb
  * @param offset 中心線からの横オフセット (m)
  * @param halfWidth 線幅の半分 (m)
  * @param nearestZ 最近傍標高取得関数
+ * @param dash 破線の [1 本の長さ, 始点の間隔]
  */
 function emitSolidAndDashedLine(
   sinks: Sinks,
@@ -70,11 +87,12 @@ function emitSolidAndDashedLine(
   offset: number,
   halfWidth: number,
   nearestZ: (p: Vec2) => number,
+  dash: readonly [number, number] = STREET_DASH,
 ): void {
   for (const seg of solidSegments) {
     sinks.lines.ribbon(seg, offset - halfWidth, offset + halfWidth, LINE_SURFACE_OFFSET, nearestZ);
   }
-  if (dashPts) addDashedLine(sinks.lines, dashPts, offset, halfWidth, nearestZ);
+  if (dashPts) addDashedLine(sinks.lines, dashPts, offset, halfWidth, nearestZ, dash);
 }
 
 /**
@@ -102,19 +120,61 @@ export function emitLaneAndCenterMarkings(
   const dashTrim1 = dashSetback[1] > 0 ? dashSetback[1] + SOLID_APPROACH_METERS : 0;
   const dashPts = len - dashTrim0 - dashTrim1 >= 1 ? trimPolyline(pts, dashTrim0, dashTrim1) : null;
 
-  if (!MEDIAN_PROFILES.has(edge.roadProfile)) {
-    if (laneOffsets.length === 1) {
-      const centerPts = trimPolyline(pts, dashSetback[0], dashSetback[1]);
-      sinks.lines.ribbon(centerPts, -0.1, 0.1, LINE_SURFACE_OFFSET, nearestZ);
-    } else {
-      emitSolidAndDashedLine(sinks, solidSegments, dashPts, 0, 0.1, nearestZ);
-    }
-  }
   // 車線破線は車線の境界に引く（npc_vehicle_ai_spec.md §7.1。6 車線は片側 2 本）
-  for (const d of laneOffsets) {
-    emitSolidAndDashedLine(sinks, solidSegments, dashPts, d, 0.08, nearestZ);
-    emitSolidAndDashedLine(sinks, solidSegments, dashPts, -d, 0.08, nearestZ);
+  const dash = isExpressway(edge) ? EXPRESSWAY_DASH : STREET_DASH;
+  if (hasDashedCenter(edge, laneOffsets.length)) {
+    emitSolidAndDashedLine(sinks, solidSegments, dashPts, 0, 0.1, nearestZ, dash);
   }
+  const centerPts = trimPolyline(pts, dashSetback[0], dashSetback[1]);
+  for (const [o0, o1] of solidCenterLines(edge, laneOffsets.length)) {
+    sinks.lines.ribbon(centerPts, o0, o1, LINE_SURFACE_OFFSET, nearestZ);
+  }
+  for (const d of laneOffsets) {
+    emitSolidAndDashedLine(sinks, solidSegments, dashPts, d, 0.08, nearestZ, dash);
+    emitSolidAndDashedLine(sinks, solidSegments, dashPts, -d, 0.08, nearestZ, dash);
+  }
+}
+
+/**
+ * 白い実線の中央線の横の範囲（片側 2 車線の道路だけ。中央分離帯があれば引かない）
+ * @param edge 道路エッジ
+ * @param boundaries 片側の車線の境界の数
+ * @returns 横の範囲
+ */
+function solidCenterLines(edge: MapEdge, boundaries: number): ReadonlyArray<readonly [number, number]> {
+  if (boundaries !== 1 || MEDIAN_PROFILES.has(edge.roadProfile)) return [];
+  return isExpressway(edge) ? DOUBLE_CENTER_LINE : SINGLE_CENTER_LINE;
+}
+
+/**
+ * 白い破線の中央線を引く道路か（対面通行の高速道路の出入口の黄色の中央線は planExpresswayMarkings が引く）
+ * @param edge 道路エッジ
+ * @param boundaries 片側の車線の境界の数
+ * @returns 引くなら true
+ */
+function hasDashedCenter(edge: MapEdge, boundaries: number): boolean {
+  if (isExpressway(edge)) return isOneway(edge);
+  return boundaries !== 1 && !MEDIAN_PROFILES.has(edge.roadProfile);
+}
+
+/**
+ * 高速道路の線に、専用の標示を出す（road_geometry_and_junction §9.7）
+ * @param edge 高速道路の線
+ * @param pts 細分化済み中心線
+ * @param centerZs 中心線各点の標高
+ * @param ends 始点側・終点側の端の情報
+ * @param out 出力先
+ */
+export function buildExpresswayMarkings(
+  edge: MapEdge,
+  pts: Vec2[],
+  centerZs: number[],
+  ends: [ExpresswayEnd, ExpresswayEnd],
+  out: EdgeMarkingMeshes,
+): void {
+  const plan = planExpresswayMarkings(edge, Math.min(MARKED_LENGTH_MAX, polylineLength(pts)), ends);
+  plan.shapes.push(...planCurveZebra(edge, pts));
+  emitEdgeMarkings(plan, pts, (p) => projectCenterlineZ(pts, centerZs, p), undefined, out);
 }
 
 /**
@@ -176,7 +236,7 @@ export function buildEdgeMarkings(
   ends: [EdgeEndContext, EdgeEndContext],
   out: EdgeMarkingMeshes,
 ): void {
-  if (isRailEdge(edge) || edge.elevationMode !== 'ground') return;
+  if (isRailEdge(edge) || isExpressway(edge) || edge.elevationMode !== 'ground') return;
   const length = Math.min(MARKED_LENGTH_MAX, polylineLength(pts));
   if (length < 1) return;
   const sidewalkWidths: [number, number] = [

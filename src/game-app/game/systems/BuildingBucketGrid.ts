@@ -95,6 +95,24 @@ export class BuildingBucketGrid {
   }
 
   /**
+   * 範囲の端のバケット X を、格子の横の範囲へ切り詰める（無限大でも格子の大きさで止まる）
+   * @param bx バケット X
+   * @returns 格子の左端の 1 つ外から右端の 1 つ外までのバケット X
+   */
+  clampBx(bx: number): number {
+    return Math.max(this.minBx - 1, Math.min(this.minBx + this.spanX, bx));
+  }
+
+  /**
+   * 範囲の端のバケット Y を、格子の縦の範囲へ切り詰める
+   * @param by バケット Y
+   * @returns 格子の上端の 1 つ外から下端の 1 つ外までのバケット Y
+   */
+  clampBy(by: number): number {
+    return Math.max(this.minBy - 1, Math.min(this.minBy + this.spanY, by));
+  }
+
+  /**
    * バケット (bx, by) の建物矩形配列を返す
    * @param bx バケット X
    * @param by バケット Y

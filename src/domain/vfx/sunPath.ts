@@ -51,7 +51,8 @@ export function sunStateAt(hours: number, out: SunState): SunState {
   out.dirX = Math.sin(azimuth);
   out.dirY = -Math.cos(azimuth);
   const day = (hours - SUNRISE_HOURS) / (SUNSET_HOURS - SUNRISE_HOURS);
-  const elevationDeg = day > 0 && day < 1 ? SUN_MAX_ELEVATION_DEG * Math.sin(Math.PI * day) : 0;
+  // 日の出前は 0 以下になり、影の長さは上限、濃さは 0 になる
+  const elevationDeg = day < 1 ? SUN_MAX_ELEVATION_DEG * Math.sin(Math.PI * day) : 0;
   const tan = Math.tan((elevationDeg * Math.PI) / 180);
   out.lengthPerMeter = tan > 1 / MAX_SHADOW_LENGTH_PER_METER ? 1 / tan : MAX_SHADOW_LENGTH_PER_METER;
   out.strength = smoothstep(0, SHADOW_FADE_ELEVATION_DEG, elevationDeg);

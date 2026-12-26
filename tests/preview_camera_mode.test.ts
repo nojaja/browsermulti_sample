@@ -234,10 +234,24 @@ describe('プレビュー用カメラモード選択 UI', () => {
     expect(select.id).toBe('preview-camera-mode');
     expect(Array.from(select.options).map((o) => o.value)).toEqual(ALL_MODES);
     expect(select.value).toBe('aerial');
+    // 既定では、見出しを付けて画面の右上に固定する
+    const label = select.parentElement as HTMLElement;
+    expect(label.firstChild?.textContent).toBe('カメラモード');
+    expect([label.style.position, label.style.top, label.style.right]).toEqual(['fixed', '12px', '12px']);
 
     select.value = FREE_AERIAL;
     select.dispatchEvent(new Event('change'));
     expect(rig.getMode()).toBe(FREE_AERIAL);
+  });
+
+  it('選んだ後は、矢印キーでカメラを動かせるように選択欄からフォーカスを外す', () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    const select = mountPreviewCameraModeSelect(container, new PreviewCameraRig(16 / 9));
+    select.focus();
+    expect(document.activeElement).toBe(select);
+    select.dispatchEvent(new Event('change'));
+    expect(document.activeElement).not.toBe(select);
+    container.remove();
   });
 
   it('id と配置方式（エディタ内は absolute）を指定でき、変更時コールバックが呼ばれる', () => {

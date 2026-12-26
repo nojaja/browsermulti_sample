@@ -157,7 +157,8 @@ function normalizeArchetype(raw: string): ZoneRole {
  * @param by ブロック Y
  * @param wx ワールド X
  * @param wy ワールド Y
- * @returns ロール、ゾーニングID、高さ倍率、街並み
+ * @param areas 調べるゾーニング領域（省略時は全領域。その点を含み得る領域だけに絞って渡せる）
+ * @returns ロール、ゾーニングID、高さ倍率、街並み、結合の密度
  */
 export function resolveZoneRole(
   project: MapProject,
@@ -167,14 +168,15 @@ export function resolveZoneRole(
   by: number,
   wx: number,
   wy: number,
-): { role: ZoneRole; zoneId: string; heightMultiplier: number; streetscape?: Streetscape } {
+  areas = project.zoningAreas,
+): { role: ZoneRole; zoneId: string; heightMultiplier: number; streetscape?: Streetscape; mergeDensity?: number } {
   const N = PLACEMENT_BLOCKS_PER_CHUNK;
   const gx = cx * N + bx;
   const gy = cy * N + by;
-  const area = findTopPriorityArea(project.zoningAreas, wx, wy);
+  const area = findTopPriorityArea(areas, wx, wy);
   const heightMultiplier = Math.max(0.4, area?.heightMultiplier ?? 1.0);
   const zoneId = area?.id ?? '';
-  const zone = { zoneId, heightMultiplier, streetscape: area?.streetscape };
+  const zone = { zoneId, heightMultiplier, streetscape: area?.streetscape, mergeDensity: area?.mergeDensity };
 
   const explicitTile = project.tileRoles?.[`${gx},${gy}`];
   if (explicitTile !== undefined) {

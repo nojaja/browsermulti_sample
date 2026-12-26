@@ -99,27 +99,39 @@ function parseVehicleDoors(id: string, raw: unknown): VehicleDoor[] {
 }
 
 /**
+ * 全車両の諸元が同じ項目を同じ順で持つようにそろえる（無い項目は undefined）。
+ * 項目の組み合わせが車種ごとに違うと、毎ティック全車両の諸元を読む処理が遅い読み方になり、小数を読むたびに一時的な値も作られる。
+ * @param specs 車種別の諸元
+ * @returns 項目をそろえた諸元
+ */
+function alignSpecFields(specs: ReadonlyArray<readonly [string, object]>): Record<string, object> {
+  const blank: Record<string, undefined> = {};
+  for (const [, spec] of specs) for (const key of Object.keys(spec)) blank[key] = undefined;
+  return Object.fromEntries(specs.map(([id, spec]) => [id, { ...blank, ...spec }]));
+}
+
+/**
  * 車両スペックの変換
  * JSON の色 "#rrggbb" を数値へ、無限大 (null) を Infinity へ戻し、ID を category として補う。
  * @param raw src/game/data/vehicles.json の内容
  * @returns 車両カテゴリ別スペック
  */
 export function parseVehicleSpecs(raw: Record<string, Record<string, unknown>>): Record<VehicleCategory, VehicleSpec> {
-  const out: Record<string, VehicleSpec> = {};
-  for (const [id, spec] of Object.entries(raw)) {
+  const specs = Object.entries(raw).map(([id, spec]) => {
     const color = spec.colorHex;
     if (typeof color !== 'string' || !HEX_COLOR.test(color)) {
       throw new Error(`vehicles/${id}: colorHex は "#rrggbb" 形式で指定してください: ${String(color)}`);
     }
-    out[id] = {
+    const parsed = {
       ...restoreInfinity(spec),
       category: id,
       colorHex: Number.parseInt(color.slice(1), 16),
       ...(spec.music === undefined ? {} : { music: parseVehicleMusic(id, spec.music) }),
       ...(spec.doors === undefined ? {} : { doors: parseVehicleDoors(id, spec.doors) }),
-    } as unknown as VehicleSpec;
-  }
-  return out as Record<VehicleCategory, VehicleSpec>;
+    };
+    return [id, parsed] as const;
+  });
+  return alignSpecFields(specs) as Record<VehicleCategory, VehicleSpec>;
 }
 
 /**

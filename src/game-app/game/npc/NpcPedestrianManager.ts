@@ -1,3 +1,4 @@
+import { vectorLength } from '../../../domain/math/scalar';
 import { boardingWorldToLocal } from '../../../domain/vfx/vehicleBoardingMotion';
 import { type BiomeSpawnConfig, type MapZone, TileType } from '../../../map/MapData';
 import { NpcPedestrianActor } from '../CharacterActor';
@@ -44,6 +45,22 @@ import { isOutsidePlayableAndInvisible } from './RoadNavigation';
 function isGunshot(weaponId: WeaponId, isSilenced?: boolean): boolean {
   const spec = WEAPONS[weaponId];
   return weaponId !== 'fist' && !isSilenced && !spec?.isSilenced && !spec?.isThrowable;
+}
+
+/**
+ * 2 点の距離が半径以内か（全歩行者を毎フレーム調べるので、2 乗のまま比べる）
+ * @param p - 点
+ * @param p.x - X座標
+ * @param p.y - Y座標
+ * @param x - もう一方のX座標
+ * @param y - もう一方のY座標
+ * @param radius - 半径 [m]
+ * @returns 半径以内なら true
+ */
+function isWithinRadius(p: { x: number; y: number }, x: number, y: number, radius: number): boolean {
+  const dx = p.x - x;
+  const dy = p.y - y;
+  return dx * dx + dy * dy <= radius * radius;
 }
 
 const PED_TO_DRIVER_ROLE: Partial<Record<NpcPedRole, NpcDriverRole>> = {
@@ -212,8 +229,7 @@ export class NpcPedestrianManager {
    */
   alertPedestriansToDanger(x: number, y: number): void {
     for (const ped of this.pedestrians) {
-      if (canCivilianFlee(ped) && Math.hypot(ped.x - x, ped.y - y) <= DANGER_NOTICE_RADIUS)
-        startCivilianFlee(ped, x, y);
+      if (canCivilianFlee(ped) && isWithinRadius(ped, x, y, DANGER_NOTICE_RADIUS)) startCivilianFlee(ped, x, y);
     }
   }
 
@@ -229,7 +245,7 @@ export class NpcPedestrianManager {
     const corpses = this.collectFrameCorpses();
     for (const ped of this.pedestrians) {
       if (!canCivilianFlee(ped)) continue;
-      const corpse = corpses.find((c) => Math.hypot(c.x - ped.x, c.y - ped.y) <= CORPSE_NOTICE_RADIUS);
+      const corpse = corpses.find((c) => isWithinRadius(c, ped.x, ped.y, CORPSE_NOTICE_RADIUS));
       if (corpse) startCivilianFlee(ped, corpse.x, corpse.y);
     }
   }
@@ -565,7 +581,7 @@ export class NpcPedestrianManager {
       this.pedStuckState.set(ped, st);
       return;
     }
-    if (Math.hypot(ped.x - st.x, ped.y - st.y) >= PED_STUCK_RADIUS_METERS) {
+    if (vectorLength(ped.x - st.x, ped.y - st.y) >= PED_STUCK_RADIUS_METERS) {
       st.x = ped.x;
       st.y = ped.y;
       st.timer = 0;
@@ -647,7 +663,7 @@ export class NpcPedestrianManager {
     ped.stepAirborneCorpsePhysics(
       dt,
       (x, y) => this.world.getGroundElevationAt(x, y, ped.z),
-      (x, y, r) => this.world.getVehicleTopAtPoint(x, y, r),
+      this.dodge.vehicleTopFn,
       (dx, dy) => {
         this.world.moveActorOnFoot(ped, dx, dy);
       },
@@ -882,7 +898,7 @@ export class NpcPedestrianManager {
   private updateFleePedestrian(ped: NpcPedestrian, dt: number): void {
     const originX = ped.fleeOriginX ?? ped.x;
     const originY = ped.fleeOriginY ?? ped.y;
-    const fleeDist = Math.hypot(ped.x - originX, ped.y - originY);
+    const fleeDist = vectorLength(ped.x - originX, ped.y - originY);
     // 逃走開始地点から十分離れたら通常の歩行へ戻る（§7.6）
     if (fleeDist >= FLEE_RECOVER_DISTANCE) {
       ped.state = 'walk';

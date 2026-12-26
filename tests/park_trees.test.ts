@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { hash2i } from '../src/domain/math/scalar';
 import {
   canopySliceRadius,
   PARK_TREE_CHANCE,
@@ -119,6 +120,75 @@ describe('公園の木の配置（visual_update_daytime_tokyo_spec §7.2）', ()
     expect(offsets.size).toBeGreaterThanOrEqual(6);
   });
 
+  /** @returns どこにでも置ける */
+  const anywhere = (): boolean => true;
+
+  it('位置・大きさ・向き・色は、ブロックの位置と種で決まる別々の値から作る', () => {
+    const out: ParkTreePlacement[] = [];
+    /**
+     * 傾いた地面の高さ
+     * @param x X
+     * @param y Y
+     * @returns 高さ
+     */
+    const slope = (x: number, y: number): number => x + y;
+    for (let i = 0; i < 40; i++) {
+      const [cx, cy, seed] = [i * 10 + 5, i * 30 + 15, 1000];
+      const before = out.length;
+      pushParkTreeInBlock({ cx, cy, size: 10, seed, isClear: anywhere, groundAt: slope }, out);
+      /**
+       * 用途ごとの 0〜1 の値
+       * @param salt 用途の番号
+       * @returns 値
+       */
+      const roll = (salt: number): number => hash2i(cx, cy, seed + salt);
+      const [tree] = out.slice(before);
+      expect(Boolean(tree)).toBe(roll(101) < PARK_TREE_CHANCE);
+      if (!tree) continue;
+      const [x, y] = [cx + (roll(103) * 2 - 1) * 3.5, cy + (roll(107) * 2 - 1) * 3.5];
+      expect(tree).toEqual({
+        x: expect.closeTo(x, 9),
+        y: expect.closeTo(y, 9),
+        z: expect.closeTo(x + y, 9),
+        canopyRadius: expect.closeTo(2.4 + roll(109), 9),
+        height: expect.closeTo(6.5 + 1.5 * (roll(109) + roll(113)), 9),
+        rotationRad: expect.closeTo(roll(127) * 2 * Math.PI, 9),
+        tint: roll(131),
+      });
+    }
+    expect(out.length).toBeGreaterThan(10);
+  });
+
+  it('寄せて置くときは、元の位置と中心の間の 35% の所にする', () => {
+    /**
+     * 1 ブロックに置いた木
+     * @param isClear 置いてよい点か
+     * @returns 木
+     */
+    const place = (isClear: (x: number, y: number) => boolean): ParkTreePlacement[] => {
+      const out: ParkTreePlacement[] = [];
+      for (let i = 0; i < 12; i++) {
+        pushParkTreeInBlock({ cx: i * 10 + 5, cy: 5, size: 10, seed: 7, isClear, groundAt: flatGround }, out);
+      }
+      return out;
+    };
+    const usual = place(anywhere);
+    const tried: Array<[number, number]> = [];
+    const near = place((x, y) => {
+      tried.push([x, y]);
+      return tried.length % 2 === 0;
+    });
+    expect(near).toHaveLength(usual.length);
+    expect(near.length).toBeGreaterThan(3);
+    near.forEach((t, i) => {
+      const cx = Math.floor(usual[i].x / 10) * 10 + 5;
+      expect(t.x - cx).toBeCloseTo((usual[i].x - cx) * 0.35, 9);
+      expect(t.y - 5).toBeCloseTo((usual[i].y - 5) * 0.35, 9);
+      expect(tried[i * 2]).toEqual([usual[i].x, usual[i].y]);
+      expect(tried[i * 2 + 1]).toEqual([t.x, t.y]);
+    });
+  });
+
   it('樹冠の半径・高さは決めた範囲に収まり、根元は地面の高さ', () => {
     for (const t of plantGrid(20)) {
       expect(t.canopyRadius).toBeGreaterThanOrEqual(PARK_TREE_RADIUS_MIN);
@@ -150,6 +220,7 @@ describe('公園の木の配置（visual_update_daytime_tokyo_spec §7.2）', ()
 
   it('樹冠の断面は下寄りが最も太く、上端ほど細い', () => {
     expect(canopySliceRadius(0.35)).toBe(1);
+    expect(canopySliceRadius(0.7)).toBeCloseTo(Math.sqrt(0.75), 9);
     expect(canopySliceRadius(0)).toBeLessThan(1);
     expect(canopySliceRadius(1)).toBeLessThan(canopySliceRadius(0));
     expect(canopySliceRadius(1)).toBeGreaterThan(0);

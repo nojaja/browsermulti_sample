@@ -45,12 +45,6 @@ const RANDOM_INTERVAL_SEC = 1 / 90;
 /** これより小さい音量の立ち下がりは無音とみなす */
 const SILENT_ENVELOPE = 0.0001;
 
-/** 1 相の出力を決めるしきい値 */
-interface PwmThresholds {
-  upper: number;
-  lower: number;
-}
-
 /**
  * 三角波
  * @param phase 位相（0..1）
@@ -63,12 +57,13 @@ function triangle(phase: number): number {
 /**
  * 3 レベルインバーター 1 相の出力
  * @param value 電圧の指令値
- * @param t しきい値
+ * @param upper 上のしきい値（以上なら 1）
+ * @param lower 下のしきい値（未満なら -1）
  * @returns -1・0・1 のいずれか
  */
-function threeLevel(value: number, t: PwmThresholds): number {
-  if (value >= t.upper) return 1;
-  return value < t.lower ? -1 : 0;
+function threeLevel(value: number, upper: number, lower: number): number {
+  if (value >= upper) return 1;
+  return value < lower ? -1 : 0;
 }
 
 /**
@@ -89,6 +84,9 @@ export class VvvfPwmCore {
   private coil = 0;
   private dcIn = 0;
   private dcOut = 0;
+  /** 1 相の出力を決めるしきい値（1 秒に約 19 万回求めるので、結果のオブジェクトを作らずここへ書く） */
+  private upper = 0;
+  private lower = 0;
   private readonly dt: number;
 
   /**
@@ -166,35 +164,37 @@ export class VvvfPwmCore {
     const sinV = -0.5 * sin - SIN_120 * cos;
     const sinW = -0.5 * sin + SIN_120 * cos;
     const isSinglePulse = this.params.syncPulse === 1;
-    const thresholds = isSinglePulse ? this.singlePulseThresholds() : this.carrierThresholds();
+    if (isSinglePulse) this.updateSinglePulseThresholds();
+    else this.updateCarrierThresholds();
+    const { upper, lower } = this;
     const scale = isSinglePulse ? 1 : this.mod;
     // 3 次高調波を足して、電圧の利用率を上げる（1 パルスモードでは使わない）
     const third = isSinglePulse ? 0 : 0.16 * this.mod * (3 * sin - 4 * sin * sin * sin);
-    const u = threeLevel(scale * sin + third, thresholds);
-    const v = threeLevel(scale * sinV + third, thresholds);
-    const w = threeLevel(scale * sinW + third, thresholds);
+    const u = threeLevel(scale * sin + third, upper, lower);
+    const v = threeLevel(scale * sinV + third, upper, lower);
+    const w = threeLevel(scale * sinW + third, upper, lower);
     return ((u - v) * 0.62 + (v - w) * 0.24 - (w - u) * 0.14) * 0.5;
   }
 
   /**
-   * 1 パルスモードのしきい値（半周期に 1 回だけ切り替える）
-   * @returns しきい値
+   * 1 パルスモードのしきい値を求める（半周期に 1 回だけ切り替える）
    */
-  private singlePulseThresholds(): PwmThresholds {
+  private updateSinglePulseThresholds(): void {
     const dead = Math.max(0.02, (1.12 - this.mod) * 0.55);
-    return { upper: dead, lower: -dead };
+    this.upper = dead;
+    this.lower = -dead;
   }
 
   /**
-   * 搬送波と比べるモードのしきい値
-   * @returns しきい値
+   * 搬送波と比べるモードのしきい値を求める
    */
-  private carrierThresholds(): PwmThresholds {
+  private updateCarrierThresholds(): void {
     const carrier = triangle(this.advanceCarrier());
     const upper = (carrier + 1) * 0.5;
     const lower = (carrier - 1) * 0.5;
-    if (!this.params.dipolar) return { upper, lower };
-    return { upper: upper * 1.15 - 0.15, lower: lower * 1.15 + 0.15 };
+    const { dipolar } = this.params;
+    this.upper = dipolar ? upper * 1.15 - 0.15 : upper;
+    this.lower = dipolar ? lower * 1.15 + 0.15 : lower;
   }
 
   /**

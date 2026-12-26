@@ -8,6 +8,7 @@
 
 import { evenPositions } from '../math/cellGrid';
 import { pointAtDistance, polylineLength } from '../road/centerline';
+import { DECK_LIGHT_HEIGHT, type DeckLight } from '../road/deckFittings';
 import { ROAD_WIDTH_METERS, SIDEWALK_WIDTH_METERS } from '../road/profiles';
 import { getCachedRoadLayout } from '../road/roadLayout';
 import type { MapEdge, MapProject } from '../schema/mapSchema';
@@ -32,6 +33,8 @@ export interface StreetLightPlacement {
   /** 腕の先（灯具の中心）の位置 */
   headX: number;
   headY: number;
+  /** 照らす路面の四隅（高架の照明だけ。省略時は灯具の真下の地面を丸く照らす） */
+  pool?: GlowQuad['corners'];
 }
 
 /** 間隔・両端の空き・左右のずれ [m] */
@@ -42,10 +45,8 @@ export const STREET_LIGHT_STAGGER = 15;
 export const STREET_LIGHT_CURB_INSET = 0.5;
 /** 置く歩道の最小の幅 [m] */
 export const STREET_LIGHT_MIN_SIDEWALK = 1.5;
-/** 柱の高さ（広い道路は高い）[m]・広い道路の車道の幅 [m] */
+/** 柱の高さ（信号機の柱と同じ）[m] */
 export const STREET_LIGHT_HEIGHT = 5.6;
-export const STREET_LIGHT_TALL_HEIGHT = 5.6;
-export const STREET_LIGHT_WIDE_ROAD = 14;
 /** 柱の太さ・腕の長さと太さ・灯具の大きさ [m] */
 export const STREET_LIGHT_POLE_WIDTH = 0.18;
 export const STREET_LIGHT_ARM = 1.8;
@@ -100,9 +101,7 @@ function pushSide(
   const pattern = side === 'left' ? edge.sidewalkLeft : edge.sidewalkRight;
   if ((SIDEWALK_WIDTH_METERS[pattern] ?? 0) < STREET_LIGHT_MIN_SIDEWALK) return;
   const len = polylineLength(base);
-  const roadWidth = ROAD_WIDTH_METERS[edge.roadProfile];
-  const off = roadWidth * 0.5 + STREET_LIGHT_CURB_INSET;
-  const height = roadWidth >= STREET_LIGHT_WIDE_ROAD ? STREET_LIGHT_TALL_HEIGHT : STREET_LIGHT_HEIGHT;
+  const off = ROAD_WIDTH_METERS[edge.roadProfile] * 0.5 + STREET_LIGHT_CURB_INSET;
   const sign = side === 'left' ? 1 : -1;
   const start = STREET_LIGHT_END_MARGIN + (side === 'right' ? STREET_LIGHT_STAGGER : 0);
   for (const s of evenPositions(start, len - STREET_LIGHT_END_MARGIN, STREET_LIGHT_SPACING)) {
@@ -119,7 +118,7 @@ function pushSide(
       y,
       z: groundAt(x, y),
       angle: Math.atan2(-ny, -nx),
-      height,
+      height: STREET_LIGHT_HEIGHT,
       headX: x - nx * STREET_LIGHT_ARM,
       headY: y - ny * STREET_LIGHT_ARM,
     });
@@ -148,6 +147,26 @@ export function planStreetLights(
     pushSide(edge, base, 'right', groundAt, out);
   }
   return out.filter((l) => lamps.every((o) => (o.x - l.x) ** 2 + (o.y - l.y) ** 2 > clearSq));
+}
+
+/** 高架の照明の光だまりを、路面から浮かせる高さ [m] */
+const DECK_POOL_LIFT = 0.2;
+
+/**
+ * 高架の照明柱を、街灯と同じ形にする（road_geometry_and_junction §9.8）
+ * @param light 高架の照明柱
+ * @returns 街灯
+ */
+export function deckStreetLight(light: DeckLight): StreetLightPlacement {
+  const { x, y, angle } = light;
+  const [a, b, c, d] = light.pool.map(([px, py, z]): [number, number, number] => [px, py, z + DECK_POOL_LIFT]);
+  return {
+    ...light,
+    height: DECK_LIGHT_HEIGHT,
+    headX: x + Math.cos(angle) * STREET_LIGHT_ARM,
+    headY: y + Math.sin(angle) * STREET_LIGHT_ARM,
+    pool: [a, b, c, d],
+  };
 }
 
 /**
@@ -236,13 +255,15 @@ export function streetLightGlowQuads(l: StreetLightPlacement, groundAt: (x: numb
   const isLed = edgeHash(l.edgeId) >= 0.45;
   const poolRgb = isLed ? STREET_LIGHT_POOL_LED_RGB : STREET_LIGHT_POOL_AMBER_RGB;
   const faceRgb = isLed ? STREET_LIGHT_FACE_LED_RGB : STREET_LIGHT_FACE_RGB;
-  const pool = poolQuad(
-    l.headX,
-    l.headY,
-    groundAt(l.headX, l.headY) + STREET_LIGHT_POOL_LIFT,
-    l.height * STREET_LIGHT_POOL_RADIUS_RATIO,
-    poolRgb,
-  );
+  const pool: GlowQuad = l.pool
+    ? { corners: l.pool, rgb: poolRgb, pool: true, fixed: true }
+    : poolQuad(
+        l.headX,
+        l.headY,
+        groundAt(l.headX, l.headY) + STREET_LIGHT_POOL_LIFT,
+        l.height * STREET_LIGHT_POOL_RADIUS_RATIO,
+        poolRgb,
+      );
   const top = l.z + l.height + 0.03;
   const c = rect(l.headX, l.headY, l.angle, STREET_LIGHT_LUMINAIRE_LENGTH * 0.9, STREET_LIGHT_LUMINAIRE_WIDTH * 0.8);
   const face: GlowQuad = {

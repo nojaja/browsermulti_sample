@@ -4,14 +4,36 @@ import type { MapEdge, MapNode, TerrainCell } from '../schema/mapSchema';
 import { type TerrainSurface, buildTerrainSurface } from '../terrain/terrainSurface';
 import { getRiverLevels } from '../water/riverSurface';
 import type { Vec2 } from './centerline';
+import {
+  type FittedDeck,
+  type FittedRim,
+  SOUND_WALL_HEIGHT,
+  collectFittedRims,
+  planDeckFittings,
+} from './deckFittings';
 import { groupEdgesByNode } from './edgeIncidence';
+import {
+  type ExpresswayEnd,
+  type ExpresswaySign,
+  expresswayEnd,
+  isExpressway,
+  planExpresswaySigns,
+} from './expressway';
+import { collectDeckRefs } from './expresswayPillars';
 import { buildEdgeCenterlineEntry } from './network/CenterlineProfile';
-import { STEEP_CLIFF_RAMP_GRADE, isCustomLevelJunction, isElevatedJunction } from './network/EdgeElevation';
+import { createDeckProfile } from './network/DeckProfile';
+import {
+  STEEP_CLIFF_RAMP_GRADE,
+  computeRampOffsets,
+  isCustomLevelJunction,
+  isElevatedJunction,
+} from './network/EdgeElevation';
+import { mergeSideAt, planExpresswayForkMarkings } from './network/ExpresswayMerge';
 import { emitJunctionCornerGapWalls } from './network/GapWalls';
 import { emitNodeDecals } from './network/JunctionDecals';
 import { buildGroundNodeLevelMap, createJunctionZFn } from './network/JunctionLevel';
 import { buildJunctionSurfaces } from './network/JunctionSurfaces';
-import { buildEdgeMarkings, dashSetbackAt, edgeEndContext } from './network/LaneMarkings';
+import { buildEdgeMarkings, buildExpresswayMarkings, dashSetbackAt, edgeEndContext } from './network/LaneMarkings';
 import {
   type Decal,
   type EdgeCenterlineEntry,
@@ -23,7 +45,7 @@ import {
   createSinks,
 } from './network/NetworkTypes';
 import { emitRailNodeJoint, railBranchDecks } from './network/RailRibbons';
-import { emitRightTurnMarkings } from './network/RightTurnMarkings';
+import { emitRightTurnMarkings, pushWhiteQuad } from './network/RightTurnMarkings';
 import { emitRiverBridgesAndBanks } from './network/RiverBridges';
 import { buildEdgeRibbons, pushEdgeWarnings } from './network/RoadRibbons';
 import { emitStationSupports } from './network/StationSupports';
@@ -38,10 +60,26 @@ import {
 } from './roadLayout';
 import type { EdgeEndContext } from './roadMarkings';
 import { computeViaductCrossingRaises } from './viaductHeight';
-import type { GroundRoadRef, ViaductPillarBox } from './viaductStructure';
+import { VIADUCT_BARRIER_HEIGHT, type GroundRoadRef, type ViaductPillarBox } from './viaductStructure';
 
 export { type ProceduralRoadMeshData, computeRailBallastHalfWidth } from './network/NetworkTypes';
 export { VIADUCT_HEIGHT_OFFSET_METERS, resolveEdgeEffectiveMode } from './network/EdgeElevation';
+
+/**
+ * 地形表面と路面標高がそろう交差点に、隅の段差をふさぐ壁を出す
+ * @param ln レイアウトノード
+ * @param terrain 地形
+ * @param level 地上交差点の路面標高
+ * @param sinks メッシュ出力先
+ */
+function emitCornerWallsIfNeeded(
+  ln: LayoutNode,
+  terrain: TerrainRef,
+  level: GroundNodeLevel | undefined,
+  sinks: Sinks,
+): void {
+  if (terrain.surface && level) emitJunctionCornerGapWalls(ln, terrain.surface, level, sinks);
+}
 
 /**
  * ノード 1 つ分の交差点舗装・隅の歩道・デカールを生成する
@@ -53,7 +91,7 @@ export { VIADUCT_HEIGHT_OFFSET_METERS, resolveEdgeEffectiveMode } from './networ
  * @param junctionLevelZ 地上交差点路面標高マップ
  * @param edgeCenterlines エッジ中心線標高マップ
  * @param sinks メッシュ出力先
- * @returns 交差点コア・デカール
+ * @returns 交差点コア・デカール・高架の外周の壁高欄
  */
 function buildNodeOutputs(
   ln: LayoutNode,
@@ -64,24 +102,21 @@ function buildNodeOutputs(
   junctionLevelZ: Map<string, GroundNodeLevel>,
   edgeCenterlines: Map<string, EdgeCenterlineEntry>,
   sinks: Sinks,
-): { core: ProceduralRoadMeshData['intersectionCores'][number] | null; decals: Decal[] } {
+): { core: ProceduralRoadMeshData['intersectionCores'][number] | null; decals: Decal[]; rims: FittedRim[] } {
   const armEdges = ln.arms.map((arm) => edgeMap.get(arm.edgeId)).filter((e): e is MapEdge => !!e);
   if (armEdges.length > 0 && armEdges.every((e) => isRailEdge(e))) {
     emitRailNodeJoint(ln, node, armEdges, edgeMap, layoutEdges, terrain, sinks);
-    return { core: null, decals: [] };
+    return { core: null, decals: [], rims: [] };
   }
   const level = junctionLevelZ.get(node.id);
   const isViaductJunc = isElevatedJunction(armEdges);
   const isElevated = isViaductJunc || isCustomLevelJunction(armEdges);
   const jz = createJunctionZFn(ln, node, armEdges, terrain, level);
-  let core: ProceduralRoadMeshData['intersectionCores'][number] | null = null;
-  if (ln.carriageway.length >= 3) {
-    core = { nodeId: node.id, polygon: ln.carriageway };
+  const hasPavement = ln.carriageway.length >= 3;
+  if (hasPavement) {
     const fanCenter: Vec2 | undefined = !isElevated && level === undefined ? [node.x, node.y] : undefined;
     buildJunctionSurfaces(ln, jz, sinks, isViaductJunc, fanCenter);
-    if (terrain.surface && level) {
-      emitJunctionCornerGapWalls(ln, terrain.surface, level, sinks);
-    }
+    emitCornerWallsIfNeeded(ln, terrain, level, sinks);
   }
   const decals = emitNodeDecals(
     ln,
@@ -94,8 +129,10 @@ function buildNodeOutputs(
     isViaductJunc,
     sinks.decals.data,
   );
+  for (const quad of planExpresswayForkMarkings(ln, edgeMap)) pushWhiteQuad(quad, jz, sinks.markings.white);
   if (!isElevated) emitRightTurnMarkings(ln, node, edgeMap, jz, sinks.markings.white);
-  return { core, decals };
+  const core = hasPavement ? { nodeId: node.id, polygon: ln.carriageway } : null;
+  return { core, decals, rims: collectFittedRims(ln, edgeMap, jz) };
 }
 
 /**
@@ -143,6 +180,42 @@ function collectGroundRoadRefs(
 }
 
 /**
+ * 高速道路の線に専用の標示を出し、標識の配置を決める（road_geometry_and_junction §9.7）
+ * @param edge エッジ
+ * @param line 中心線と標高
+ * @param setback 口元から停止線までの距離（始点側・終点側）
+ * @param edgesByNode ノード ID → 接続エッジ
+ * @param layout 道路レイアウト
+ * @param edgeMap エッジ ID → エッジ
+ * @param sinks メッシュ出力先
+ * @returns 標識（高速道路でなければ空）
+ */
+function emitExpresswayFurniture(
+  edge: MapEdge,
+  line: EdgeCenterlineEntry,
+  setback: [number, number],
+  edgesByNode: Map<string, MapEdge[]>,
+  layout: RoadLayout,
+  edgeMap: Map<string, MapEdge>,
+  sinks: Sinks,
+): ExpresswaySign[] {
+  if (!isExpressway(edge)) return [];
+  /**
+   * 端の情報
+   * @param id 端のノード ID
+   * @param distance 口元から停止線までの距離
+   * @returns 端の情報
+   */
+  const endAt = (id: string, distance: number): ExpresswayEnd => ({
+    ...expresswayEnd(edge, edgesByNode.get(id) ?? [], distance),
+    mergeSide: mergeSideAt(layout.nodes.get(id), edge, edgeMap),
+  });
+  const ends: [ExpresswayEnd, ExpresswayEnd] = [endAt(edge.from, setback[0]), endAt(edge.to, setback[1])];
+  buildExpresswayMarkings(edge, line.pts, line.centerZs, ends, sinks.markings);
+  return planExpresswaySigns(edge, line.pts, line.centerZs, ends);
+}
+
+/**
  * ベクター道路グラフから 4 レイヤープロシージャル道路メッシュと交差点コアを生成する
  * （road_geometry_and_junction_spec.md）
  * @param nodes 交差点ノード配列
@@ -173,9 +246,14 @@ export function buildRoadNetworkGeometry(
   const groundRoads = collectGroundRoadRefs(layout, edgeMap);
   const crossingRaises = computeViaductCrossingRaises(nodes, edges);
   const junctionLevelZ = buildGroundNodeLevelMap(layout, nodeMap, edgeMap, terrain);
+  terrain.expresswayDecks = collectDeckRefs(edges, layout, (e) => computeRampOffsets(e, edgesByNode));
+  terrain.deck = createDeckProfile(edges, layout, terrain, junctionLevelZ);
   const edgeCenterlines = new Map<string, EdgeCenterlineEntry>();
   const decals: Decal[] = [];
   const intersectionCores: ProceduralRoadMeshData['intersectionCores'] = [];
+  const expresswaySigns: ExpresswaySign[] = [];
+  const fittedDecks: FittedDeck[] = [];
+  const fittedRims: FittedRim[] = [];
 
   for (const [edgeId, le] of layout.edges) {
     const edge = edgeMap.get(edgeId);
@@ -197,6 +275,7 @@ export function buildRoadNetworkGeometry(
     );
     const { pts, cum, centerZs, surfaceAt } = entry;
     const stations = edgeStationSpans(edge, le.centerline);
+    const deckCount = sinks.viaductDecks.length;
     edgeCenterlines.set(edgeId, { pts, centerZs, surfaceAt });
     buildEdgeRibbons(
       edge,
@@ -215,12 +294,14 @@ export function buildRoadNetworkGeometry(
       [edge.from, edge.to].flatMap((id) => railBranchDecks(edgesByNode.get(id) ?? [], layout.edges, edgeId)),
       stations.map(platformArea),
     );
+    fittedDecks.push({ edge, pts, centerZs, own: new Set(sinks.viaductDecks.slice(deckCount)) });
     emitStationSupports(stations, a.z, terrain, groundRoads, { layout, edgeMap }, sinks);
     const ends: [EdgeEndContext, EdgeEndContext] = [
       edgeEndContext(layout.nodes.get(edge.from), a, setback[0], edgeMap),
       edgeEndContext(layout.nodes.get(edge.to), b, setback[1], edgeMap),
     ];
     buildEdgeMarkings(edge, pts, centerZs, ends, sinks.markings);
+    expresswaySigns.push(...emitExpresswayFurniture(edge, entry, setback, edgesByNode, layout, edgeMap, sinks));
   }
 
   for (const [nodeId, ln] of layout.nodes) {
@@ -229,8 +310,10 @@ export function buildRoadNetworkGeometry(
     const out = buildNodeOutputs(ln, node, edgeMap, layout.edges, terrain, junctionLevelZ, edgeCenterlines, sinks);
     if (out.core) intersectionCores.push(out.core);
     decals.push(...out.decals);
+    fittedRims.push(...out.rims);
   }
 
+  const fittings = emitDeckFittings(fittedDecks, fittedRims, sinks);
   const riverBankWalls = emitRiverBridgesAndBanks(edges, layout, edgeCenterlines, river, terrain.surface, sinks);
   const pillarCapVerts = buildPillarCapVertices(sinks.viaductPillars);
 
@@ -260,8 +343,30 @@ export function buildRoadNetworkGeometry(
     })),
     retainingWalls: sinks.retainingWalls,
     riverBankWalls,
+    expresswaySigns,
+    ...fittings,
     warnings,
   };
+}
+
+/**
+ * 高架道路の防音壁と照明柱を計画し、防音壁の当たり判定を壁高欄の上に加える
+ * @param fitted 線と、その床版
+ * @param rims 合流・分岐の口元の外周
+ * @param sinks 出力先
+ * @returns 付属物（無ければ空）
+ */
+function emitDeckFittings(
+  fitted: readonly FittedDeck[],
+  rims: readonly FittedRim[],
+  sinks: Sinks,
+): Pick<ProceduralRoadMeshData, 'deckFittings'> {
+  const deckFittings = planDeckFittings(fitted, rims, sinks.viaductDecks);
+  for (const { x0, y0, z0, x1, y1, z1 } of deckFittings?.walls ?? []) {
+    const zBottom = (z0 + z1) / 2 + VIADUCT_BARRIER_HEIGHT;
+    sinks.viaductBarriers.push({ x0, y0, x1, y1, zBottom, zTop: zBottom + SOUND_WALL_HEIGHT });
+  }
+  return deckFittings ? { deckFittings } : {};
 }
 
 /**

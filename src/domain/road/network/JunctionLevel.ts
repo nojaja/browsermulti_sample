@@ -164,7 +164,7 @@ export function resolveJunctionEndZ(
  * @param b 枝 B
  * @returns 差（rad）
  */
-export function armAngleDiff(a: LayoutArm, b: LayoutArm): number {
+export function armAngleDiff(a: Pick<LayoutArm, 'angle'>, b: Pick<LayoutArm, 'angle'>): number {
   const d = Math.abs(a.angle - b.angle) % (Math.PI * 2);
   return d > Math.PI ? Math.PI * 2 - d : d;
 }

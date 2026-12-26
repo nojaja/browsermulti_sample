@@ -1,3 +1,4 @@
+import { vectorLength } from '../../../../domain/math/scalar';
 import type { CharacterActor } from '../../CharacterActor';
 import { PLAYER_CONFIG, WEAPONS, type WeaponId } from '../../constants';
 import { KillCause } from '../../rules/GameRules';
@@ -822,7 +823,7 @@ export class WeaponAndPickupSystem {
    */
   private tryCollectPickup(pk: WorldState['pickups'][number]): void {
     for (const p of this.world.players.values()) {
-      if (!p.alive || Math.hypot(p.x - pk.x, p.y - pk.y) >= 1.8) continue;
+      if (!p.alive || vectorLength(p.x - pk.x, p.y - pk.y) >= 1.8) continue;
       this.applyPickupEffect(pk, p);
       if (pk.respawnTimer > 0) {
         this.world.recentPickups.push({ playerId: p.id, x: p.x, y: p.y });

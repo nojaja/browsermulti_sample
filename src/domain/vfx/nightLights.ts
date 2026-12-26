@@ -318,6 +318,8 @@ export interface GlowQuad {
   rgb: readonly [number, number, number];
   /** 板の中心からの減衰（true = 中心が明るく縁へ消える光だまり） */
   pool: boolean;
+  /** 4 隅の高さのまま描くか（高架の路面など、地面に沿わせない光だまり） */
+  fixed?: true;
   /** 4 隅ごとの強さの割合（省略時はすべて 1。頂点の色に掛けて線形に減衰させる） */
   cornerScale?: readonly [number, number, number, number];
   /** 設定の倍率を掛ける区分（省略時はネオン・街灯。§10.11） */
@@ -422,15 +424,16 @@ export interface SignBox {
  * 袖看板の発光面（幅方向の両面）と、真下の路面の色付きの光だまり
  * @param s 袖看板
  * @param groundAt 地面の高さ
+ * @param isNeon ネオンのように明るくするか
  * @returns 光る板
  */
-export function signGlowQuads(s: SignBox, groundAt: (x: number, y: number) => number): GlowQuad[] {
+export function signGlowQuads(s: SignBox, groundAt: (x: number, y: number) => number, isNeon = false): GlowQuad[] {
   const a = s.angleRad ?? 0;
   const ux = Math.cos(a);
   const uy = Math.sin(a);
   const hw = s.width / 2;
   const nd = s.depth / 2 + GLOW_OFFSET;
-  const rgb = signRgb(s.colorHex);
+  const rgb = isNeon ? neonRgb(s.colorHex) : signRgb(s.colorHex);
   const z0 = s.zBottom;
   const z1 = s.zBottom + s.height;
   const out: GlowQuad[] = [];

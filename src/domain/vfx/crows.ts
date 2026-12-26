@@ -8,6 +8,7 @@
 
 import { evenPositions } from '../math/cellGrid';
 import { mulberry32 } from '../math/prng';
+import { vectorLength } from '../math/scalar';
 import { SHADOW_DIR, SHADOW_LENGTH_PER_METER, type ShadowSunLike } from '../placement/projectedShadow';
 import { BIRD_APPEAR_STAGGER } from './birdSchedule';
 
@@ -214,7 +215,7 @@ export function settleCrowFlock(flock: CrowFlock, roost: CrowRoost, perchAt: Cro
 function takeOff(flock: CrowFlock, roost: CrowRoost, threat: CrowThreat): void {
   const dx = roost.x - threat.x;
   const dy = roost.y - threat.y;
-  const len = Math.hypot(dx, dy);
+  const len = vectorLength(dx, dy);
   flock.dirX = len > 1e-3 ? dx / len : 1;
   flock.dirY = len > 1e-3 ? dy / len : 0;
   flock.state = 'flying';

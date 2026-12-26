@@ -12,6 +12,7 @@ import { IN_SHADOW_BRIGHTNESS, type ShadowField } from '../domain/placement/proj
 import { buildFootprintRing, resolveLayerParts, resolvePartRing } from '../domain/placement/roofRings';
 import { buildRooftopTriangles, type RoofTriangles } from '../domain/placement/rooftopMesh';
 import { hasFlatRoof, type RooftopPlan, roofFinishOf } from '../domain/placement/rooftopPlan';
+import { turnPoint } from '../domain/placement/rooftopRotation';
 import { insetPolygonRingUniform, outwardEdgeNormal } from '../domain/placement/structures/PolygonOps';
 import { drapeTriangle } from '../domain/terrain/terrainDrape';
 import type { TerrainSurface } from '../domain/terrain/terrainSurface';
@@ -836,7 +837,8 @@ function emitRooftopSurfaceOverlays(builder: GeometryBufferBuilder, input: Rooft
     const kind = input.parapets === false ? 0 : roofSurfaceCode(plan);
     for (const ring of plan.rings) {
       if (ring.length < 3 || surfaces.length / 3 + ring.length > input.triangleBudget) continue;
-      emitHorizontalRingCap(builder, ring, plan.z + 0.015, whiteUv, capRgb);
+      const turned = ring.map((p) => turnPoint(plan.turn, p));
+      emitHorizontalRingCap(builder, turned, plan.z + 0.015, whiteUv, capRgb);
       surfaces.push(...Array<number>(ring.length * 3).fill(kind));
     }
   }

@@ -46,9 +46,9 @@ describe('目的地マーカーの枠', () => {
   });
 
   it('車体が長い車両では全長の大きさになり、車道の幅の方が広ければ車道の幅のまま', () => {
-    const parking = { x: 10, y: 20, yaw: 0.3, kind: 'parking' };
+    const parking = { x: 10, y: 98, yaw: 0.3, kind: 'parking' };
     const source = eastWestRoad('R2_4L');
-    expect(resolveMissionMarkerFrame(source, parking, 10.6)).toEqual({ x: 10, y: 20, yaw: 0.3, size: 10.6 });
+    expect(resolveMissionMarkerFrame(source, parking, 10.6)).toEqual({ x: 10, y: 98, yaw: 0.3, size: 10.6 });
     expect(resolveMissionMarkerFrame(source, parking, 4.7).size).toBe(7);
     const onRoad = { x: 150, y: 98, yaw: 0, kind: 'road' };
     expect(resolveMissionMarkerFrame(source, onRoad, 10.6).size).toBe(13);
@@ -60,6 +60,37 @@ describe('目的地マーカーの枠', () => {
     expect(resolveMissionMarkerFrame(eastWestRoad('R2_4L'), far, 4)).toEqual({ x: 150, y: 130, yaw: 0, size: 7 });
     expect(resolveMissionMarkerFrame({ project: null, laneNetwork: null }, far, 4).size).toBe(7);
     expect(missionMarkerFrameOf({ destX: 1, destY: 2, destYaw: 3 })).toEqual({ x: 1, y: 2, yaw: 3, size: 7 });
+  });
+
+  it('道路が複数あるときは、目的地に最も近い道路の幅と中心線を使う', () => {
+    const nodes = [gnode('a', 0, 100), gnode('b', 300, 100), gnode('c', 0, 200), gnode('d', 300, 200)];
+    const edges = [
+      gedge('wide', 'a', 'b', { roadProfile: 'R4_6L_MED' }),
+      gedge('narrow', 'c', 'd', { roadProfile: 'R2_4L' }),
+    ];
+    const source = { project: createTestMapProject({ nodes, edges }), laneNetwork: buildLaneNetwork(nodes, edges) };
+    const frame = resolveMissionMarkerFrame(source, { x: 150, y: 198.4, yaw: 0, kind: 'road' }, 4.7);
+    expect(frame.y).toBeCloseTo(200, 6);
+    expect(frame.size).toBe(13);
+  });
+
+  it('車線の網だけがあって道路の一覧が無いマップでも、最小の枠になる', () => {
+    const { laneNetwork } = eastWestRoad('R2_4L');
+    const dest = { x: 150, y: 98.4, yaw: 0, kind: 'road' };
+    expect(resolveMissionMarkerFrame({ project: null, laneNetwork }, dest, 4)).toEqual({
+      x: 150,
+      y: 98.4,
+      yaw: 0,
+      size: 7,
+    });
+  });
+
+  it('目的地の向きに合う車線が無ければ、向きを問わず最も近い車線の道路を使う', () => {
+    const across = { x: 150, y: 98.4, yaw: Math.PI / 2, kind: 'road' };
+    const frame = resolveMissionMarkerFrame(eastWestRoad('R2_4L'), across, 4.7);
+    expect(frame.y).toBeCloseTo(100, 6);
+    expect(frame.yaw).toBeCloseTo(0, 6);
+    expect(frame.size).toBe(13);
   });
 
   it('牽引中のトレーラーの長さも車長に含める', () => {
@@ -84,6 +115,28 @@ describe('目的地への到着判定', () => {
     [0, -10.6, false],
   ])('(%s, %s) は枠の中か目的地の半径内なら着いたとみなす', (x, y, expected) => {
     expect(isAtMissionDestination(mission, x, y, 5.5)).toBe(expected);
+  });
+
+  it.each([
+    [4.9, 4.9, true],
+    [-4.9, 4.9, true],
+    [4.9, -4.9, true],
+    [5.1, 0, false],
+    [-5.1, 0, false],
+    [0, 5.1, false],
+    [0, -5.1, false],
+  ])('斜めの枠でも、向きに沿って %s m・横へ %s m の点が枠の中か → %s', (along, across, expected) => {
+    // 枠の中心 (100, 50)・向き (0.8, 0.6)・一辺 10m。目的地は遠くに置く
+    const tilted = {
+      destX: 300,
+      destY: 400,
+      destYaw: 0,
+      marker: { x: 100, y: 50, yaw: Math.atan2(0.6, 0.8), size: 10 },
+    };
+    const x = 100 + along * 0.8 - across * 0.6;
+    const y = 50 + along * 0.6 + across * 0.8;
+    expect(isAtMissionDestination(tilted, x, y, 1)).toBe(expected);
+    expect(isAtMissionDestination(tilted, 300.5, 400.5, 1)).toBe(true);
   });
 
   it('枠が無ければ半径だけで判定する', () => {
@@ -140,6 +193,11 @@ describe('表示する目的地マーカー（§4.7）', () => {
   it('降車と乗車が同じ停留所なら、降車マーカー 1 つにまとめて人数を添える', () => {
     const views = missionMarkersOf({ ...bus, onboardPassengerCount: 3 });
     expect(views.map((v) => [v.kind, v.label])).toEqual([['dropoff', '3/12']]);
+  });
+
+  it('X だけが同じ別の停留所は、降車と乗車を別のマーカーにする', () => {
+    const views = missionMarkersOf({ ...bus, onboardPassengerCount: 3, destY: 90 });
+    expect(views.map((v) => v.key)).toEqual(['m1:10:90', 'm1:10:20']);
   });
 
   it('満員なら降車マーカーだけに人数を添える', () => {

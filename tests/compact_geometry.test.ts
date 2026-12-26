@@ -117,6 +117,34 @@ describe('静的なメッシュの頂点データの圧縮', () => {
     expect(large.geometry.index?.getX(16385 * 6 - 1)).toBe(16385 * 4 - 1);
   });
 
+  it('0 より小さい色と、4 成分の色は、小数のまま残す', () => {
+    const negative = quadMesh(1, [-0.5, 0, 0]);
+    compactStaticGeometry(negative);
+    expect(negative.geometry.getAttribute('color').getX(0)).toBe(-0.5);
+    const { geometry } = quadMesh(1);
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(repeat([0.1, 0.2, 0.3, 0.4], 6), 4));
+    compactStaticGeometry(new THREE.Mesh(geometry));
+    expect(geometry.getAttribute('color').itemSize).toBe(4);
+    expect(geometry.getAttribute('color').getW(0)).toBeCloseTo(0.4, 6);
+  });
+
+  it('ひとつでもまとめた配列を使う属性があれば、頂点を組み替えない', () => {
+    const { geometry } = quadMesh(1);
+    const packed = new THREE.InterleavedBuffer(new Float32Array(12), 2);
+    geometry.setAttribute('uv', new THREE.InterleavedBufferAttribute(packed, 2, 0));
+    compactStaticGeometry(new THREE.Mesh(geometry));
+    expect(geometry.index).toBeNull();
+    expect(geometry.getAttribute('position').count).toBe(6);
+  });
+
+  it('既に添字があれば、使われていない重なった頂点が残っていても添字を変えない', () => {
+    const { geometry } = quadMesh(1);
+    geometry.setIndex([3, 4, 5]);
+    compactStaticGeometry(new THREE.Mesh(geometry));
+    expect(Array.from(geometry.index?.array ?? [])).toEqual([3, 4, 5]);
+    expect(geometry.getAttribute('position').count).toBe(6);
+  });
+
   it('既に添字のあるもの・インスタンス描画の頂点は組み替えず、2 回かけても変わらない', () => {
     const { geometry } = quadMesh(1);
     const instanced = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial(), 1);

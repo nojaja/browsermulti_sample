@@ -134,10 +134,19 @@ describe('擁壁の衝突形状', () => {
       batterX: 0,
       batterY: 0,
     };
+    /**
+     * 空間の区切りをまたぐ擁壁として、同じ擁壁を 2 回書き出す
+     * @param _rect 矩形と出力先
+     * @returns 書き出した数
+     */
+    function writeTwice(..._rect: [number, number, number, number, object[]]): number {
+      _rect[4].splice(0, 2, wall, wall);
+      return 2;
+    }
     const query = new MapCollisionQuery(map, () => [], {
       terrain: null,
       random: Math.random,
-      walkSurface: { heightAt: vi.fn().mockReturnValue(null), getRetainingWallsNear: vi.fn().mockReturnValue([wall]) },
+      walkSurface: { heightAt: vi.fn().mockReturnValue(null), writeRetainingWallsNear: vi.fn(writeTwice) },
     });
 
     expect(query.getActiveBuildingBoxesNear(39.9, 43.1, 39.9, 44.1, 3)).toEqual([

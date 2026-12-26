@@ -25,7 +25,7 @@ import {
 import type { TerrainSurface } from '../../terrain/terrainSurface';
 import { isWorldPointBlockedByRoad } from '../placement';
 import { standardDesign } from './buildings/standardDesigns';
-import { markSpanOccupied, placePlazaSpan } from './OpenBlocks';
+import { placePlazaCells } from './OpenBlocks';
 import {
   type ExposedWall,
   type RailBand,
@@ -487,9 +487,6 @@ export function placeStationPrecinct(
 ): void {
   const chunk = out.stationPlan?.chunks.get(`${cx},${cy}`);
   if (!chunk) return;
-  for (const [bx, by] of chunk.cells) {
-    markSpanOccupied(ctx, bx, by, [1, 1], 'plaza');
-    placePlazaSpan(project, surface, cx, cy, bx, by, [1, 1], out);
-  }
+  placePlazaCells(project, surface, ctx, cx, cy, chunk.cells, out);
   if (!out.skipBuildings) out.buildings.push(...chunk.buildings);
 }

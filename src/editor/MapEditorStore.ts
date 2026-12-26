@@ -92,6 +92,15 @@ export class MapEditorStore {
   }
 
   /**
+   * ドラッグ中は履歴に積まずに反映し、それ以外はコマンドとして適用する
+   * @param cmd 編集コマンド
+   */
+  applyOrTransient(cmd: EditorCommand): void {
+    if (this.isInDragTransaction()) this.applyTransient(cmd.execute);
+    else this.applyCommand(cmd);
+  }
+
+  /**
    * 直前のコマンドを取り消す
    * @returns 取り消した場合は true
    */

@@ -11,7 +11,7 @@ import {
 } from '../src/game-app/game/systems/vehicle/VehicleBoarding';
 import { vehicleObbSurfaceDist } from '../src/game-app/game/systems/vehicle/VehicleObbGeometry';
 import { createVehicleActor, type VehicleActor } from '../src/game-app/game/VehicleActor';
-import { doorExitPoint, runBoarding } from './helpers/boarding';
+import { doorExitPoint, repeatWhile, runBoarding } from './helpers/boarding';
 
 describe('乗り降りの状態機械 (player_controls §5.5)', () => {
   let car: VehicleActor;
@@ -35,10 +35,13 @@ describe('乗り降りの状態機械 (player_controls §5.5)', () => {
     expect(beginEnter(world, actor, car)).toBe(true);
     expect(actor.boarding).toMatchObject({ kind: 'enter', phase: 'moveToDoor', side: 1 });
     const phases = new Set<string>();
-    while (actor.boarding) {
-      phases.add(actor.boarding.phase);
-      stepBoarding(world, actor, 1 / 60);
-    }
+    repeatWhile(
+      () => actor.boarding !== null,
+      () => {
+        phases.add(actor.boarding!.phase);
+        stepBoarding(world, actor, 1 / 60);
+      },
+    );
     expect([...phases]).toEqual(['moveToDoor', 'openDoor', 'enterCar']);
     expect(actor.z).toBe(1.5);
   });
@@ -62,7 +65,10 @@ describe('乗り降りの状態機械 (player_controls §5.5)', () => {
     car.aiDriver = { boardingDoorTimer: 0 } as VehicleActor['aiDriver'];
     car.vx = 4;
     beginEnter(world, actor, car);
-    while (actor.boarding?.phase === 'moveToDoor') stepBoarding(world, actor, 1 / 60);
+    repeatWhile(
+      () => actor.boarding?.phase === 'moveToDoor',
+      () => stepBoarding(world, actor, 1 / 60),
+    );
     stepBoarding(world, actor, 1 / 60);
     expect(car.doorTimer).toBeGreaterThan(DOOR_CLOSE_SEC);
     expect(car.openDoors).toBe(0b01);
@@ -100,14 +106,22 @@ describe('乗り降りの状態機械 (player_controls §5.5)', () => {
     car.driverId = actor.id;
     beginExit(world, actor, car);
     let sec = 0;
-    while (stepBoarding(world, actor, 0.01) !== 'doorOpened') sec += 0.01;
+    repeatWhile(
+      () => stepBoarding(world, actor, 0.01) !== 'doorOpened',
+      () => {
+        sec += 0.01;
+      },
+    );
     expect(sec).toBeCloseTo(DOOR_OPEN_SEC, 1);
     expect(actor.boarding).toMatchObject({ phase: 'exitCar', driving: false });
     const phases = new Set<string>();
-    while (actor.boarding) {
-      phases.add(actor.boarding.phase);
-      stepBoarding(world, actor, 0.01);
-    }
+    repeatWhile(
+      () => actor.boarding !== null,
+      () => {
+        phases.add(actor.boarding!.phase);
+        stepBoarding(world, actor, 0.01);
+      },
+    );
     expect([...phases]).toEqual(['exitCar', 'closeDoor', 'settle']);
     expect(actor.y).toBeGreaterThan(doorExitPoint(car, 1).y);
   });

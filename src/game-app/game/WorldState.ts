@@ -1,4 +1,4 @@
-import { CoherentXSorter } from '../../domain/math/coherentSort';
+import { CoherentXSorter, sortNearlySortedByX } from '../../domain/math/coherentSort';
 import { parkingLocalToWorld } from '../../domain/placement/parkingLots';
 import type { EntrancePlacement } from '../../domain/placement/streetDressing';
 import { getProjectParkingLots, getProjectStreetFront } from '../../domain/placement/streetFront';
@@ -11,7 +11,7 @@ import { getProjectGroundSurface } from '../../domain/water/riverSurface';
 import { BIOME_NAMES, type BiomeId, type CityMapData, generateCityMap, TileType } from '../../map/MapData';
 import { compileV3ProjectToCityMap, getCachedV3MapProject } from '../../map/V3RuntimeBridge';
 import { InputAction, type PlayerInputState } from '../input/InputManager';
-import { type CharacterActor, PlayerActor, resolveSlidingStep, type WeaponSlot } from './CharacterActor';
+import { type CharacterActor, moveWithSliding, PlayerActor, type WeaponSlot } from './CharacterActor';
 import { ACTOR_COLLISION_RADIUS } from './config/actorConfig';
 import { DESPAWN_DISTANCE } from './config/npcConfig';
 import {
@@ -159,13 +159,12 @@ const PARKING_LOT_VEHICLE_CATEGORIES: readonly VehicleCategory[] = [
 type CollidableActorSlot = { ref: { x: number; y: number }; radius: number; z: number; id: string };
 
 /**
- * 衝突解決対象スロットを X 座標昇順に並べる比較関数（毎フレームのクロージャ生成を避けるためモジュールに置く）。
- * @param a 比較対象A
- * @param b 比較対象B
- * @returns a が左なら負、右なら正
+ * 衝突解決対象スロットの X 座標（並べ替えのたびにクロージャを作らないためモジュールに置く）。
+ * @param slot 衝突解決対象スロット
+ * @returns X 座標
  */
-function compareActorSlotX(a: CollidableActorSlot, b: CollidableActorSlot): number {
-  return a.ref.x - b.ref.x;
+function actorSlotX(slot: CollidableActorSlot): number {
+  return slot.ref.x;
 }
 
 /**
@@ -236,7 +235,26 @@ export class WorldState implements IWorldState {
   private readonly collidableActorsPool: CollidableActorSlot[] = [];
   private readonly collidableActorsActive: CollidableActorSlot[] = [];
   /** 前ティックの並びを使って衝突対象を X 座標順に並べる */
-  private readonly collidableActorSorter = new CoherentXSorter<CollidableActorSlot>((slot) => slot.ref.x);
+  private readonly collidableActorSorter = new CoherentXSorter<CollidableActorSlot>(actorSlotX);
+  /**
+   * 進入不可の判定（移動のたびに関数を作らないよう使い回す）
+   * @param x X 座標
+   * @param y Y 座標
+   * @param r 衝突半径
+   * @param z Z 高度
+   * @returns 進入できなければ true
+   */
+  private readonly pointBlockedFn = (x: number, y: number, r: number, z: number): boolean =>
+    this.isPointBlocked(x, y, r, z);
+  /**
+   * 車両との押し戻し（移動のたびに関数を作らないよう使い回す）
+   * @param actor 移動したアクター
+   * @param r 衝突半径
+   * @param z Z 高度
+   */
+  private readonly vehicleBlockingFn = (actor: CharacterActor, r: number, z: number): void => {
+    this.resolveActorVehicleBlocking(actor, r, z);
+  };
 
   /**
    * ワールド状態の初期化。
@@ -1329,12 +1347,7 @@ export class WorldState implements IWorldState {
    * @returns いずれかの軸で移動できた場合は true
    */
   moveActorOnFoot(actor: CharacterActor, dx: number, dy: number, resolveVehicles = true): boolean {
-    return actor.moveWithCollision(
-      dx,
-      dy,
-      (x, y, r, z) => this.isPointBlocked(x, y, r, z),
-      resolveVehicles ? (a, r, z) => this.resolveActorVehicleBlocking(a, r, z) : undefined,
-    );
+    return actor.moveWithCollision(dx, dy, this.pointBlockedFn, resolveVehicles ? this.vehicleBlockingFn : undefined);
   }
 
   /**
@@ -1357,12 +1370,7 @@ export class WorldState implements IWorldState {
     dy: number,
     actorZ: number,
   ): boolean {
-    const step = resolveSlidingStep(actor.x, actor.y, dx, dy, radius, actorZ, (cx, cy, r, cz) =>
-      this.isPointBlocked(cx, cy, r, cz),
-    );
-    actor.x = step.x;
-    actor.y = step.y;
-    return step.moved;
+    return moveWithSliding(actor, dx, dy, radius, actorZ, this.pointBlockedFn);
   }
 
   /**
@@ -1511,7 +1519,7 @@ export class WorldState implements IWorldState {
   /**
    * 1パス分の全アクター対重なり解決。
    * X軸スイープ法を用いて近接ペアのみを走査し重なりを押し出す。
-   * 前パスの押し出しで並びが少し崩れた配列も、組み込みソート（TimSort）がほぼ線形で並べ直す。
+   * 前パスの押し出しで並びが少し崩れた配列も、挿入ソートがほぼ線形で並べ直す。
    * @param actors 衝突解決対象アクター配列
    * @returns いずれかのペアで押し出しが発生した場合は true
    */
@@ -1520,7 +1528,7 @@ export class WorldState implements IWorldState {
       return this.runCollisionPassBrute(actors);
     }
 
-    actors.sort(compareActorSlotX);
+    sortNearlySortedByX(actors, actorSlotX);
 
     let maxRadius = 0;
     for (const actor of actors) maxRadius = Math.max(maxRadius, actor.radius);
@@ -1554,7 +1562,7 @@ export class WorldState implements IWorldState {
         this.resolveActorVehicleBlocking(actor.ref, actor.radius, actor.z);
       }
     } else {
-      actors.sort(compareActorSlotX);
+      sortNearlySortedByX(actors, actorSlotX);
       this.vehiclePhysics.resolveSortedActorsVehicleBlocking(actors);
     }
   }

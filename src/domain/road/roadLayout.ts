@@ -81,6 +81,10 @@ const SIDEWALK_CORNER_MARGIN = 0.5;
 export const MIN_TRIM = 2;
 const MAX_TRIM = 35;
 const MAX_TRIM_RATIO = 0.45;
+/** 高速道路の合流・分岐: 2 本の床版が離れるまでの最大の長さ・調べる刻み・床版の間の余裕（壁高欄 2 枚分を含む）（m） */
+const MERGE_TRIM_MAX = 130;
+const MERGE_TRIM_STEP = 1;
+const MERGE_DECK_GAP = 1;
 const DEG = Math.PI / 180;
 /** これ未満の隣接枝角度は浅角度として曲げる */
 export const SHALLOW_ANGLE = 60 * DEG;
@@ -390,6 +394,16 @@ function bendOutward(node: Vec2, outward: Vec2[], plan: BendPlan): Vec2[] | null
 }
 
 /**
+ * 高速道路の線だけが集まる接続点か（浅い角度で合流・分岐するので、交差点の規則を当てない。§9.7）
+ * @param ctx レイアウト状態
+ * @param nodeId ノード ID
+ * @returns 高速道路の線だけなら true
+ */
+function isExpresswayNode(ctx: LayoutContext, nodeId: string): boolean {
+  return ctx.incident.get(nodeId)?.every(({ edge }) => edge.roadClass === 'expressway') ?? false;
+}
+
+/**
  * 度数 3 以上のノードで浅角度の枝を L 字に曲げる（中心線を更新する）
  * @param ctx レイアウト状態
  * @param node ノード
@@ -474,6 +488,22 @@ function pairTrims(ai: LayoutArm, aj: LayoutArm): [number, number] {
 }
 
 /**
+ * 高速道路の合流・分岐で、並んで延びる 2 本の床版が離れるまでの長さ
+ * @param a 枝
+ * @param b 隣の枝
+ * @returns 両方の枝のトリム下限
+ */
+function mergeTrim(a: LayoutArm, b: LayoutArm): number {
+  const gap = a.halfWidth + b.halfWidth + MERGE_DECK_GAP;
+  const limit = Math.min(MERGE_TRIM_MAX, polylineLength(a.outward), polylineLength(b.outward));
+  let d = 0;
+  while (d < limit && dist(pointAtDistance(a.outward, d).point, pointAtDistance(b.outward, d).point) < gap) {
+    d += MERGE_TRIM_STEP;
+  }
+  return d;
+}
+
+/**
  * ノードに接続するエッジがすべて鉄道（線路か駅）か判定する
  * @param ctx レイアウト状態
  * @param nodeId ノード ID
@@ -490,8 +520,9 @@ function isRailOnlyNode(ctx: LayoutContext, nodeId: string): boolean {
  * @param arms 角度昇順の枝（破壊的に更新）
  * @param isNoneNode 交差点なしノードか否か
  * @param isRailOnly 鉄道のみの接続・分岐点か否か
+ * @param isMerge 高速道路の線だけの接続点か否か
  */
-function assignTrims(arms: LayoutArm[], isNoneNode: boolean, isRailOnly: boolean): void {
+function assignTrims(arms: LayoutArm[], isNoneNode: boolean, isRailOnly: boolean, isMerge: boolean): void {
   if (isRailOnly) {
     for (const arm of arms) {
       const at = pointAtDistance(arm.outward, 0);
@@ -505,12 +536,13 @@ function assignTrims(arms: LayoutArm[], isNoneNode: boolean, isRailOnly: boolean
   const need: number[] = arms.map(() => (isNoneNode ? 0 : MIN_TRIM));
   for (let i = 0; i < degree; i++) {
     const j = (i + 1) % degree;
-    const [ti, tj] = pairTrims(arms[i], arms[j]);
+    const isShallow = isMerge && ccwGap(arms[i].angle, arms[j].angle) < SHALLOW_ANGLE;
+    const [ti, tj] = isShallow ? Array<number>(2).fill(mergeTrim(arms[i], arms[j])) : pairTrims(arms[i], arms[j]);
     need[i] = Math.max(need[i], ti);
     need[j] = Math.max(need[j], tj);
   }
   arms.forEach((arm, i) => {
-    arm.trim = Math.min(need[i], MAX_TRIM, MAX_TRIM_RATIO * polylineLength(arm.outward));
+    arm.trim = Math.min(need[i], isMerge ? MERGE_TRIM_MAX : MAX_TRIM, MAX_TRIM_RATIO * polylineLength(arm.outward));
     const at = pointAtDistance(arm.outward, arm.trim);
     arm.mouth = at.point;
     arm.dir = at.tangent;
@@ -604,7 +636,7 @@ function buildLayoutNode(ctx: LayoutContext, node: MapNode, trimOf: Map<string, 
   const arms = buildArms(ctx, node);
   if (arms.length === 0) return null;
   const railOnly = isRailOnlyNode(ctx, node.id);
-  assignTrims(arms, node.override === 'none', railOnly);
+  assignTrims(arms, node.override === 'none', railOnly, isExpresswayNode(ctx, node.id));
   for (const arm of arms) trimOf.set(`${arm.edgeId}|${arm.end}`, arm.trim);
   const ln: LayoutNode = {
     nodeId: node.id,
@@ -626,7 +658,7 @@ function buildLayoutNode(ctx: LayoutContext, node: MapNode, trimOf: Map<string, 
 export function resolveRoadLayout(nodes: MapNode[], edges: MapEdge[]): RoadLayout {
   const ctx = collectEdges(nodes, edges);
   for (const node of nodes) {
-    if (isRailOnlyNode(ctx, node.id)) continue;
+    if (isRailOnlyNode(ctx, node.id) || isExpresswayNode(ctx, node.id)) continue;
     warnAcute(ctx, node);
     applyShallowBends(ctx, node);
   }

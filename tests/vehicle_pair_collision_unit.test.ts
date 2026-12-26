@@ -252,6 +252,20 @@ describe('車両の箱同士の重なり', () => {
 
   it('ちょうど接しているだけなら離れている扱いにし、中心が同じなら車の前後を法線にしない', () => {
     expect(computeVehicleObbObbCollision(car(), car({ x: 2 * TL })).hit).toBe(false);
+    // 隅だけが触れる斜めの並び（中心どうしは車体の長さより離れている）でも当たる
+    // 近づく速さがちょうど 0.5 では、近づく向きを優先しない（浅い横向きへ押し出す）
+    const overlapping = car({ x: 2 * TL - 0.15, y: 2 * TW - 0.1 });
+    expect(computeVehicleObbObbCollision(car(), overlapping, 0.5, 0).ny).toBeCloseTo(1, 9);
+    expect(computeVehicleObbObbCollision(car(), overlapping, 0.51, 0).nx).toBeCloseTo(1, 9);
+    for (const [sx, sy] of [
+      [1, 1],
+      [-1, 1],
+      [1, -1],
+      [-1, -1],
+    ]) {
+      const corner = car({ x: sx * (2 * TL - 0.05), y: sy * (2 * TW - 0.05) });
+      expect(computeVehicleObbObbCollision(car(), corner).penetration).toBeCloseTo(0.05);
+    }
     const same = computeVehicleObbObbCollision(car(), car());
     expect([same.hit, same.penetration]).toEqual([true, expect.closeTo(2 * TW, 9)]);
     expect(Math.abs(same.ny)).toBeCloseTo(1, 9);
@@ -302,6 +316,22 @@ describe('轢いたときのダメージと損傷の段階', () => {
       applyVehicleQuadrantDamage(v, 10 + p[0], -7 + p[1]);
       expect([v.damageMask, v.hitFlashTimer]).toEqual([16 | bit, 0.05]);
     }
+    // 車体がどちらを向いていても、当たった場所は車体から見た前後左右で決まる
+    for (const heading of [0.2, 1.3, 1.8, 2.9, -0.4, -1.4, -2, -2.8]) {
+      for (const [local, bit] of [
+        [[1.9, 0.8], 2],
+        [[1.9, -0.8], 1],
+        [[-1.9, 0.8], 8],
+        [[-1.9, -0.8], 4],
+        [[0.3, 0.8], 2],
+        [[-0.3, -0.8], 4],
+      ] as [Vec, number][]) {
+        const v = car({ x: 10, y: -7, angle: heading });
+        const p = rotate(local, heading);
+        applyVehicleQuadrantDamage(v, 10 + p[0], -7 + p[1]);
+        expect(v.damageMask).toBe(bit);
+      }
+    }
     const center = car({ x: 10, y: -7 });
     applyVehicleQuadrantDamage(center, 10, -7);
     expect(center.damageMask).toBe(2);
@@ -321,6 +351,10 @@ describe('轢いたときのダメージと損傷の段階', () => {
     expect(findVehicleTopInList(0, 0, 0.4, [car({ category: 'train' as VehicleCategory })])).toBeNull();
     expect(findVehicleTopInList(TL + 0.3, 0, 0.4, [low])).toBeCloseTo(1 + height, 9);
     expect(findVehicleTopInList(TL + 0.5, 0, 0.4, [low])).toBeNull();
+    // 縁にちょうど触れるだけなら乗っていない。広い範囲で探せば、その分だけ遠くの車も見つかる
+    expect(findVehicleTopInList(0, TW + 0.5, 0.5, [low])).toBeNull();
+    expect(findVehicleTopInList(TL + 4.9, 0, 5, [low])).toBeCloseTo(1 + height, 9);
+    expect(findVehicleTopInList(0, TW + 4.9, 5, [low])).toBeCloseTo(1 + height, 9);
     expect(findVehicleTopInList(0, 40, 0.4, [low])).toBeNull();
     expect(findVehicleTopInList(40, 0, 0.4, [low])).toBeNull();
   });
@@ -765,6 +799,75 @@ describe('車同士の衝突のダメージ', () => {
       const [a, b] = rearEnd({ category: first }, { category: second });
       setup([a, b]).resolver.resolveVehicleCollisions();
       expect([a.hp, b.hp]).toEqual([hpA, hpB]);
+    }
+  });
+});
+
+/** 電動キックボードの乗員の突き落としの条件 */
+interface StrikeCase {
+  /** 並ぶ向き（タクシーからキックボードへ） */
+  heading: number;
+  /** タクシーの速度（並ぶ向き・左向き） */
+  taxi: Vec;
+  /** キックボードの速度（並ぶ向き・左向き） */
+  board?: Vec;
+  /** 乗員がプレイヤーなら、はねられない猶予の残り [秒] */
+  grace?: number;
+  exploded?: boolean;
+}
+
+/**
+ * タクシーの前に触れているキックボードを置いて、衝突を解決する
+ * @param c 条件
+ * @returns 降ろされた記録と乗員
+ */
+function strikeKickboard(c: StrikeCase) {
+  const [vx, vy] = rotate(c.taxi, c.heading);
+  const [bvx, bvy] = rotate(c.board ?? [0, 0], c.heading);
+  const [x, y] = rotate([TL + HALF.kickboard[0] - 0.05, 0], c.heading);
+  const taxi = car({ id: 't', angle: c.heading, vx, vy });
+  const board = car({ id: 'k', category: 'kickboard', angle: c.heading, x, y, vx: bvx, vy: bvy, driverId: 'p' });
+  board.exploded = c.exploded ?? false;
+  const rider = person({ vehicleId: 'k', vehicleRamCooldown: c.grace ?? 0 });
+  const { world, resolver } = setup([taxi, board], c.grace === undefined ? [] : [rider]);
+  const forceExitVehicle = vi.fn();
+  const knockOffRider = vi.fn();
+  Object.assign(world, { forceExitVehicle });
+  Object.assign(world.npcManager, { knockOffRider });
+  resolver.resolveVehicleCollisions();
+  return { board, rider, forced: forceExitVehicle.mock.calls, npc: knockOffRider.mock.calls };
+}
+
+describe('ぶつけられたキックボードの乗員', () => {
+  // どちらの車が西にあるか（計算の順番）も入れ替わる向き
+  const HEADINGS = [0.7, 2.4, -0.9, -2.3];
+
+  it('2m/s 以上でぶつけられると、2 秒倒れた状態で降ろされ、1 秒は続けてはねられない', () => {
+    for (const heading of HEADINGS) {
+      const { rider, forced, npc } = strikeKickboard({ heading, taxi: [2.1, 0], grace: 0.3 });
+      expect([forced, npc, rider.vehicleRamCooldown]).toEqual([[['p', 2]], [], 1]);
+    }
+    expect(strikeKickboard({ heading: 0.7, taxi: [2.1, 0], grace: 5 }).rider.vehicleRamCooldown).toBe(5);
+  });
+
+  it('乗員が NPC なら、NPC として降ろす', () => {
+    for (const heading of HEADINGS) {
+      const { board, forced, npc } = strikeKickboard({ heading, taxi: [2.1, 0] });
+      expect(forced).toEqual([]);
+      expect(npc).toEqual([[board]]);
+    }
+  });
+
+  it.each<[string, Omit<StrikeCase, 'heading'>]>([
+    ['2m/s に満たない', { taxi: [1.9, 0] }],
+    ['横へ滑っているだけの', { taxi: [0, 9] }],
+    ['離れていく', { taxi: [-9, 0] }],
+    ['自分から止まった車へ当たった', { taxi: [0, 0], board: [-9, 0] }],
+    ['爆発した後の', { taxi: [9, 0], exploded: true }],
+  ])('%s場合は降ろされない', (_label, c) => {
+    for (const heading of HEADINGS) {
+      const { forced, npc } = strikeKickboard({ ...c, heading });
+      expect([forced, npc]).toEqual([[], []]);
     }
   });
 });

@@ -16,6 +16,12 @@ import {
 /** チャンクごとに分けて配信されるデータの、マップ全域分 */
 export type WholeMapData = Pick<MapProject, 'terrainCells' | 'tileRoles' | 'objects'>;
 
+/** チャンクの番号 */
+interface ChunkCoord {
+  cx: number;
+  cy: number;
+}
+
 /** ワールド上の位置 [m] */
 interface MapPoint {
   x: number;
@@ -55,33 +61,6 @@ export interface V4ChunkStreamerOptions {
 }
 
 /**
- * 読み込み範囲のチャンク座標を返す（チャンク中心から注目点までのチェビシェフ距離が半径以内。表示判定と同じ物差し）
- * 初期ロードと移動時の追加ロードを同じ範囲にし、初期ロードだけが範囲の正方形にかかるチャンクまで読まないようにする。
- * @param spec マップのチャンク数
- * @param spec.chunksX X 方向のチャンク数
- * @param spec.chunksY Y 方向のチャンク数
- * @param x 注目 X (m)
- * @param y 注目 Y (m)
- * @param radius 読み込み半径 (m)
- * @returns チャンク座標の配列
- */
-export function listChunksInLoadRange(
-  spec: { chunksX: number; chunksY: number },
-  x: number,
-  y: number,
-  radius: number,
-): Array<{ cx: number; cy: number }> {
-  const out: Array<{ cx: number; cy: number }> = [];
-  for (let cy = 0; cy < spec.chunksY; cy++) {
-    if (Math.abs((cy + 0.5) * CHUNK_METERS - y) > radius) continue;
-    for (let cx = 0; cx < spec.chunksX; cx++) {
-      if (Math.abs((cx + 0.5) * CHUNK_METERS - x) <= radius) out.push({ cx, cy });
-    }
-  }
-  return out;
-}
-
-/**
  * チャンクの中心から点までのチェビシェフ距離 [m]
  * @param entry チャンク
  * @param p 点
@@ -89,6 +68,16 @@ export function listChunksInLoadRange(
  */
 function chebyshevToEntry(entry: V3ChunkRenderEntry, p: MapPoint): number {
   return Math.max(Math.abs(entry.centerX - p.x), Math.abs(entry.centerY - p.y));
+}
+
+/**
+ * マップ内で重ならないチャンクの通し番号（左上から行ごと）
+ * @param meta マップのメタデータ
+ * @param chunk チャンク
+ * @returns 通し番号
+ */
+function chunkId(meta: V4MapMeta, chunk: ChunkCoord): number {
+  return chunk.cy * meta.spec.chunksX + chunk.cx;
 }
 
 /**
@@ -105,10 +94,13 @@ export class V4ChunkSceneStreamer {
   private readonly onChunksAdded?: (added: V3ChunkRenderEntry[]) => void;
 
   private meta: V4MapMeta | null = null;
-  private readonly loadedChunkData = new Map<string, V4MapChunkData>();
-  private readonly attemptedKeys = new Set<string>();
-  private readonly loadingKeys = new Set<string>();
-  private pendingTasks: Promise<void>[] = [];
+  /** 読み込んだチャンクのデータ（キーは chunkId） */
+  private readonly loadedChunkData = new Map<number, V4MapChunkData>();
+  /**
+   * 読み込みを頼んだチャンク（読み込み中・読み込み済み・データが無かったもの。キーは chunkId）。
+   * シーンから外したときに消し、また近づいたら読み込み直す。
+   */
+  private readonly requestedIds = new Set<number>();
   private loadQueue: Promise<void> = Promise.resolve();
   private disposed = false;
 
@@ -142,14 +134,15 @@ export class V4ChunkSceneStreamer {
    * @param extraArea 追加で読み込む範囲（無ければ null）
    */
   async initAt(centerX: number, centerY: number, extraArea: ExtraLoadArea | null = null): Promise<void> {
-    this.meta = await loadV4MetaFromOpfs(this.mapId, this.scope);
-    if (!this.meta || this.disposed) return;
+    const meta = await loadV4MetaFromOpfs(this.mapId, this.scope);
+    if (!meta || this.disposed) return;
+    this.meta = meta;
     const filterKeys = await this.fetchChunksFromOpfs(
-      this.listWantedChunks(this.meta.spec, { x: centerX, y: centerY }, extraArea),
+      meta,
+      this.requestMissingChunks(meta, { x: centerX, y: centerY }, extraArea),
     );
     if (this.disposed) return;
-    for (const key of filterKeys) this.attemptedKeys.add(key);
-    const partialProject = this.assemblePartialProject(this.meta);
+    const partialProject = this.assemblePartialProject(meta);
     await populateV3SceneGroup(this.worldGroup, partialProject, {
       ...this.sceneOptions,
       chunkKeysFilter: filterKeys,
@@ -166,33 +159,26 @@ export class V4ChunkSceneStreamer {
   update(focus: MapPoint, elapsedSec: number, view: V4ChunkUpdateView = {}): void {
     const { cullCenter = focus, extraArea = null } = view;
     updateV3SceneCulling(this.worldGroup, cullCenter.x, cullCenter.y, elapsedSec);
-    if (!this.meta || this.disposed) return;
-
-    const entries = (this.worldGroup.userData.v3ChunkEntries as V3ChunkRenderEntry[] | undefined) ?? [];
-    const mountedKeys = new Set(entries.map((e) => `${e.cx},${e.cy}`));
+    const { meta } = this;
+    if (!meta || this.disposed) return;
 
     // 1. 範囲外チャンクのアンロード
-    this.unloadOutOfRangeChunks(entries, focus, extraArea);
+    this.unloadOutOfRangeChunks(meta, focus, extraArea);
 
     // 2. 規定範囲内の未ロードチャンクを OPFS から直列非同期ロード
-    const missingCoords = this.findMissingChunksInRange(focus, extraArea, mountedKeys);
-    if (missingCoords.length > 0) {
-      const task = this.loadQueue.then(() => this.loadAndMountChunks(missingCoords));
-      this.loadQueue = task.catch(() => {});
-      this.pendingTasks.push(task);
-      void task.finally(() => {
-        this.pendingTasks = this.pendingTasks.filter((t) => t !== task);
-      });
-    }
+    const missingCoords = this.requestMissingChunks(meta, focus, extraArea);
+    if (missingCoords.length === 0) return;
+    this.loadQueue = this.loadQueue
+      .then(() => this.loadAndMountChunks(meta, missingCoords))
+      .catch((error: unknown) => console.error('[V4ChunkSceneStreamer] チャンクを読み込めませんでした', error));
   }
 
   /**
-   * 進行中の非同期チャンクロードがすべて完了するまで待機する（主にテスト用）
+   * ここまでに頼んだチャンクロードがすべて終わるまで待機する（主にテスト用）
+   * @returns 読み込みの完了
    */
-  async waitForPendingLoads(): Promise<void> {
-    while (this.pendingTasks.length > 0) {
-      await Promise.all([...this.pendingTasks]);
-    }
+  waitForPendingLoads(): Promise<void> {
+    return this.loadQueue;
   }
 
   /**
@@ -200,8 +186,7 @@ export class V4ChunkSceneStreamer {
    * @returns チャンクキー配列
    */
   getLoadedChunkKeys(): string[] {
-    const entries = (this.worldGroup.userData.v3ChunkEntries as V3ChunkRenderEntry[] | undefined) ?? [];
-    return entries.map((e) => `${e.cx},${e.cy}`);
+    return this.mountedEntries().map((e) => `${e.cx},${e.cy}`);
   }
 
   /**
@@ -210,113 +195,94 @@ export class V4ChunkSceneStreamer {
   dispose(): void {
     this.disposed = true;
     this.loadedChunkData.clear();
-    this.attemptedKeys.clear();
-    this.loadingKeys.clear();
   }
 
   /**
-   * 読み込む範囲（注目点の周り ＋ 追加の範囲）のチャンク座標を、重複なく返す
-   * @param spec マップのチャンク数
-   * @param spec.chunksX X 方向のチャンク数
-   * @param spec.chunksY Y 方向のチャンク数
-   * @param focus 注目点
-   * @param extraArea 追加の範囲（無ければ null）
-   * @returns チャンク座標の配列
+   * シーンに置いてあるチャンクの一覧（シーンが持つ配列そのもの）
+   * @returns チャンクエントリの配列
    */
-  private listWantedChunks(
-    spec: { chunksX: number; chunksY: number },
-    focus: MapPoint,
-    extraArea: ExtraLoadArea | null,
-  ): Array<{ cx: number; cy: number }> {
-    const around = listChunksInLoadRange(spec, focus.x, focus.y, this.loadRadiusMeters);
-    if (!extraArea) return around;
-    const keys = new Set(around.map(({ cx, cy }) => `${cx},${cy}`));
-    const extra = listChunksInLoadRange(spec, extraArea.x, extraArea.y, extraArea.radius);
-    return [...around, ...extra.filter(({ cx, cy }) => !keys.has(`${cx},${cy}`))];
+  private mountedEntries(): V3ChunkRenderEntry[] {
+    return (this.worldGroup.userData.v3ChunkEntries as V3ChunkRenderEntry[] | undefined) ?? [];
   }
 
   /**
-   * 範囲外チャンクをワールドグループからアンロードする
-   * @param entries 現在のチャンクエントリ配列
+   * 範囲外チャンクをワールドグループからアンロードする。
+   * 一覧の配列はその場で詰める（チャンクを作っている途中の処理が同じ配列へ追加するため、作り直すと解放した分が一覧に戻る）。
+   * @param meta マップのメタデータ
    * @param focus 注目点
    * @param extraArea 解放せずに残す範囲（無ければ null）
    */
-  private unloadOutOfRangeChunks(
-    entries: V3ChunkRenderEntry[],
-    focus: MapPoint,
-    extraArea: ExtraLoadArea | null,
-  ): void {
-    const remaining: V3ChunkRenderEntry[] = [];
-    const cache = this.worldGroup.userData.v3StreamCache as V3StreamSceneCache | undefined;
-    let removed = false;
+  private unloadOutOfRangeChunks(meta: V4MapMeta, focus: MapPoint, extraArea: ExtraLoadArea | null): void {
+    const entries = this.mountedEntries();
+    let kept = 0;
     for (const entry of entries) {
-      const key = `${entry.cx},${entry.cy}`;
-      const isKept = extraArea !== null && chebyshevToEntry(entry, extraArea) <= extraArea.radius;
-      if (!isKept && chebyshevToEntry(entry, focus) > this.unloadRadiusMeters) {
-        this.worldGroup.remove(entry.group);
-        disposeV3ChunkEntry(entry, cache?.standbyRoadObjects);
-        this.loadedChunkData.delete(key);
-        this.attemptedKeys.delete(key);
-        removed = true;
-      } else {
-        remaining.push(entry);
-      }
+      const isInExtra = extraArea !== null && chebyshevToEntry(entry, extraArea) <= extraArea.radius;
+      if (isInExtra || chebyshevToEntry(entry, focus) <= this.unloadRadiusMeters) entries[kept++] = entry;
+      else this.unloadChunk(meta, entry);
     }
-    if (removed) {
-      this.worldGroup.userData.v3ChunkEntries = remaining;
-    }
+    entries.length = kept;
   }
 
   /**
-   * 範囲内の未ロードチャンク座標一覧を返す
+   * チャンク 1 つをシーンから外して解放する
+   * @param meta マップのメタデータ
+   * @param entry 解放するチャンク
+   */
+  private unloadChunk(meta: V4MapMeta, entry: V3ChunkRenderEntry): void {
+    const cache = this.worldGroup.userData.v3StreamCache as V3StreamSceneCache | undefined;
+    const id = chunkId(meta, entry);
+    this.worldGroup.remove(entry.group);
+    disposeV3ChunkEntry(entry, cache?.standbyRoadObjects);
+    this.loadedChunkData.delete(id);
+    this.requestedIds.delete(id);
+  }
+
+  /**
+   * 読み込む範囲（注目点の周り ＋ 追加の範囲）のうち、まだ頼んでいないチャンクを返し、頼んだことにする
+   * @param meta マップのメタデータ
    * @param focus 注目点
    * @param extraArea 追加の範囲（無ければ null）
-   * @param mountedKeys マウント済みチャンクキー集合
-   * @returns 未ロードチャンク座標配列
+   * @returns これから読み込むチャンク（重複なし）
    */
-  private findMissingChunksInRange(
-    focus: MapPoint,
-    extraArea: ExtraLoadArea | null,
-    mountedKeys: Set<string>,
-  ): Array<{ cx: number; cy: number }> {
-    if (!this.meta) return [];
-    const missing = this.listWantedChunks(this.meta.spec, focus, extraArea).filter(({ cx, cy }) =>
-      this.shouldQueueChunkLoad(`${cx},${cy}`, mountedKeys),
-    );
-    for (const { cx, cy } of missing) this.loadingKeys.add(`${cx},${cy}`);
+  private requestMissingChunks(meta: V4MapMeta, focus: MapPoint, extraArea: ExtraLoadArea | null): ChunkCoord[] {
+    const missing: ChunkCoord[] = [];
+    this.collectMissingChunks(meta, focus, this.loadRadiusMeters, missing);
+    if (extraArea) this.collectMissingChunks(meta, extraArea, extraArea.radius, missing);
     return missing;
   }
 
   /**
-   * 範囲内のチャンクを新規ロード対象とすべきか判定する（マウント済み・試行済み・ロード中は除く）
-   * @param key チャンクキー (`"cx,cy"`)
-   * @param mountedKeys マウント済みキー集合
-   * @returns ロード対象なら true
+   * 中心が点から半径以内（チェビシェフ距離。表示判定と同じ物差し）にある、まだ頼んでいないチャンクを加える。
+   * 毎フレーム呼ばれるので、頼み済みのチャンクにはオブジェクトも文字列も作らない。
+   * @param meta マップのメタデータ
+   * @param at 範囲の中心
+   * @param radius 半径 [m]
+   * @param out 書き込み先
    */
-  private shouldQueueChunkLoad(key: string, mountedKeys: Set<string>): boolean {
-    return !mountedKeys.has(key) && !this.attemptedKeys.has(key) && !this.loadingKeys.has(key);
+  private collectMissingChunks(meta: V4MapMeta, at: MapPoint, radius: number, out: ChunkCoord[]): void {
+    for (let cy = 0; cy < meta.spec.chunksY; cy++) {
+      if (Math.abs((cy + 0.5) * CHUNK_METERS - at.y) > radius) continue;
+      for (let cx = 0; cx < meta.spec.chunksX; cx++) {
+        const id = cy * meta.spec.chunksX + cx;
+        if (Math.abs((cx + 0.5) * CHUNK_METERS - at.x) > radius || this.requestedIds.has(id)) continue;
+        this.requestedIds.add(id);
+        out.push({ cx, cy });
+      }
+    }
   }
 
   /**
    * 未ロードチャンクを OPFS から読み込みシーンへマウントする
+   * @param meta マップのメタデータ
    * @param coords チャンク座標配列
    */
-  private async loadAndMountChunks(coords: Array<{ cx: number; cy: number }>): Promise<void> {
-    try {
-      const targetKeys = await this.fetchChunksFromOpfs(coords);
-      if (!this.meta || this.disposed || targetKeys.size === 0) return;
-
-      const partialProject = this.assemblePartialProject(this.meta);
-      for (const key of targetKeys) {
-        if (this.disposed) return;
-        await this.mountSingleChunk(partialProject, key);
-      }
-    } finally {
-      for (const { cx, cy } of coords) {
-        const key = `${cx},${cy}`;
-        this.attemptedKeys.add(key);
-        this.loadingKeys.delete(key);
-      }
+  private async loadAndMountChunks(meta: V4MapMeta, coords: ChunkCoord[]): Promise<void> {
+    if (this.disposed) return;
+    const targetKeys = await this.fetchChunksFromOpfs(meta, coords);
+    const partialProject = this.assemblePartialProject(meta);
+    for (const key of targetKeys) {
+      if (this.disposed) return;
+      await this.mountSingleChunk(partialProject, key);
     }
   }
 
@@ -335,19 +301,17 @@ export class V4ChunkSceneStreamer {
 
   /**
    * OPFS から指定座標群のチャンクデータを読み込み、ロード済みキー集合を返す
+   * @param meta マップのメタデータ
    * @param coords チャンク座標配列
    * @returns 読み込めたチャンクキー集合
    */
-  private async fetchChunksFromOpfs(coords: Array<{ cx: number; cy: number }>): Promise<Set<string>> {
-    this.meta ??= await loadV4MetaFromOpfs(this.mapId, this.scope);
-    if (!this.meta || this.disposed) return new Set();
+  private async fetchChunksFromOpfs(meta: V4MapMeta, coords: ChunkCoord[]): Promise<Set<string>> {
     const loaded = await Promise.all(coords.map(({ cx, cy }) => loadV4ChunkFromOpfs(this.mapId, cx, cy, this.scope)));
     const targetKeys = new Set<string>();
     for (const chunk of loaded) {
       if (!chunk) continue;
-      const key = `${chunk.cx},${chunk.cy}`;
-      this.loadedChunkData.set(key, chunk);
-      targetKeys.add(key);
+      this.loadedChunkData.set(chunkId(meta, chunk), chunk);
+      targetKeys.add(`${chunk.cx},${chunk.cy}`);
     }
     return targetKeys;
   }
@@ -359,9 +323,7 @@ export class V4ChunkSceneStreamer {
    */
   private async mountSingleChunk(partialProject: MapProject, key: string): Promise<void> {
     const added = await appendV3SceneChunks(this.worldGroup, partialProject, new Set([key]), this.sceneOptions);
-    if (!this.disposed && added.length > 0 && this.onChunksAdded) {
-      this.onChunksAdded(added);
-    }
+    if (!this.disposed && added.length > 0) this.onChunksAdded?.(added);
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
   }
 }

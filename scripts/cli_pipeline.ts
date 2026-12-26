@@ -1,9 +1,13 @@
-import { isRailEdge } from '../src/domain/rail/railEdge';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { unzipSync } from 'fflate';
-import { type GeoBounds, geoRectForPlayable, projectGeoPoint, unprojectGeoPoint } from '../src/domain/geo/geoProjection';
+import {
+  type GeoBounds,
+  geoRectForPlayable,
+  projectGeoPoint,
+  unprojectGeoPoint,
+} from '../src/domain/geo/geoProjection';
 import {
   buildRoadNetworkGeometry,
   findEdgeCrossings,
@@ -11,6 +15,7 @@ import {
   placeChunkBlocks,
   roadWarningSeverity,
 } from '../src/domain/index';
+import { isRailEdge } from '../src/domain/rail/railEdge';
 import {
   type AssetManifest,
   type AssetManifestItem,
@@ -110,13 +115,33 @@ function buildBoxGlb(w: number, h: number, d: number, rgb: [number, number, numb
   const hd = d * 0.5;
   // 8 corners of a box grounded at y=0..h
   const positions = new Float32Array([
-    -hw, 0, -hd, hw, 0, -hd, hw, h, -hd, -hw, h, -hd,
-    -hw, 0, hd, hw, 0, hd, hw, h, hd, -hw, h, hd,
+    -hw,
+    0,
+    -hd,
+    hw,
+    0,
+    -hd,
+    hw,
+    h,
+    -hd,
+    -hw,
+    h,
+    -hd,
+    -hw,
+    0,
+    hd,
+    hw,
+    0,
+    hd,
+    hw,
+    h,
+    hd,
+    -hw,
+    h,
+    hd,
   ]);
   const indices = new Uint16Array([
-    0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7,
-    0, 1, 5, 0, 5, 4, 2, 3, 7, 2, 7, 6,
-    0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5,
+    0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 2, 3, 7, 2, 7, 6, 0, 4, 7, 0, 7, 3, 1, 2, 6, 1, 6, 5,
   ]);
   const binLen = positions.byteLength + indices.byteLength;
   const binPad = (4 - (binLen % 4)) % 4;
@@ -200,7 +225,9 @@ function writeKitTextures(entries: Record<string, Uint8Array>, kitOutDir: string
  * @param kitDirs キットのサブディレクトリ名
  */
 function pruneStaleModels(outDir: string, manifest: AssetManifest, kitDirs: string[]): void {
-  const keep = new Set(Object.values(manifest.items).flatMap((item) => (item.modelPath ? [path.normalize(item.modelPath)] : [])));
+  const keep = new Set(
+    Object.values(manifest.items).flatMap((item) => (item.modelPath ? [path.normalize(item.modelPath)] : [])),
+  );
   const textureDirs = kitDirs.map((kit) => path.normalize(path.join('models', kit, 'Textures')) + path.sep);
   /**
    * ディレクトリを再帰的に走査し、不要ファイルと空ディレクトリを削除する
@@ -352,7 +379,11 @@ export async function runBuildAssets(options: BuildAssetsOptions): Promise<Build
   }
 
   const manifest: AssetManifest = { version: '1.0', items };
-  pruneStaleModels(options.outDir, manifest, zipSources.map((src) => src.kitDir));
+  pruneStaleModels(
+    options.outDir,
+    manifest,
+    zipSources.map((src) => src.kitDir),
+  );
   fs.writeFileSync(path.join(options.outDir, 'asset-manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
   fs.writeFileSync(options.cacheFilePath, JSON.stringify(cache, null, 2), 'utf8');
 
@@ -389,6 +420,8 @@ export interface OverpassElement {
   lat?: number;
   lon?: number;
   nodes?: Array<number | string>;
+  /** 関係（relation）に含まれる要素 */
+  members?: Array<{ type: string; ref: number | string; role: string }>;
   tags?: Record<string, string>;
 }
 
@@ -617,7 +650,11 @@ function pointToSegmentDist(p: [number, number], a: [number, number], b: [number
   return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
 }
 
-function simplifyControlPoints(pts: Array<[number, number]>, minDist = 1.0, colinearTol = 0.5): Array<[number, number]> {
+function simplifyControlPoints(
+  pts: Array<[number, number]>,
+  minDist = 1.0,
+  colinearTol = 0.5,
+): Array<[number, number]> {
   if (pts.length <= 2) return pts.slice(1, -1);
   const kept: Array<[number, number]> = [];
   for (let i = 1; i < pts.length - 1; i++) {
@@ -642,10 +679,7 @@ function maxBezierFitError(
   for (let i = 0; i <= samples; i++) {
     const t = i / samples;
     const u = 1 - t;
-    curvePts.push([
-      u * u * a[0] + 2 * u * t * c[0] + t * t * b[0],
-      u * u * a[1] + 2 * u * t * c[1] + t * t * b[1],
-    ]);
+    curvePts.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]);
   }
   let maxErr = 0;
   for (const p of intermediates) {
@@ -661,9 +695,10 @@ function maxBezierFitError(
 /**
  * 連続する中間屈曲点列から、v3 仕様の直線 (line)・カーブ (spline)・クランク/折れ線 (orthogonal) を判定し制御点を算出する
  */
-function classifyChainGeometry(
-  pts: Array<[number, number]>,
-): { geometryType: MapEdge['geometryType']; controlPoints: Array<[number, number]> } {
+function classifyChainGeometry(pts: Array<[number, number]>): {
+  geometryType: MapEdge['geometryType'];
+  controlPoints: Array<[number, number]>;
+} {
   if (pts.length <= 2) {
     return { geometryType: 'line', controlPoints: [] };
   }
@@ -716,7 +751,10 @@ function classifyChainGeometry(
       Math.round((2 * m[0] - 0.5 * (a[0] + b[0])) * 100) / 100,
       Math.round((2 * m[1] - 0.5 * (a[1] + b[1])) * 100) / 100,
     ];
-    const minCtrlDist = Math.min(Math.hypot(ctrl[0] - a[0], ctrl[1] - a[1]), Math.hypot(b[0] - ctrl[0], b[1] - ctrl[1]));
+    const minCtrlDist = Math.min(
+      Math.hypot(ctrl[0] - a[0], ctrl[1] - a[1]),
+      Math.hypot(b[0] - ctrl[0], b[1] - ctrl[1]),
+    );
     if (minCtrlDist >= 12.0 && maxBezierFitError(a, ctrl, b, intermediates) <= 4.0) {
       return { geometryType: 'spline', controlPoints: [ctrl] };
     }
@@ -773,10 +811,7 @@ export function runImportMap(options: ImportMapOptions): MapProject {
     const [wx, wy] = project(n.lat, n.lon);
     if (mergeBounds) {
       const inBounds =
-        wx >= mergeBounds.minX &&
-        wx <= mergeBounds.maxX &&
-        wy >= mergeBounds.minY &&
-        wy <= mergeBounds.maxY;
+        wx >= mergeBounds.minX && wx <= mergeBounds.maxX && wy >= mergeBounds.minY && wy <= mergeBounds.maxY;
       if (!inBounds) continue;
     }
     const explicitZ = n.z ?? parseNumericTag(n.ele);
@@ -888,15 +923,9 @@ export function runImportMap(options: ImportMapOptions): MapProject {
 
   if (existingProject) {
     const existingIds = new Set(existingProject.nodes.map((n) => n.id));
-    const mergedNodes = [
-      ...existingProject.nodes,
-      ...importedNodes.filter((n) => !existingIds.has(n.id)),
-    ];
+    const mergedNodes = [...existingProject.nodes, ...importedNodes.filter((n) => !existingIds.has(n.id))];
     const existingEdgeIds = new Set(existingProject.edges.map((e) => e.id));
-    const mergedEdges = [
-      ...existingProject.edges,
-      ...importedEdges.filter((e) => !existingEdgeIds.has(e.id)),
-    ];
+    const mergedEdges = [...existingProject.edges, ...importedEdges.filter((e) => !existingEdgeIds.has(e.id))];
     return {
       ...existingProject,
       nodes: mergedNodes,
@@ -930,7 +959,15 @@ export function runImportMap(options: ImportMapOptions): MapProject {
   const worldH = chunksY * CHUNK_METERS;
 
   const defaultBiomes = [
-    { id: 'shibuya_neon', name: '渋谷・原宿繁華街', color: '#ec4899', carDensity: 850, pedDensity: 950, carMultiplier: 1.0, pedMultiplier: 1.0 },
+    {
+      id: 'shibuya_neon',
+      name: '渋谷・原宿繁華街',
+      color: '#ec4899',
+      carDensity: 850,
+      pedDensity: 950,
+      carMultiplier: 1.0,
+      pedMultiplier: 1.0,
+    },
   ];
 
   return {
@@ -1016,7 +1053,13 @@ export function runLintMap(project: MapProject, _manifest: AssetManifest): LintI
   // 地形がある場合は地形表面（崖のスロープ化を含む）で生成し、CLIFF_RAMP / STEEP_CLIFF_RAMP も報告する
   const hasTerrain = project.terrainCells.length > 0;
   const roadMesh = hasTerrain
-    ? buildRoadNetworkGeometry(project.nodes, project.edges, project.terrainCells, project.spec.chunksX, getProjectTerrainSurface(project))
+    ? buildRoadNetworkGeometry(
+        project.nodes,
+        project.edges,
+        project.terrainCells,
+        project.spec.chunksX,
+        getProjectTerrainSurface(project),
+      )
     : buildRoadNetworkGeometry(project.nodes, project.edges);
   for (const w of roadMesh.warnings) {
     issues.push({
@@ -1057,9 +1100,7 @@ export function runBuildMap(project: MapProject, manifest: AssetManifest): Build
   });
 
   // global-graph.bin: [nodeCount(u32), edgeCount(u32), nodes..., edges...]
-  const graphBytes = new TextEncoder().encode(
-    JSON.stringify({ nodes: project.nodes, edges: project.edges }),
-  );
+  const graphBytes = new TextEncoder().encode(JSON.stringify({ nodes: project.nodes, edges: project.edges }));
   const globalGraphBin = new Uint8Array(8 + graphBytes.byteLength);
   const gView = new DataView(globalGraphBin.buffer);
   gView.setUint32(0, project.nodes.length, true);
@@ -1101,8 +1142,7 @@ export function runBuildMap(project: MapProject, manifest: AssetManifest): Build
           const cx = rx * REGION_CHUNKS + dx;
           const cy = ry * REGION_CHUNKS + dy;
           if (cx >= chunksX || cy >= chunksY) continue;
-          const placements =
-            blueprintPool.length > 0 ? placeChunkBlocks(project, cx, cy, blueprintPool) : [];
+          const placements = blueprintPool.length > 0 ? placeChunkBlocks(project, cx, cy, blueprintPool) : [];
           chunkPayloads.push({ cx, cy, placements });
         }
       }

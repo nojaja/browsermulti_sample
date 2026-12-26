@@ -1,9 +1,9 @@
+import { findLowerBoundX } from '../../../../domain/math/sortedSearch';
 import { TileType } from '../../../../map/MapData';
 import { VEHICLES } from '../../constants';
 import { steerNpcByFrontWheel } from '../../systems/vehicle/FrontWheelSteering';
 import { isVehicleObbWithinDist } from '../../systems/VehiclePhysicsSystem';
 import type { VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
-import { findVehicleLowerBoundX } from '../LaneDriving';
 import { angleDiff, chooseNextDirectionAngle, getSameDirectionLaneInfo } from '../RoadNavigation';
 import { applyBrakingStop, isStaticRoadBlockedAt, steerTowards, type TrafficFrameCaches } from './TrafficSteering';
 
@@ -80,7 +80,7 @@ export class TrafficAvoidance {
     const peds = this.caches.sortedPedsBuf;
     const pad = maxForward + 0.5;
     const maxX = v.x + pad;
-    for (let i = findVehicleLowerBoundX(peds, v.x - pad); i < peds.length && peds[i].x <= maxX; i++) {
+    for (let i = findLowerBoundX(peds, v.x - pad); i < peds.length && peds[i].x <= maxX; i++) {
       const ped = peds[i];
       if (this.isPointInVehicleCorridor(v, ped.x, ped.y, cos, sin, maxForward)) {
         return true;
@@ -197,7 +197,7 @@ export class TrafficAvoidance {
     const list = this.caches.sortedVehiclesBuf;
     const scanSpan = minDist + MAX_VEHICLE_HALF_EXTENT;
     const maxX = px + scanSpan;
-    const start = findVehicleLowerBoundX(list, px - scanSpan);
+    const start = findLowerBoundX(list, px - scanSpan);
     for (let i = start; i < list.length; i++) {
       const other = list[i];
       if (other.x > maxX) break;

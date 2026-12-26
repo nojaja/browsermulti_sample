@@ -1,3 +1,4 @@
+import { vectorLength } from '../../../domain/math/scalar';
 import { VEHICLE_BURN_FUSE_SEC, VEHICLE_SMOKE_HP_RATIO, vehicleHpRatio } from '../../../domain/vfx/vehicleDamageVfx';
 import { TileType } from '../../../map/MapData';
 import type { PlayerInputState } from '../../input/InputManager';
@@ -251,7 +252,7 @@ export class VehiclePhysicsSystem {
    * @param dt 経過時間（秒）
    */
   private stepVehicleSubMovement(v: VehicleActor, dt: number): void {
-    const moveDist = Math.hypot(v.vx * dt, v.vy * dt);
+    const moveDist = vectorLength(v.vx * dt, v.vy * dt);
     const subSteps = Math.min(8, Math.max(1, Math.ceil(moveDist / 0.5)));
     const subDt = dt / subSteps;
     const stepDist = moveDist / subSteps;
@@ -301,7 +302,7 @@ export class VehiclePhysicsSystem {
     const probeDist = 0.6;
     const backZ = this.world.getGroundElevationAt(prevX - dirX * probeDist, prevY - dirY * probeDist, prevZ);
     const climbSlope = (prevZ - backZ) / probeDist;
-    const speed = Math.hypot(v.vx, v.vy);
+    const speed = vectorLength(v.vx, v.vy);
     // 上り坂を高速で登り切って頂上を越えた場合は上向き慣性でジャンプ発進する
     if (speed >= 6.0 && climbSlope > 0.12) {
       v.vz = Math.min(18, speed * climbSlope * 0.85);
@@ -397,7 +398,7 @@ export class VehiclePhysicsSystem {
 
     this.integrateVehicleAngularMotion(v, dt);
 
-    const curSpeed = Math.hypot(v.vx, v.vy);
+    const curSpeed = vectorLength(v.vx, v.vy);
     const wheelSpin = !v.exploded && v.throttleActive && curSpeed < 6.0 && spec.skidThreshold < 0.7;
     const isSkidCondition =
       Math.abs(latVel) > spec.skidThreshold * 2.2 ||

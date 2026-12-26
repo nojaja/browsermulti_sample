@@ -1,0 +1,334 @@
+{
+  "id": "roppongi",
+  "name": "六本木・赤坂・虎ノ門エリア",
+  "description": "繁華街の坂と、超高層が並ぶオフィス街の大通りを駆ける（2〜6人）",
+  "seed": 606,
+  "bounds": {
+    "minLat": 35.6582,
+    "minLon": 139.7276,
+    "maxLat": 35.6777,
+    "maxLon": 139.7516
+  },
+  "playable": [
+    9,
+    9
+  ],
+  "biomesFrom": "shinjuku",
+  "elevationScale": 0.83,
+  "hillElevation": 18,
+  "hillBiome": "bunkyo_hill",
+  "lowlandBiome": "marunouchi_cbd",
+  "streetscapes": {
+    "bunkyo_hill": "hillside",
+    "shibuya_neon": "nightlife",
+    "shinjuku_west": "nightlife",
+    "marunouchi_cbd": "business_tower"
+  },
+  "districts": [
+    {
+      "name": "六本木交差点周辺",
+      "biome": "shibuya_neon",
+      "polygon": [
+        [
+          35.6592,
+          139.7276
+        ],
+        [
+          35.6655,
+          139.7276
+        ],
+        [
+          35.6655,
+          139.7362
+        ],
+        [
+          35.6592,
+          139.7362
+        ]
+      ]
+    },
+    {
+      "name": "赤坂",
+      "biome": "shinjuku_west",
+      "polygon": [
+        [
+          35.6695,
+          139.7335
+        ],
+        [
+          35.6777,
+          139.7335
+        ],
+        [
+          35.6777,
+          139.7392
+        ],
+        [
+          35.6695,
+          139.7392
+        ]
+      ]
+    },
+    {
+      "name": "虎ノ門・溜池・霞が関",
+      "biome": "marunouchi_cbd",
+      "polygon": [
+        [
+          35.6655,
+          139.7405
+        ],
+        [
+          35.6695,
+          139.7392
+        ],
+        [
+          35.6777,
+          139.7392
+        ],
+        [
+          35.6777,
+          139.7516
+        ],
+        [
+          35.661,
+          139.7516
+        ],
+        [
+          35.661,
+          139.7462
+        ],
+        [
+          35.6655,
+          139.7462
+        ]
+      ]
+    }
+  ],
+  "ponds": true,
+  "osmBuildings": true,
+  "subwayEntrances": true,
+  "expressway": {
+    "deckLights": true,
+    "lines": [
+      {
+        "id": "c1_south",
+        "soundWall": true,
+        "heightMeters": 20,
+        "ways": [
+          24402609,
+          24402611,
+          23297430,
+          316123950,
+          199311749,
+          23297444
+        ]
+      },
+      {
+        "id": "c1_north",
+        "soundWall": true,
+        "heightMeters": 10,
+        "ways": [
+          24039737,
+          737538573,
+          737538574,
+          895902565,
+          243206476,
+          316123951,
+          24039751
+        ]
+      },
+      {
+        "id": "r3_in",
+        "soundWall": true,
+        "heightMeters": 20,
+        "ways": [
+          203832845,
+          1328383040,
+          45332354
+        ]
+      },
+      {
+        "id": "r3_out",
+        "soundWall": true,
+        "heightMeters": 10,
+        "ways": [
+          316123949
+        ]
+      },
+      {
+        "id": "r3_in_c1_south",
+        "heightMeters": 20,
+        "ways": [
+          4848898
+        ]
+      },
+      {
+        "id": "r3_in_c1_north",
+        "ways": [
+          199311752,
+          45332352
+        ]
+      },
+      {
+        "id": "c1_south_r3_out",
+        "ways": [
+          45332351,
+          45332353
+        ]
+      },
+      {
+        "id": "c1_north_r3_out",
+        "heightMeters": 10,
+        "ways": [
+          24336502
+        ]
+      }
+    ],
+    "ramps": [
+      {
+        "id": "iikura_in",
+        "name": "飯倉",
+        "kind": "entrance",
+        "line": "c1_south",
+        "path": [
+          [
+            35.662815,
+            139.739853
+          ],
+          [
+            35.662078,
+            139.739147
+          ],
+          [
+            35.661493,
+            139.73832
+          ],
+          [
+            35.660778,
+            139.73764
+          ]
+        ]
+      },
+      {
+        "id": "iikura_out",
+        "name": "飯倉",
+        "kind": "exit",
+        "line": "c1_north",
+        "path": [
+          [
+            35.658308,
+            139.736413
+          ],
+          [
+            35.65872,
+            139.73624
+          ],
+          [
+            35.659283,
+            139.736227
+          ],
+          [
+            35.659587,
+            139.736427
+          ],
+          [
+            35.659684,
+            139.736813
+          ]
+        ]
+      },
+      {
+        "id": "kasumigaseki_in",
+        "name": "霞が関",
+        "kind": "entrance",
+        "line": "c1_south",
+        "path": [
+          [
+            35.671254,
+            139.74504
+          ],
+          [
+            35.6712,
+            139.744067
+          ],
+          [
+            35.670897,
+            139.7432
+          ],
+          [
+            35.669868,
+            139.741867
+          ]
+        ]
+      },
+      {
+        "id": "kasumigaseki_out",
+        "name": "霞が関",
+        "kind": "exit",
+        "line": "c1_north",
+        "path": [
+          [
+            35.671568,
+            139.74348
+          ],
+          [
+            35.672121,
+            139.743933
+          ],
+          [
+            35.672587,
+            139.74464
+          ]
+        ]
+      }
+    ]
+  },
+  "rails": [],
+  "stations": [],
+  "riverHalfWidth": 11,
+  "landmarks": {
+    "minHeight": 100,
+    "minArea": 1000,
+    "towers": [
+      {
+        "id": "tower",
+        "name": "東京タワー",
+        "at": [
+          35.65858,
+          139.74543
+        ],
+        "tiles": 8,
+        "rotationDeg": 0
+      }
+    ]
+  },
+  "inputs": {
+    "osm": ".cache/osm/roppongi_osm.json",
+    "buildings": [
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/bldg/53393587_bldg_6697_op.gml",
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/bldg/53393588_bldg_6697_op.gml",
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/bldg/53393589_bldg_6697_op.gml",
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/bldg/53393597_bldg_6697_op.gml",
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/bldg/53393598_bldg_6697_op.gml",
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/bldg/53393599_bldg_6697_op.gml",
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/bldg/53393680_bldg_6697_op.gml",
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/bldg/53393690_bldg_6697_op.gml",
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/bldg/53394507_bldg_6697_op.gml",
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/bldg/53394508_bldg_6697_op.gml",
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/bldg/53394509_bldg_6697_op.gml",
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/bldg/53394517_bldg_6697_op.gml",
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/bldg/53394518_bldg_6697_op.gml",
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/bldg/53394519_bldg_6697_op.gml",
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/bldg/53394600_bldg_6697_op.gml",
+      ".cache/plateau/akihabara/bldg/53394610_bldg_6697_op.gml"
+    ],
+    "terrain": [
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/dem/533935_dem_6697_op.gml",
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/dem/533936_dem_6697_op.gml",
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/dem/533945_dem_6697_op.gml",
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/dem/533946_dem_6697_op.gml",
+      ".cache/plateau/akihabara/13101_chiyoda-ku_pref_2025_citygml_1_op/dem/533945_dem_6697_op.gml",
+      ".cache/plateau/akihabara/13101_chiyoda-ku_pref_2025_citygml_1_op/dem/533946_dem_6697_op.gml"
+    ]
+  }
+}

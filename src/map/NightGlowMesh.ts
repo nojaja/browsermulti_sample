@@ -12,6 +12,7 @@ import type { ProceduralBuildingDescriptor } from '../domain/placement/procedura
 import { buildingShadowCasters } from '../domain/placement/projectedShadow';
 import { planRooftop } from '../domain/placement/rooftopPlan';
 import { type StreetLightPlacement, streetLightGlowQuads } from '../domain/placement/streetLights';
+import { planSubwayEntrances, subwayEntranceGlow } from '../domain/placement/subwayEntrances';
 import type { MapProject } from '../domain/schema/mapSchema';
 import {
   awningShopLight,
@@ -145,6 +146,7 @@ export function collectNightGlowQuads(
     if (o.kind === 'lamp')
       out.push(lampPool({ x: o.x, y: o.y, z: o.z ?? 0, rotationRad: o.rotationRad ?? 0 }, groundAt));
   }
+  out.push(...planSubwayEntrances(project, groundAt).map((e) => subwayEntranceGlow(e, groundAt)));
   for (const l of extra.streetLights ?? []) out.push(...streetLightGlowQuads(l, groundAt));
   for (const b of buildings) pushBuildingGlows(b, groundAt, biomeAt, extra, out);
   if (extra.shopFront) pushShopFront(extra.shopFront, groundAt, out);
@@ -191,7 +193,7 @@ function pushBuildingGlows(
   extra: NightGlowExtra,
   out: GlowQuad[],
 ): void {
-  for (const s of b.projectingSigns ?? []) out.push(...signGlowQuads(s, groundAt));
+  for (const s of b.projectingSigns ?? []) out.push(...signGlowQuads(s, groundAt, b.neonSigns));
   if (biomeAt) pushBillboardGlows(b, biomeAt, out);
   if (extra.windowSpill) pushWindowSpill(b, groundAt, out);
 }
@@ -341,7 +343,7 @@ function fitPoolHeights(ground: Float32Array, n: number, lift: number): Float32A
  * @returns 書き出す板
  */
 function planGlowPatch(quad: GlowQuad, groundAt?: (x: number, y: number) => number): GlowPatch {
-  if (!groundAt || !quad.pool) return { quad, n: 1, heights: null };
+  if (!groundAt || !quad.pool || quad.fixed) return { quad, n: 1, heights: null };
   const ground = samplePoolGround(quad, groundAt);
   const centre = ground[(ground.length - 1) / 2];
   const lift = Math.max(POOL_MIN_LIFT, quad.corners[0][2] - centre);

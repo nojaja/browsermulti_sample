@@ -44,7 +44,17 @@ function fillDetail(
   const vertices = Array.from({ length: 3 * detail.count }, (_, i) => start + 3 * detail.first + i);
   const box = new THREE.Box3();
   const point = new THREE.Vector3();
-  for (const i of vertices) box.expandByPoint(point.fromBufferAttribute(pos, i));
+  const [cos, sin] = [Math.cos(detail.angle ?? 0), Math.sin(detail.angle ?? 0)];
+  /**
+   * 頂点を、設備の向きにそろえた座標で読む
+   * @param i 頂点の番号
+   * @returns 座標
+   */
+  const readPoint = (i: number): THREE.Vector3 => {
+    const { x, y, z } = point.fromBufferAttribute(pos, i);
+    return point.set(x * cos + z * sin, y, z * cos - x * sin);
+  };
+  for (const i of vertices) box.expandByPoint(readPoint(i));
   const { min } = box;
   const size = box.getSize(new THREE.Vector3());
   const spanX = Math.max(1e-4, size.x);
@@ -52,7 +62,7 @@ function fillDetail(
   const swapAlong =
     ((detail.kind === 3 || detail.kind === 12) && spanX > spanZ) || (detail.kind === 15 && spanZ > spanX);
   for (const i of vertices) {
-    point.fromBufferAttribute(pos, i).sub(min);
+    readPoint(i).sub(min);
     const height = size.y === 0 ? 1 : point.y / size.y;
     writeDetailVertex(data, i, point.x / spanX, point.z / spanZ, height, detail.kind, swapAlong);
   }

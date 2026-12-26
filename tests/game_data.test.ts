@@ -74,6 +74,19 @@ describe('ゲーム側のパラメータ読み込み (src/game/data の JSON →
     expect(specs.train).toMatchObject({ maxHp: Infinity, massRatio: Infinity, maxSpeed: 18 });
   });
 
+  it('車両: 全車種の諸元が、同じ項目を同じ順で持つ（無い項目は undefined）', () => {
+    const specs = parseVehicleSpecs({
+      taxi: { colorHex: '#f6c82c', seats: 4, maxHp: 100 },
+      train: { colorHex: '#16a34a', maxHp: null, airBrake: true },
+    }) as unknown as Record<string, Record<string, unknown>>;
+    const order = ['colorHex', 'seats', 'maxHp', 'category', 'airBrake'];
+    expect(Object.keys(specs)).toEqual(['taxi', 'train']);
+    expect([Object.keys(specs.taxi), Object.keys(specs.train)]).toEqual([order, order]);
+    expect(specs.taxi).toEqual({ colorHex: 0xf6c82c, seats: 4, maxHp: 100, category: 'taxi', airBrake: undefined });
+    expect(specs.train).toMatchObject({ seats: undefined, maxHp: Infinity, airBrake: true });
+    expect(new Set(Object.values(VEHICLES).map((v) => Object.keys(v).join())).size).toBe(1);
+  });
+
   it('武器: 弾数 null を無制限 (Infinity) へ戻し、ID を補う', () => {
     const specs = parseWeaponSpecs({
       fist: { name: '素手', pickupAmmo: null, maxAmmo: null, damage: 15 },

@@ -5,6 +5,9 @@ import { RAIL_TRACK_SPACING } from '../../rail/railLines';
 import type { MapEdge, RetainingWallDescriptor } from '../../schema/mapSchema';
 import type { TerrainSurface } from '../../terrain/terrainSurface';
 import { type Vec2, offsetPolyline } from '../centerline';
+import type { DeckFittings } from '../deckFittings';
+import type { ExpresswaySign } from '../expressway';
+import type { DeckRef } from '../expresswayPillars';
 import { ROAD_LANE_COUNT } from '../profiles';
 import type { JunctionKind } from '../roadLayout';
 import type { EdgeMarkingMeshes } from '../roadMarkings';
@@ -49,6 +52,10 @@ export interface ProceduralRoadMeshData {
   retainingWalls: RetainingWallDescriptor[];
   /** 川の護岸の当たり判定（描画は viaductStructureVertices に含む。river_and_bridge §5） */
   riverBankWalls?: RetainingWallDescriptor[];
+  /** 高速道路の標識（road_geometry_and_junction §9.7） */
+  expresswaySigns?: ExpresswaySign[];
+  /** 高架道路の防音壁と照明柱（無ければ省略。同 §9.8） */
+  deckFittings?: DeckFittings;
   warnings: Array<{ code: string; nodeId?: string; edgeId?: string; x: number; y: number }>;
 }
 
@@ -65,10 +72,32 @@ export { MEDIAN_PROFILES } from '../roadLanes';
 
 /** 地形の参照情報（省略時は平坦＝ノード標高補間） */
 export interface TerrainRef {
+  /** 高速道路の線の ID → 床版（上段の橋脚が下段をよけるための参照） */
+  expresswayDecks?: ReadonlyMap<string, DeckRef>;
   /** 地形表面（地上の層はこれに密着させる。terrain_elevation_and_road_draping_spec §6） */
   surface?: TerrainSurface;
   /** 川底の標高（川の外は null。川が無ければ省略。river_and_bridge §4） */
   riverBedAt?: (x: number, y: number) => number | null;
+  /** 縦断をならす高架（無ければ省略。road_geometry_and_junction §9.6） */
+  deck?: DeckProfile;
+}
+
+/** 縦断をならす高架の情報 */
+export interface DeckProfile {
+  /** ならす高架がつながるノード */
+  nodeIds: ReadonlySet<string>;
+  /** 高架の高さの基準にする、ならした地面の標高 */
+  groundAt: (p: Vec2) => number;
+  /** 取付道路の地上側の口元（取付道路のエッジ ID → 口元。交差点が無ければ含めない） */
+  landings: ReadonlyMap<string, RampLanding>;
+}
+
+/** 取付道路が地上の交差点に着く口元 */
+export interface RampLanding {
+  mouth: Vec2;
+  halfWidth: number;
+  /** 交差点の路面標高 */
+  level: GroundNodeLevel;
 }
 
 /**

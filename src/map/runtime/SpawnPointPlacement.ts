@@ -126,8 +126,11 @@ function collectSafeSpawnCandidates(cityMap: CityMapData, ts: number): Array<{ x
  * @param ts 1 タイルのメートル数
  */
 function addGridSpawnPoints(cityMap: CityMapData, ts: number): void {
+  const missing = 8 - cityMap.spawnPoints.length;
+  // 候補集めはマップ全体を調べるので、足りているときは行わない
+  if (missing <= 0) return;
   const candidates = collectSafeSpawnCandidates(cityMap, ts);
-  const slots = Math.min(8 - cityMap.spawnPoints.length, candidates.length);
+  const slots = Math.min(missing, candidates.length);
   for (let n = 0; n < slots; n++) {
     let bestIdx = 0;
     let bestMinDist = -1;

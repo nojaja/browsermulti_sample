@@ -480,6 +480,21 @@ function buildZoneCells(
 }
 
 /**
+ * 横に並ぶ区画がすべて同じ属性か
+ * @param keys 区画ごとの属性（使用済みは空文字）
+ * @param from 左端の区画番号
+ * @param width 横の区画数
+ * @param key 属性
+ * @returns すべて同じ属性なら true
+ */
+function isUniformRun(keys: readonly string[], from: number, width: number, key: string): boolean {
+  for (let i = 0; i < width; i++) {
+    if (keys[from + i] !== key) return false;
+  }
+  return true;
+}
+
+/**
  * 左上の区画から、同じ属性の区画だけで作れる矩形の大きさを求める
  * @param keys 区画ごとの属性（使用済みは空文字）
  * @param zonesX 横の区画数
@@ -491,12 +506,9 @@ function growZoneRect(keys: readonly string[], zonesX: number, start: number): [
   const maxWidth = zonesX - (start % zonesX);
   let width = 1;
   while (width < maxWidth && keys[start + width] === key) width++;
+  const maxHeight = keys.length / zonesX - Math.floor(start / zonesX);
   let height = 1;
-  while (
-    keys.slice(start + height * zonesX, start + height * zonesX + width).filter((k) => k === key).length === width
-  ) {
-    height++;
-  }
+  while (height < maxHeight && isUniformRun(keys, start + height * zonesX, width, key)) height++;
   return [width, height];
 }
 

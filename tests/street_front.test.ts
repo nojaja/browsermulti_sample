@@ -7,8 +7,13 @@ import {
   STAND_SIGN_COLORS,
   STAND_SIGN_WALL_OFFSET,
 } from '../src/domain/placement/streetDressing';
-import { createStreetGroundFn, getProjectStreetFront } from '../src/domain/placement/streetFront';
-import { getProjectRoadSurfaces } from '../src/domain/road/walkSurface';
+import {
+  createStreetGroundFn,
+  getProjectParkingLots,
+  getProjectStreetFront,
+} from '../src/domain/placement/streetFront';
+import { getProjectRoadSurfaces, getProjectWalkSurface } from '../src/domain/road/walkSurface';
+import { getProjectGroundSurface } from '../src/domain/water/riverSurface';
 import { readTestMapProject } from './helpers/testMaps';
 
 const project = readTestMapProject('shibuya');
@@ -47,5 +52,38 @@ describe('日除けの下の入口とスタンド看板（Phase 7 フィード�
     const env = buildProceduralEnvironment(project);
     expect(planStreetDressing(env.buildings, surfaces, createStreetGroundFn(project))).toEqual(front);
     expect(getProjectStreetFront(project)).toBe(front);
+  });
+});
+
+describe('通り沿いの地面の高さ', () => {
+  it('地形と、地上の車道・歩道の上面のうち高い方になる', () => {
+    const groundAt = createStreetGroundFn(project);
+    const terrain = getProjectGroundSurface(project);
+    const walk = getProjectWalkSurface(project);
+    const seen = { unpaved: 0, pavedAbove: 0 };
+    for (const { x, y } of [...front.signs, ...front.entrances, ...project.nodes, { x: -50, y: -50 }]) {
+      const ground = terrain.meshHeightAt(x, y);
+      const paved = walk?.heightAt(x, y) ?? null;
+      if (paved === null) {
+        seen.unpaved++;
+        expect(groundAt(x, y)).toBe(ground);
+      } else {
+        if (paved > ground) seen.pavedAbove++;
+        expect(groundAt(x, y)).toBe(paved > ground ? paved : ground);
+      }
+    }
+    expect(seen.unpaved).toBeGreaterThan(0);
+    expect(seen.pavedAbove).toBeGreaterThan(0);
+  });
+
+  it('パーキングはマップごとに 1 度だけ求め、同じ一覧を返す', () => {
+    expect(getProjectParkingLots(project)).toBe(getProjectParkingLots(project));
+  });
+
+  it('地形セルの無いマップは高さ 0 で、何も配置しない', () => {
+    const empty = { ...project, terrainCells: [] };
+    expect(createStreetGroundFn(empty)(100, 100)).toBe(0);
+    expect(getProjectStreetFront(empty)).toEqual({ awnings: [], flags: [], entrances: [], signs: [], kickboards: [] });
+    expect(getProjectParkingLots(empty)).toEqual([]);
   });
 });

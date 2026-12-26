@@ -1,0 +1,1446 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`巨大ビジョンの番組の絵 > NEON 24 の描画命令は変わらない > 0.09 秒 1`] = `
+"
+save()
+createLinearGradient(0,0,512,384)
+grad.addColorStop(0,#1e0046)
+grad.addColorStop(0.387413,#8f0d64)
+grad.addColorStop(0.75,#e84118)
+grad.addColorStop(1,#f79f1f)
+fillStyle=[object Object]
+fillRect(0,0,512,384)
+strokeStyle=rgba(255, 110, 230, 0.32)
+lineWidth=2
+beginPath()
+moveTo(48,215.04)
+lineTo(-664,384)
+moveTo(74,215.04)
+lineTo(-549,384)
+moveTo(100,215.04)
+lineTo(-434,384)
+moveTo(126,215.04)
+lineTo(-319,384)
+moveTo(152,215.04)
+lineTo(-204,384)
+moveTo(178,215.04)
+lineTo(-89,384)
+moveTo(204,215.04)
+lineTo(26,384)
+moveTo(230,215.04)
+lineTo(141,384)
+moveTo(256,215.04)
+lineTo(256,384)
+moveTo(282,215.04)
+lineTo(371,384)
+moveTo(308,215.04)
+lineTo(486,384)
+moveTo(334,215.04)
+lineTo(601,384)
+moveTo(360,215.04)
+lineTo(716,384)
+moveTo(386,215.04)
+lineTo(831,384)
+moveTo(412,215.04)
+lineTo(946,384)
+moveTo(438,215.04)
+lineTo(1061,384)
+moveTo(464,215.04)
+lineTo(1176,384)
+moveTo(0,215.566263)
+lineTo(512,215.566263)
+moveTo(0,223.014804)
+lineTo(512,223.014804)
+moveTo(0,237.535169)
+lineTo(512,237.535169)
+moveTo(0,258.292784)
+lineTo(512,258.292784)
+moveTo(0,284.83836)
+lineTo(512,284.83836)
+moveTo(0,316.867835)
+lineTo(512,316.867835)
+moveTo(0,354.153842)
+lineTo(512,354.153842)
+stroke()
+fillStyle=rgba(255, 255, 255, 0.2)
+beginPath()
+moveTo(-128.4,0)
+lineTo(-63.4,0)
+lineTo(-173.4,384)
+lineTo(-238.4,384)
+closePath()
+fill()
+strokeStyle=rgba(255, 255, 255, 0.7626932610627323)
+lineWidth=6
+strokeRect(14,14,484,356)
+strokeStyle=#00f2fe
+lineWidth=2
+strokeRect(24,24,464,336)
+font=900 94px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=rgba(0, 255, 255, 0.8)
+fillText(NEON 24,262.608525,157.44)
+font=900 94px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=rgba(255, 0, 128, 0.8)
+fillText(NEON 24,249.391475,157.44)
+shadowColor=#ff00cc
+shadowBlur=22
+font=900 94px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#ffffff
+fillText(NEON 24,256,80)
+font=900 94px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#ffffff
+fillText(NEON 24,256,80)
+drawImage(<canvas width="512" height="160"></canvas>,0,77.44)
+shadowColor=#00f2fe
+shadowBlur=22
+font=900 50px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#fff5b8
+fillText(ネオン横丁,256,80)
+font=900 50px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#fff5b8
+fillText(ネオン横丁,256,80)
+drawImage(<canvas width="512" height="160"></canvas>,0,169.6)
+save()
+fillStyle=rgba(0, 0, 0, 0.55)
+fillRect(28,316,456,34)
+beginPath()
+rect(28,316,456,34)
+clip()
+font=900 18px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=left
+textBaseline=middle
+fillStyle=#38bdf8
+fillText(★ 24時間営業 SHIBUYA NIGHT SPOT ★ グルメ・エンタメ・ライブ ★ OPEN NOW ,19.45,333)
+font=900 18px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=left
+textBaseline=middle
+fillStyle=#38bdf8
+fillText(★ 24時間営業 SHIBUYA NIGHT SPOT ★ グルメ・エンタメ・ライブ ★ OPEN NOW ,752.05,333)
+restore()
+restore()
+"
+`;
+
+exports[`巨大ビジョンの番組の絵 > NEON 24 の描画命令は変わらない > 1.3 秒 1`] = `
+"
+save()
+createLinearGradient(0,0,512,384)
+grad.addColorStop(0,#1e0046)
+grad.addColorStop(0.454258,#8f0d64)
+grad.addColorStop(0.75,#e84118)
+grad.addColorStop(1,#f79f1f)
+fillStyle=[object Object]
+fillRect(0,0,512,384)
+strokeStyle=rgba(255, 110, 230, 0.32)
+lineWidth=2
+beginPath()
+moveTo(48,215.04)
+lineTo(-664,384)
+moveTo(74,215.04)
+lineTo(-549,384)
+moveTo(100,215.04)
+lineTo(-434,384)
+moveTo(126,215.04)
+lineTo(-319,384)
+moveTo(152,215.04)
+lineTo(-204,384)
+moveTo(178,215.04)
+lineTo(-89,384)
+moveTo(204,215.04)
+lineTo(26,384)
+moveTo(230,215.04)
+lineTo(141,384)
+moveTo(256,215.04)
+lineTo(256,384)
+moveTo(282,215.04)
+lineTo(371,384)
+moveTo(308,215.04)
+lineTo(486,384)
+moveTo(334,215.04)
+lineTo(601,384)
+moveTo(360,215.04)
+lineTo(716,384)
+moveTo(386,215.04)
+lineTo(831,384)
+moveTo(412,215.04)
+lineTo(946,384)
+moveTo(438,215.04)
+lineTo(1061,384)
+moveTo(464,215.04)
+lineTo(1176,384)
+moveTo(0,215.113538)
+lineTo(512,215.113538)
+moveTo(0,221.031738)
+lineTo(512,221.031738)
+moveTo(0,234.303654)
+lineTo(512,234.303654)
+moveTo(0,253.926298)
+lineTo(512,253.926298)
+moveTo(0,279.407177)
+lineTo(512,279.407177)
+moveTo(0,310.422119)
+lineTo(512,310.422119)
+moveTo(0,346.732216)
+lineTo(512,346.732216)
+stroke()
+fillStyle=rgba(255, 255, 255, 0.2)
+beginPath()
+moveTo(162,0)
+lineTo(227,0)
+lineTo(117,384)
+lineTo(52,384)
+closePath()
+fill()
+strokeStyle=rgba(255, 255, 255, 0.7053084019992373)
+lineWidth=6
+strokeRect(14,14,484,356)
+strokeStyle=#00f2fe
+lineWidth=2
+strokeRect(24,24,464,336)
+drawImage(<canvas width="512" height="160"></canvas>,0,77.44)
+drawImage(<canvas width="512" height="160"></canvas>,0,169.6)
+save()
+fillStyle=rgba(0, 0, 0, 0.55)
+fillRect(28,316,456,34)
+beginPath()
+rect(28,316,456,34)
+clip()
+font=900 18px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=left
+textBaseline=middle
+fillStyle=#38bdf8
+fillText(★ 24時間営業 SHIBUYA NIGHT SPOT ★ グルメ・エンタメ・ライブ ★ OPEN NOW ,-95.5,333)
+font=900 18px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=left
+textBaseline=middle
+fillStyle=#38bdf8
+fillText(★ 24時間営業 SHIBUYA NIGHT SPOT ★ グルメ・エンタメ・ライブ ★ OPEN NOW ,637.1,333)
+restore()
+restore()
+"
+`;
+
+exports[`巨大ビジョンの番組の絵 > アニメ の描画命令は変わらない > 1.25 秒 1`] = `
+"
+save()
+fillStyle=#09090b
+fillRect(0,0,512,384)
+save()
+translate(256,192)
+strokeStyle=#f43f5e
+lineWidth=2.475041
+beginPath()
+moveTo(-53.430556,29.176412)
+lineTo(-91.966479,50.219426)
+stroke()
+strokeStyle=#38bdf8
+lineWidth=5.871426
+beginPath()
+moveTo(-217.00716,179.528504)
+lineTo(-299.905229,248.109496)
+stroke()
+strokeStyle=#facc15
+lineWidth=4.589245
+beginPath()
+moveTo(110.358422,-164.755191)
+lineTo(156.854743,-234.170014)
+stroke()
+strokeStyle=#f43f5e
+lineWidth=2.240658
+beginPath()
+moveTo(-3.140623,-45.534608)
+lineTo(-5.859417,-84.953301)
+stroke()
+strokeStyle=#38bdf8
+lineWidth=4.647005
+beginPath()
+moveTo(-165.683192,-115.652182)
+lineTo(-235.079985,-164.093369)
+stroke()
+strokeStyle=#facc15
+lineWidth=4.418505
+beginPath()
+moveTo(-132.285606,132.459128)
+lineTo(-189.062245,189.310243)
+stroke()
+strokeStyle=#f43f5e
+lineWidth=2.115238
+beginPath()
+moveTo(37.390098,-2.741806)
+lineTo(74.451306,-5.459495)
+stroke()
+strokeStyle=#38bdf8
+lineWidth=2.885935
+beginPath()
+moveTo(-71.772699,50.199048)
+lineTo(-114.065883,79.779621)
+stroke()
+strokeStyle=#facc15
+lineWidth=3.953034
+beginPath()
+moveTo(152.460979,37.256926)
+lineTo(222.033174,54.258299)
+stroke()
+strokeStyle=#f43f5e
+lineWidth=5.049056
+beginPath()
+moveTo(-137.151658,-182.371785)
+lineTo(-192.549864,-256.035275)
+stroke()
+strokeStyle=#38bdf8
+lineWidth=5.995246
+beginPath()
+moveTo(-206.370503,203.302937)
+lineTo(-284.668969,280.437546)
+stroke()
+strokeStyle=#facc15
+lineWidth=2.596139
+beginPath()
+moveTo(22.919287,64.81615)
+lineTo(38.313802,108.352109)
+stroke()
+strokeStyle=#f43f5e
+lineWidth=3.980283
+beginPath()
+moveTo(51.595111,-150.098185)
+lineTo(75.042748,-218.311002)
+stroke()
+strokeStyle=#38bdf8
+lineWidth=3.060528
+beginPath()
+moveTo(-33.503702,-93.088696)
+lineTo(-52.090247,-144.730667)
+stroke()
+strokeStyle=#facc15
+lineWidth=4.868319
+beginPath()
+moveTo(167.255093,-137.376566)
+lineTo(235.860808,-193.726525)
+stroke()
+strokeStyle=#f43f5e
+lineWidth=4.641309
+beginPath()
+moveTo(-81.66077,184.413633)
+lineTo(-115.884121,261.699856)
+stroke()
+strokeStyle=#38bdf8
+lineWidth=4.502981
+beginPath()
+moveTo(49.503251,186.226504)
+lineTo(70.551392,265.407604)
+stroke()
+strokeStyle=#facc15
+lineWidth=4.120387
+beginPath()
+moveTo(-38.778845,163.283446)
+lineTo(-56.052775,236.01761)
+stroke()
+strokeStyle=#f43f5e
+lineWidth=3.836278
+beginPath()
+moveTo(-26.675929,-146.95653)
+lineTo(-39.076435,-215.270372)
+stroke()
+strokeStyle=#38bdf8
+lineWidth=3.512386
+beginPath()
+moveTo(91.753464,-89.685521)
+lineTo(137.061459,-133.972363)
+stroke()
+strokeStyle=#facc15
+lineWidth=5.98716
+beginPath()
+moveTo(-273.248876,-94.613368)
+lineTo(-376.966648,-130.526006)
+stroke()
+strokeStyle=#f43f5e
+lineWidth=5.857329
+beginPath()
+moveTo(164.503844,-227.477006)
+lineTo(227.395552,-314.444076)
+stroke()
+strokeStyle=#38bdf8
+lineWidth=5.530095
+beginPath()
+moveTo(250.960574,65.850648)
+lineTo(348.836524,91.532749)
+stroke()
+strokeStyle=#facc15
+lineWidth=4.519262
+beginPath()
+moveTo(-125.933836,147.243039)
+lineTo(-179.385227,209.738914)
+stroke()
+strokeStyle=#f43f5e
+lineWidth=4.261233
+beginPath()
+moveTo(-82.020942,-156.826484)
+lineTo(-117.890877,-225.410868)
+stroke()
+strokeStyle=#38bdf8
+lineWidth=5.446121
+beginPath()
+moveTo(233.827562,-99.194714)
+lineTo(325.531791,-138.097633)
+stroke()
+strokeStyle=#facc15
+lineWidth=2.108871
+beginPath()
+moveTo(-28.976991,-23.130302)
+lineTo(-57.926395,-46.238583)
+stroke()
+strokeStyle=#f43f5e
+lineWidth=3.686044
+beginPath()
+moveTo(-128.071248,55.532997)
+lineTo(-189.186497,82.033191)
+stroke()
+strokeStyle=#38bdf8
+lineWidth=2.353525
+beginPath()
+moveTo(42.842772,-31.1654)
+lineTo(76.506689,-55.653764)
+stroke()
+strokeStyle=#facc15
+lineWidth=2.425173
+beginPath()
+moveTo(-33.442619,46.941747)
+lineTo(-58.376514,81.94022)
+stroke()
+strokeStyle=#f43f5e
+lineWidth=5.824952
+beginPath()
+moveTo(-138.758745,-241.611558)
+lineTo(-191.90617,-334.153704)
+stroke()
+strokeStyle=#38bdf8
+lineWidth=3.668059
+beginPath()
+moveTo(-122.530958,-64.399753)
+lineTo(-181.197692,-95.233782)
+stroke()
+strokeStyle=#facc15
+lineWidth=4.396768
+beginPath()
+moveTo(-94.736701,-159.821312)
+lineTo(-135.498843,-228.587258)
+stroke()
+strokeStyle=#f43f5e
+lineWidth=5.583233
+beginPath()
+moveTo(222.544859,-139.983999)
+lineTo(309.041653,-194.391758)
+stroke()
+strokeStyle=#38bdf8
+lineWidth=5.40961
+beginPath()
+moveTo(-36.685677,248.936011)
+lineTo(-51.109227,346.809116)
+stroke()
+strokeStyle=#facc15
+lineWidth=4.923032
+beginPath()
+moveTo(-78.293228,-205.593985)
+lineTo(-110.253961,-289.521227)
+stroke()
+strokeStyle=#f43f5e
+lineWidth=2.632513
+beginPath()
+moveTo(30.083012,-64.436916)
+lineTo(49.905997,-106.89716)
+stroke()
+strokeStyle=#38bdf8
+lineWidth=5.693335
+beginPath()
+moveTo(-263.200557,-60.510611)
+lineTo(-364.800119,-83.86866)
+stroke()
+strokeStyle=#facc15
+lineWidth=4.70873
+beginPath()
+moveTo(-133.114572,-157.303225)
+lineTo(-188.531982,-222.790701)
+stroke()
+strokeStyle=#f43f5e
+lineWidth=3.685252
+beginPath()
+moveTo(137.04019,-26.301891)
+lineTo(202.444926,-38.854911)
+stroke()
+strokeStyle=#38bdf8
+lineWidth=2.761272
+beginPath()
+moveTo(38.770988,69.385203)
+lineTo(62.806362,112.399305)
+stroke()
+strokeStyle=#facc15
+lineWidth=4.973819
+beginPath()
+moveTo(193.676653,-111.137159)
+lineTo(272.396126,-156.308626)
+stroke()
+strokeStyle=#f43f5e
+lineWidth=3.287003
+beginPath()
+moveTo(104.799998,-43.982569)
+lineTo(159.324214,-66.865347)
+stroke()
+strokeStyle=#38bdf8
+lineWidth=3.086266
+beginPath()
+moveTo(99.193609,-16.806294)
+lineTo(153.783106,-26.055349)
+stroke()
+strokeStyle=#facc15
+lineWidth=4.526237
+beginPath()
+moveTo(-81.992327,-176.048287)
+lineTo(-116.767143,-250.714383)
+stroke()
+strokeStyle=#f43f5e
+lineWidth=3.957568
+beginPath()
+moveTo(-143.57714,-64.114106)
+lineTo(-209.050223,-93.35099)
+stroke()
+strokeStyle=#38bdf8
+lineWidth=5.831129
+beginPath()
+moveTo(-44.333385,275.478835)
+lineTo(-61.307941,380.955353)
+stroke()
+strokeStyle=#facc15
+lineWidth=5.22325
+beginPath()
+moveTo(-40.330695,236.091215)
+lineTo(-56.400913,330.164403)
+stroke()
+rotate(-0.14)
+fillStyle=#facc15
+fillRect(-512,-72,1024,144)
+fillStyle=#e11d48
+fillRect(-512,-62,1024,124)
+scale(1.175,1.175)
+font=900 62px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#000000
+fillText(CYBER BLADE,5,5)
+font=900 62px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#ffffff
+fillText(CYBER BLADE,0,0)
+restore()
+fillStyle=#000000
+fillRect(0,0,512,34)
+fillRect(0,350,512,34)
+font=900 15px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#f43f5e
+fillText(OFFICIAL TEASER // SPECIAL SCREENING,256,367)
+restore()
+"
+`;
+
+exports[`巨大ビジョンの番組の絵 > ソーダ の描画命令は変わらない > 2.3 秒 1`] = `
+"
+save()
+createLinearGradient(0,0,512,384)
+grad.addColorStop(0,#0284c7)
+grad.addColorStop(0.5,#06b6d4)
+grad.addColorStop(1,#10b981)
+fillStyle=[object Object]
+fillRect(0,0,512,384)
+fillStyle=rgba(255, 255, 255, 0.14)
+beginPath()
+moveTo(0,384)
+lineTo(0,264.639434)
+lineTo(24,271.146691)
+lineTo(48,274.891525)
+lineTo(72,275.393825)
+lineTo(96,272.589193)
+lineTo(120,266.8372)
+lineTo(144,258.875289)
+lineTo(168,249.724227)
+lineTo(192,240.557238)
+lineTo(216,232.549588)
+lineTo(240,226.72791)
+lineTo(264,223.838579)
+lineTo(288,224.252026)
+lineTo(312,227.915244)
+lineTo(336,234.358586)
+lineTo(360,242.755973)
+lineTo(384,252.030809)
+lineTo(408,260.993999)
+lineTo(432,268.496406)
+lineTo(456,273.576174)
+lineTo(480,275.582044)
+lineTo(504,274.256851)
+lineTo(528,269.770493)
+lineTo(528,384)
+closePath()
+fill()
+translate(24,24)
+fillStyle=rgba(255, 255, 255, 0.22)
+beginPath()
+ellipse(0,0,22,22,0,0,6.283185)
+fill()
+strokeStyle=rgba(255, 255, 255, 0.85)
+lineWidth=3
+stroke()
+fillStyle=#ffffff
+beginPath()
+ellipse(-7,-7,5.5,5.5,0,0,6.283185)
+fill()
+drawImage(<canvas width="48" height="48"></canvas>,192.425778,3.624089,47.384201,47.384201)
+drawImage(<canvas width="48" height="48"></canvas>,381.622592,57.536151,13.117648,13.117648)
+drawImage(<canvas width="48" height="48"></canvas>,37.466389,395.539412,15.95279,15.95279)
+drawImage(<canvas width="48" height="48"></canvas>,118.397275,42.515047,33.877178,33.877178)
+drawImage(<canvas width="48" height="48"></canvas>,73.370051,-4.406955,30.404672,30.404672)
+drawImage(<canvas width="48" height="48"></canvas>,31.469365,-35.474878,16.338115,16.338115)
+drawImage(<canvas width="48" height="48"></canvas>,22.66773,132.268633,29.813336,29.813336)
+drawImage(<canvas width="48" height="48"></canvas>,107.730882,64.226825,13.749365,13.749365)
+drawImage(<canvas width="48" height="48"></canvas>,428.386768,278.678146,16.791454,16.791454)
+drawImage(<canvas width="48" height="48"></canvas>,403.060657,213.518935,20.696235,20.696235)
+drawImage(<canvas width="48" height="48"></canvas>,69.709419,346.882985,37.719221,37.719221)
+drawImage(<canvas width="48" height="48"></canvas>,287.000979,420.271782,12.677514,12.677514)
+drawImage(<canvas width="48" height="48"></canvas>,31.828455,-41.960589,21.741775,21.741775)
+drawImage(<canvas width="48" height="48"></canvas>,288.439261,30.552967,22.233729,22.233729)
+drawImage(<canvas width="48" height="48"></canvas>,349.201481,-58.783191,46.843018,46.843018)
+drawImage(<canvas width="48" height="48"></canvas>,110.708779,32.046119,25.894781,25.894781)
+drawImage(<canvas width="48" height="48"></canvas>,173.900679,13.060514,17.813737,17.813737)
+drawImage(<canvas width="48" height="48"></canvas>,374.663726,414.756512,35.148002,35.148002)
+drawImage(<canvas width="48" height="48"></canvas>,323.64653,73.596147,18.294441,18.294441)
+drawImage(<canvas width="48" height="48"></canvas>,44.043062,393.668154,36.913941,36.913941)
+drawImage(<canvas width="48" height="48"></canvas>,273.49166,405.039311,24.8005,24.8005)
+drawImage(<canvas width="48" height="48"></canvas>,508.956077,-25.80912,12.880738,12.880738)
+drawImage(<canvas width="48" height="48"></canvas>,319.566303,131.408459,38.041323,38.041323)
+drawImage(<canvas width="48" height="48"></canvas>,157.710169,224.472778,14.694473,14.694473)
+drawImage(<canvas width="48" height="48"></canvas>,50.952098,410.904377,9.705615,9.705615)
+drawImage(<canvas width="48" height="48"></canvas>,149.184192,386.290567,37.269665,37.269665)
+drawImage(<canvas width="48" height="48"></canvas>,300.311925,205.015885,22.000152,22.000152)
+drawImage(<canvas width="48" height="48"></canvas>,21.425939,164.835416,42.456117,42.456117)
+drawImage(<canvas width="48" height="48"></canvas>,84.601628,43.959271,28.817432,28.817432)
+drawImage(<canvas width="48" height="48"></canvas>,502.446223,42.812264,22.421049,22.421049)
+drawImage(<canvas width="48" height="48"></canvas>,514.305982,8.115192,14.98244,14.98244)
+drawImage(<canvas width="48" height="48"></canvas>,73.530121,-18.363798,41.976164,41.976164)
+drawImage(<canvas width="48" height="48"></canvas>,143.681011,263.340569,27.214961,27.214961)
+drawImage(<canvas width="48" height="48"></canvas>,249.941366,431.165635,17.463663,17.463663)
+save()
+translate(125,213.144398)
+rotate(-0.267249)
+createLinearGradient(-48,0,48,0)
+grad.addColorStop(0,#0f172a)
+grad.addColorStop(0.35,#38bdf8)
+grad.addColorStop(0.6,#ffffff)
+grad.addColorStop(1,#0284c7)
+fillStyle=#e2e8f0
+beginPath()
+ellipse(0,86,46,12,0,0,6.283185)
+fill()
+fillStyle=[object Object]
+fillRect(-46,-86,92,172)
+fillStyle=#e2e8f0
+beginPath()
+ellipse(0,-86,46,12,0,0,6.283185)
+fill()
+shadowColor=#0f172a
+shadowBlur=22
+font=900 22px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#facc15
+fillText(SPARK,256,80)
+font=900 22px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#facc15
+fillText(SPARK,256,80)
+drawImage(<canvas width="512" height="160"></canvas>,-256,-80)
+restore()
+shadowColor=#003c78
+shadowBlur=22
+font=900 50px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#fef08a
+fillText(弾ける爽快!,256,80)
+font=900 50px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#fef08a
+fillText(弾ける爽快!,256,80)
+drawImage(<canvas width="512" height="160"></canvas>,89,40)
+shadowColor=#003c78
+shadowBlur=22
+font=900 52px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#ffffff
+fillText(SODA 24,256,80)
+font=900 52px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#ffffff
+fillText(SODA 24,256,80)
+drawImage(<canvas width="512" height="160"></canvas>,89,118)
+fillStyle=#0f172a
+fillRect(245,250,200,42)
+font=900 22px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#fef08a
+fillText(好評発売中!!,345,272)
+restore()
+"
+`;
+
+exports[`巨大ビジョンの番組の絵 > ビート の描画命令は変わらない > 0.4 秒 1`] = `
+"
+save()
+createLinearGradient(0,0,512,384)
+grad.addColorStop(0,#070b19)
+grad.addColorStop(0.45,#1e1b4b)
+grad.addColorStop(0.85,#9a3412)
+grad.addColorStop(1,#f97316)
+fillStyle=[object Object]
+fillRect(0,0,512,384)
+save()
+translate(256,192)
+rotate(0.2)
+strokeStyle=rgba(56, 189, 248, 0.45)
+lineWidth=3
+rotate(0.523599)
+strokeRect(-72.73931,-72.73931,145.47862,145.47862)
+rotate(0.523599)
+strokeRect(-72.73931,-72.73931,145.47862,145.47862)
+rotate(0.523599)
+strokeRect(-72.73931,-72.73931,145.47862,145.47862)
+restore()
+fillStyle=hsla(206, 95%, 60%, 0.85)
+fillRect(26,291.682699,15.333333,70.317301)
+fillStyle=hsla(213, 95%, 60%, 0.85)
+fillRect(45.333333,296.788458,15.333333,65.211542)
+fillStyle=hsla(220, 95%, 60%, 0.85)
+fillRect(64.666667,329.862189,15.333333,32.137811)
+fillStyle=hsla(227, 95%, 60%, 0.85)
+fillRect(84,273.945155,15.333333,88.054845)
+fillStyle=hsla(234, 95%, 60%, 0.85)
+fillRect(103.333333,233.970692,15.333333,128.029308)
+fillStyle=hsla(241, 95%, 60%, 0.85)
+fillRect(122.666667,232.080242,15.333333,129.919758)
+fillStyle=hsla(248, 95%, 60%, 0.85)
+fillRect(142,266.35834,15.333333,95.64166)
+fillStyle=hsla(255, 95%, 60%, 0.85)
+fillRect(161.333333,312.334226,15.333333,49.665774)
+fillStyle=hsla(262, 95%, 60%, 0.85)
+fillRect(180.666667,327.360379,15.333333,34.639621)
+fillStyle=hsla(269, 95%, 60%, 0.85)
+fillRect(200,332.839936,15.333333,29.160064)
+fillStyle=hsla(276, 95%, 60%, 0.85)
+fillRect(219.333333,301.303141,15.333333,60.696859)
+fillStyle=hsla(283, 95%, 60%, 0.85)
+fillRect(238.666667,272.966585,15.333333,89.033415)
+fillStyle=hsla(290, 95%, 60%, 0.85)
+fillRect(258,274.699551,15.333333,87.300449)
+fillStyle=hsla(297, 95%, 60%, 0.85)
+fillRect(277.333333,313.61405,15.333333,48.38595)
+fillStyle=hsla(304, 95%, 60%, 0.85)
+fillRect(296.666667,295.342362,15.333333,66.657638)
+fillStyle=hsla(311, 95%, 60%, 0.85)
+fillRect(316,249.453048,15.333333,112.546952)
+fillStyle=hsla(318, 95%, 60%, 0.85)
+fillRect(335.333333,239.719771,15.333333,122.280229)
+fillStyle=hsla(325, 95%, 60%, 0.85)
+fillRect(354.666667,266.808422,15.333333,95.191578)
+fillStyle=hsla(332, 95%, 60%, 0.85)
+fillRect(374,308.021642,15.333333,53.978358)
+fillStyle=hsla(339, 95%, 60%, 0.85)
+fillRect(393.333333,332.999662,15.333333,29.000338)
+fillStyle=hsla(346, 95%, 60%, 0.85)
+fillRect(412.666667,324.511045,15.333333,37.488955)
+fillStyle=hsla(353, 95%, 60%, 0.85)
+fillRect(432,290.185916,15.333333,71.814084)
+fillStyle=hsla(0, 95%, 60%, 0.85)
+fillRect(451.333333,257.211718,15.333333,104.788282)
+fillStyle=hsla(7, 95%, 60%, 0.85)
+fillRect(470.666667,253.605765,15.333333,108.394235)
+save()
+translate(256,161.28)
+scale(1.008945,1.008945)
+shadowColor=#f97316
+shadowBlur=22
+font=900 84px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#ffffff
+fillText(TOKYO,256,80)
+font=900 84px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#ffffff
+fillText(TOKYO,256,80)
+drawImage(<canvas width="512" height="160"></canvas>,-256,-98)
+shadowColor=#0ea5e9
+shadowBlur=22
+font=900 42px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#e0f2fe
+fillText(ビートスクエア,256,80)
+font=900 42px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#e0f2fe
+fillText(ビートスクエア,256,80)
+drawImage(<canvas width="512" height="160"></canvas>,-256,-32)
+restore()
+fillStyle=#ef4444
+fillRect(22,18,86,26)
+font=900 14px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#ffffff
+fillText(● LIVE MV,65,31)
+font=900 16px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=right
+textBaseline=middle
+fillStyle=#fed7aa
+fillText(NEW SINGLE OUT NOW,488,31)
+restore()
+"
+`;
+
+exports[`巨大ビジョンの番組の絵 > 三毛ネコ の描画命令は変わらない > 0.87 秒 1`] = `
+"
+save()
+fillStyle=#1e293b
+fillRect(0,0,512,384)
+fillStyle=#93c5fd
+beginPath()
+moveTo(110,86)
+lineTo(402,86)
+lineTo(402,298)
+lineTo(110,298)
+closePath()
+fill()
+fillStyle=#e2e8f0
+beginPath()
+moveTo(56,44)
+lineTo(110,86)
+lineTo(110,298)
+lineTo(56,340)
+closePath()
+fill()
+fillStyle=#cbd5e1
+beginPath()
+moveTo(456,44)
+lineTo(402,86)
+lineTo(402,298)
+lineTo(456,340)
+closePath()
+fill()
+fillStyle=#f59e0b
+beginPath()
+moveTo(56,340)
+lineTo(110,298)
+lineTo(402,298)
+lineTo(456,340)
+closePath()
+fill()
+fillStyle=#f8fafc
+beginPath()
+moveTo(56,44)
+lineTo(456,44)
+lineTo(402,86)
+lineTo(110,86)
+closePath()
+fill()
+strokeStyle=#ffffff
+lineWidth=14
+strokeRect(56,44,400,296)
+fillStyle=rgba(15, 23, 42, 0.35)
+beginPath()
+ellipse(268,346,115,22,0,0,6.283185)
+fill()
+fillStyle=#fffbeb
+beginPath()
+ellipse(256,280.473642,105,80,0,0,6.283185)
+fill()
+fillStyle=#ea580c
+beginPath()
+ellipse(198,262.473642,42,34,-0.4,0,6.283185)
+fill()
+fillStyle=#1e293b
+beginPath()
+ellipse(311,272.473642,36,30,0.3,0,6.283185)
+fill()
+save()
+translate(256,192.473642)
+rotate(0.072387)
+save()
+rotate(-0.32)
+fillStyle=#ea580c
+beginPath()
+moveTo(-78,-32)
+lineTo(-96,-125)
+lineTo(-18,-76)
+closePath()
+fill()
+fillStyle=#fda4af
+beginPath()
+moveTo(-72,-45)
+lineTo(-85,-104)
+lineTo(-32,-72)
+closePath()
+fill()
+restore()
+save()
+rotate(0.18)
+fillStyle=#1e293b
+beginPath()
+moveTo(78,-32)
+lineTo(96,-125)
+lineTo(18,-76)
+closePath()
+fill()
+fillStyle=#fda4af
+beginPath()
+moveTo(72,-45)
+lineTo(85,-104)
+lineTo(32,-72)
+closePath()
+fill()
+restore()
+fillStyle=#ffffff
+beginPath()
+ellipse(0,0,108,92,0,0,6.283185)
+fill()
+save()
+beginPath()
+ellipse(0,0,108,92,0,0,6.283185)
+clip()
+fillStyle=#ea580c
+beginPath()
+ellipse(-68,-58,66,66,0,0,6.283185)
+fill()
+fillStyle=#1e293b
+beginPath()
+ellipse(72,-55,62,62,0,0,6.283185)
+fill()
+restore()
+lineCap=round
+strokeStyle=#1e293b
+lineWidth=5
+beginPath()
+arc(-40,-6,16,0.471239,2.670354)
+stroke()
+strokeStyle=#64748b
+lineWidth=2.5
+beginPath()
+moveTo(-52,6)
+lineTo(-120,-8)
+moveTo(-52,16)
+lineTo(-120,10)
+moveTo(-52,26)
+lineTo(-120,28)
+stroke()
+strokeStyle=#1e293b
+lineWidth=5
+beginPath()
+arc(40,-6,16,0.471239,2.670354)
+stroke()
+strokeStyle=#64748b
+lineWidth=2.5
+beginPath()
+moveTo(52,6)
+lineTo(120,-8)
+moveTo(52,16)
+lineTo(120,10)
+moveTo(52,26)
+lineTo(120,28)
+stroke()
+fillStyle=#fb7185
+beginPath()
+moveTo(-9,14)
+lineTo(9,14)
+lineTo(0,24)
+closePath()
+fill()
+strokeStyle=#334155
+lineWidth=4
+beginPath()
+arc(10,28,10,0.471239,3.141593)
+arc(-10,28,10,0,2.670354)
+stroke()
+restore()
+save()
+translate(184,359.066903)
+scale(1.263671,1.263671)
+fillStyle=rgba(0, 0, 0, 0.3)
+beginPath()
+ellipse(0,8,41,30,0,0,6.283185)
+fill()
+fillStyle=#ffffff
+beginPath()
+ellipse(0,0,38,28,0,0,6.283185)
+fill()
+fillStyle=#fda4af
+beginPath()
+ellipse(0,5,14,10,0,0,6.283185)
+fill()
+fillStyle=#fda4af
+beginPath()
+ellipse(-16,-10,6,6,0,0,6.283185)
+fill()
+fillStyle=#fda4af
+beginPath()
+ellipse(0,-14,6,6,0,0,6.283185)
+fill()
+fillStyle=#fda4af
+beginPath()
+ellipse(16,-10,6,6,0,0,6.283185)
+fill()
+restore()
+save()
+translate(332,342.349911)
+scale(1,1)
+fillStyle=rgba(0, 0, 0, 0.3)
+beginPath()
+ellipse(0,8,41,30,0,0,6.283185)
+fill()
+fillStyle=#ffffff
+beginPath()
+ellipse(0,0,38,28,0,0,6.283185)
+fill()
+fillStyle=#fda4af
+beginPath()
+ellipse(0,5,14,10,0,0,6.283185)
+fill()
+fillStyle=#fda4af
+beginPath()
+ellipse(-16,-10,6,6,0,0,6.283185)
+fill()
+fillStyle=#fda4af
+beginPath()
+ellipse(0,-14,6,6,0,0,6.283185)
+fill()
+fillStyle=#fda4af
+beginPath()
+ellipse(16,-10,6,6,0,0,6.283185)
+fill()
+restore()
+fillStyle=rgba(15, 23, 42, 0.85)
+fillRect(356,12,142,32)
+font=900 16px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#38bdf8
+fillText(3D VISION,427,28)
+restore()
+"
+`;
+
+exports[`巨大ビジョンの番組の絵 > 三毛ネコ の描画命令は変わらない > 1.2 秒 1`] = `
+"
+save()
+fillStyle=#1e293b
+fillRect(0,0,512,384)
+fillStyle=#93c5fd
+beginPath()
+moveTo(110,86)
+lineTo(402,86)
+lineTo(402,298)
+lineTo(110,298)
+closePath()
+fill()
+fillStyle=#e2e8f0
+beginPath()
+moveTo(56,44)
+lineTo(110,86)
+lineTo(110,298)
+lineTo(56,340)
+closePath()
+fill()
+fillStyle=#cbd5e1
+beginPath()
+moveTo(456,44)
+lineTo(402,86)
+lineTo(402,298)
+lineTo(456,340)
+closePath()
+fill()
+fillStyle=#f59e0b
+beginPath()
+moveTo(56,340)
+lineTo(110,298)
+lineTo(402,298)
+lineTo(456,340)
+closePath()
+fill()
+fillStyle=#f8fafc
+beginPath()
+moveTo(56,44)
+lineTo(456,44)
+lineTo(402,86)
+lineTo(110,86)
+closePath()
+fill()
+strokeStyle=#ffffff
+lineWidth=14
+strokeRect(56,44,400,296)
+fillStyle=rgba(15, 23, 42, 0.35)
+beginPath()
+ellipse(268,346,115,22,0,0,6.283185)
+fill()
+fillStyle=#fffbeb
+beginPath()
+ellipse(256,275.588955,105,80,0,0,6.283185)
+fill()
+fillStyle=#ea580c
+beginPath()
+ellipse(198,257.588955,42,34,-0.4,0,6.283185)
+fill()
+fillStyle=#1e293b
+beginPath()
+ellipse(311,267.588955,36,30,0.3,0,6.283185)
+fill()
+save()
+translate(256,187.588955)
+rotate(0.079995)
+save()
+rotate(-0.18)
+fillStyle=#ea580c
+beginPath()
+moveTo(-78,-32)
+lineTo(-96,-125)
+lineTo(-18,-76)
+closePath()
+fill()
+fillStyle=#fda4af
+beginPath()
+moveTo(-72,-45)
+lineTo(-85,-104)
+lineTo(-32,-72)
+closePath()
+fill()
+restore()
+save()
+rotate(0.18)
+fillStyle=#1e293b
+beginPath()
+moveTo(78,-32)
+lineTo(96,-125)
+lineTo(18,-76)
+closePath()
+fill()
+fillStyle=#fda4af
+beginPath()
+moveTo(72,-45)
+lineTo(85,-104)
+lineTo(32,-72)
+closePath()
+fill()
+restore()
+fillStyle=#ffffff
+beginPath()
+ellipse(0,0,108,92,0,0,6.283185)
+fill()
+save()
+beginPath()
+ellipse(0,0,108,92,0,0,6.283185)
+clip()
+fillStyle=#ea580c
+beginPath()
+ellipse(-68,-58,66,66,0,0,6.283185)
+fill()
+fillStyle=#1e293b
+beginPath()
+ellipse(72,-55,62,62,0,0,6.283185)
+fill()
+restore()
+lineCap=round
+fillStyle=#f59e0b
+beginPath()
+ellipse(-40,-6,18,20,0,0,6.283185)
+fill()
+fillStyle=#0f172a
+beginPath()
+ellipse(-35.130762,-6,10,14,0,0,6.283185)
+fill()
+fillStyle=#ffffff
+beginPath()
+ellipse(-40.130762,-13,5,5,0,0,6.283185)
+fill()
+strokeStyle=#64748b
+lineWidth=2.5
+beginPath()
+moveTo(-52,6)
+lineTo(-120,-8)
+moveTo(-52,16)
+lineTo(-120,10)
+moveTo(-52,26)
+lineTo(-120,28)
+stroke()
+fillStyle=#f59e0b
+beginPath()
+ellipse(40,-6,18,20,0,0,6.283185)
+fill()
+fillStyle=#0f172a
+beginPath()
+ellipse(44.869238,-6,10,14,0,0,6.283185)
+fill()
+fillStyle=#ffffff
+beginPath()
+ellipse(39.869238,-13,5,5,0,0,6.283185)
+fill()
+strokeStyle=#64748b
+lineWidth=2.5
+beginPath()
+moveTo(52,6)
+lineTo(120,-8)
+moveTo(52,16)
+lineTo(120,10)
+moveTo(52,26)
+lineTo(120,28)
+stroke()
+fillStyle=#fb7185
+beginPath()
+moveTo(-9,14)
+lineTo(9,14)
+lineTo(0,24)
+closePath()
+fill()
+strokeStyle=#334155
+lineWidth=4
+beginPath()
+arc(10,28,10,0.471239,3.141593)
+arc(-10,28,10,0,2.670354)
+stroke()
+restore()
+save()
+translate(184,351.693162)
+scale(1.13463,1.13463)
+fillStyle=rgba(0, 0, 0, 0.3)
+beginPath()
+ellipse(0,8,41,30,0,0,6.283185)
+fill()
+fillStyle=#ffffff
+beginPath()
+ellipse(0,0,38,28,0,0,6.283185)
+fill()
+fillStyle=#fda4af
+beginPath()
+ellipse(0,5,14,10,0,0,6.283185)
+fill()
+fillStyle=#fda4af
+beginPath()
+ellipse(-16,-10,6,6,0,0,6.283185)
+fill()
+fillStyle=#fda4af
+beginPath()
+ellipse(0,-14,6,6,0,0,6.283185)
+fill()
+fillStyle=#fda4af
+beginPath()
+ellipse(16,-10,6,6,0,0,6.283185)
+fill()
+restore()
+save()
+translate(332,345.115064)
+scale(1,1)
+fillStyle=rgba(0, 0, 0, 0.3)
+beginPath()
+ellipse(0,8,41,30,0,0,6.283185)
+fill()
+fillStyle=#ffffff
+beginPath()
+ellipse(0,0,38,28,0,0,6.283185)
+fill()
+fillStyle=#fda4af
+beginPath()
+ellipse(0,5,14,10,0,0,6.283185)
+fill()
+fillStyle=#fda4af
+beginPath()
+ellipse(-16,-10,6,6,0,0,6.283185)
+fill()
+fillStyle=#fda4af
+beginPath()
+ellipse(0,-14,6,6,0,0,6.283185)
+fill()
+fillStyle=#fda4af
+beginPath()
+ellipse(16,-10,6,6,0,0,6.283185)
+fill()
+restore()
+fillStyle=rgba(15, 23, 42, 0.85)
+fillRect(356,12,142,32)
+font=900 16px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#38bdf8
+fillText(3D VISION,427,28)
+restore()
+"
+`;
+
+exports[`巨大ビジョンの番組の絵 > 切り替え演出は、終わるまでの間だけ番組の上に重ねる > 切り替えの途中 1`] = `
+[
+  "fillStyle=rgba(255, 255, 255, 0.325)",
+  "fillRect(0,180,512,24)",
+  "fillStyle=rgba(0, 255, 255, 0.25)",
+  "fillRect(0,102.365676,512,17.110837)",
+  "fillStyle=rgba(255, 0, 180, 0.25)",
+  "fillRect(0,138.133426,512,19.685993)",
+  "fillStyle=rgba(0, 255, 255, 0.25)",
+  "fillRect(0,362.74994,512,5.611212)",
+  "fillStyle=rgba(255, 0, 180, 0.25)",
+  "fillRect(0,25.553147,512,8.987519)",
+  "fillStyle=rgba(0, 255, 255, 0.25)",
+  "fillRect(0,186.838689,512,5.600785)",
+  "fillStyle=rgba(255, 0, 180, 0.25)",
+  "fillRect(0,349.390021,512,5.727597)",
+  "fillStyle=rgba(0, 255, 255, 0.25)",
+  "fillRect(0,236.389405,512,17.798459)",
+  "fillStyle=rgba(255, 0, 180, 0.25)",
+  "fillRect(0,267.23314,512,14.89729)",
+]
+`;
+
+exports[`巨大ビジョンの番組の絵 > 街の情報 の描画命令は変わらない > 1.7 秒 1`] = `
+"
+save()
+createLinearGradient(0,0,512,384)
+grad.addColorStop(0,#0f172a)
+grad.addColorStop(1,#1d4ed8)
+fillStyle=[object Object]
+fillRect(0,0,512,384)
+fillStyle=#0284c7
+fillRect(0,0,512,58)
+font=900 26px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=left
+textBaseline=middle
+fillStyle=#ffffff
+fillText(SHIBUYA CITY INFO,20,30)
+font=900 32px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=right
+textBaseline=middle
+fillStyle=#fef08a
+fillText(09:30,492,30)
+fillStyle=rgba(255, 255, 255, 0.12)
+fillRect(20,76,224,210)
+fillRect(262,76,230,210)
+font=900 18px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=left
+textBaseline=middle
+fillStyle=#bae6fd
+fillText(東京・渋谷の天気,34,100)
+save()
+translate(92,185)
+rotate(1.02)
+strokeStyle=#fbbf24
+lineWidth=5
+beginPath()
+moveTo(28,0)
+lineTo(40,0)
+moveTo(19.79899,19.79899)
+lineTo(28.284271,28.284271)
+moveTo(0,28)
+lineTo(0,40)
+moveTo(-19.79899,19.79899)
+lineTo(-28.284271,28.284271)
+moveTo(-28,0)
+lineTo(-40,0)
+moveTo(-19.79899,-19.79899)
+lineTo(-28.284271,-28.284271)
+moveTo(0,-28)
+lineTo(0,-40)
+moveTo(19.79899,-19.79899)
+lineTo(28.284271,-28.284271)
+stroke()
+restore()
+fillStyle=#f59e0b
+beginPath()
+ellipse(92,185,22,22,0,0,6.283185)
+fill()
+font=900 40px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#ffffff
+fillText(22℃,190,185)
+font=900 16px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=left
+textBaseline=middle
+fillStyle=#7dd3fc
+fillText(晴れ  降水確率 10%,34,260)
+font=900 18px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=left
+textBaseline=middle
+fillStyle=#fde047
+fillText(TOKYO INDEX,278,100)
+font=900 28px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=left
+textBaseline=middle
+fillStyle=#4ade80
+fillText(▲ 39,420,278,136)
+strokeStyle=#4ade80
+lineWidth=4
+beginPath()
+lineTo(278,241.132986)
+lineTo(292,250.66326)
+lineTo(306,253.848584)
+lineTo(320,248.702912)
+lineTo(334,236.150452)
+lineTo(348,219.702819)
+lineTo(362,204.232322)
+lineTo(376,194.269928)
+lineTo(390,192.422467)
+lineTo(404,198.461987)
+lineTo(418,209.40539)
+lineTo(432,220.556507)
+lineTo(446,227.14661)
+lineTo(460,226.000265)
+lineTo(474,216.644602)
+stroke()
+save()
+fillStyle=#f8fafc
+fillRect(112,316,400,68)
+beginPath()
+rect(112,316,400,68)
+clip()
+font=900 26px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=left
+textBaseline=middle
+fillStyle=#0f172a
+fillText(渋谷駅前スクランブル交差点で大型ビジョン稼働中！　交通情報：環状線は平常運転　,-92,350)
+font=900 26px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=left
+textBaseline=middle
+fillStyle=#0f172a
+fillText(渋谷駅前スクランブル交差点で大型ビジョン稼働中！　交通情報：環状線は平常運転　,922,350)
+restore()
+fillStyle=#dc2626
+fillRect(0,316,112,68)
+font=900 28px "Orbitron", "Noto Sans JP", sans-serif
+textAlign=center
+textBaseline=middle
+fillStyle=#ffffff
+fillText(速報,56,351)
+restore()
+"
+`;

@@ -22,12 +22,12 @@ export type StreetGroundFn = (x: number, y: number) => number;
  * @returns 地面の高さ
  */
 export function createStreetGroundFn(project: MapProject): StreetGroundFn {
-  const surface = project.terrainCells.length > 0 ? getProjectGroundSurface(project) : undefined;
-  const walk = project.terrainCells.length > 0 ? getProjectWalkSurface(project) : null;
+  if (project.terrainCells.length === 0) return () => 0;
+  const surface = getProjectGroundSurface(project);
+  const walk = getProjectWalkSurface(project);
   return (x, y) => {
-    const ground = surface ? surface.meshHeightAt(x, y) : 0;
-    const paved = walk?.heightAt(x, y) ?? null;
-    return paved !== null && paved > ground ? paved : ground;
+    const ground = surface.meshHeightAt(x, y);
+    return Math.max(ground, walk.heightAt(x, y) ?? ground);
   };
 }
 
@@ -36,19 +36,23 @@ interface StreetFrontCacheEntry {
   parkingLots: readonly ParkingLotDescriptor[];
 }
 
-const EMPTY_PLAN: StreetDressingPlan = { awnings: [], flags: [], entrances: [], signs: [], kickboards: [] };
-const EMPTY_PARKING_LOTS: readonly ParkingLotDescriptor[] = [];
+/** 地形セルの無いマップの配置 */
+const EMPTY_ENTRY: StreetFrontCacheEntry = {
+  plan: { awnings: [], flags: [], entrances: [], signs: [], kickboards: [] },
+  parkingLots: [],
+};
 const entryCache = new WeakMap<MapProject, StreetFrontCacheEntry>();
 
 /**
- * マップごとの通り沿い配置とパーキング記述子を取得または生成する
+ * マップごとの通り沿い配置とパーキング記述子を取得または生成する（地形セルの無いマップは空）
  * @param project マップ
  * @returns キャッシュエントリ
  */
 function getOrBuildStreetFrontEntry(project: MapProject): StreetFrontCacheEntry {
+  if (project.terrainCells.length === 0) return EMPTY_ENTRY;
   const cached = entryCache.get(project);
   if (cached) return cached;
-  const surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : undefined;
+  const surface = getProjectTerrainSurface(project);
   // 描画側（includeVisualDetails: true）とパーキングの車道重なり判定を一致させるため carriagewayMask を渡す
   const { buildings, parkingLots } = buildProceduralEnvironment(project, {
     includeVisualDetails: false,
@@ -67,7 +71,6 @@ function getOrBuildStreetFrontEntry(project: MapProject): StreetFrontCacheEntry 
  * @returns 配置（同じマップには同じオブジェクトを返す）
  */
 export function getProjectStreetFront(project: MapProject): StreetDressingPlan {
-  if (project.terrainCells.length === 0) return EMPTY_PLAN;
   return getOrBuildStreetFrontEntry(project).plan;
 }
 
@@ -78,6 +81,5 @@ export function getProjectStreetFront(project: MapProject): StreetDressingPlan {
  * @returns パーキング記述子配列
  */
 export function getProjectParkingLots(project: MapProject): readonly ParkingLotDescriptor[] {
-  if (project.terrainCells.length === 0) return EMPTY_PARKING_LOTS;
   return getOrBuildStreetFrontEntry(project).parkingLots;
 }

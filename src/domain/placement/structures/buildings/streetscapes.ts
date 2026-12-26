@@ -48,6 +48,20 @@ const STREETSCAPE_DESIGNS: Readonly<Record<Streetscape, WeightedOption<BuildingD
     { value: LOUVER, weight: 12 },
     { value: PODIUM, weight: 14 },
   ],
+  // 雑居ビルと看板の壁が並ぶ繁華街
+  nightlife: [
+    { value: PENCIL, weight: 34 },
+    { value: SIGNBOARD, weight: 24 },
+    { value: CONCRETE, weight: 7 },
+    { value: LOW_RISE, weight: 12 },
+    { value: PODIUM, weight: 3 },
+  ],
+  // 低層店舗のないオフィス街
+  business_tower: [
+    { value: SETBACK, weight: 22 },
+    { value: LOUVER, weight: 26 },
+    { value: PODIUM, weight: 32 },
+  ],
 };
 const STANDARD_WEIGHT = 20;
 

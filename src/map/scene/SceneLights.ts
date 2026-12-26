@@ -1,14 +1,20 @@
 /**
- * 信号機・航空障害灯・夜の光をシーンへ加える
+ * 信号機・高速道路の標識・航空障害灯・夜の光をシーンへ加える
  */
 import * as THREE from 'three';
 import type { StreetDressingPlan } from '../../domain/placement/streetDressing';
 import { getProjectStreetFront } from '../../domain/placement/streetFront';
-import type { StreetLightPlacement } from '../../domain/placement/streetLights';
+import { type StreetLightPlacement, deckStreetLight } from '../../domain/placement/streetLights';
+import { type SubwayEntrance, subwayEntranceShadowCaster } from '../../domain/placement/subwayEntrances';
+import type { DeckFittings } from '../../domain/road/deckFittings';
+import type { ExpresswaySign } from '../../domain/road/expressway';
 import { type SignalPole, planSignalPoles } from '../../domain/road/signalPoles';
 import type { MapProject } from '../../domain/schema/mapSchema';
+import { buildDeckLightsMesh, buildSoundWallsGroup } from '../DeckFittingsMesh';
+import { buildExpresswaySignsGroup } from '../ExpresswaySignMesh';
 import { addNightGlow, buildNightGlowMesh, collectNightGlowQuads } from '../NightGlowMesh';
 import { type RooftopOptions, addAviationLights, createBiomeLookup } from '../RooftopLayer';
+import { buildSubwayEntrancesGroup } from '../SubwayEntranceMesh';
 import { TrafficSignalLights, buildSignalPoleMesh, signalShadowCasters } from '../TrafficSignalMesh';
 import { type GroundHeightFn, buildShadowCastersMesh } from '../WorldShadowBuilder';
 import { ensureChunkEntry, markNoOcclusion, pushByChunk, toChunkIdx } from './ChunkMeshes';
@@ -105,6 +111,97 @@ export function addTrafficSignals(
   const lightPoles = batches.flatMap(([, list]) => list);
   if (lightPoles.length === 0) return;
   worldGroup.userData.trafficSignalLights = mountTrafficSignalLights(worldGroup, lightPoles);
+}
+
+/**
+ * 位置を持つ物を、立っているチャンクごとに組み立てて置く
+ *
+ * チャンクの読み込みを続ける場合は、後から使う範囲外のチャンクの分も作っておく（道路のメッシュと同じく待機へ回る）
+ * @param worldGroup 追加先
+ * @param items 置く物
+ * @param build 1 チャンク分を組み立てる処理（無ければ null）
+ * @param chunkEntries チャンクエントリ辞書
+ * @param options 構築する範囲の指定
+ */
+export function addByChunk<T extends { x: number; y: number }>(
+  worldGroup: THREE.Group,
+  items: readonly T[],
+  build: (list: T[]) => THREE.Object3D | null,
+  chunkEntries: Map<string, V3ChunkRenderEntry>,
+  options: PopulateV3SceneOptions,
+): void {
+  const byChunk = new Map<string, T[]>();
+  for (const item of items) pushByChunk(byChunk, item);
+  const filter = options.enableStreamCache ? undefined : options.chunkKeysFilter;
+  for (const [key, list] of byChunk) {
+    if (filter?.has(key) === false) continue;
+    const [cx, cy] = key.split(',').map(Number);
+    const object = markNoOcclusion(build(list));
+    if (object) ensureChunkEntry(chunkEntries, worldGroup, cx, cy).group.add(object);
+  }
+}
+
+/**
+ * 高速道路の標識を置く（road_geometry_and_junction §9.7）
+ * @param worldGroup 追加先
+ * @param signs 標識
+ * @param chunkEntries チャンクエントリ辞書
+ * @param options 構築する範囲の指定
+ */
+export function addExpresswaySigns(
+  worldGroup: THREE.Group,
+  signs: readonly ExpresswaySign[],
+  chunkEntries: Map<string, V3ChunkRenderEntry>,
+  options: PopulateV3SceneOptions,
+): void {
+  addByChunk(worldGroup, signs, buildExpresswaySignsGroup, chunkEntries, options);
+}
+
+/**
+ * 地下鉄の出入口と、その影を置く（roppongi_plateau_map §6.4）
+ * @param worldGroup 追加先
+ * @param entrances 出入口
+ * @param groundAt 地面の高さ
+ * @param chunkEntries チャンクエントリ辞書
+ * @param options 構築する範囲の指定
+ */
+export function addSubwayEntrances(
+  worldGroup: THREE.Group,
+  entrances: readonly SubwayEntrance[],
+  groundAt: GroundHeightFn,
+  chunkEntries: Map<string, V3ChunkRenderEntry>,
+  options: PopulateV3SceneOptions,
+): void {
+  /**
+   * 1 チャンク分の影
+   * @param list 出入口
+   * @returns 影のメッシュ
+   */
+  const shadowOf = (list: SubwayEntrance[]) => buildShadowCastersMesh(list.map(subwayEntranceShadowCaster), groundAt);
+  addByChunk(worldGroup, entrances, shadowOf, chunkEntries, options);
+  addByChunk(worldGroup, entrances, buildSubwayEntrancesGroup, chunkEntries, options);
+}
+
+/**
+ * 高架道路の防音壁と照明柱を置く（同 §9.8。照明柱は街灯の表示設定に従う）
+ * @param worldGroup 追加先
+ * @param fittings 防音壁と照明柱
+ * @param chunkEntries チャンクエントリ辞書
+ * @param options 構築する範囲の指定
+ * @returns 夜に光る照明柱（街灯と同じ形。出さないときは空）
+ */
+export function addDeckFittings(
+  worldGroup: THREE.Group,
+  fittings: DeckFittings | undefined,
+  chunkEntries: Map<string, V3ChunkRenderEntry>,
+  options: PopulateV3SceneOptions,
+): StreetLightPlacement[] {
+  if (!fittings) return [];
+  const walls = fittings.walls.map((w) => ({ ...w, x: w.x0, y: w.y0 }));
+  addByChunk(worldGroup, walls, buildSoundWallsGroup, chunkEntries, options);
+  if (!options.streetLights) return [];
+  addByChunk(worldGroup, fittings.lights, buildDeckLightsMesh, chunkEntries, options);
+  return fittings.lights.map(deckStreetLight);
 }
 
 /**

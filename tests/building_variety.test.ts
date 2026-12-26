@@ -276,6 +276,21 @@ describe('街並みごとの型の選び方', () => {
     expect(hill.SetbackOffice + hill.PodiumTower).toBeGreaterThan(town.SetbackOffice + town.PodiumTower);
   });
 
+  it('繁華街は看板の壁とペンシルビルが多く、オフィス街には低層店舗と看板が出ない', () => {
+    const [night, office, town] = [tally('nightlife'), tally('business_tower'), tally('electric_town')];
+    expect(night.SignboardBuilding).toBeGreaterThan(town.SignboardBuilding);
+    expect(night.PencilBuilding).toBeGreaterThan(town.PencilBuilding);
+    for (const span of [
+      [1, 1],
+      [2, 2],
+      [3, 3],
+    ] as Array<[number, number]>) {
+      const names = Object.keys(tally('business_tower', 1, span));
+      expect(names.filter((n) => /LowRise|Signboard|Pencil/.test(n))).toEqual([]);
+    }
+    expect(office.PodiumTower).toBeGreaterThan(office.OfficeBuilding);
+  });
+
   it('条件に合わない型は選ばない', () => {
     expect(tally('hillside', 2, [1, 1])).not.toHaveProperty('LowRiseShop');
     expect(tally('hillside', 1, [2, 2])).not.toHaveProperty('LowRiseShop');

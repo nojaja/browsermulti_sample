@@ -93,6 +93,7 @@ beforeEach(() => {
     refresh: logged('refresh'),
     syncUrl: logged('syncUrl'),
     showCoords: vi.fn(),
+    showNotice: vi.fn(),
     showBrushSize: logged('showBrushSize'),
     elevationPolarity: vi.fn(() => polarity),
   });
@@ -129,6 +130,18 @@ function drag(from: [number, number], to: [number, number], init: MouseEventInit
 }
 
 describe('視点の移動と拡大', () => {
+  it('起動直後は、選択ツールで何もつかんでいない', () => {
+    const origin = { x: 0, y: 0 };
+    expect(createEditorViewState()).toMatchObject({
+      mode: '2d',
+      subTool: 'select',
+      dragMode: 'none',
+      hoverTarget: null,
+      dragStartWorld: origin,
+      dragCurrWorld: origin,
+    });
+  });
+
   it.each([
     ['右ボタン', { button: 2 }],
     ['中ボタン', { button: 1 }],

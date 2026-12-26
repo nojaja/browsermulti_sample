@@ -1,4 +1,5 @@
 import { VEHICLES, type VehicleCategory } from '../../constants';
+import type { VehicleActor } from '../../VehicleActor';
 import type { IWorldState as WorldState } from '../../WorldTypes';
 
 /**
@@ -58,13 +59,26 @@ function isSeparatedOnAxis(a: Obb2D, b: Obb2D, dx: number, dy: number, ax: numbe
 function obbsOverlap(a: Obb2D, b: Obb2D): boolean {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
-  const maxR = a.halfL + a.halfW + b.halfL + b.halfW;
-  if (dx * dx + dy * dy > maxR * maxR) return false;
   if (isSeparatedOnAxis(a, b, dx, dy, a.ux, a.uy)) return false;
   if (isSeparatedOnAxis(a, b, dx, dy, -a.uy, a.ux)) return false;
   if (isSeparatedOnAxis(a, b, dx, dy, b.ux, b.uy)) return false;
   if (isSeparatedOnAxis(a, b, dx, dy, -b.uy, b.ux)) return false;
   return true;
+}
+
+/**
+ * 向きによらず重ならない距離にあるか（車両の向きの三角関数を計算する前に、大半の車両を除く）
+ * @param fp スポーン位置の OBB
+ * @param x 相手の中心 X
+ * @param y 相手の中心 Y
+ * @param reach 相手の半長と半幅の和 [m]
+ * @returns 必ず離れているなら true
+ */
+function isOutOfReach(fp: Obb2D, x: number, y: number, reach: number): boolean {
+  const dx = x - fp.x;
+  const dy = y - fp.y;
+  const maxR = fp.halfL + fp.halfW + reach;
+  return dx * dx + dy * dy > maxR * maxR;
 }
 
 /**
@@ -92,6 +106,21 @@ function buildSpawnFootprints(category: VehicleCategory, x: number, y: number, a
 }
 
 /**
+ * 既存の車両がスポーン位置の OBB に重なっているか
+ * @param fp スポーン位置の OBB
+ * @param v 既存の車両
+ * @returns 重なっていれば true（諸元の無い車両は false）
+ */
+function isVehicleInFootprint(fp: Obb2D, v: VehicleActor): boolean {
+  const spec = VEHICLES[v.category];
+  if (!spec) return false;
+  const halfL = spec.lengthMeters * 0.5;
+  const halfW = spec.widthMeters * 0.5;
+  if (isOutOfReach(fp, v.x, v.y, halfL + halfW)) return false;
+  return obbsOverlap(fp, makeObb(v.x, v.y, v.angle, halfL, halfW));
+}
+
+/**
  * 指定位置に車両（連結セミトレーラを含む）を既存車両と衝突せずにスポーンできる十分な空きスペースがあるか判定する
  * @param world ワールド状態
  * @param category スポーンする車両カテゴリ
@@ -110,11 +139,8 @@ export function hasClearVehicleSpawnSpace(
   const footprints = buildSpawnFootprints(category, x, y, angle);
   for (const v of world.vehicles.values()) {
     if (v.exploded || v.category === 'train') continue;
-    const spec = VEHICLES[v.category];
-    if (!spec) continue;
-    const existing = makeObb(v.x, v.y, v.angle, spec.lengthMeters * 0.5, spec.widthMeters * 0.5);
     for (const fp of footprints) {
-      if (obbsOverlap(fp, existing)) return false;
+      if (isVehicleInFootprint(fp, v)) return false;
     }
   }
   return true;

@@ -1,8 +1,8 @@
 import { pointsBounds } from '../math/bounds';
 import { insertIntoCells, packCellKey } from '../math/cellGrid';
+import { pointInPolygon } from '../math/scalar';
 import {
   IN_SHADOW_BRIGHTNESS,
-  pointInPolygon,
   SHADOW_DIR,
   SHADOW_LENGTH_PER_METER,
   type ShadowCaster,
@@ -144,7 +144,7 @@ export function createUnderDeckField(decks: ReadonlyArray<ViaductDeckOutline>): 
       if (!list) return false;
       for (let i = 0; i < list.length; i++) {
         const seg = list[i];
-        if (z < seg.zMin - UNDER_DECK_CLEARANCE && pointInPolygon(seg.poly, x, y)) return true;
+        if (z < seg.zMin - UNDER_DECK_CLEARANCE && pointInPolygon(x, y, seg.poly)) return true;
       }
       return false;
     },
@@ -163,7 +163,7 @@ export function createUnderDeckField(decks: ReadonlyArray<ViaductDeckOutline>): 
         const seg = list[i];
         if (seg.zMin - VIADUCT_DECK_THICKNESS < z - DECK_BLOCK_EPSILON) continue;
         if (best !== null && seg.zMin >= best) continue;
-        if (pointInPolygon(seg.poly, x, y)) best = seg.zMin;
+        if (pointInPolygon(x, y, seg.poly)) best = seg.zMin;
       }
       return best;
     },

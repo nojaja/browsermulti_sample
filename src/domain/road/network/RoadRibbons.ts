@@ -74,7 +74,7 @@ function emitRoadSidewalksOrStructures(
   sinks: Sinks,
 ): void {
   if (edge.elevationMode === 'viaduct' || edge.elevationMode === 'ramp') {
-    emitElevatedOrRampStructures(edge, h, pts, zAt, groundAt, groundRoads, sinks);
+    emitElevatedOrRampStructures(edge, h, pts, zAt, groundAt, groundRoads, sinks, [], [], terrain.expresswayDecks);
     return;
   }
   const left = h + SIDEWALK_WIDTH_METERS[edge.sidewalkLeft];

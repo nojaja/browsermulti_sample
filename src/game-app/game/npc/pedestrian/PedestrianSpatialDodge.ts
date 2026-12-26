@@ -1,9 +1,11 @@
 import { packCellKey } from '../../../../domain/math/cellGrid';
+import { vectorLength } from '../../../../domain/math/scalar';
 import { boardingLocalToWorld, computeDoorLayout } from '../../../../domain/vfx/vehicleBoardingMotion';
 import { resolveVehicleDoors } from '../../../../domain/vfx/vehicleDoors';
 import { isBoardingVehicle } from '../../BoardingState';
 import { VEHICLES } from '../../constants';
 import { beginEnter, stepBoarding } from '../../systems/vehicle/VehicleBoarding';
+import { vehicleObbSurfaceDist } from '../../systems/vehicle/VehicleObbGeometry';
 import {
   computeVehicleObbContact,
   computeVehiclePedestrianImpactDamage,
@@ -242,11 +244,12 @@ export class PedestrianSpatialDodge {
    * @param v - 車両エンティティ
    */
   private resolveVehiclePedestrianCollision(ped: NpcPedestrian, v: VehicleActor): void {
+    // 候補のほとんどは触れていないので、距離だけで先に除き、接触の結果を作らない
+    if (vehicleObbSurfaceDist(ped.x, ped.y, v) >= 0.4) return;
     if (ped.sourceVehicleId === v.id || isBoardingVehicle(ped.boarding, v)) return;
     // 乗るために飛び越えている間や、ジャンプで停車車両の上を越えている間は押し出されない
     if ((ped.boarding?.pose.rise ?? 0) > 0 || this.isJumpingOverStoppedVehicle(ped, v)) return;
     const contact = computeVehicleObbContact(ped.x, ped.y, 0.4, v);
-    if (!contact.hit) return;
 
     const pushX = ped.x + contact.nx * contact.penetration;
     const pushY = ped.y + contact.ny * contact.penetration;
@@ -296,7 +299,7 @@ export class PedestrianSpatialDodge {
     const dx = goalX - ped.x;
     const dy = goalY - ped.y;
     const baseAngle = Math.atan2(dy, dx);
-    const goalDist = Math.hypot(dx, dy);
+    const goalDist = vectorLength(dx, dy);
     return this.steerPedAroundObstaclesWithAngle(ped, baseAngle, goalDist, excludeVehicleId, excludeActorId);
   }
 

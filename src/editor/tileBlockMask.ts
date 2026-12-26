@@ -55,7 +55,7 @@ class TileBlockMask {
     if (this.cells[i] === UNKNOWN) {
       const x = (bx + 0.5) * PLACEMENT_BLOCK_METERS;
       const y = (by + 0.5) * PLACEMENT_BLOCK_METERS;
-      this.cells[i] = isWorldPointBlockedByGraph(this.project, this.nodeMap, x, y).blocked ? BLOCKED : FREE;
+      this.cells[i] = isWorldPointBlockedByGraph(this.project, this.nodeMap, x, y, 0).blocked ? BLOCKED : FREE;
     }
     return this.cells[i] === BLOCKED;
   }

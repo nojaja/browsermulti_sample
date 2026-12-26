@@ -86,6 +86,23 @@ describe('車両との接触', () => {
     expect(vehicleTouchesKnockable(createKnockableProp(0, 'barricade', 10, 12.8, 0), car)).toBe(false);
   });
 
+  it('斜めを向いた車は、その向きの先にある物だけに触れる', () => {
+    const angle = 0.5;
+    const car: KnockerBody = { ...eastbound(5), x: 10, y: 10, angle };
+    const [ahead, mirrored] = [angle, -angle].map((a) =>
+      createKnockableProp(0, 'cone', 10 + 2.4 * Math.cos(a), 10 + 2.4 * Math.sin(a), 0),
+    );
+    expect(vehicleTouchesKnockable(ahead, car)).toBe(true);
+    expect(vehicleTouchesKnockable(mirrored, car)).toBe(false);
+  });
+
+  it('離れる向きは、車の位置から見た向きで決める', () => {
+    const cone = createKnockableProp(0, 'cone', 13, 24, 0);
+    knockKnockableProp(cone, { ...eastbound(10), x: 10, y: 20 }, 0.5, 0);
+    expect(cone.vx).toBeCloseTo(11.5 + 1.5, 9);
+    expect(cone.vy).toBeCloseTo(2, 9);
+  });
+
   it('車の速度に、車から離れる向きと横向きの力を足して飛ばす', () => {
     const cone = createKnockableProp(0, 'cone', 3, 4, 0);
     Object.assign(cone, { restTimer: 2, dirty: false });
@@ -148,6 +165,13 @@ describe('飛んでいる間の動き', () => {
     const soft = movingCone({ vx: 2, vz: -0.5 });
     stepKnockableProp(soft, 0.1);
     expect([soft.vz, soft.state]).toEqual([0, 'moving']);
+  });
+
+  it('真下に速く落ちた物は、横に動いていなくても跳ね返り、まだ止まらない', () => {
+    const cone = movingCone({ vz: -5, lift: 0.1 });
+    stepKnockableProp(cone, 0.1);
+    expect(cone.state).toBe('moving');
+    expect(cone.vz).toBeCloseTo(5.98 * 0.3, 9);
   });
 
   it('地面で毎秒 15cm より遅くなると止まり、傾きが浅ければ立ち直る', () => {

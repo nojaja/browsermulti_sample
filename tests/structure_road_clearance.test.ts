@@ -175,7 +175,7 @@ describe('道路の線分の一覧', () => {
   function segmentsOf(extra: Partial<MapEdge>): RoadSegmentRef[] {
     const nodes = [gnode('a', 0, 100), gnode('b', 100, 100)];
     const project = createTestMapProject({ chunksX: 1, chunksY: 1, nodes, edges: [gedge('e', 'a', 'b', extra)] });
-    return collectRoadSegments(project, new Map(nodes.map((n) => [n.id, n])));
+    return collectRoadSegments(project);
   }
 
   it('地上の道路は、車道の半分・広い方の歩道・2m を足した距離を空ける', () => {
@@ -202,5 +202,97 @@ describe('道路の線分の一覧', () => {
     expect(segmentsOf({ kind: 'rail' })).toEqual([]);
     expect(segmentsOf({ to: 'none' })).toEqual([]);
     expect(segmentsOf({ from: 'none' })).toEqual([]);
+  });
+});
+
+describe('原点から離れた建物', () => {
+  const [MX, MY] = [137, -58];
+
+  /**
+   * 道路を平行移動する
+   * @param seg 道路
+   * @returns 移した道路
+   */
+  const moved = (seg: RoadSegmentRef): RoadSegmentRef => ({
+    ...seg,
+    x0: seg.x0 + MX,
+    y0: seg.y0 + MY,
+    x1: seg.x1 + MX,
+    y1: seg.y1 + MY,
+  });
+
+  /**
+   * 多角形を平行移動する
+   * @param poly 多角形
+   * @param dx X の移動量
+   * @param dy Y の移動量
+   * @returns 移した多角形
+   */
+  const shifted = (poly: ReadonlyArray<Point>, dx: number, dy: number): Point[] =>
+    poly.map(([x, y]) => [x + dx, y + dy]);
+
+  // 四方と斜めの道路（建物は幅 24m・奥行 14m）
+  const roads = [
+    road([15, -40], [15, 40], 7),
+    road([-16, -40], [-15, 40], 7),
+    road([-40, 10], [40, 10.5], 6),
+    road([-40, -11], [40, -10], 6),
+    road([30, -10], [-5, 25], 8),
+    road([-30, 8], [5, -27], 8),
+  ];
+
+  it.each(roads.map((seg, i) => [i, seg] as const))(
+    '切り取り・後退は、場所を移しても同じ形になる（道路 %i）',
+    (_i, seg) => {
+      const rect: Point[] = [
+        [-12, -7],
+        [12, -7],
+        [12, 7],
+        [-12, 7],
+      ];
+      const at = clipPolygonByRoadClearances(rect, 0, 0, [seg]);
+      const far = clipPolygonByRoadClearances(shifted(rect, MX, MY), MX, MY, [moved(seg)]);
+      if (at === 'remove' || far === 'remove') throw new Error('建物は残る');
+      expect(far.clipped).toBe(at.clipped);
+      expect(rounded(shifted(far.poly, -MX, -MY))).toEqual(rounded(at.poly));
+      // 切った後は、どの角も道路から決まった距離（5cm まで許す）だけ離れる
+      for (const [x, y] of at.poly)
+        expect(minDistToRoadSegments(x, y, [seg])).toBeGreaterThan(seg.clearanceHalf! - 0.051);
+
+      const a = setbackBuildingFromSidewalk(0, 0, 24, 14, [seg]);
+      const b = setbackBuildingFromSidewalk(MX, MY, 24, 14, [moved(seg)]);
+      expect(rounded([[b.x - MX, b.y - MY, b.w, b.d]])).toEqual(rounded([[a.x, a.y, a.w, a.d]]));
+    },
+  );
+
+  it('斜めの道路に沿った形も、場所を移しても同じになる', () => {
+    for (const seg of roads.slice(4)) {
+      const at = computeRoadAlignedPolygon(0, 0, 24, 14, [seg]) as Point[];
+      const far = computeRoadAlignedPolygon(MX, MY, 24, 14, [moved(seg)]) as Point[];
+      expect(at.length).toBeGreaterThan(4);
+      expect(rounded(shifted(far, -MX, -MY))).toEqual(rounded(at));
+    }
+    // 長い方の半分 + 18m（30m）より近い道路に沿わせる
+    const beyondShortSide = road([Math.SQRT2 * 28 + 30, -30], [Math.SQRT2 * 28 - 30, 30]);
+    expect(computeRoadAlignedPolygon(0, 0, 24, 14, [beyondShortSide])).toBeDefined();
+  });
+
+  it('後退は、道路に近い向きの幅だけを、必要な分だけ縮める', () => {
+    // 南東の斜めの道路。中心から道路までの向きは 45° で、X 方向を縮める
+    const seg = road([30, -10], [-10, 30], 8);
+    expect(setbackBuildingFromSidewalk(0, 0, 24, 14, [seg])).toEqual({
+      x: expect.closeTo(-5, 9),
+      y: 0,
+      w: expect.closeTo(14, 9),
+      d: 14,
+    });
+    // 1cm までの縮みは無視する
+    expect(setbackBuildingFromSidewalk(0, 0, 24, 14, [road([20, -40], [20, 40], 8.01)])).toMatchObject({ w: 24 });
+    expect(setbackBuildingFromSidewalk(0, 0, 24, 14, [road([20, -40], [20, 40], 8.02)]).w).toBeCloseTo(23.98, 9);
+  });
+
+  it('横長の建物では、長い方の半分の先まで道路を調べる', () => {
+    expect(setbackBuildingFromSidewalk(0, 0, 40, 8, [road([22, -40], [22, 40], 5)])).toMatchObject({ w: 37, x: -1.5 });
+    expect(setbackBuildingFromSidewalk(0, 0, 8, 40, [road([-40, 22], [40, 22], 5)])).toMatchObject({ d: 37, y: -1.5 });
   });
 });

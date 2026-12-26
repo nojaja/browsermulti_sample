@@ -22,6 +22,7 @@ import {
   SOLAR_TILT_RAD,
   WATER_TANK_STAND,
 } from './rooftopPlan';
+import { turnPoint, turnShadows, turnTriangles } from './rooftopRotation';
 import type { ExposedWall } from './structures/StationPieces';
 
 /**
@@ -47,6 +48,8 @@ export interface RoofTriangles {
 export interface RoofDetail {
   first: number;
   count: number;
+  /** 格子にそろえない建物の向き [rad]（模様の座標をこの向きにそろえる） */
+  angle?: number;
   kind: 1 | 2 | 3 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
 }
 
@@ -960,8 +963,11 @@ function emitRoofEdges(
 ): void {
   for (const p of plans) {
     if (out.positions.length / 9 + p.rings.reduce((n, r) => n + 2 * r.length, 0) > limit) continue;
+    const [first, firstShadow] = [out.positions.length, shadows.length];
     emitParapets(p, out);
     emitParapetShadows(p, shadows);
+    turnTriangles(p.turn, out, first);
+    turnShadows(p.turn, shadows, firstShadow);
   }
 }
 
@@ -995,13 +1001,22 @@ function emitItemsWithinBudget(
       dropped++;
       continue;
     }
+    turnTriangles(plan.turn, part, 0);
     append(out, part);
+    const firstShadow = shadows.length;
     emitItemShadow(it, plan, shadows, parapets ? PARAPET_THICKNESS : 0);
+    turnShadows(plan.turn, shadows, firstShadow);
     used += tris;
     keptKinds.add(it.kind);
     kept.add(it);
   }
   return { used, dropped, keptKinds, kept };
+}
+
+/** 屋上の配管の経路 */
+interface PipePath {
+  strips: PipeStrip[];
+  plan: RooftopPlan;
 }
 
 /**
@@ -1012,12 +1027,7 @@ function emitItemsWithinBudget(
  * @param paths 経路収集先
  * @returns 更新後の残り予算
  */
-function collectPlanPipePaths(
-  plan: RooftopPlan,
-  kept: Set<RooftopItem>,
-  remaining: number,
-  paths: Array<{ strips: PipeStrip[]; z: number }>,
-): number {
+function collectPlanPipePaths(plan: RooftopPlan, kept: Set<RooftopItem>, remaining: number, paths: PipePath[]): number {
   const available = plan.items.filter((it) => kept.has(it));
   const source = available.find((it) => it.kind === 'penthouse');
   if (!source) return remaining;
@@ -1028,7 +1038,7 @@ function collectPlanPipePaths(
     const cost = strips.length * 2;
     if (cost > budget) continue;
     budget -= cost;
-    paths.push({ strips, z: plan.z });
+    paths.push({ strips, plan });
   }
   return budget;
 }
@@ -1041,17 +1051,19 @@ function collectPlanPipePaths(
  * @param limit 影の枠を除いた上限
  */
 function emitRoofPipes(plans: readonly RooftopPlan[], kept: Set<RooftopItem>, out: RoofTriangles, limit: number): void {
-  const paths: { strips: PipeStrip[]; z: number }[] = [];
+  const paths: PipePath[] = [];
   let remaining = limit - out.positions.length / 9;
   for (const plan of plans) {
     remaining = collectPlanPipePaths(plan, kept, remaining, paths);
   }
   // 全経路の平面を先に確保し、余力のある場合だけ経路単位で側面と接地影を追加する。
-  for (const { strips, z } of paths) {
+  for (const { strips, plan } of paths) {
     const extra = strips.length * 10;
     const solid = remaining >= extra;
     if (solid) remaining -= extra;
-    emitPipeStrips(strips, z, out, solid);
+    const first = out.positions.length;
+    emitPipeStrips(strips, plan.z, out, solid);
+    turnTriangles(plan.turn, out, first);
   }
 }
 
@@ -1198,8 +1210,10 @@ function emitRoofWalkways(
   for (const plan of plans) {
     if (remaining < 2) return;
     const items = plan.items.filter((it) => kept.has(it));
+    const first = out.positions.length;
     remaining -= emitPenthouseWalkwayMat(plan, items, out, matColor);
     if (plan.rings[0]) remaining -= emitCornerDrains(plan.rings[0], plan.z, out, remaining, drainColor);
+    turnTriangles(plan.turn, out, first);
   }
 }
 
@@ -1216,6 +1230,7 @@ function emitJointsWithinBudget(plans: ReadonlyArray<RooftopPlan>, left: number,
     emitRoofJoints(p, joints);
     const tris = joints.positions.length / 9;
     if (tris > rest) break;
+    turnTriangles(p.turn, joints, 0);
     append(out, joints);
     rest -= tris;
   }
@@ -1233,7 +1248,10 @@ function helipadLightPositions(plan: RooftopPlan | null): Vec3[] {
     if (it.kind !== 'helipad') continue;
     const h = it.z + AVIATION_LIGHT_LIFT;
     for (const sy of [-1, 1]) {
-      for (const sx of [-1, 1]) out.push([it.x + (sx * it.w) / 2, h, it.y + (sy * it.d) / 2]);
+      for (const sx of [-1, 1]) {
+        const [x, y] = turnPoint(plan.turn, [it.x + (sx * it.w) / 2, it.y + (sy * it.d) / 2]);
+        out.push([x, h, y]);
+      }
     }
   }
   return out;

@@ -62,6 +62,15 @@ export interface GroundRoadRef {
   sidewalkWidth: number;
 }
 
+/** 橋脚を立てる位置 */
+export interface PillarSite {
+  point: Vec2;
+  /** 床版の向き（単位ベクトル） */
+  tangent: Vec2;
+  /** 地面からの床版の高さ [m] */
+  height: number;
+}
+
 type Vec3 = [number, number, number];
 
 /**
@@ -512,6 +521,7 @@ function projectPointToPolyline(p: Vec2, pts: Vec2[]): { dist: number; closest: 
  * @param outVerts 出力先頂点配列
  * @param outPillars 出力先橋脚物理配列
  * @param minClearanceMeters 橋脚を設置する最小路面-地上高低差 [m]（既定 2.0、ramp時は 5.0）
+ * @param planLegs 下段の床版をまたぐ脚の位置（undefined なら通常の橋脚、null なら橋脚を置かない）
  */
 export function emitViaductPillars(
   pts: Vec2[],
@@ -521,6 +531,7 @@ export function emitViaductPillars(
   outVerts: number[],
   outPillars: ViaductPillarBox[],
   minClearanceMeters = 2.0,
+  planLegs?: (site: PillarSite) => [Vec2, Vec2] | null | undefined,
 ): void {
   const cum: number[] = [0];
   for (let i = 1; i < pts.length; i++) {
@@ -541,9 +552,13 @@ export function emitViaductPillars(
     const deckZ0 = zAt(pts[start], start);
     const deckZ = deckZ0 + (zAt(pts[end], end) - deckZ0) * t;
     const gz = groundAt(p);
-    if (deckZ - gz >= reqHeight) {
-      placeSinglePillar(p, gz, deckZ - VIADUCT_DECK_THICKNESS, groundRoads, outVerts, outPillars);
-    }
+    if (deckZ - gz < reqHeight) continue;
+    const pillarTop = deckZ - VIADUCT_DECK_THICKNESS;
+    const length = cum[end] - cum[start];
+    const tangent: Vec2 = [(pts[end][0] - pts[start][0]) / length, (pts[end][1] - pts[start][1]) / length];
+    const legs = planLegs?.({ point: p, tangent, height: deckZ - gz });
+    if (legs) emitPortalPillar(legs, [groundAt(legs[0]), groundAt(legs[1])], pillarTop, outVerts, outPillars);
+    else if (legs === undefined) placeSinglePillar(p, gz, pillarTop, groundRoads, outVerts, outPillars);
   }
 }
 
@@ -597,9 +612,28 @@ function placeSinglePillar(
   const spanHalf = hitRoad.halfWidth + hitRoad.sidewalkWidth + 1.5;
   const leftLeg: Vec2 = [hitProj.closest[0] + nx * spanHalf, hitProj.closest[1] + ny * spanHalf];
   const rightLeg: Vec2 = [hitProj.closest[0] - nx * spanHalf, hitProj.closest[1] - ny * spanHalf];
-  const beamBottom = Math.max(gz + 4.5, pillarTop - 1.2);
-  pushAxisBox(outVerts, leftLeg[0], leftLeg[1], 1.2, 1.2, gz, pillarTop);
-  pushAxisBox(outVerts, rightLeg[0], rightLeg[1], 1.2, 1.2, gz, pillarTop);
+  emitPortalPillar([leftLeg, rightLeg], [gz, gz], pillarTop, outVerts, outPillars);
+}
+
+/**
+ * 左右の脚を梁で結んだラーメン橋脚を配置する
+ * @param legs 脚の中心
+ * @param zBottoms 脚ごとの足元の標高
+ * @param pillarTop 橋脚天端標高
+ * @param outVerts 出力先頂点配列
+ * @param outPillars 出力先橋脚物理配列
+ */
+function emitPortalPillar(
+  legs: [Vec2, Vec2],
+  zBottoms: [number, number],
+  pillarTop: number,
+  outVerts: number[],
+  outPillars: ViaductPillarBox[],
+): void {
+  const [leftLeg, rightLeg] = legs;
+  const beamBottom = Math.max(Math.max(...zBottoms) + 4.5, pillarTop - 1.2);
+  pushAxisBox(outVerts, leftLeg[0], leftLeg[1], 1.2, 1.2, zBottoms[0], pillarTop);
+  pushAxisBox(outVerts, rightLeg[0], rightLeg[1], 1.2, 1.2, zBottoms[1], pillarTop);
   pushOrientedWall(outVerts, leftLeg, rightLeg, PORTAL_BEAM_HALF_THICK, beamBottom, pillarTop);
   outPillars.push(
     {
@@ -607,11 +641,11 @@ function placeSinglePillar(
       y: leftLeg[1],
       w: 1.2,
       d: 1.2,
-      zBottom: gz,
+      zBottom: zBottoms[0],
       zTop: pillarTop,
       kind: 'portal',
       beam: { toX: rightLeg[0], toY: rightLeg[1], zBottom: beamBottom, halfThick: PORTAL_BEAM_HALF_THICK },
     },
-    { x: rightLeg[0], y: rightLeg[1], w: 1.2, d: 1.2, zBottom: gz, zTop: pillarTop, kind: 'portal' },
+    { x: rightLeg[0], y: rightLeg[1], w: 1.2, d: 1.2, zBottom: zBottoms[1], zTop: pillarTop, kind: 'portal' },
   );
 }

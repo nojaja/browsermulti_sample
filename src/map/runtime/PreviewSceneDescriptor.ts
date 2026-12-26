@@ -16,6 +16,8 @@ import {
   collectRetainingWalls,
   generateProceduralEnvironment,
 } from '../../domain/placement/proceduralStructures';
+import type { DeckFittings } from '../../domain/road/deckFittings';
+import type { ExpresswaySign } from '../../domain/road/expressway';
 import type { ViaductDeckOutline, ViaductPillarBox } from '../../domain/road/viaductStructure';
 import type { MapProject, RetainingWallDescriptor } from '../../domain/schema/mapSchema';
 
@@ -41,6 +43,10 @@ export interface PreviewSceneDescriptor {
   viaductDecks: ViaductDeckOutline[];
   /** 高架の橋脚（橋脚の影。visual_update_daytime_tokyo_spec §7.5） */
   viaductPillars: ViaductPillarBox[];
+  /** 高速道路の標識（無ければ省略。road_geometry_and_junction §9.7） */
+  expresswaySigns?: ExpresswaySign[];
+  /** 高架道路の防音壁と照明柱（無ければ省略。同 §9.8） */
+  deckFittings?: DeckFittings;
   crosswalkDecals: Array<{ kind: string; x: number; y: number; z: number; angle: number; width?: number }>;
   pickupMarkers: Array<{ id: string; kind: string; x: number; y: number; z: number }>;
   proceduralEnv: ProceduralEnvironmentResult;
@@ -216,6 +222,8 @@ function collectSceneDescriptor(
     viaductStructureVertices: road.viaductStructureVertices,
     viaductDecks: road.viaductDecks,
     viaductPillars: road.viaductPillars,
+    expresswaySigns: road.expresswaySigns,
+    deckFittings: road.deckFittings,
     crosswalkDecals: road.layer3DecalPlacements,
     pickupMarkers,
     proceduralEnv,

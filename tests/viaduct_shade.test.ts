@@ -118,6 +118,52 @@ describe('首都高の高架下（visual_update_daytime_tokyo_spec §7.5）', ()
     expect(isShadedByDeck(field, x, y, z)).toBe(expected);
   });
 
+  it('坂の床版は、区間の中でいちばん低い路面の高さで判定する', () => {
+    const deck: ViaductDeckOutline = {
+      left: [
+        [0, 105, 10],
+        [20, 105, 20],
+      ],
+      right: [
+        [0, 95, 12],
+        [20, 95, 22],
+      ],
+    };
+    const field = createUnderDeckField([deck]);
+    expect(field.deckAbove(10, 100, 0)).toBe(10);
+    expect(field.isUnderDeckAt(10, 100, 8.4)).toBe(true);
+    // 路面からちょうど 1.5m 下は、まだ高架下とみなさない
+    expect(field.isUnderDeckAt(10, 100, 10 - UNDER_DECK_CLEARANCE)).toBe(false);
+  });
+
+  it('床版の厚みの中にいる点の真上に、その床版は無い。重なる順番は結果に影響しない', () => {
+    const field = createUnderDeckField([straightDeck([0, 40], 20), straightDeck([0, 40], 10)]);
+    expect(field.deckAbove(20, 100, 0)).toBe(10);
+    expect(field.deckAbove(20, 100, 9.2)).toBe(10);
+    expect(field.deckAbove(20, 100, 9.5)).toBe(20);
+  });
+
+  it('床版の端では、太陽のある東側の端だけに日が差す', () => {
+    const field = createUnderDeckField([straightDeck([0, 40], 10)]);
+    expect(isShadedByDeck(field, 39.5, 100, 0)).toBe(false);
+    expect(isShadedByDeck(field, 0.5, 100, 0)).toBe(true);
+  });
+
+  it('太陽側に床版があるかは、真上の床版の高さで見る（隣の低い床版は数えない）', () => {
+    const low: ViaductDeckOutline = {
+      left: [
+        [0, 125, 10],
+        [40, 125, 10],
+      ],
+      right: [
+        [0, 105.1, 10],
+        [40, 105.1, 10],
+      ],
+    };
+    const field = createUnderDeckField([straightDeck([0, 40], 20), low]);
+    expect(isShadedByDeck(field, 10, 104, 0)).toBe(false);
+  });
+
   it('高架の構造物の頂点の明るさ: 床版の陰は建物の影の中と同じ暗さ、それ以外は 1', () => {
     const field = createUnderDeckField([straightDeck([0, 40], 10)]);
     const colors = computeDeckShadeColors(new Float32Array([20, 0, 100, 20, 0, 104, 20, 11, 100]), field);
@@ -151,6 +197,23 @@ describe('首都高の高架下（visual_update_daytime_tokyo_spec §7.5）', ()
       [20, 99.3],
       [0, 99.3],
     ]);
+  });
+
+  it('斜めに渡した梁の影は、脚どうしを結ぶ向きに直交して厚みを持つ', () => {
+    const leg = { x: 10, y: 100, w: 1, d: 1, zBottom: 0, zTop: 10, kind: 'portal' as const };
+    // 脚から脚への向きは (0.6, 0.8)、左右の法線は (-0.8, 0.6)
+    const [beam] = viaductPillarShadowCasters([{ ...leg, beam: { toX: 16, toY: 108, zBottom: 9, halfThick: 2 } }]);
+    const expected = [
+      [8.4, 101.2],
+      [14.4, 109.2],
+      [17.6, 106.8],
+      [11.6, 98.8],
+    ];
+    expect(beam.polygon).toHaveLength(4);
+    beam.polygon.forEach(([x, y], i) => {
+      expect(x).toBeCloseTo(expected[i][0], 9);
+      expect(y).toBeCloseTo(expected[i][1], 9);
+    });
   });
 
   it('宙に浮いた物体の影は下端の高さの分だけ離れて落ちる（足元には影が無い）', () => {

@@ -5,6 +5,7 @@ import { sampleSidewalkFrontage } from '../domain/placement/sidewalkFrontage';
 import { planStreetDressing } from '../domain/placement/streetDressing';
 import { type StreetLightPlacement, planStreetLights } from '../domain/placement/streetLights';
 import { type StreetTreePlacement, planStreetTrees } from '../domain/placement/streetTrees';
+import { planSubwayEntrances } from '../domain/placement/subwayEntrances';
 import { type BusStopPlacement, planBusStops } from '../domain/road/busStops';
 import { getProjectRoadSurfaces } from '../domain/road/walkSurface';
 import { type MapProject, projectPlayableBounds } from '../domain/schema/mapSchema';
@@ -24,7 +25,13 @@ import {
   pushByChunk,
 } from './scene/ChunkMeshes';
 import { addSceneRoads } from './scene/RoadLayers';
-import { addSceneLights, addTrafficSignals } from './scene/SceneLights';
+import {
+  addDeckFittings,
+  addExpresswaySigns,
+  addSceneLights,
+  addSubwayEntrances,
+  addTrafficSignals,
+} from './scene/SceneLights';
 import { createShadowGroundFn, sceneShadows } from './scene/SceneShadows';
 import type {
   PopulateV3SceneOptions,
@@ -240,6 +247,9 @@ export async function populateV3SceneGroup(
   await pause();
   const groundAt = createShadowGroundFn(project);
   addSceneRoads(worldGroup, desc, chunkEntries, groundAt, options);
+  addExpresswaySigns(worldGroup, desc.expresswaySigns ?? [], chunkEntries, options);
+  const deckLights = addDeckFittings(worldGroup, desc.deckFittings, chunkEntries, options);
+  addSubwayEntrances(worldGroup, planSubwayEntrances(project, groundAt), groundAt, chunkEntries, options);
   await pause();
   const streetLights = sceneStreetLights(project, options, groundAt);
   const busStops = sceneBusStops(project, options, groundAt);
@@ -273,7 +283,7 @@ export async function populateV3SceneGroup(
     desc.proceduralEnv.buildings,
     groundAt,
     options,
-    streetLights,
+    [...streetLights, ...deckLights],
     chunkEntries,
     previewStreetDressing,
   );

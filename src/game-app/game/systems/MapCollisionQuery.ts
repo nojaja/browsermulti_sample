@@ -1,4 +1,5 @@
 import type { WalkSurfaceIndex } from '../../../domain/road/walkSurface';
+import type { RetainingWallDescriptor } from '../../../domain/schema/mapSchema';
 import type { TerrainSurface } from '../../../domain/terrain/terrainSurface';
 import { pointInPolygon } from '../../../map/MapCompiler';
 import {
@@ -12,6 +13,7 @@ import {
 import type { PlayerActor } from '../CharacterActor';
 import { PLAYER_VISIBILITY_RADIUS } from '../constants';
 import { BuildingBucketGrid, toBucketCoord } from './BuildingBucketGrid';
+import { PillarBoxGrid } from './PillarBoxGrid';
 
 /** MapCollisionQuery の生成オプション */
 export interface MapCollisionQueryOptions {
@@ -85,16 +87,35 @@ function circleIntersectsConvexPolygon(
   if (pointInPolygon(cx, cy, poly)) return true;
   const rSq = radius * radius;
   for (let i = 0; i < poly.length; i++) {
-    const [ax, ay] = poly[i];
-    const [bx, by] = poly[(i + 1) % poly.length];
-    const dx = bx - ax;
-    const dy = by - ay;
+    // 分割代入は頂点ごとに反復子を作るため、添字で読む
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const ax = a[0];
+    const ay = a[1];
+    const dx = b[0] - ax;
+    const dy = b[1] - ay;
     const lenSq = dx * dx + dy * dy;
     const t = lenSq > 1e-9 ? Math.max(0, Math.min(1, ((cx - ax) * dx + (cy - ay) * dy) / lenSq)) : 0;
     const distSq = (cx - (ax + dx * t)) ** 2 + (cy - (ay + dy * t)) ** 2;
     if (distSq < rSq) return true;
   }
   return false;
+}
+
+/** 擁壁の当たり判定の厚さの半分 [m] */
+const WALL_HALF_THICKNESS = 0.15;
+
+/**
+ * 擁壁が、車両の高さで進路をふさぐか
+ * @param w 擁壁
+ * @param t 擁壁に沿った位置（0〜1）
+ * @param actorZ 車両の高さ [m]
+ * @returns ふさぐなら true
+ */
+function isWallAtHeight(w: RetainingWallDescriptor, t: number, actorZ: number): boolean {
+  const zb = w.zBottom + ((w.zBottom1 ?? w.zBottom) - w.zBottom) * t;
+  const zt = w.zTop + ((w.zTop1 ?? w.zTop) - w.zTop) * t;
+  return actorZ >= zb - 0.5 && zt > actorZ + 0.65;
 }
 
 /**
@@ -112,6 +133,12 @@ export class MapCollisionQuery {
   private tileClearCache: Uint8Array | null = null;
   private readonly boxSeenBuf = new Set<BuildingCollisionBox>();
   private readonly boxResultBuf: BuildingCollisionBox[] = [];
+  /** 高架橋脚の区画ごとの一覧（最初に使うときに作る） */
+  private pillarGrid: PillarBoxGrid | null = null;
+  /** 擁壁ごとの当たり判定の矩形（車両が近づいた擁壁の分だけ作る） */
+  private readonly wallBoxes = new Map<RetainingWallDescriptor, BuildingCollisionBox>();
+  /** 近くの擁壁を受け取る再利用バッファ */
+  private readonly nearWallBuf: RetainingWallDescriptor[] = [];
   /** buildingListsInRect の再利用バッファ */
   private readonly bucketListBuf: BuildingCollisionBox[][] = [];
   private cachedBoxesRef: BuildingCollisionBox[] | undefined = undefined;
@@ -436,20 +463,8 @@ export class MapCollisionQuery {
   }
 
   /**
-   * 連続矩形の建物当たり判定と交差するか調べる（ボックス中心が BUILDING である箇所のみ有効）
-   * @param minX AABB 最小 X
-   * @param maxX AABB 最大 X
-   * @param minY AABB 最小 Y
-   * @param maxY AABB 最大 Y
-   * @returns 建物矩形と重なる場合 true
-   */
-  /**
    * 単一建物矩形が指定円・高度で壁衝突を起こすか判定する
    * @param box 建物矩形
-   * @param minX AABB 最小 X
-   * @param maxX AABB 最大 X
-   * @param minY AABB 最小 Y
-   * @param maxY AABB 最大 Y
    * @param cx 中心 X
    * @param cy 中心 Y
    * @param radius 半径
@@ -458,17 +473,14 @@ export class MapCollisionQuery {
    */
   private isBuildingBoxBlocking(
     box: BuildingCollisionBox,
-    minX: number,
-    maxX: number,
-    minY: number,
-    maxY: number,
     cx: number,
     cy: number,
     radius: number,
     currentZ?: number,
   ): boolean {
+    if (cx + radius <= box.minX || cx - radius >= box.maxX) return false;
+    if (cy + radius <= box.minY || cy - radius >= box.maxY) return false;
     if (currentZ !== undefined && box.topZ !== undefined && currentZ >= box.topZ - 0.15) return false;
-    if (maxX <= box.minX || minX >= box.maxX || maxY <= box.minY || minY >= box.maxY) return false;
     if (box.polygon && box.polygon.length >= 3 && !circleIntersectsConvexPolygon(cx, cy, radius, box.polygon)) {
       return false;
     }
@@ -476,31 +488,23 @@ export class MapCollisionQuery {
   }
 
   /**
-   * 単一バケット内の建物矩形が指定 AABB と交差するか判定する
+   * 単一バケット内の建物矩形が指定円の外接範囲と交差するか判定する
    * @param list バケット内建物矩形配列
-   * @param minX AABB 最小 X
-   * @param maxX AABB 最大 X
-   * @param minY AABB 最小 Y
-   * @param maxY AABB 最大 Y
+   * @param cx 中心 X
+   * @param cy 中心 Y
+   * @param radius 半径
    * @param currentZ 現在 Z 高度（屋上上空通過判定用）
    * @returns 建物矩形と重なる場合 true
    */
   private bucketHitsBuildingBox(
-    list: BuildingCollisionBox[] | undefined,
-    minX: number,
-    maxX: number,
-    minY: number,
-    maxY: number,
+    list: BuildingCollisionBox[],
+    cx: number,
+    cy: number,
+    radius: number,
     currentZ?: number,
   ): boolean {
-    if (!list) return false;
-    const cx = (minX + maxX) * 0.5;
-    const cy = (minY + maxY) * 0.5;
-    const radius = (maxX - minX) * 0.5;
     for (const box of list) {
-      if (this.isBuildingBoxBlocking(box, minX, maxX, minY, maxY, cx, cy, radius, currentZ)) {
-        return true;
-      }
+      if (this.isBuildingBoxBlocking(box, cx, cy, radius, currentZ)) return true;
     }
     return false;
   }
@@ -525,17 +529,26 @@ export class MapCollisionQuery {
   }
 
   /**
-   * 連続矩形の建物当たり判定と交差するか調べる（ボックス中心が BUILDING である箇所のみ有効）
-   * @param minX AABB 最小 X
-   * @param maxX AABB 最大 X
-   * @param minY AABB 最小 Y
-   * @param maxY AABB 最大 Y
+   * 連続矩形の建物当たり判定と交差するか調べる（ボックス中心が BUILDING である箇所のみ有効）。
+   * 1 ティックに千回以上呼ばれるため、小数の範囲を別の関数へ渡さず（渡すたびに値の入れ物が作られる）、バケットの整数座標で回す。
+   * @param cx 中心 X
+   * @param cy 中心 Y
+   * @param radius 半径
    * @param currentZ 現在 Z 高度（屋上上空通過判定用）
    * @returns 建物矩形と重なる場合 true
    */
-  private hitsBuildingBox(minX: number, maxX: number, minY: number, maxY: number, currentZ?: number): boolean {
-    for (const list of this.buildingListsInRect(minX, maxX, minY, maxY)) {
-      if (this.bucketHitsBuildingBox(list, minX, maxX, minY, maxY, currentZ)) return true;
+  private hitsBuildingBox(cx: number, cy: number, radius: number, currentZ?: number): boolean {
+    this.syncBuildingBuckets();
+    const grid = this.buildingBuckets;
+    if (!grid) return false;
+    const bx0 = grid.clampBx(toBucketCoord(cx - radius));
+    const bx1 = grid.clampBx(toBucketCoord(cx + radius));
+    const by1 = grid.clampBy(toBucketCoord(cy + radius));
+    for (let by = grid.clampBy(toBucketCoord(cy - radius)); by <= by1; by++) {
+      for (let bx = bx0; bx <= bx1; bx++) {
+        const list = grid.get(bx, by);
+        if (list && this.bucketHitsBuildingBox(list, cx, cy, radius, currentZ)) return true;
+      }
     }
     return false;
   }
@@ -588,15 +601,50 @@ export class MapCollisionQuery {
   ): void {
     const pillars = this.options.walkSurface?.viaductPillars;
     if (!pillars) return;
-    for (const p of pillars) {
-      if (actorZ < p.zBottom - 0.5 || actorZ >= p.zTop) continue;
-      const pMinX = p.x - p.w * 0.5;
-      const pMaxX = p.x + p.w * 0.5;
-      const pMinY = p.y - p.d * 0.5;
-      const pMaxY = p.y + p.d * 0.5;
-      if (maxX <= pMinX || minX >= pMaxX || maxY <= pMinY || minY >= pMaxY) continue;
-      result.push({ minX: pMinX, maxX: pMaxX, minY: pMinY, maxY: pMaxY });
+    this.pillarGrid ??= new PillarBoxGrid(pillars);
+    for (const { box, zBottom, zTop } of this.pillarGrid.near(minX, maxX, minY, maxY)) {
+      if (maxX <= box.minX || minX >= box.maxX || maxY <= box.minY || minY >= box.maxY) continue;
+      if (actorZ >= zBottom - 0.5 && actorZ < zTop) result.push(box);
     }
+  }
+
+  /**
+   * 擁壁 1 枚を、壁の向きに沿った薄い矩形にする（擁壁は動かないため、作った矩形を使い回す）
+   * @param w 擁壁（長さが 0 でないもの）
+   * @returns 当たり判定の矩形
+   */
+  private retainingWallBox(w: RetainingWallDescriptor): BuildingCollisionBox {
+    const cached = this.wallBoxes.get(w);
+    if (cached) return cached;
+    const dx = w.x1 - w.x0;
+    const dy = w.y1 - w.y0;
+    const len = Math.sqrt(dx * dx + dy * dy);
+    const nx = (-dy / len) * WALL_HALF_THICKNESS;
+    const ny = (dx / len) * WALL_HALF_THICKNESS;
+    const box: BuildingCollisionBox = {
+      minX: Math.min(w.x0, w.x1) - WALL_HALF_THICKNESS,
+      maxX: Math.max(w.x0, w.x1) + WALL_HALF_THICKNESS,
+      minY: Math.min(w.y0, w.y1) - WALL_HALF_THICKNESS,
+      maxY: Math.max(w.y0, w.y1) + WALL_HALF_THICKNESS,
+      polygon: [
+        [w.x0 - nx, w.y0 - ny],
+        [w.x1 - nx, w.y1 - ny],
+        [w.x1 + nx, w.y1 + ny],
+        [w.x0 + nx, w.y0 + ny],
+      ],
+    };
+    this.wallBoxes.set(w, box);
+    return box;
+  }
+
+  /**
+   * 擁壁の当たり判定の矩形を、まだ無ければ結果配列へ足す（空間の区切りをまたぐ擁壁は複数回渡される）
+   * @param w 擁壁
+   * @param result 出力配列
+   */
+  private addRetainingWallBox(w: RetainingWallDescriptor, result: BuildingCollisionBox[]): void {
+    const box = this.retainingWallBox(w);
+    if (!result.includes(box)) result.push(box);
   }
 
   /**
@@ -616,40 +664,23 @@ export class MapCollisionQuery {
     actorZ: number,
     result: BuildingCollisionBox[],
   ): void {
-    const walls = this.options.walkSurface?.getRetainingWallsNear?.(minX, maxX, minY, maxY);
-    if (!walls) return;
-    const halfThick = 0.15;
+    const walls = this.nearWallBuf;
+    const count = this.options.walkSurface?.writeRetainingWallsNear?.(minX, maxX, minY, maxY, walls) ?? 0;
     const cx = (minX + maxX) * 0.5;
     const cy = (minY + maxY) * 0.5;
-    for (const w of walls) {
+    for (let i = 0; i < count; i++) {
+      const w = walls[i];
+      // 大半の擁壁は離れているので、外接範囲から調べる
+      if (maxX <= Math.min(w.x0, w.x1) - WALL_HALF_THICKNESS || minX >= Math.max(w.x0, w.x1) + WALL_HALF_THICKNESS)
+        continue;
+      if (maxY <= Math.min(w.y0, w.y1) - WALL_HALF_THICKNESS || minY >= Math.max(w.y0, w.y1) + WALL_HALF_THICKNESS)
+        continue;
       const dx = w.x1 - w.x0;
       const dy = w.y1 - w.y0;
       const lenSq = dx * dx + dy * dy;
       if (lenSq < 1e-6) continue;
       const t = Math.max(0, Math.min(1, ((cx - w.x0) * dx + (cy - w.y0) * dy) / lenSq));
-      const zb = w.zBottom + ((w.zBottom1 ?? w.zBottom) - w.zBottom) * t;
-      const zt = w.zTop + ((w.zTop1 ?? w.zTop) - w.zTop) * t;
-      if (actorZ < zb - 0.5 || zt <= actorZ + 0.65) continue;
-      const wMinX = Math.min(w.x0, w.x1) - halfThick;
-      const wMaxX = Math.max(w.x0, w.x1) + halfThick;
-      const wMinY = Math.min(w.y0, w.y1) - halfThick;
-      const wMaxY = Math.max(w.y0, w.y1) + halfThick;
-      if (maxX <= wMinX || minX >= wMaxX || maxY <= wMinY || minY >= wMaxY) continue;
-      const len = Math.sqrt(lenSq);
-      const nx = (-dy / len) * halfThick;
-      const ny = (dx / len) * halfThick;
-      result.push({
-        minX: wMinX,
-        maxX: wMaxX,
-        minY: wMinY,
-        maxY: wMaxY,
-        polygon: [
-          [w.x0 - nx, w.y0 - ny],
-          [w.x1 - nx, w.y1 - ny],
-          [w.x1 + nx, w.y1 + ny],
-          [w.x0 + nx, w.y0 + ny],
-        ],
-      });
+      if (isWallAtHeight(w, t, actorZ)) this.addRetainingWallBox(w, result);
     }
   }
 
@@ -1058,7 +1089,7 @@ export class MapCollisionQuery {
         return true;
       }
     }
-    return this.hitsBuildingBox(wx - radius, wx + radius, wy - radius, wy + radius, currentZ);
+    return this.hitsBuildingBox(wx, wy, radius, currentZ);
   }
 
   /**

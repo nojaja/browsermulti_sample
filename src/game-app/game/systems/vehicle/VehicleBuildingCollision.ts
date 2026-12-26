@@ -19,7 +19,7 @@ function clampAxisWithVelocity(pos: number, vel: number, min: number, max: numbe
 /**
  * [lo, hi) の範囲で ref.x が minX 以上となる先頭インデックスを二分探索する（再帰の深さは log2(件数) 程度）。
  * ループではなく再帰にしているのは、範囲の縮め方を誤ったときに無限ループで止まらず、
- * 呼び出しの深さの上限で即座に失敗させるため（LaneDriving の findVehicleLowerBoundX と同じ方針）。
+ * 呼び出しの深さの上限で即座に失敗させるため（domain/math/sortedSearch の findLowerBoundX と同じ方針）。
  * @param sortedActors X座標昇順のアクター配列
  * @param minX 探索下限X座標
  * @param lo 探索範囲の先頭（含む）

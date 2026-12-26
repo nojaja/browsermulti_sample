@@ -200,6 +200,14 @@ describe('選択中の項目の編集', () => {
     ['高さの決め方', LAMP, '#detail-obj-height-mode', 'manual', 'updateSelectedObject', { heightMode: 'manual' }],
     ['手動の高さ', { ...LAMP, heightMode: 'manual' }, '#detail-obj-z', '2.5', 'updateSelectedObject', { z: 2.5 }],
     [
+      '出入口の駅名',
+      { ...LAMP, objectKind: 'subway_entrance', stationName: '試験' },
+      '#detail-obj-station-name',
+      '別の駅',
+      'updateSelectedObject',
+      { stationName: '別の駅' },
+    ],
+    [
       '武器',
       { ...LAMP, objectKind: 'pickup_weapon' },
       '#detail-obj-weapon',

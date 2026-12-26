@@ -10,7 +10,7 @@ import {
 } from '../../schema/mapSchema';
 import type { TerrainSurface } from '../../terrain/terrainSurface';
 import { pushParkTreeInBlock } from '../parkTrees';
-import { blockCenter, isWorldPointBlockedByGraph } from '../placement';
+import { blockCenter, isClearOfRoads } from '../placement';
 import type { ChunkGridContext, EnvOutputAccumulator, SurfaceKind } from './StructureTypes';
 import {
   TILE_SURFACE_OFFSET,
@@ -95,7 +95,7 @@ export function placeParkBlock(
        * @param y Y
        * @returns 置いてよければ true
        */
-      isClear: (x, y) => isTreeTrunkClear(project, nodeMap, x, y),
+      isClear: (x, y) => isClearOfRoads(project, nodeMap, x, y, PARK_TREE_ROAD_MARGIN),
       /**
        * 木は公園の地面パッド（地形 + TILE_SURFACE_OFFSET）の上に立てる（影がパッドに埋もれないように）
        * @param x X
@@ -106,19 +106,6 @@ export function placeParkBlock(
     },
     out.parkTrees,
   );
-}
-
-/**
- * 木の幹を置いてよい点か（道路・歩道から草より広く離す）
- * @param project マッププロジェクト
- * @param nodeMap ノード辞書
- * @param x X
- * @param y Y
- * @returns 置いてよければ true
- */
-function isTreeTrunkClear(project: MapProject, nodeMap: Map<string, MapNode>, x: number, y: number): boolean {
-  const hit = isWorldPointBlockedByGraph(project, nodeMap, x, y);
-  return !hit.blocked && hit.minRoadDist >= hit.minClearance + PARK_TREE_ROAD_MARGIN;
 }
 
 /**
@@ -194,6 +181,31 @@ export function placeWaterBlock(
     WATER_SURFACE_OFFSET,
     0x0284c7,
   );
+}
+
+/**
+ * ブロックを使用済みの広場にして、舗装を敷く
+ * @param project マッププロジェクト
+ * @param surface 地形表面
+ * @param ctx チャンクグリッド文脈
+ * @param cx チャンク X
+ * @param cy チャンク Y
+ * @param cells ブロック（チャンク内の座標）
+ * @param out 出力先アキュムレータ
+ */
+export function placePlazaCells(
+  project: MapProject,
+  surface: TerrainSurface | undefined,
+  ctx: ChunkGridContext,
+  cx: number,
+  cy: number,
+  cells: ReadonlyArray<readonly [number, number]>,
+  out: EnvOutputAccumulator,
+): void {
+  for (const [bx, by] of cells) {
+    markSpanOccupied(ctx, bx, by, [1, 1], 'plaza');
+    placePlazaSpan(project, surface, cx, cy, bx, by, [1, 1], out);
+  }
 }
 
 /**

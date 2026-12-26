@@ -19,6 +19,7 @@ import {
   MECH_YARD_FENCE_HEIGHT,
   PENTHOUSE_HEIGHT,
   PENTHOUSE_LIGHT_HEX,
+  pickRoofSurface,
   planRooftop,
   ROOF_EDGE_MARGIN,
   ROOF_SURFACE_COLORS,
@@ -280,12 +281,11 @@ describe('planRooftop（屋上設備の配置）', () => {
   });
 
   it('広告塔は渋谷・秋葉原・新宿の 4 階以上の商業ビルだけ、表通り側の縁から 1m 内側で表通りを向く', () => {
-    const commercial = { floors: 6, kind: 'commercial_building' as const, facingRad: Math.PI / 2 };
+    const commercial = { floors: 6, kind: 'commercial_building' as const, facingRad: 0 };
     const boards = many(60, commercial, 'shibuya_neon').flatMap((p) => itemsOf(p, 'billboard').map((t) => ({ t, p })));
     expect(boards.length).toBeGreaterThan(8);
     expect(boards.length).toBeLessThan(40);
     for (const { t, p } of boards) {
-      expect(t.facing).toEqual(facingVector(Math.PI / 2));
       expect(t.facing).toEqual([1, 0]);
       // 板の表（+X 側）が屋上の +X 端から 1m 内側
       const maxX = Math.max(...p.rings[t.ring].map((q) => q[0]));
@@ -528,11 +528,81 @@ describe('planRooftop の配置の値', () => {
   it('正面の向きは近い方の軸に丸め、ちょうど斜めなら X 軸にする', () => {
     const facing = [0.7, 0.9, -0.7, -0.9, Math.PI - 0.7].map((rad) => facingVector(rad).map((v) => v + 0));
     expect(facing).toEqual([
-      [0, 1],
       [1, 0],
       [0, 1],
-      [-1, 0],
+      [1, 0],
       [0, -1],
+      [-1, 0],
     ]);
+  });
+});
+
+describe('屋上の配置の境目', () => {
+  it('防水面は 40%・30%・8%・22% の重みで選ぶ', () => {
+    expect([0, 0.39, 0.41, 0.69, 0.71, 0.77, 0.79, 0.99, 1].map(pickRoofSurface)).toEqual([
+      'concrete',
+      'concrete',
+      'urethane_gray',
+      'urethane_gray',
+      'urethane_green',
+      'urethane_green',
+      'sheet',
+      'sheet',
+      'sheet',
+    ]);
+  });
+
+  it('広告塔の幅は、表通りに沿った屋上の長さから決まる（両側に 1.6m ずつ残し、12m まで）', () => {
+    for (const [facingRad, w, d] of [
+      [Math.PI / 2, 14, 9],
+      [0, 14, 11],
+      [Math.PI / 2, 40, 12],
+    ]) {
+      const over = { kind: 'commercial_building' as const, floors: 4, facingRad, w, d };
+      const boards = many(40, over, 'shibuya').flatMap((p) => itemsOf(p, 'billboard').map((t) => ({ t, p })));
+      expect(boards.length).toBeGreaterThan(5);
+      for (const { t, p } of boards) {
+        const axis = facingRad === 0 ? 1 : 0;
+        const along = p.rings[t.ring].map((q) => q[axis]);
+        const length = Math.max(...along) - Math.min(...along);
+        expect(axis === 0 ? t.w : t.d).toBeCloseTo(Math.min(12, length - 3.2), 6);
+      }
+    }
+  });
+
+  it('4 階ちょうどの建物にも塔屋と高置水槽を置く', () => {
+    const plans = many(30, { floors: 4 });
+    expect(plans.every((p) => itemsOf(p, 'penthouse').length === 1)).toBe(true);
+    expect(plans.some((p) => itemsOf(p, 'water_tank').length === 1)).toBe(true);
+  });
+
+  it('延床 5,000m² までの冷却塔は 1 基', () => {
+    const plans = many(10, { floors: 10, w: 20, d: 20 });
+    expect(plans.map((p) => itemsOf(p, 'cooling_tower').length)).toEqual(plans.map(() => 1));
+  });
+
+  it('緊急救助用スペースの高さは、建物の足元の地面から測る', () => {
+    const over = { floors: 10, w: 36, d: 30 };
+    expect(many(20, over).flatMap((p) => itemsOf(p, 'helipad')).length).toBeGreaterThan(0);
+    expect(many(20, { ...over, baseZ: 5 }).flatMap((p) => itemsOf(p, 'helipad'))).toHaveLength(0);
+  });
+
+  it('駅の塔屋に換気口を並べるのは、幅 9m・奥行き 5m 以上で、上に何も載っていないときだけ', () => {
+    const plans = many(80, { kind: 'station_complex', floors: 5, w: 42, d: 28 });
+    const seen = new Set<boolean>();
+    for (const plan of plans) {
+      const [penthouse] = itemsOf(plan, 'penthouse');
+      const free = !plan.items.some((i) => i.z > plan.z);
+      const large = penthouse.w >= 9 && penthouse.d >= 5;
+      expect(penthouse.ventBank ?? false).toBe(large && free);
+      if (free) seen.add(large);
+    }
+    expect(seen).toEqual(new Set([true, false]));
+  });
+
+  it('屋上の縁の情報は、建物にあるときだけ渡す', () => {
+    const roofEdges = [] as unknown as NonNullable<ProceduralBuildingDescriptor['roofEdges']>;
+    expect(planRooftop(building({ roofEdges }))?.edges).toBe(roofEdges);
+    expect(planRooftop(building())).not.toHaveProperty('edges');
   });
 });

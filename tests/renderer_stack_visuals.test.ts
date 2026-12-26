@@ -401,7 +401,7 @@ describe('乗り降りの描画 (player_controls §5.5)', () => {
     characters.syncPlayers(world, player.id);
     const mesh = characters.playerMeshes.get(player.id)!;
     expect(mesh.visible).toBe(false);
-    while (isBeingDraggedOut(player.boarding)) {
+    for (let n = 0; n < 1200 && isBeingDraggedOut(player.boarding); n++) {
       stepBoarding(boardingWorld, player, 1 / 60);
       if (isBeingDraggedOut(player.boarding)) characters.syncPlayers(world, player.id);
     }

@@ -86,7 +86,11 @@ export async function* readTerrainPoints(chunks: AsyncIterable<string>): AsyncGe
   for await (const part of splitBy(chunks, POS_CLOSE)) {
     const start = part.lastIndexOf(POS_OPEN);
     if (start < 0) continue;
-    const [lat, lon, z] = part.slice(part.indexOf('>', start) + 1).trimStart().split(/\s+/, 3).map(Number);
+    const [lat, lon, z] = part
+      .slice(part.indexOf('>', start) + 1)
+      .trimStart()
+      .split(/\s+/, 3)
+      .map(Number);
     if (Number.isFinite(lat) && Number.isFinite(lon) && Number.isFinite(z)) yield [lat, lon, z];
   }
 }

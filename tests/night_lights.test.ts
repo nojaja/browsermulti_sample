@@ -110,6 +110,43 @@ describe('ビル窓の発光（§10.2）', () => {
   });
 });
 
+describe('窓の区画のハッシュの値（§10.2）', () => {
+  /**
+   * シェーダの式と同じ計算
+   * @param bx 柱間の番号（X）
+   * @param by 柱間の番号（Y）
+   * @param floor 階の番号
+   * @returns 0〜1
+   */
+  function expectedHash(bx: number, by: number, floor: number): number {
+    const v = Math.sin(12.9898 * bx + 78.233 * by + 37.719 * floor) * 43758.5453;
+    return v - Math.floor(v);
+  }
+
+  it.each([
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+    [3, 5, 7],
+    [-2, 4, 1],
+  ])('区画 (%s, %s) の %s 階', (bx, by, floor) => {
+    expect(windowCellHash(bx, by, floor)).toBeCloseTo(expectedHash(bx, by, floor), 6);
+  });
+
+  it('柱間は X・Y とも 2.5m、階は 3.4m で区切る', () => {
+    for (let i = 0; i < 40; i++) {
+      const [bx, by, floor] = [i, (i * 7) % 11, i % 5];
+      const expected = windowCellHash(bx, by, floor) < WINDOW_LIT_RATIO;
+      expect(isWindowLit((bx + 0.01) * 2.5, (by + 0.99) * 2.5, (floor + 0.5) * 3.4)).toBe(expected);
+    }
+  });
+
+  it('青と赤の差がちょうど 35 の画素も窓とみなす', () => {
+    expect(isWindowPixel(100, 100, 135)).toBe(true);
+    expect(isWindowPixel(101, 100, 135)).toBe(false);
+  });
+});
+
 describe('ネオン看板・街灯（§10.3）', () => {
   /**
    * 平らな地面
@@ -282,6 +319,31 @@ describe('窓明かりのこぼれ光（§10.10。街灯と同じ光だまり）
       () => 0,
     );
     expect(tiny).toHaveLength(4);
+  });
+
+  it('斜めの壁でも、壁に沿った間隔と外向きのずれを保つ', () => {
+    // 向き (0.6, 0.8) の長さ 5m の壁から始まる長方形（反時計回り）
+    const ring: Array<[number, number]> = [
+      [20, 30],
+      [23, 34],
+      [15, 40],
+      [12, 36],
+    ];
+    const quads = windowSpillPools(ring, (x, y) => x + y);
+    const [x, y] = center(quads[0]);
+    expect(x).toBeCloseTo(20 + 0.6 * 2.5 + 0.8, 9);
+    expect(y).toBeCloseTo(30 + 0.8 * 2.5 - 0.6, 9);
+    expect(quads[0].corners[0][2]).toBeCloseTo(x + y + 0.05, 9);
+    // 長さ 10m の壁は 3 個で、1/3 区間の中央
+    const [x2, y2] = center(quads[1]);
+    expect(x2).toBeCloseTo(23 - 0.8 * (10 / 6) + 0.6, 9);
+    expect(y2).toBeCloseTo(34 + 0.6 * (10 / 6) + 0.8, 9);
+  });
+
+  it('頂点が 2 つ以下の足元には光だまりを置かず、重なった頂点の辺は飛ばす', () => {
+    expect(windowSpillPools(square.slice(0, 2), () => 0)).toEqual([]);
+    const doubled = [square[0], square[0], ...square.slice(1)];
+    expect(windowSpillPools(doubled, () => 0)).toEqual(windowSpillPools(square, () => 0));
   });
 
   it('色は窓の灯りの色 × 0.26 で、街灯より暗い', () => {

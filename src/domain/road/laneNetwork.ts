@@ -1,10 +1,10 @@
 import { cellSpan, packCellKey, pushToCell } from '../math/cellGrid';
-import { segmentProjectionT } from '../math/scalar';
+import { segmentProjectionT, vectorLength } from '../math/scalar';
 import type { MapEdge, MapNode, MapProject } from '../schema/mapSchema';
 import { offsetPolyline, polylineLength, type Vec2 } from './centerline';
+import { planGroundCrosswalks } from './network/JunctionDecals';
 import { laneCenters } from './roadLanes';
 import { type LayoutNode, resolveRoadLayout } from './roadLayout';
-import { buildRoadNetworkGeometry } from './roadNetwork';
 import { collectTrafficSignalJunctions } from './trafficSignals';
 
 /**
@@ -154,6 +154,57 @@ export function lanePointAt(
   return { x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f, heading: Math.atan2(b[1] - a[1], b[0] - a[0]) };
 }
 
+/** 経路への射影の結果（弧長と距離） */
+export interface LaneProjection {
+  s: number;
+  dist: number;
+}
+
+/** 二乗距離で区間を除外するときの余裕（平方根と二乗の丸めの差で、最寄りの区間を落とさないため） */
+const SQUARED_DIST_SLACK = 1 + 1e-9;
+/** 弧長で区間を飛ばすときの余裕（弧長の累積の丸めで、最寄りの区間を飛ばさないため）[m] */
+const ARC_SKIP_MARGIN = 1e-6;
+
+/**
+ * 経路上の最寄り点を求める（距離が limit 未満のときだけ）
+ * 毎フレーム全車両から呼ばれるため、遠い区間は距離の計算ごと省き、結果は渡された出力先へ書く。
+ * @param path 経路
+ * @param x ワールド X
+ * @param y ワールド Y
+ * @param limit 距離の上限（これ以上離れた区間は調べない）[m]
+ * @param out 出力先（最寄り点が無ければ弧長 0・距離 limit）
+ * @returns 最寄り点の距離が limit 未満なら true
+ */
+export function projectOnLaneWithin(path: LanePath, x: number, y: number, limit: number, out: LaneProjection): boolean {
+  const { points: pts, cum } = path;
+  out.s = 0;
+  out.dist = limit;
+  let maxSq = limit * limit * SQUARED_DIST_SLACK;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    const t = segmentProjectionT(x, y, a[0], a[1], b[0], b[1]);
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const ex = x - (a[0] + dx * t);
+    const ey = y - (a[1] + dy * t);
+    const sq = ex * ex + ey * ey;
+    if (sq > maxSq) {
+      // 経路に沿って d 進んでも点との距離は d までしか縮まらないので、届かない区間は弧長の比較だけで飛ばす
+      const unreachable = cum[i + 1] + Math.sqrt(sq) - out.dist - ARC_SKIP_MARGIN;
+      while (i + 2 < cum.length && cum[i + 2] <= unreachable) i++;
+      continue;
+    }
+    const dist = Math.sqrt(sq);
+    if (dist < out.dist) {
+      out.dist = dist;
+      out.s = cum[i] + t * vectorLength(dx, dy);
+      maxSq = dist * dist * SQUARED_DIST_SLACK;
+    }
+  }
+  return out.dist < limit;
+}
+
 /**
  * 経路上の最寄り点
  * @param path 経路
@@ -161,24 +212,10 @@ export function lanePointAt(
  * @param y ワールド Y
  * @returns 弧長と距離
  */
-export function projectOnLane(path: LanePath, x: number, y: number): { s: number; dist: number } {
-  // 区間ごとの結果オブジェクト・分割代入配列を作らずに最寄り区間を求める（毎フレーム全車両から呼ばれるホットパス）
-  const pts = path.points;
-  let bestS = 0;
-  let bestDist = Infinity;
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const a = pts[i];
-    const b = pts[i + 1];
-    const t = segmentProjectionT(x, y, a[0], a[1], b[0], b[1]);
-    const dx = b[0] - a[0];
-    const dy = b[1] - a[1];
-    const dist = Math.hypot(x - (a[0] + dx * t), y - (a[1] + dy * t));
-    if (dist < bestDist) {
-      bestDist = dist;
-      bestS = path.cum[i] + t * Math.sqrt(dx * dx + dy * dy);
-    }
-  }
-  return { s: bestS, dist: bestDist };
+export function projectOnLane(path: LanePath, x: number, y: number): LaneProjection {
+  const out = { s: 0, dist: Infinity };
+  projectOnLaneWithin(path, x, y, Infinity, out);
+  return out;
 }
 
 /**
@@ -187,18 +224,16 @@ export function projectOnLane(path: LanePath, x: number, y: number): { s: number
  * @param i 区間番号
  * @param x ワールド X
  * @param y ワールド Y
- * @returns 弧長と距離
+ * @param out 弧長と距離の書き込み先
  */
-function projectOnSegment(path: LanePath, i: number, x: number, y: number): { s: number; dist: number } {
+function projectOnSegment(path: LanePath, i: number, x: number, y: number, out: LaneProjection): void {
   const a = path.points[i];
   const b = path.points[i + 1];
   const t = segmentProjectionT(x, y, a[0], a[1], b[0], b[1]);
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
-  return {
-    s: path.cum[i] + t * Math.sqrt(dx * dx + dy * dy),
-    dist: Math.hypot(x - (a[0] + dx * t), y - (a[1] + dy * t)),
-  };
+  out.s = path.cum[i] + t * vectorLength(dx, dy);
+  out.dist = vectorLength(x - (a[0] + dx * t), y - (a[1] + dy * t));
 }
 
 /** 経路ごとの折れ線の外接矩形 [minX, minY, maxX, maxY]（経路は生成後に変更されないため一度だけ求める） */
@@ -553,6 +588,9 @@ function collectApproaches(nodes: MapNode[], edges: MapEdge[], paths: Map<string
   return approaches;
 }
 
+/** 候補の区間への射影の書き込み先（候補ごとに結果を作らず使い回す） */
+const segmentHit: LaneProjection = { s: 0, dist: 0 };
+
 /**
  * 格子セル内の候補からより近い車線を選ぶ
  * @param entries セル内の (車線, 区間番号) 配列
@@ -572,12 +610,15 @@ function pickBetterHitInCell(
   currentBest: LaneHit | null,
 ): LaneHit | null {
   let best = currentBest;
-  for (const [lane, i] of entries) {
+  for (const entry of entries) {
+    const lane = entry[0];
+    const i = entry[1];
     if (lane.kind === 'connector' && !includeConnectors) continue;
-    const [a, b] = [lane.points[i], lane.points[i + 1]];
+    const a = lane.points[i];
+    const b = lane.points[i + 1];
     if (heading !== undefined && Math.cos(Math.atan2(b[1] - a[1], b[0] - a[0]) - heading) <= 0) continue;
-    const hit = projectOnSegment(lane, i, x, y);
-    if (!best || hit.dist < best.dist) best = { path: lane, s: hit.s, dist: hit.dist };
+    projectOnSegment(lane, i, x, y, segmentHit);
+    if (!best || segmentHit.dist < best.dist) best = { path: lane, s: segmentHit.s, dist: segmentHit.dist };
   }
   return best;
 }
@@ -611,6 +652,30 @@ function searchGridSquare(
 }
 
 /**
+ * 地上の道路の横断歩道を集める
+ * @param nodes ノード
+ * @param edges 地上の道路のエッジ
+ * @returns 横断歩道
+ */
+function collectCrosswalks(nodes: MapNode[], edges: MapEdge[]): LaneNetwork['crosswalks'] {
+  const layout = resolveRoadLayout(nodes, edges);
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const edgeMap = new Map(edges.map((e) => [e.id, e]));
+  return [...layout.nodes].flatMap(([id, ln]) => {
+    const node = nodeMap.get(id);
+    if (!node) return [];
+    return planGroundCrosswalks(ln, node, layout.edges, edgeMap).map((d) => ({
+      x: d.x,
+      y: d.y,
+      angle: d.angle,
+      width: d.width ?? 6,
+      depth: CROSSWALK_DEPTH,
+      isScramble: d.kind === 'scramble_crosswalk',
+    }));
+  });
+}
+
+/**
  * 車線ネットワークの構築
  * @param nodes ノード
  * @param edges エッジ（地上の車道だけを使う）
@@ -627,16 +692,7 @@ export function buildLaneNetwork(nodes: MapNode[], edges: MapEdge[]): LaneNetwor
 
   const grid = buildGrid([...paths.values()]);
   // 横断歩道は描画と同じ配置（road_geometry_and_junction_spec.md §5）を使う
-  const crosswalks = buildRoadNetworkGeometry(nodes, edges.filter(isGroundRoad))
-    .layer3DecalPlacements.filter((d) => d.kind === 'crosswalk' || d.kind === 'scramble_crosswalk')
-    .map((d) => ({
-      x: d.x,
-      y: d.y,
-      angle: d.angle,
-      width: d.width ?? 6,
-      depth: CROSSWALK_DEPTH,
-      isScramble: d.kind === 'scramble_crosswalk',
-    }));
+  const crosswalks = collectCrosswalks(nodes, edges.filter(isGroundRoad));
   const signalNodeIds = new Set(collectTrafficSignalJunctions(nodes, edges).map((s) => s.nodeId));
   return {
     paths,

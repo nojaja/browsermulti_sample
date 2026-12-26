@@ -68,14 +68,21 @@ export interface WalkSurfaceIndex {
    */
   isRetainingWallBlocked?(x: number, y: number, actorZ: number, radius: number): boolean;
   /**
-   * 指定矩形範囲に近接する道路ギャップ擁壁を取得する（内部の一覧をそのまま返すことがあるため、書き換えないこと）
+   * 指定矩形範囲に近接する道路ギャップ擁壁を、出力先の先頭から書き出す（余った後ろの要素は前回のまま残る）
    * @param minX 最小 X
    * @param maxX 最大 X
    * @param minY 最小 Y
    * @param maxY 最大 Y
-   * @returns 近接する擁壁配列
+   * @param out 出力先（呼び出し側で使い回す）
+   * @returns 書き出した数（空間の区切りをまたぐ擁壁は複数回含まれる）
    */
-  getRetainingWallsNear?(minX: number, maxX: number, minY: number, maxY: number): readonly RetainingWallDescriptor[];
+  writeRetainingWallsNear?(
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+    out: RetainingWallDescriptor[],
+  ): number;
   /**
    * @param x ワールド X [m]
    * @param y ワールド Y [m]
@@ -319,52 +326,39 @@ function hitsRetainingWallGrid(grid: PackedWallGrid, x: number, y: number, actor
   return false;
 }
 
-/** 近くに擁壁が無いときに返す共有の空配列 */
-const NO_RETAINING_WALLS: readonly RetainingWallDescriptor[] = [];
-
 /**
- * 擁壁の一覧 2 つを、登録順のまま重複なしで合わせる（片方しか無ければ、その一覧をそのまま返す）
- * @param found これまでの一覧
- * @param list 足す一覧
- * @returns 合わせた一覧
- */
-function mergeWalls(
-  found: readonly RetainingWallDescriptor[],
-  list: readonly RetainingWallDescriptor[],
-): readonly RetainingWallDescriptor[] {
-  return found.length === 0 ? list : [...new Set([...found, ...list])];
-}
-
-/**
- * 矩形範囲内の空間グリッドセルから重複なしで擁壁リストを収集する。
- * 車両ごとに毎ティック呼ばれるため、擁壁のあるセルが 1 つ以下なら集合を作らずそのセルの一覧を返す。
+ * 矩形範囲に掛かる空間グリッドのマスの擁壁を、出力先の先頭から順に書き出す
+ * 車両ごとに毎ティック呼ばれるため、配列を作らず呼び出し側の配列を使い回す（余った後ろの要素は前回のまま残る）。
  * @param grid 擁壁空間グリッド
  * @param minX 最小 X
  * @param maxX 最大 X
  * @param minY 最小 Y
  * @param maxY 最大 Y
- * @returns 重複排除された擁壁配列
+ * @param out 出力先
+ * @returns 書き出した数（マスをまたぐ擁壁は複数回数える）
  */
-function collectRetainingWallsInRect(
+function writeRetainingWallsInRect(
   grid: Map<number, RetainingWallDescriptor[]>,
   minX: number,
   maxX: number,
   minY: number,
   maxY: number,
-): readonly RetainingWallDescriptor[] {
+  out: RetainingWallDescriptor[],
+): number {
   const gx0 = Math.floor(minX / VIADUCT_GRID_METERS);
   const gy0 = Math.floor(minY / VIADUCT_GRID_METERS);
   // 走査はセル数（幅）で数える。座標が ±Infinity でも幅が NaN になって回らず、終わらないループにならない
   const spanX = Math.floor(maxX / VIADUCT_GRID_METERS) - gx0;
   const spanY = Math.floor(maxY / VIADUCT_GRID_METERS) - gy0;
-  let found: readonly RetainingWallDescriptor[] = NO_RETAINING_WALLS;
+  let count = 0;
   for (let dy = 0; dy <= spanY; dy++) {
     for (let dx = 0; dx <= spanX; dx++) {
       const list = grid.get(packCellKey(gx0 + dx, gy0 + dy));
-      if (list) found = mergeWalls(found, list);
+      if (!list) continue;
+      for (const wall of list) out[count++] = wall;
     }
   }
-  return found;
+  return count;
 }
 
 /**
@@ -467,15 +461,22 @@ export function buildWalkSurfaceIndex(
       return hitsRetainingWallGrid(packedWallGrid, x, y, actorZ, limit * limit);
     },
     /**
-     * 指定矩形範囲に近接する道路ギャップ擁壁を返す
+     * 指定矩形範囲に近接する道路ギャップ擁壁を書き出す
      * @param minX 最小 X
      * @param maxX 最大 X
      * @param minY 最小 Y
      * @param maxY 最大 Y
-     * @returns 擁壁配列
+     * @param out 出力先
+     * @returns 書き出した数
      */
-    getRetainingWallsNear(minX: number, maxX: number, minY: number, maxY: number): readonly RetainingWallDescriptor[] {
-      return collectRetainingWallsInRect(retainingWallGrid, minX, maxX, minY, maxY);
+    writeRetainingWallsNear(
+      minX: number,
+      maxX: number,
+      minY: number,
+      maxY: number,
+      out: RetainingWallDescriptor[],
+    ): number {
+      return writeRetainingWallsInRect(retainingWallGrid, minX, maxX, minY, maxY, out);
     },
     /**
      * 指定座標がいずれかの路面三角形に含まれるか（早期終了版）
