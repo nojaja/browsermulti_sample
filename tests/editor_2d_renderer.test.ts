@@ -194,9 +194,18 @@ describe('標高のレイヤー', () => {
 });
 
 describe('区画のレイヤー', () => {
-  it('道路に重なる区画は塗らず、選択中の枠だけを出す', () => {
+  it('道路に重なる区画も、道路が無いときと同じ役割の色で塗る', () => {
     const road = small([gnode('a', 0, 35), gnode('b', 200, 35)], [gedge('e', 'a', 'b', { roadProfile: 'R1_1L' })]);
-    expect(draw(road, { layer: 'tile', sel: { kind: 'tile_cell', bx: 3, by: 3 } })).toMatchSnapshot();
+    const state = { layer: 'tile', sel: { kind: 'tile_cell', bx: 3, by: 3 } };
+    const lines = draw(road, state);
+    /**
+     * 塗りの命令
+     * @param all 描画命令
+     * @returns 塗りだけ
+     */
+    const fills = (all: string[]) => all.filter((l) => l.includes('fillRect('));
+    expect(fills(lines)).toEqual(fills(draw(small(), state)));
+    expect(lines).toMatchSnapshot();
   });
 
   it.each([

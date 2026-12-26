@@ -129,7 +129,7 @@ exports[`ブラシの範囲の表示 > tile（{"brush":"rect"}、{}） 1`] = `
 ]
 `;
 
-exports[`区画のレイヤー > 道路に重なる区画は塗らず、選択中の枠だけを出す 1`] = `
+exports[`区画のレイヤー > 道路に重なる区画も、道路が無いときと同じ役割の色で塗る 1`] = `
 [
   "fillStyle=#020617 fillRect(0,0,640,480)",
   "fillStyle=#64748b globalAlpha=0.55 fillRect(140,100,20,20)",
@@ -156,7 +156,15 @@ exports[`区画のレイヤー > 道路に重なる区画は塗らず、選択�
   "fillStyle=#ec4899 globalAlpha=0.55 fillRect(240,140,20,20)",
   "fillStyle=#38bdf8 globalAlpha=0.55 fillRect(260,140,20,20)",
   "fillStyle=#22c55e globalAlpha=0.55 fillRect(280,140,20,20)",
+  "fillStyle=#38bdf8 globalAlpha=0.55 fillRect(140,160,20,20)",
+  "fillStyle=#22c55e globalAlpha=0.55 fillRect(160,160,20,20)",
+  "fillStyle=#64748b globalAlpha=0.55 fillRect(180,160,20,20)",
+  "fillStyle=#ec4899 globalAlpha=0.55 fillRect(200,160,20,20)",
   "globalAlpha=1 strokeStyle=#facc15 lineWidth=2.5 strokeRect(200,160,20,20)",
+  "fillStyle=#38bdf8 globalAlpha=0.55 fillRect(220,160,20,20)",
+  "fillStyle=#22c55e globalAlpha=0.55 fillRect(240,160,20,20)",
+  "fillStyle=#64748b globalAlpha=0.55 fillRect(260,160,20,20)",
+  "fillStyle=#ec4899 globalAlpha=0.55 fillRect(280,160,20,20)",
   "fillStyle=#64748b globalAlpha=0.55 fillRect(140,180,20,20)",
   "fillStyle=#ec4899 globalAlpha=0.55 fillRect(160,180,20,20)",
   "fillStyle=#38bdf8 globalAlpha=0.55 fillRect(180,180,20,20)",

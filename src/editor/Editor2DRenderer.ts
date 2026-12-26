@@ -34,7 +34,6 @@ import {
   NEW_EDGE_ROAD_PROFILE,
 } from './GraphEditOps';
 import { OBJECT_KIND_META } from './objectKindMeta';
-import { tileBlockMaskOf } from './tileBlockMask';
 import { drawZones } from './ZoneRenderer';
 
 const PROFILE_PX_WIDTH: Record<RoadProfileId, number> = {
@@ -267,7 +266,7 @@ function drawElevationCells(dc: DrawContext): void {
 }
 
 /**
- * 処理名: タイル区画ロール描画
+ * 処理名: タイル区画ロール描画（道路・線路・川と重なる区画も、設定された役割の色で塗る）
  * @param dc 描画コンテキスト
  */
 function drawTileRoles(dc: DrawContext): void {
@@ -275,16 +274,13 @@ function drawTileRoles(dc: DrawContext): void {
   const blockPx = PLACEMENT_BLOCK_METERS * zoom;
   const cols = layerCtrl.getTileCols();
   const rows = layerCtrl.getTileRows();
-  const mask = tileBlockMaskOf(dc.project, cols, rows);
   const view = visibleCells(dc, PLACEMENT_BLOCK_METERS, cols, rows);
   for (let by = view.y0; by <= view.y1; by++) {
     for (let bx = view.x0; bx <= view.x1; bx++) {
       const [sx, sy] = dc.toScreen(bx * PLACEMENT_BLOCK_METERS, by * PLACEMENT_BLOCK_METERS);
-      if (!mask.isBlocked(bx, by)) {
-        ctx.fillStyle = TILE_ROLE_COLORS[layerCtrl.getTileRoleAt(bx, by)];
-        ctx.globalAlpha = 0.55;
-        ctx.fillRect(sx, sy, blockPx, blockPx);
-      }
+      ctx.fillStyle = TILE_ROLE_COLORS[layerCtrl.getTileRoleAt(bx, by)];
+      ctx.globalAlpha = 0.55;
+      ctx.fillRect(sx, sy, blockPx, blockPx);
       if (isSelectedTileBlock(dc.sel, bx, by)) {
         ctx.globalAlpha = 1.0;
         ctx.strokeStyle = SELECTED_COLOR;
