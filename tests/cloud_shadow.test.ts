@@ -65,15 +65,16 @@ describe('雲の影のノイズ（visual_update_daytime_tokyo_spec §7.1）', ()
   it('雲の影は 0〜1 で、全体の 15〜45% を覆う', () => {
     let covered = 0;
     let total = 0;
+    let outOfRange = 0;
     for (let y = 0; y < CLOUD_TILE_METERS; y += 7) {
       for (let x = 0; x < CLOUD_TILE_METERS; x += 7) {
         const s = cloudShadowAt(x, y, 0);
-        expect(s).toBeGreaterThanOrEqual(0);
-        expect(s).toBeLessThanOrEqual(1);
+        if (!(s >= 0 && s <= 1)) outOfRange++;
         if (s > 0.5) covered++;
         total++;
       }
     }
+    expect(outOfRange).toBe(0);
     expect(covered / total).toBeGreaterThan(0.15);
     expect(covered / total).toBeLessThan(0.45);
   });
@@ -117,6 +118,13 @@ describe('雲の影のノイズ（visual_update_daytime_tokyo_spec §7.1）', ()
     }
     expect(min).toBeCloseTo(1 - CLOUD_SHADOW_DEPTH, 2);
     expect(cloudShadeFactor(0, 100, 0, 0)).toBe(1);
+  });
+
+  it('負の強さでも雲がある地点を明るくしない', () => {
+    const shadows = Array.from({ length: 64 }, (_, i) => i * 10);
+    const x = shadows.find((value) => cloudShadowAt(value, 100, 0) > 0.5);
+    expect(x).toBeDefined();
+    expect(cloudShadeFactor(x ?? 0, 100, 0, -1)).toBe(1);
   });
 
   it.each([

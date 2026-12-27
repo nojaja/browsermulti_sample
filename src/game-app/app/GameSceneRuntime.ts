@@ -66,12 +66,12 @@ import { waitForGpu } from '../engine/gpuFence';
 import { SearchlightRenderer } from '../engine/lighting/SearchlightRenderer';
 import { VehicleLightPoolRenderer } from '../engine/lighting/VehicleLightPoolRenderer';
 import { SpriteStackRenderer } from '../engine/sprite/SpriteStackRenderer';
-import { DestinationMarkerVfx } from '../engine/vfx/DestinationMarkerVfx';
+import { DESTINATION_MARKER_COLORS, DestinationMarkerVfx } from '../engine/vfx/DestinationMarkerVfx';
 import { ChunkRenderer } from '../engine/world/ChunkRenderer';
 import { CrowFlockRenderer } from '../engine/world/CrowFlockRenderer';
 import { KnockablePropRenderer } from '../engine/world/KnockablePropRenderer';
 import { PigeonFlockRenderer } from '../engine/world/PigeonFlockRenderer';
-import type { ExplosionClass } from '../game/constants';
+import { type ExplosionClass, PLAYER_COLORS } from '../game/constants';
 import { KnockablePropSystem } from '../game/KnockablePropSystem';
 import { type MissionMarkerView, missionMarkersOf } from '../game/systems/MissionMarkerFrame';
 import type { VehicleMissionState } from '../game/systems/VehicleMissionSystem';
@@ -83,7 +83,12 @@ import { FloatingScorePool } from '../ui/FloatingScorePool';
 import { MatchTimerHud } from '../ui/MatchTimerHud';
 import { NotificationStack } from '../ui/NotificationStack';
 import { detectTouchDevice } from '../ui/orientation';
-import { computeNameTags, computeOrbitArrowPositions, computeRadarIndicators } from '../ui/RadarIndicator';
+import {
+  type RadarIndicator,
+  computeNameTags,
+  computeOrbitArrowPositions,
+  computeRadarIndicators,
+} from '../ui/RadarIndicator';
 import { ScoreHudManager } from '../ui/ScoreHudController';
 import { PlayerPointerOverlay } from '../ui/ScreenPointer';
 import { WorldHudRenderer } from '../ui/WorldHudRenderer';
@@ -1051,9 +1056,11 @@ export abstract class GameSceneRuntime extends GameViewport {
     this.syncDestinationMarkerVfx(ownMission, local.id, rawDt);
 
     this.hudUpdater.fillHudPlayerBuffers(this.world);
+    const otherPlayers = computeRadarIndicators(local, this.hudUpdater.radarPlayersBuf);
+    this.updateMinimap(this.world, local, otherPlayers, ownMission);
     const indicators = this.hudUpdater.updatePlayerPointers(
       this.world,
-      computeRadarIndicators(local, this.hudUpdater.radarPlayersBuf),
+      otherPlayers,
       this.pointerOverlay,
       this.cameraCtrl.camera,
       this.container.clientWidth,
@@ -1076,6 +1083,37 @@ export abstract class GameSceneRuntime extends GameViewport {
       this.cameraCtrl.getHudZoomScale(),
       this.buildAimCrosshair(local),
       destinationArrow,
+    );
+  }
+
+  /**
+   * ミニマップへ、自機・他プレイヤー・ミッションの場所を描く
+   * @param world ワールド状態
+   * @param local フォーカス対象プレイヤー
+   * @param otherPlayers 他プレイヤーの方角と距離
+   * @param mission 表示対象のアクティブなミッション（無ければ null）
+   */
+  private updateMinimap(
+    world: WorldState,
+    local: PlayerEntity,
+    otherPlayers: readonly RadarIndicator[],
+    mission: VehicleMissionState | null,
+  ): void {
+    if (!this.minimap) return;
+    const vehicle = local.vehicleId ? world.vehicles.get(local.vehicleId) : undefined;
+    this.minimap.update(
+      {
+        x: local.x,
+        y: local.y,
+        angle: vehicle?.angle ?? local.angle,
+        colorHex: PLAYER_COLORS[local.colorIndex % PLAYER_COLORS.length],
+      },
+      otherPlayers,
+      (mission ? missionMarkersOf(mission) : []).map(({ frame, kind }) => ({
+        x: frame.x,
+        y: frame.y,
+        colorHex: DESTINATION_MARKER_COLORS[kind].primary,
+      })),
     );
   }
 

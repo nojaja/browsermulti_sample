@@ -185,6 +185,39 @@ describe('歩行者NPCの埋没スポーン防止と停滞脱出', () => {
     expect(ped.crossingAngle).toBeNull();
   });
 
+  it('小刻みに往復して正味で進めない歩行者も、6 秒で停滞とみなして向きを変える', () => {
+    const { world } = makeRoadGraphWorld(crossRoads(true));
+    const ped = world.npcManager.spawnPedestrian('civilian', C + 40, C - 7.5);
+    ped.state = 'walk';
+    ped.angle = 0;
+    const baseY = ped.y;
+    let side = 1;
+    vi.spyOn(world, 'moveActorOnFoot').mockImplementation((actor) => {
+      side = -side;
+      actor.y = baseY + side * 0.4;
+      return true;
+    });
+    world.npcManager.pedManager.updatePedestrians(0.1);
+    for (let i = 0; i < 58; i++) world.npcManager.pedManager.updatePedestrians(0.1);
+    expect(Math.cos(ped.angle)).toBeGreaterThan(0.9);
+    for (let i = 0; i < 4; i++) world.npcManager.pedManager.updatePedestrians(0.1);
+    expect(Math.cos(ped.angle)).toBeLessThan(0.9);
+  });
+
+  it('壁にめり込んで動けない歩行者は、最も近い空いた位置へ押し出される', () => {
+    const { world } = makeRoadGraphWorld(crossRoads(true));
+    const ped = world.npcManager.spawnPedestrian('civilian', C + 40, C - 7.5);
+    ped.state = 'walk';
+    const startX = ped.x;
+    vi.spyOn(world, 'moveActorOnFoot').mockImplementation(() => false);
+    // 東側（x > 開始位置 - 0.3）がすべて壁
+    vi.spyOn(world, 'isPointBlocked').mockImplementation((x) => x > startX - 0.3);
+    world.npcManager.pedManager.updatePedestrians(0.1);
+    world.npcManager.pedManager.updatePedestrians(1.6);
+    expect(ped.x).toBeLessThanOrEqual(startX - 0.3);
+    expect(startX - ped.x).toBeLessThan(1.5);
+  });
+
   it('flee / returning_to_vehicle 状態でも停滞検知と脱出旋回が働く', () => {
     const { world } = makeRoadGraphWorld(crossRoads(true));
     const ped = world.npcManager.spawnPedestrian('civilian', C + 40, C - 7.5);

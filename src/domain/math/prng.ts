@@ -16,21 +16,30 @@ export function mulberry32(seed: number): () => number {
 }
 
 /**
- * 座標とシード・文字列キーから 32bit 決定論的ハッシュ値を算出する (FNV-1a + Murmur mix)
+ * すべての候補に共通する座標とシードのハッシュを計算する（FNV-1a）。
  * @param worldX ワールド X 座標
  * @param worldY ワールド Y 座標
  * @param seed マップシード
- * @param key 候補識別子
- * @returns 0〜1 の正規化浮動小数点数
+ * @returns 座標とシードを混ぜた 32bit 整数
  */
-function hashToUnitFloat(worldX: number, worldY: number, seed: number, key: string): number {
+function hashPosition(worldX: number, worldY: number, seed: number): number {
   let h = 2166136261 ^ (seed >>> 0);
   const xi = Math.round(worldX * 100);
   const yi = Math.round(worldY * 100);
   h = Math.imul(h ^ (xi & 0xffff), 16777619);
   h = Math.imul(h ^ ((xi >>> 16) & 0xffff), 16777619);
   h = Math.imul(h ^ (yi & 0xffff), 16777619);
-  h = Math.imul(h ^ ((yi >>> 16) & 0xffff), 16777619);
+  return Math.imul(h ^ ((yi >>> 16) & 0xffff), 16777619);
+}
+
+/**
+ * 座標とシードのハッシュに候補 ID を混ぜ、0〜1 に正規化する（FNV-1a + Murmur mix）。
+ * @param positionHash 座標とシードのハッシュ
+ * @param key 候補識別子
+ * @returns 0〜1 の正規化浮動小数点数
+ */
+function hashToUnitFloat(positionHash: number, key: string): number {
+  let h = positionHash;
   for (let i = 0; i < key.length; i++) {
     h = Math.imul(h ^ key.charCodeAt(i), 16777619);
   }
@@ -60,8 +69,9 @@ export function selectBlueprintRendezvous(
   }
   let best = candidates[0];
   let bestScore = Infinity;
+  const positionHash = hashPosition(worldX, worldY, seed);
   for (const candidate of candidates) {
-    const u = hashToUnitFloat(worldX, worldY, seed, candidate.assetId);
+    const u = hashToUnitFloat(positionHash, candidate.assetId);
     const weight = Math.max(1e-6, candidate.weight);
     const score = -Math.log(u) / weight;
     if (score < bestScore) {

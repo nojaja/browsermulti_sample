@@ -57,7 +57,7 @@ export function getPlayableWorldBounds(
  * @param project マップ
  * @returns プレイ可能エリアの矩形境界
  */
-export function projectPlayableBounds(project: MapProject): PlayableWorldBounds {
+export function projectPlayableBounds(project: Pick<MapProject, 'spec'>): PlayableWorldBounds {
   return getPlayableWorldBounds(project.spec.chunksX, project.spec.chunksY, Boolean(project.spec.hasBorderPadding));
 }
 

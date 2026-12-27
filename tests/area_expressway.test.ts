@@ -4,7 +4,7 @@ import { lineDistance, type Vec } from '../scripts/area/roadGeneralize';
 import type { MapEdge, MapNode } from '../src/domain/schema/mapSchema';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 
-const PLAYABLE = { minX: 200, minY: 200, maxX: 1000, maxY: 1000 };
+const WORLD = { minX: 200, minY: 200, maxX: 1000, maxY: 1000 };
 
 /** 走る向きの付いた線（東行き 2 本・西行き 1 本と、東行きから西行きへ折り返す連絡路） */
 const WAYS = new Map<number, Vec[]>([
@@ -93,7 +93,7 @@ const STREETS = {
 const withExit = (ramp: object): ExpresswayPlan => ({ ...PLAN, ramps: [{ ...PLAN.ramps[0], ...ramp }] });
 
 describe('首都高の取り込み', () => {
-  const graph = addExpressway(STREETS, WAYS, PLAN, PLAYABLE);
+  const graph = addExpressway(STREETS, WAYS, PLAN, WORLD);
   const byId = new Map(graph.edges.map((e) => [e.id, e]));
   const nodeOf = new Map(graph.nodes.map((n) => [n.id, n]));
   /**
@@ -143,7 +143,7 @@ describe('首都高の取り込み', () => {
   it('防音壁は指定した高架の本線だけ、照明柱は取付道路を含む全部に付ける', () => {
     const [east, ...others] = PLAN.lines;
     const plan: ExpresswayPlan = { ...PLAN, lines: [{ ...east, soundWall: true }, ...others], deckLights: true };
-    const decks = addExpressway(STREETS, WAYS, plan, PLAYABLE).edges.filter((e) => e.roadClass === 'expressway');
+    const decks = addExpressway(STREETS, WAYS, plan, WORLD).edges.filter((e) => e.roadClass === 'expressway');
     expect(decks.filter((e) => e.soundWall).map((e) => e.id.split('_')[1])).toEqual(
       decks.filter((e) => e.id.startsWith('expwy_east')).map(() => 'east'),
     );
@@ -172,11 +172,10 @@ describe('首都高の取り込み', () => {
     ]);
   });
 
-  it('範囲の中の行き止まりを捨て、範囲の少し外で切る', () => {
+  it('範囲の中の行き止まりを捨て、ちょうどマップの端で切る', () => {
     const xs = graph.nodes.filter((n) => n.id.startsWith('expwy_n')).map((n) => n.x);
     expect(Math.max(...xs)).toBe(850);
-    expect(Math.min(...xs)).toBeGreaterThanOrEqual(155);
-    expect(Math.min(...xs)).toBeLessThan(161);
+    expect(Math.min(...xs)).toBe(200);
   });
 
   it('元の線からほとんど離れず、出入口がつながらない道路は変えない', () => {
@@ -195,7 +194,7 @@ describe('首都高の取り込み', () => {
      * @returns 取り込む処理
      */
     const lines = (ways: number[]) => () =>
-      addExpressway(STREETS, WAYS, { lines: [{ id: 'east', ways }], ramps: [] }, PLAYABLE);
+      addExpressway(STREETS, WAYS, { lines: [{ id: 'east', ways }], ramps: [] }, WORLD);
     expect(lines([1, 99])).toThrow('見つかりません: east（99）');
     expect(lines([2, 1])).toThrow('つながっていません: east（1）');
     expect(() =>
@@ -208,7 +207,7 @@ describe('首都高の取り込み', () => {
             [815, 330],
           ],
         }),
-        PLAYABLE,
+        WORLD,
       ),
     ).toThrow('高架がありません: off');
     expect(() =>
@@ -221,7 +220,7 @@ describe('首都高の取り込み', () => {
             [600, 600],
           ],
         }),
-        PLAYABLE,
+        WORLD,
       ),
     ).toThrow('道路がありません: off');
   });

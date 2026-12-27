@@ -70,4 +70,12 @@ describe('決定論的な乱数', () => {
     expect(counts.get('never')).toBeUndefined();
     expect(() => selectBlueprintRendezvous([], 0, 0, 1)).toThrow('must not be empty');
   });
+
+  it('同じ ID では大きい重みが優先され、下限に丸めた重みが同点なら先頭を維持する', () => {
+    const zero: BlueprintSlot = { assetId: 'tower', weight: 0, span: [1, 1], alignToRoad: false };
+    const negative = { ...zero, weight: -1 };
+    const positive = { ...zero, weight: 1 };
+    expect(selectBlueprintRendezvous([zero, negative], 15, -30, 7)).toBe(zero);
+    expect(selectBlueprintRendezvous([zero, positive], 15, -30, 7)).toBe(positive);
+  });
 });

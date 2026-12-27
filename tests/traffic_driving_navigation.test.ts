@@ -174,8 +174,8 @@ describe('TrafficDriving: 車線走行と回避の委譲', () => {
     expect(nav.canDriveOnLane(v)).toBe(true);
   });
 
-  it('現場へ向かう救急車は現場の 18m より手前まで車線を走る', () => {
-    const amb = addNpcVehicle(h.world, 'a', 'ambulance', 40, 40, 0, {
+  it.each(['ambulance', 'firetruck'] as const)('現場へ向かう %s は現場の 18m より手前まで車線を走る', (category) => {
+    const amb = addNpcVehicle(h.world, 'a', category, 40, 40, 0, {
       state: 'responding_emergency',
       aggression: true,
       targetX: 40 + 18.01,
@@ -187,8 +187,8 @@ describe('TrafficDriving: 車線走行と回避の委譲', () => {
     expect(nav.canDriveOnLane(amb)).toBe(false);
   });
 
-  it('救急車以外の緊急出動や、巡回中の救急車は通常の条件で判定する', () => {
-    const fire = addNpcVehicle(h.world, 'f', 'firetruck', 40, 40, 0, {
+  it('救急車・消防車以外の緊急出動や、巡回中の救急車は通常の条件で判定する', () => {
+    const fire = addNpcVehicle(h.world, 'f', 'taxi', 40, 40, 0, {
       state: 'responding_emergency',
       targetX: 100,
       targetY: 40,

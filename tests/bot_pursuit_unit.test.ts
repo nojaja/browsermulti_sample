@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   advanceLaneRouteIndex,
+  cornerSpeedLimit,
   isInsideTurningCircle,
   pickPursuitPoint,
   pursuitLookahead,
@@ -166,5 +167,47 @@ describe('先読みの目標点（§15-2）', () => {
     const car = ahead(start, inAngle, 10);
     const want = stops ? vertex : ahead(vertex, outAngle, 5);
     expectPoint(pickPursuitPoint(car.x, car.y, route, 1, 15), want.x, want.y);
+  });
+});
+
+describe('カーブ前の車速の上限（§18-1）', () => {
+  /**
+   * 東へ進んでから指定した角度で曲がる経路を作る
+   * @param distance 折れ点までの距離 [m]
+   * @param angle 曲がる角度 [rad]
+   * @returns 経路
+   */
+  function bend(distance: number, angle: number): { x: number; y: number }[] {
+    const vertex = { x: distance, y: 0 };
+    return [vertex, ahead(vertex, angle, 40)];
+  }
+
+  it('直線・緩い曲がり・70m より先のカーブ・経路の終わりでは制限しない', () => {
+    expect(cornerSpeedLimit(0, 0, bend(30, 0), 0, 3, 40)).toBe(Infinity);
+    expect(cornerSpeedLimit(0, 0, bend(30, 0.29), 0, 3, 40)).toBe(Infinity);
+    expect(cornerSpeedLimit(0, 0, bend(71, 1.5), 0, 3, 40)).toBe(Infinity);
+    expect(cornerSpeedLimit(0, 0, bend(30, 1.5), 2, 3, 40)).toBe(Infinity);
+  });
+
+  it('通過速度と制動力から、カーブまでの距離に応じた上限を返す', () => {
+    // 通過速度 0.6×3×12/1.5 = 14.4、減速 0.6×40 = 24、余裕 4m
+    expect(cornerSpeedLimit(0, 0, bend(30, 1.5), 0, 3, 40)).toBeCloseTo(Math.sqrt(14.4 ** 2 + 2 * 24 * 26), 6);
+    expect(cornerSpeedLimit(0, 0, bend(3, -1.5), 0, 3, 40)).toBeCloseTo(14.4, 6);
+    expect(cornerSpeedLimit(0, 0, bend(3, 3), 0, 1, 40)).toBeCloseTo(10, 6);
+  });
+
+  it('制動力の低い車種ほど手前から減速する', () => {
+    expect(cornerSpeedLimit(0, 0, bend(40, 1.5), 0, 3, 15)).toBeLessThan(
+      cornerSpeedLimit(0, 0, bend(40, 1.5), 0, 3, 50),
+    );
+  });
+
+  it('細かく折れるカーブは 12m の区間でまとめ、左右の振れは打ち消す', () => {
+    const arc = [{ x: 3, y: 0 }];
+    for (const h of [0.25, 0.5, 0.75]) arc.push(ahead(arc[arc.length - 1], h, 4));
+    expect(cornerSpeedLimit(0, 0, arc, 0, 3, 40)).toBeCloseTo(21.6 / 0.75, 6);
+    const weave = [{ x: 3, y: 0 }];
+    for (const h of [0.25, 0, 0.25, 0]) weave.push(ahead(weave[weave.length - 1], h, 4));
+    expect(cornerSpeedLimit(0, 0, weave, 0, 3, 40)).toBe(Infinity);
   });
 });

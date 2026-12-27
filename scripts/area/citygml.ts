@@ -81,6 +81,23 @@ export async function* readBuildings(chunks: AsyncIterable<string>): AsyncGenera
   }
 }
 
+/** 緯度経度のままの土地利用 1 区画 */
+export interface LandUseLot {
+  /** 土地利用の分類（Common_landUseType） */
+  landUse: string;
+  /** 外側と穴の輪（[緯度, 経度]） */
+  rings: Array<Array<[number, number]>>;
+}
+
+/** 土地利用の区画を順に読み取る */
+export async function* readLandUse(chunks: AsyncIterable<string>): AsyncGenerator<LandUseLot> {
+  for await (const part of splitBy(chunks, '</luse:LandUse>')) {
+    const landUse = part.match(/<luse:class[^>]*>([^<]+)</)?.[1].trim();
+    if (!landUse) continue;
+    yield { landUse, rings: [...part.matchAll(/<gml:posList[^>]*>([^<]+)</g)].map((m) => parseRing(m[1])) };
+  }
+}
+
 /** 地形の三角形ごとに、最初の頂点 [緯度, 経度, 標高] を読み取る（隣の三角形と頂点を共有するため 1 点で足りる） */
 export async function* readTerrainPoints(chunks: AsyncIterable<string>): AsyncGenerator<[number, number, number]> {
   for await (const part of splitBy(chunks, POS_CLOSE)) {

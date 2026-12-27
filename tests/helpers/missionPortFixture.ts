@@ -108,6 +108,7 @@ export function makeMissionPort(options: MissionPortOptions = {}): MissionPortFi
   };
   const randoms = options.randoms ?? [0];
   let seq = 0;
+  let pedSeq = 0;
   const port: MissionWorldPort = {
     map: makeTileMap(options.rows ?? [''], options.tileSize ?? 10, options.bounds ?? null),
     project: options.project ?? null,
@@ -144,6 +145,8 @@ export function makeMissionPort(options: MissionPortOptions = {}): MissionPortFi
      * @returns ID
      */
     nextEntityId: (prefix) => `${prefix}_${++seq}`,
+    /** @returns 歩行者の同期用の番号 */
+    nextPedestrianNumericId: () => 30000 + pedSeq++,
     /**
      * NPC運転手の割り当てを記録する。
      * @param vehicle 車両

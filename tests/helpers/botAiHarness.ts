@@ -152,7 +152,7 @@ export function addVehicle<I>(
     y,
     angle: 0,
     exploded: false,
-    category: 'car',
+    category: 'taxi',
     driverId: null,
     ...extra,
   } as unknown as VehicleActor;

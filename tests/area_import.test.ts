@@ -7,7 +7,7 @@ import {
   buildRoadGraph,
   buildTrunkLine,
   classifyEdge,
-  lineLength,
+  type LineGraph,
   type SourceLine,
 } from '../scripts/area/roadGeneralize';
 import type { OverpassElement } from '../scripts/cli_pipeline';
@@ -209,6 +209,53 @@ describe('道路の統合', () => {
     expect(Math.hypot(center[0] - 300, center[1] - 300)).toBeLessThan(6);
   });
 
+  /**
+   * 行き止まりの位置を並べる
+   * @param graph 道路グラフ
+   * @returns 1 本だけがつながる点（小数を丸める）
+   */
+  const deadEnds = (graph: LineGraph): string[] =>
+    graph.nodes
+      .filter((_, i) => graph.edges.filter((e) => e.from === i || e.to === i).length === 1)
+      .map((p) => p.map(Math.round).join())
+      .sort();
+
+  /**
+   * 端から端まで続く、範囲の外まである細街路を作る
+   * @param points 点
+   * @returns 線
+   */
+  const street = (...points: Array<[number, number]>): SourceLine => line(points, 3, 2);
+
+  it('道路をマップの端まで作り、端の手前で終わる線は端まで延ばす', () => {
+    const graph = buildRoadGraph(cross, [], AREA, INNER);
+    for (const [i, end] of deadEnds(graph).entries()) {
+      const [x, y] = end.split(',').map(Number);
+      const [ex, ey] = [
+        [0, 300],
+        [300, 0],
+        [300, 600],
+        [600, 300],
+      ][i];
+      expect(Math.hypot(x - ex, y - ey)).toBeLessThan(6);
+      expect([x, y].some((v) => v === 0 || v === 600)).toBe(true);
+    }
+  });
+
+  it.each([
+    ['移動禁止エリアで交わる道路を残す', street([80, -80], [80, 680]), 7, 6],
+    ['移動禁止エリアの中の行き止まりを除く', street([300, 50], [420, 50]), 4, 4],
+    ['マップの外へ出て戻る道路は、外の部分だけを除く', street([200, 300], [200, -60], [420, -60], [420, 300]), 8, 6],
+    ['端の近くの交差点から出る短い枝は作らない', street([20, -80], [20, 680]), 6, 5],
+    ['プレイ可能エリアにつながらない道路は作らない', street([-80, 60], [60, 60], [60, -80]), 4, 4],
+  ])('%s', (_, added, edges, ends) => {
+    const graph = buildRoadGraph([...cross, added], [], AREA, INNER);
+    expect(graph.edges).toHaveLength(edges);
+    expect(deadEnds(graph)).toHaveLength(ends);
+    for (const p of graph.nodes) for (const v of p) expect(v >= 0 && v <= 600).toBe(true);
+    for (const end of deadEnds(graph)) expect(end.split(',').some((v) => v === '0' || v === '600')).toBe(true);
+  });
+
   it('上下線の車線数を足し合わせ、重要度の高い方を採る', () => {
     expect(
       classifyEdge(
@@ -275,7 +322,7 @@ describe('道路の統合', () => {
       AREA,
       INNER,
     );
-    expect(lineLength(rail)).toBeGreaterThan(500);
+    expect([rail[0][0], rail[rail.length - 1][0]].sort((a, b) => a - b)).toEqual([0, 600]);
     expect(rail.every(([, y]) => Math.abs(y - 304) < 6)).toBe(true);
   });
 });
@@ -332,15 +379,15 @@ describe('地域の取り込み', () => {
   };
   way(
     [
-      [100, 300],
-      [700, 300],
+      [0, 300],
+      [800, 300],
     ],
     { highway: 'trunk', lanes: '6' },
   );
   way(
     [
-      [300, 100],
-      [300, 700],
+      [300, 0],
+      [300, 800],
     ],
     { highway: 'secondary' },
   );
@@ -353,8 +400,8 @@ describe('地域の取り込み', () => {
   );
   way(
     [
-      [100, 500],
-      [700, 500],
+      [0, 500],
+      [800, 500],
     ],
     { railway: 'rail', name: '試験線' },
   );
@@ -503,6 +550,50 @@ describe('地域の取り込み', () => {
     expect(plain.report.buildings).toBe(0);
   });
 
+  it('指定したときだけ、緑の敷地を柵で囲んだ森にし、細長い水面を堀にする', async () => {
+    /**
+     * 長方形の閉じた輪を作る
+     * @param x0 左
+     * @param y0 上
+     * @param x1 右
+     * @param y1 下
+     * @returns 輪（最後に始点を重ねる）
+     */
+    const ring = (x0: number, y0: number, x1: number, y1: number): Array<[number, number]> => [
+      [x0, y0],
+      [x1, y0],
+      [x1, y1],
+      [x0, y1],
+      [x0, y0],
+    ];
+    const count = elements.length;
+    way(ring(320, 520, 590, 790), { landuse: 'forest' });
+    way(ring(420, 210, 660, 230), { natural: 'water' });
+    const input = { osm: { elements: [...elements] }, buildings: [], biomes: [] };
+    elements.length = count;
+    /** 土地利用の区画（ワールド座標） */
+    const landUse = [{ landUse: '214', rings: [ring(310, 510, 600, 800).slice(1)] }];
+    const [on, off] = await Promise.all(
+      [{ estateMinArea: 50_000 }, undefined].map((greenery) =>
+        importArea({ ...input, config: { ...config, ponds: true, greenery }, landUse, terrainPoints: terrain() }),
+      ),
+    );
+    /**
+     * 種類ごとのエッジの数
+     * @param kind 種類
+     * @returns 指定あり・なしの数
+     */
+    const kinds = (kind: string) => [on, off].map((r) => r.project.edges.filter((e) => e.kind === kind).length);
+    expect(kinds('barrier')).toEqual([4, 0]);
+    expect(kinds('river')).toEqual([2, 1]);
+    expect(on.project.edges.find((e) => e.id === 'moat_0')).toMatchObject({ kind: 'river', riverWidthMeters: 20 });
+    expect([on, off].map((r) => r.project.tileRoles?.['45,65'] === 'park')).toEqual([true, false]);
+    expect([on, off].map((r) => r.project.tileRoles?.['50,21'])).toEqual(['park', 'water']);
+    expect([on, off].map((r) => r.project.spec.forestParks)).toEqual([true, undefined]);
+    expect(on.report.greenery).toMatchObject({ estates: 1, fences: 1, moats: 1 });
+    expect(off.report.greenery).toBeUndefined();
+  });
+
   it('道路・線路・川・駅・地形・バイオームをマップへ反映する', async () => {
     const { project } = await importArea({
       config,
@@ -525,6 +616,12 @@ describe('地域の取り込み', () => {
       'planted_trees',
     ]);
     expect(roads.every((e) => e.elevationMode === 'ground')).toBe(true);
+    // 境界チャンクを通って、マップの端まで続く
+    for (const kind of ['road', 'rail']) {
+      const ids = project.edges.filter((e) => e.kind === kind).flatMap((e) => [e.from, e.to]);
+      const at = project.nodes.filter((n) => ids.includes(n.id)).flatMap((n) => [n.x, n.y]);
+      expect([Math.min(...at), Math.max(...at)]).toEqual([0, 800]);
+    }
     const rails = project.edges.filter((e) => e.kind === 'rail' || e.kind === 'station');
     expect(rails.map((e) => e.kind).sort()).toEqual(['rail', 'rail', 'station']);
     for (const e of rails)

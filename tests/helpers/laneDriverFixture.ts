@@ -142,13 +142,20 @@ export function vanAt(world: WorldState, x: number, y: number, laneId: string | 
  * @param path 経路
  * @param s 弧長
  * @param lateral 横ずれ [m]
+ * @param category 車種
  * @returns 車両
  */
-export function carAt(world: WorldState, path: LanePath, s: number, lateral = 0): VehicleActor {
+export function carAt(
+  world: WorldState,
+  path: LanePath,
+  s: number,
+  lateral = 0,
+  category: VehicleActor['category'] = 'taxi',
+): VehicleActor {
   const p = lanePointAt(path, s);
   const x = p.x - Math.sin(p.heading) * lateral;
   const y = p.y + Math.cos(p.heading) * lateral;
-  const v = world.npcManager.spawnNpcVehicle('taxi', x, y, p.heading);
+  const v = world.npcManager.spawnNpcVehicle(category, x, y, p.heading);
   v.x = x;
   v.y = y;
   v.vx = 0;

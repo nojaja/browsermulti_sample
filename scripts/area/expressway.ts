@@ -5,7 +5,7 @@
  */
 import { nearestPointOnEdge, splitEdgeAtPoint } from '../../src/domain/index';
 import type { MapEdge, MapNode } from '../../src/domain/schema/mapSchema';
-import { type Extent, simplifyLine, type Vec } from './roadGeneralize';
+import { clampToExtent, type Extent, simplifyLine, type Vec } from './roadGeneralize';
 
 /** 高架の線 1 本（走る向きに並べた OSM の線をつなぐ） */
 export interface ExpresswayLine {
@@ -52,8 +52,6 @@ const JUNCTION_REACH = 12;
 const SAME_POINT = 1;
 /** 元の線から離れてよい距離 [m]（並ぶ床版がぶつからないよう小さくする） */
 const LINE_TOLERANCE = 0.25;
-/** 走れる範囲の外へ延ばす長さ [m] */
-const OUTSIDE_MARGIN = 45;
 
 const round2 = (v: number): number => Math.round(v * 100) / 100;
 const dist = (a: Vec, b: Vec): number => Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -88,14 +86,10 @@ function joinWays(line: ExpresswayLine, ways: ReadonlyMap<number, Vec[]>): Vec[]
   }, []);
 }
 
-/** 折れ線の、走れる範囲（少し外まで）に入る部分 */
-function clipToPlayable(points: Vec[], playable: Extent): Vec[] {
-  const { minX, minY, maxX, maxY } = playable;
-  const inside = ([x, y]: Vec): boolean =>
-    x >= minX - OUTSIDE_MARGIN &&
-    x <= maxX + OUTSIDE_MARGIN &&
-    y >= minY - OUTSIDE_MARGIN &&
-    y <= maxY + OUTSIDE_MARGIN;
+/** 折れ線の、マップに入る部分（ちょうど端で切る） */
+function clipToWorld(points: Vec[], world: Extent): Vec[] {
+  const { minX, minY, maxX, maxY } = world;
+  const inside = ([x, y]: Vec): boolean => x >= minX && x <= maxX && y >= minY && y <= maxY;
   // 長い区間の途中で切れるよう、細かく刻んでから範囲に入る所を残す
   const dense = points.slice(1).flatMap((b, i): Vec[] => {
     const a = points[i];
@@ -107,7 +101,11 @@ function clipToPlayable(points: Vec[], playable: Extent): Vec[] {
   });
   const all = [points[0], ...dense];
   const first = all.findIndex(inside);
-  return first < 0 ? [] : all.slice(first, all.length - [...all].reverse().findIndex(inside));
+  if (first < 0) return [];
+  // 端をまたぐ 1 点も取り、端の上へ寄せる
+  const end = all.length - [...all].reverse().findIndex(inside);
+  const crossing = all.slice(Math.max(0, first - 1), end + 1).map((p) => clampToExtent(p, world));
+  return crossing.filter((p, i) => i === 0 || dist(p, crossing[i - 1]) > 0);
 }
 
 /** 折れ線を、点に最も近い位置で分ける（端に近ければ分けない） */
@@ -151,10 +149,10 @@ function controlPointsOf(points: readonly Vec[]): Vec[] {
   return points.slice(1, -1).map(([x, y]): Vec => [round2(x), round2(y)]);
 }
 
-/** 走れる範囲の中で行き止まりになる線を、無くなるまで捨てる（出入口の端は行き止まりとみなさない） */
-function dropDeadEnds(sections: Section[], keep: readonly Vec[], playable: Extent): Section[] {
+/** マップの中で行き止まりになる線を、無くなるまで捨てる（出入口の端は行き止まりとみなさない） */
+function dropDeadEnds(sections: Section[], keep: readonly Vec[], world: Extent): Section[] {
   const isOpenEnd = (p: Vec, all: Section[]): boolean => {
-    const inside = p[0] > playable.minX && p[0] < playable.maxX && p[1] > playable.minY && p[1] < playable.maxY;
+    const inside = p[0] > world.minX && p[0] < world.maxX && p[1] > world.minY && p[1] < world.maxY;
     const joined = all.filter((s) =>
       [s.points[0], s.points[s.points.length - 1]].some((q) => dist(p, q) <= SAME_POINT),
     );
@@ -163,7 +161,7 @@ function dropDeadEnds(sections: Section[], keep: readonly Vec[], playable: Exten
   const rest = sections.filter(
     (s) => ![s.points[0], s.points[s.points.length - 1]].some((p) => isOpenEnd(p, sections)),
   );
-  return rest.length === sections.length ? rest : dropDeadEnds(rest, keep, playable);
+  return rest.length === sections.length ? rest : dropDeadEnds(rest, keep, world);
 }
 
 /** 出入口の高架側の端に最も近い、つなぐ線の上の点 */
@@ -216,16 +214,16 @@ export function addExpressway(
   graph: Graph,
   ways: ReadonlyMap<number, Vec[]>,
   plan: ExpresswayPlan,
-  playable: Extent,
+  world: Extent,
 ): Graph {
-  const lines = plan.lines.map((line): Section => ({ line, points: clipToPlayable(joinWays(line, ways), playable) }));
+  const lines = plan.lines.map((line): Section => ({ line, points: clipToWorld(joinWays(line, ways), world) }));
   const drawn = lines.filter((s) => s.points.length > 1);
   const exits = plan.ramps.map((ramp) => deckPoint(drawn, ramp));
   // ほかの線の端と、出入口がつながる位置で分ける
   const ends = drawn.flatMap(({ points }) => [points[0], points[points.length - 1]]);
   const atEnds = ends.reduce((all, p) => splitSections(all, p, SAME_POINT), drawn);
   const atRamps = exits.reduce((all, p, i) => splitSections(all, p, SAME_POINT, plan.ramps[i].line), atEnds);
-  const sections = dropDeadEnds(atRamps, exits, playable);
+  const sections = dropDeadEnds(atRamps, exits, world);
 
   const pool = new NodePool();
   const decks = sections.map(({ line, points }, i): MapEdge => {

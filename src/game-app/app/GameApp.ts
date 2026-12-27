@@ -1,6 +1,7 @@
 import { DEFAULT_START_TIME } from '../../domain/vfx/dayCycle';
 import { loadV3MapProject } from '../../map/MapData';
 import { getCatalogMapHash, loadMapCatalog } from '../../map/MapSpecs';
+import { getCachedV3MapProject } from '../../map/V3RuntimeBridge';
 import type { MatchConfig } from '../game/rules/GameRules';
 import { WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
@@ -30,6 +31,7 @@ import { FpsGraphOverlay } from '../ui/FpsMonitor';
 import { shouldShowFullscreenControl } from '../ui/fullscreen';
 import type { LobbyRoomPanel } from '../ui/LobbyRoomPanel';
 import { MatchTimerHud } from '../ui/MatchTimerHud';
+import { Minimap } from '../ui/Minimap';
 import { NotificationStack } from '../ui/NotificationStack';
 import { detectTouchDevice } from '../ui/orientation';
 import { ScoreHudManager } from '../ui/ScoreHudController';
@@ -1092,6 +1094,8 @@ export class GameApp extends GameReplayControls {
         <div id="hud-self" class="hud-box"></div>
       </div>
     `;
+    this.minimap = new Minimap((this.world && getCachedV3MapProject(this.world.map.id)) ?? null);
+    hud.prepend(this.minimap.canvas);
     this.container.appendChild(hud);
     this.container.appendChild(this.touchOverlay.root);
     this.pointerOverlay?.dispose();
@@ -1626,6 +1630,7 @@ export class GameApp extends GameReplayControls {
     this.audio.stopAllGameLoops();
     this.hudLayer?.remove();
     this.hudLayer = null;
+    this.minimap = null;
     this.touchOverlay.reset();
     this.touchOverlay.root.remove();
     this.updateFullscreenButtons();

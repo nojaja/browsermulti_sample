@@ -62,6 +62,7 @@ function makeBusRouteProject(): MapProject {
 function makeWorldPort(): { port: MissionWorldPort; getPoints: () => number } {
   const project = makeBusRouteProject();
   let seq = 0;
+  let pedSeq = 0;
   let points = 0;
   const map = {
     width: 10,
@@ -98,6 +99,8 @@ function makeWorldPort(): { port: MissionWorldPort; getPoints: () => number } {
      * @returns ID
      */
     nextEntityId: (prefix) => `${prefix}_${++seq}`,
+    /** @returns 歩行者の同期用の番号 */
+    nextPedestrianNumericId: () => 30000 + pedSeq++,
     /** @returns 何もしない */
     assignNpcDriver: () => undefined,
   };

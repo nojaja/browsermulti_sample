@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { runLintMap } from '../scripts/cli_pipeline';
 import { isWorldPointBlockedByGraph } from '../src/domain/placement/placement';
-import { buildBarrierZones, findOpenBarrierNodes } from '../src/domain/road/barrierZones';
+import { barrierRings, buildBarrierZones, findOpenBarrierNodes } from '../src/domain/road/barrierZones';
 import { resolveRoadLayout } from '../src/domain/road/roadLayout';
 import type { AssetManifest, MapEdge, MapNode, MapProject } from '../src/domain/schema/mapSchema';
 import { EditorLayerController } from '../src/editor/EditorLayerController';
@@ -174,5 +174,35 @@ describe('エディタの立入禁止の柵', () => {
     expect(findOpenBarrierNodes(nodes, edges)).toEqual([]);
     const [road] = edges.filter((e) => e.kind === 'road');
     expect(barriers.flatMap((e) => [e.from, e.to])).not.toContain(road.to);
+  });
+});
+
+describe('barrierRings', () => {
+  it('線の並びと向きがばらばらでも 1 周の輪郭にし、囲い終えていない柵は含めない', () => {
+    const edges = [barrier('a', 'b'), barrier('d', 'c'), barrier('c', 'b'), barrier('a', 'd')];
+    const [ring, ...others] = barrierRings(CORNERS, edges);
+    expect(others).toEqual([]);
+    const distinct = ring.filter((p, i) => i === 0 || p.join() !== ring[i - 1].join());
+    expect(distinct).toEqual([
+      [40, 40],
+      [120, 40],
+      [120, 120],
+      [40, 120],
+      [40, 40],
+    ]);
+    expect(barrierRings(CORNERS, edges.slice(1))).toEqual([]);
+    expect(barrierRings(CORNERS, [])).toEqual([]);
+  });
+
+  it('離れた囲いは別々の輪郭にする', () => {
+    const triangle = (['e', 'f', 'g'] as const).map((id, i) => ({ id, x: 300 + i * 20, y: 300 + (i % 2) * 20, z: 0 }));
+    const rings = barrierRings(
+      [...CORNERS, ...triangle],
+      [
+        ...['ab', 'bc', 'cd', 'da', 'ef', 'fg', 'ge'].map(([from, to]) => barrier(from, to)),
+      ],
+    );
+    expect(rings).toHaveLength(2);
+    expect(rings[1][0]).toEqual([300, 300]);
   });
 });

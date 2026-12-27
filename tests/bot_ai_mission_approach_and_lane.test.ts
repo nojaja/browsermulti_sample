@@ -424,16 +424,16 @@ describe('§15-2 車線経路の先読み追従', () => {
     expect(target.x).toBeCloseTo(cx, 3);
     expect(target.y).toBeCloseTo(bot.y, 3);
   });
-  it('急カーブが制動距離内に迫っていても Bot は交差点・カーブで減速せずフルスロットルを維持する（§16-1）', () => {
+  it('直線ではフルスロットルを保ち、急カーブが制動距離内に迫ったらブレーキを踏む（§18-1）', () => {
     const { world } = makeRoadGraphWorld(crossRoads(true));
-    const { bot } = seatBotInCar(world, 'taxi', 30);
+    const { bot } = seatBotInCar(world, 'taxi', 40);
     vi.spyOn(world, 'isPointBlocked').mockReturnValue(false);
     const ai = new BotAiController(world);
     const internals = ai as unknown as BotAiBoundsInternals;
     const straight = Array.from({ length: 16 }, (_, i) => ({ x: bot.x + 3 + i * 6, y: bot.y }));
     const corner = [
-      ...straight.slice(0, 6),
-      ...Array.from({ length: 6 }, (_, i) => ({ x: bot.x + 33, y: bot.y - 6 * (i + 1) })),
+      ...straight.slice(0, 3),
+      ...Array.from({ length: 6 }, (_, i) => ({ x: bot.x + 15, y: bot.y - 6 * (i + 1) })),
     ];
     const t1 = internals.pickActiveWaypoint(
       bot,
@@ -444,7 +444,32 @@ describe('§15-2 車線経路の先読み追従', () => {
     );
     expect(ai.driveBotTowards(bot, t1.x, t1.y, false, 1 / 60).moveY).toBe(-1);
     const t2 = internals.pickActiveWaypoint(bot, { waypoints: corner, waypointIndex: 0, laneRoute: true }, true, 0, 0);
-    expect(ai.driveBotTowards(bot, t2.x, t2.y, false, 1 / 60).moveY).toBe(-1);
+    expect(ai.driveBotTowards(bot, t2.x, t2.y, false, 1 / 60).moveY).toBe(1);
+    // 上限は経路を選んだティックだけに効く
+    expect(ai.driveBotTowards(bot, bot.x + 40, bot.y, false, 1 / 60).moveY).toBe(-1);
+  });
+
+  it.each([
+    { place: '車道の外', onRoad: false, lane: true, reach: 8, moveY: 1 },
+    { place: '車道の上', onRoad: true, lane: true, reach: 12, moveY: -1 },
+    { place: '車道の外（車線経路でない）', onRoad: false, lane: false, reach: 60, moveY: -1 },
+  ])('$place では先読み $reach m、スロットル $moveY で走る（§18-2）', ({ onRoad, lane, reach, moveY }) => {
+    const { world } = makeRoadGraphWorld(crossRoads(true));
+    const { bot } = seatBotInCar(world, 'taxi', 20);
+    vi.spyOn(world, 'isPointBlocked').mockReturnValue(false);
+    Object.defineProperty(world, 'roadSurfaces', {
+      value: { isRoad: vi.fn(() => onRoad), isSidewalk: vi.fn(() => false) },
+    });
+    const ai = new BotAiController(world);
+    const internals = ai as unknown as BotAiBoundsInternals;
+    const waypoints = [
+      { x: bot.x + 60, y: bot.y },
+      { x: bot.x + 90, y: bot.y },
+    ];
+    const cache = { waypoints, waypointIndex: 0, laneRoute: lane };
+    const target = internals.pickActiveWaypoint(bot, cache, true, bot.x + 90, bot.y);
+    expect(target.x - bot.x).toBeCloseTo(reach, 6);
+    expect(ai.driveBotTowards(bot, target.x, target.y, false, 1 / 60).moveY).toBe(moveY);
   });
 });
 

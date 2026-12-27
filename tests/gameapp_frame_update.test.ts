@@ -29,6 +29,8 @@ vi.resetModules();
 const { GameApp } = await import('../src/game-app/app/GameApp');
 const { CameraController } = await import('../src/game-app/engine/camera/CameraController');
 const { TileType } = await import('../src/map/MapData');
+const { DESTINATION_MARKER_COLORS } = await import('../src/game-app/engine/vfx/DestinationMarkerVfx');
+const { PLAYER_COLORS } = await import('../src/game-app/game/constants');
 const { MISSION_MARKER_SIZE_METERS } = await import('../src/game-app/game/systems/MissionMarkerFrame');
 afterAll(() => {
   vi.resetModules();
@@ -76,6 +78,7 @@ interface FrameAccess {
   v3SeeThrough: unknown;
   v4ChunkStreamer: { dispose?: () => void; update: Fn } | null;
   worldHudRenderer: { sync: Fn } | null;
+  minimap: { update: Fn } | null;
   destinationMarkers: Record<'main' | 'pickup', MarkerStub> | null;
   postFx: { update: Fn; render: Fn } | null;
   crowRenderer: { update: Fn } | null;
@@ -714,6 +717,41 @@ describe('GameApp の目的地マーカー同期', () => {
     app.syncLocalWorldHud(other, 0.1);
     expect(getMission).toHaveBeenLastCalledWith('b1');
     expect(sync).toHaveBeenLastCalledWith(own, 'b1', 0.1);
+  });
+});
+
+describe('GameApp のミニマップ', () => {
+  it('試合の HUD と一緒に置き、自機・他プレイヤー・自分のミッションの場所を渡し、試合を終えると片付ける', () => {
+    const app = createApp();
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const me = world.addPlayer('p1', 'P', false);
+    const other = world.addPlayer('b1', 'B', true, 1);
+    Object.assign(me, { x: 50, y: 60, angle: 0.5 });
+    Object.assign(other, { x: 80, y: 100 });
+    app.world = world;
+    installRenderStubs(app);
+    app.mountHud();
+    expect(document.querySelectorAll('.hud-layer > .hud-minimap')).toHaveLength(1);
+
+    app.worldHudRenderer = { sync: vi.fn() };
+    const update = vi.spyOn(app.minimap!, 'update').mockImplementation(() => undefined);
+    const mission = { id: 'm1', mode: 'taxi', phase: 'pickup', destX: 1, destY: 2, destZ: 3, destYaw: 0 };
+    const getMission = vi
+      .spyOn(world.vehicleMissions, 'getMission')
+      .mockReturnValue({ ...mission, hasDestination: true } as never);
+    app.syncLocalWorldHud(me, 0.1);
+    expect(update).toHaveBeenLastCalledWith(
+      { x: 50, y: 60, angle: 0.5, colorHex: PLAYER_COLORS[me.colorIndex] },
+      [expect.objectContaining({ id: 'b1', distanceMeters: 50, colorHex: PLAYER_COLORS[other.colorIndex] })],
+      [{ x: 1, y: 2, colorHex: DESTINATION_MARKER_COLORS.pickup.primary }],
+    );
+    getMission.mockReturnValue(null);
+    app.syncLocalWorldHud(me, 0.1);
+    expect(update.mock.lastCall![2]).toEqual([]);
+
+    app.stopGameLoop();
+    expect(app.minimap).toBeNull();
+    expect(document.querySelector('.hud-minimap')).toBeNull();
   });
 });
 

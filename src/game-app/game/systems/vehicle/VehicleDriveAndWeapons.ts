@@ -8,6 +8,7 @@ import { laneAssistSteer } from './LaneAssist';
 import { updateTankTurretAngle } from './TankTurret';
 import { attachTrailerPair, detachTrailerPair, findReattachableTrailer } from './TrailerArticulation';
 import { beginEjected, beginEnter, beginExit, snapToBoardingPose, stepBoarding } from './VehicleBoarding';
+import { footBrakePower } from './VehicleBraking';
 import { deckLevelOf, isOtherLevel } from './VehicleLevels';
 import { getVehicleDamageStage, VEHICLE_WRECK_DURATION_SEC, vehicleObbSurfaceDist } from './VehicleObbGeometry';
 
@@ -386,9 +387,7 @@ export class VehicleDriveController {
 
     const isFootBrake = throttle < 0 && forwardSpeed > 0.5;
     const brakeScale = isFootBrake && isDrifting ? 0.45 : 1.0;
-    const accelPower = isFootBrake
-      ? spec.accel * (0.45 + spec.brakeFriction * 0.25) * brakeScale
-      : spec.accel * gearMult;
+    const accelPower = isFootBrake ? footBrakePower(spec) * brakeScale : spec.accel * gearMult;
     v.vx += fwdX * throttle * accelPower * dt;
     v.vy += fwdY * throttle * accelPower * dt;
   }

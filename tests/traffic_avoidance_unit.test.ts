@@ -562,6 +562,18 @@ describe('継続中の回避', () => {
     expect(v.vx).toBeCloseTo(twin.vx, 9);
   });
 
+  it.each([
+    { heading: 1.0, mode: 'detour' },
+    { heading: 1.1, mode: 'reverse' },
+    { heading: -1.1, mode: 'detour' },
+  ])('迂回し直す向きが開始時から 90° を超えるならバックする（現在の向き $heading → $mode）', ({ heading, mode }) => {
+    const v = placeCar(heading);
+    setDetour(v, 1.0, { avoidanceTargetAngle: heading });
+    blockBearings(v, [0, -0.55]);
+    avoidance.tryObstacleAvoidance(v, DT, 10, null, false);
+    expect(v.aiDriver!.avoidanceMode).toBe(mode);
+  });
+
   it('空き方向がなければバック切り返しへ移る', () => {
     const v = placeCar();
     setDetour(v, 1.0, { avoidanceDir: -1, avoidanceLaneX: 1, avoidanceLaneY: 2 });

@@ -9,7 +9,7 @@ import { getProjectWalkSurface } from '../src/domain/road/walkSurface';
 import type { MapEdge, MapNode, MapProject } from '../src/domain/schema/mapSchema';
 import { buildTerrainChunkMeshVertices } from '../src/domain/terrain/terrain';
 import { getRiverNetwork, riverWidthOf } from '../src/domain/water/riverNetwork';
-import { getProjectGroundSurface } from '../src/domain/water/riverSurface';
+import { getProjectGroundSurface, getRiverLevels } from '../src/domain/water/riverSurface';
 import { TileType } from '../src/map/MapTypes';
 import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
 import { buildRiverWaterMeshes } from '../src/map/WaterSurfaceBuilder';
@@ -154,6 +154,49 @@ describe('川の高さと地形', () => {
     expect(ground.heightAt(380, 200)).toBeCloseTo(10 - 3.5 - 0.6, 3);
     expect(ground.evaluate(200, 200).slopeRadians).toBe(0);
     expect(ground.meshHeightAt(300, 240)).toBe(getProjectTerrainSurface(p).meshHeightAt(300, 240));
+  });
+
+  it('両岸を調べ、地形が更新されたときだけ同じ河川の水位を計算し直す', () => {
+    const p = fixture();
+    const surface = getProjectTerrainSurface(p);
+    /**
+     * 川を横切る斜面を作る。
+     * @param base 中心線の標高
+     * @param direction 低くなる側を切り替える符号
+     * @returns 地形表面
+     */
+    const bankSlope = (base: number, direction: number) => ({
+      ...surface,
+      /**
+       * 岸へ向かう距離に比例させて標高を返す。
+       * @param _x ワールド X
+       * @param y ワールド Y
+       * @returns 標高
+       */
+      meshHeightAt: (_x: number, y: number) => base + (direction * (y - 200)) / 12,
+    });
+    const fallingSouth = bankSlope(10, -1);
+    const first = getRiverLevels(p.nodes, p.edges, fallingSouth);
+    expect(first?.bedAt(30, 200)).toBeCloseTo(4.9);
+    expect(getRiverLevels(p.nodes, p.edges, fallingSouth)).toBe(first);
+    const second = getRiverLevels(p.nodes, p.edges, bankSlope(20, 1));
+    expect(second?.bedAt(30, 200)).toBeCloseTo(14.9);
+    expect(second).not.toBe(first);
+    /**
+     * 中心線の地形を両岸より低くする。
+     * @param _x ワールド X
+     * @param y ワールド Y
+     * @returns 標高
+     */
+    const centerValley = (_x: number, y: number) => 7 + Math.abs(y - 200) / 12;
+    expect(getRiverLevels(p.nodes, p.edges, { ...surface, meshHeightAt: centerValley })?.bedAt(30, 200)).toBeCloseTo(
+      2.9,
+    );
+  });
+
+  it('河川を反映した接地面は同じ地形と河川なら使い回す', () => {
+    const p = fixture();
+    expect(getProjectGroundSurface(p)).toBe(getProjectGroundSurface(p));
   });
 
   it('描画する地形を川の帯だけ切り抜く', () => {
