@@ -28,7 +28,10 @@
     "hornSound": "car",
     "airBrake": true,
     "trafficBucket": "none",
-    "syncOrder": 6
+    "syncOrder": 6,
+    "mission": "AT",
+    "driveType": "FR",
+    "weightKg": 6150
   },
   "credit": {
     "author": "Project Team",

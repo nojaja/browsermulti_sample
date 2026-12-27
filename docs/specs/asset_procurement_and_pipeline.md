@@ -260,10 +260,11 @@ npm スクリプト:
 * `assets_src/audio/` に置いた Pixabay の音源は `scripts/generate_audio_assets.mjs` の外部 SE 一覧に登録し、SE と同じ -12 LUFS・22050Hz・モノラル WAV へ変換する（mp3 は `ffmpeg-static` でデコードしてから正規化）。ロケット飛行音・吹き飛び悲鳴・試合開始の拍手の対応表は [shadow_sfx_and_casual_controls.md](./shadow_sfx_and_casual_controls.md) §2。
 * 笑い声 `player_death_laugh_1〜4.wav` は `chieuk-laugh-like-crazy-257881.mp3` から `node scripts/split_death_laugh.mjs [番号...]` で切り出す（区間は同スクリプトの `DEATH_LAUGH_CLIPS`）。2 番は冒頭の叩く音を避け、元音源の 5.58 秒から始める。切り出し後に `assets:generate` で正規化する。
 
-### 7.2 エンジン音のプロシージャル変調仕様
+### 7.2 エンジン音のプロシージャル WAV 生成とサンプリング変調仕様
 
-* 車種ごとに多数の加速録音を用意せず、**一定回転数の 1〜2 秒シームレスループ音源（一般車・スポーツカー・大型トラック・バイク等の 4〜5 種）**のみを調達する。
-* Web Audio API の `AudioBufferSourceNode.playbackRate`（ピッチ）および `BiquadFilterNode`（ローパスフィルタのカットオフ周波数）を現在速度・擬似ギア段数にリアルタイム連動させ、連続的な加減速音を合成する。
+* ゲーム中はリアルタイムのエンジン波形合成を行わず、ビルドスクリプト（`scripts/generate_audio_assets.mjs` → `npm run assets:generate`）で `docs/reference/drift-33.html` 準拠の気筒点火・排気共鳴パイプ・バンドパスフィルタ合成（EV はローター高調波合成、スーパーチャージャー・ターボ・バックファイヤーは除外）により、**8 系統のシームレスループ WAV（`assets/sfx/engine_{kei,sedan,sports,supercar,emergency,truck,bike,ev}.wav`、-12 LUFS・22050Hz・モノラル）**を事前生成する。
+* 無音車両（電動キックボード・セミトレーラ）は `engineSound: "silent"`（旧 `silentEngine` は廃止）、電車（`train`・`train_middle`）は `engineSound: "e231_500"` として共通の `engineSound` 定義で分類する。
+* ランタイムでは Web Audio API の `AudioBufferSourceNode.playbackRate`（AT 回転数比 `rpm / refRpm`）および `BiquadFilterNode`（ローパスフィルタのカットオフ周波数）・ゲインを現在速度・AT ギア段数・変速中スロットル抜けにリアルタイム連動させ、連続的な加減速・シフトチェンジ音を再生する。
 
 ---
 

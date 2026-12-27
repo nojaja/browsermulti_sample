@@ -1,10 +1,11 @@
-import { VEHICLES, type VehicleCategory } from '../../game/constants';
+import type { VehicleCategory } from '../../game/constants';
 import {
   computeEnginePitchAndCutoff,
   computeSpatialAttenuationAndPan,
   type EngineGear,
-  type EngineProfile,
   getEngineSoundProfile,
+  isSampledEngineProfile,
+  type SampledEngineProfile,
 } from './SoundModel';
 
 /** 他の車両のエンジン音が聞こえる距離 [m] */
@@ -23,7 +24,7 @@ const TOTAL_GAIN_LIMIT = 0.42;
 /** 他の車両 1 台のエンジン音の再生指定 */
 export interface VehicleEnginePlayback {
   vehicleId: string;
-  profile: EngineProfile;
+  profile: SampledEngineProfile;
   /** 音量（距離減衰後） */
   gain: number;
   /** ステレオパン（-1..1） */
@@ -48,15 +49,53 @@ export interface VehicleEngineSource {
 }
 
 /**
- * エンジンがかかっている車両か（無人の駐車車両・牽引されるトレーラー・線路の列車・爆発した車両は鳴らさない）
+ * サンプリングベースのエンジン音が稼働している車両かを判定する。
+ * 無人の駐車車両・牽引されるトレーラー・爆発した車両・engineSound が 'silent' または 'e231_500'（専用電車走行音）の車両は除外する。
  * @param v 車両の状態
- * @returns かかっていれば true
+ * @returns サンプリングエンジン音を鳴らすべきであれば true
  */
 export function isVehicleEngineRunning(v: VehicleEngineSource): boolean {
-  if (v.exploded || v.category === 'train' || v.towingTractorId !== null) return false;
-  if (VEHICLES[v.category]?.silentEngine) return false;
+  if (v.exploded || v.towingTractorId !== null) return false;
+  if (!isSampledEngineProfile(getEngineSoundProfile(v.category))) return false;
   // ゲスト側には運転者 ID が届かないため、乗車中フラグでも判定する
   return v.driverId !== null || v.lightsOccupied === true;
+}
+
+/**
+ * 単一車両のサンプリングエンジン再生指定を算出する。
+ * mixOtherVehicleEngines の認知的複雑度を 10 以下に抑えるため切り出している。
+ * @param v 対象車両
+ * @param listener 聞く位置
+ * @param listener.x ワールド X
+ * @param listener.y ワールド Y
+ * @returns 聞こえる場合は再生指定、聞こえない場合は null
+ */
+function buildOtherVehicleEnginePlayback(
+  v: VehicleEngineSource,
+  listener: { x: number; y: number },
+): VehicleEnginePlayback | null {
+  if (!isVehicleEngineRunning(v)) return null;
+  const profile = getEngineSoundProfile(v.category);
+  if (!isSampledEngineProfile(profile)) return null;
+  const { attenuation, pan } = computeSpatialAttenuationAndPan(
+    v.x - listener.x,
+    v.y - listener.y,
+    OTHER_ENGINE_MAX_DISTANCE,
+  );
+  if (attenuation <= 0) return null;
+  const speed = Math.hypot(v.vx, v.vy);
+  const load =
+    profile === 'ev'
+      ? Math.min(1, speed * 0.4)
+      : IDLE_GAIN_RATIO + (1 - IDLE_GAIN_RATIO) * Math.min(1, speed / FULL_GAIN_SPEED);
+  if (load <= 0) return null;
+  return {
+    vehicleId: v.id,
+    profile,
+    gain: OTHER_ENGINE_GAIN * attenuation * attenuation * load,
+    pan,
+    playbackRate: computeEnginePitchAndCutoff(speed, v.gear, v.category).playbackRate,
+  };
 }
 
 /**
@@ -75,22 +114,9 @@ export function mixOtherVehicleEngines(
 ): VehicleEnginePlayback[] {
   const list: VehicleEnginePlayback[] = [];
   for (const v of vehicles) {
-    if (v.id === ownVehicleId || !isVehicleEngineRunning(v)) continue;
-    const { attenuation, pan } = computeSpatialAttenuationAndPan(
-      v.x - listener.x,
-      v.y - listener.y,
-      OTHER_ENGINE_MAX_DISTANCE,
-    );
-    if (attenuation <= 0) continue;
-    const speed = Math.hypot(v.vx, v.vy);
-    const load = IDLE_GAIN_RATIO + (1 - IDLE_GAIN_RATIO) * Math.min(1, speed / FULL_GAIN_SPEED);
-    list.push({
-      vehicleId: v.id,
-      profile: getEngineSoundProfile(v.category),
-      gain: OTHER_ENGINE_GAIN * attenuation * attenuation * load,
-      pan,
-      playbackRate: computeEnginePitchAndCutoff(speed, v.gear, v.category).playbackRate,
-    });
+    if (v.id === ownVehicleId) continue;
+    const item = buildOtherVehicleEnginePlayback(v, listener);
+    if (item) list.push(item);
   }
   const audible = list.sort((a, b) => b.gain - a.gain).slice(0, MAX_OTHER_ENGINES);
   const total = Math.hypot(...audible.map((e) => e.gain));

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { computeVehicleInertia } from '../src/game-app/game/config/vehicleDrivetrainConfig';
 import { VEHICLES } from '../src/game-app/game/constants';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapTypes';
@@ -395,8 +396,16 @@ describe('車両物理の減衰係数と対象外の車両', () => {
   it.each([
     { category: 'taxi', handbraking: false, kLat: 2.2 * 2.2 },
     { category: 'compact', handbraking: false, kLat: 4.5 },
-    { category: 'taxi', handbraking: true, kLat: (1 - 0.55) * 2.2 },
-    { category: 'sports', handbraking: true, kLat: (1 - 0.7) * 2.2 },
+    {
+      category: 'taxi',
+      handbraking: true,
+      kLat: ((1 - 0.55) * 2.2) / Math.pow(computeVehicleInertia(VEHICLES.taxi), 0.35),
+    },
+    {
+      category: 'sports',
+      handbraking: true,
+      kLat: ((1 - 0.7) * 2.2) / Math.pow(computeVehicleInertia(VEHICLES.sports), 0.35),
+    },
   ] as const)(
     '$category（ハンドブレーキ $handbraking）の横速度は係数 $kLat で減衰する',
     ({ category, handbraking, kLat }) => {

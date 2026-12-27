@@ -466,18 +466,23 @@ describe('AudioEngine のエンジン音ノード', () => {
     const gain = nodeOf(audio, 'engineGain');
     expect(osc).toMatchObject({ type: 'sawtooth', started: true, targets: [audio['engineFilter']] });
     expect(gain.gain.assigned[0]).toBeCloseTo(0.06);
-    expect(gain.gain.calls.at(-1)?.value).toBeCloseTo(0.06);
+    // スロットルオフ時はアイドル側音量（0.48 倍）へ絞られ、スロットルオンで立ち上がる
+    expect(gain.gain.calls.at(-1)?.value).toBeCloseTo(0.06 * 0.48);
+    audio.updateEngine(true, 10, 1, 0.1, 'taxi', { throttleActive: true });
+    expect(gain.gain.calls.at(-1)?.value).toBeGreaterThan(0.06 * 0.6);
 
     audio.updateEngine(false, 0);
     expect(osc).toMatchObject({ stopped: true, disconnected: true });
   });
 
-  it('最高速度が既定の 48m/s を超える車両は最高速度で回転数の上限を広げる', async () => {
+  it('最高速度が高い車両ほど同一速度での回転数比に余裕を持ち、高速度域まで回転が伸びる', async () => {
     audio.unlock();
     await flushPromises();
-    audio.updateEngine(true, 55, 1, 0.016, 'taxi', { maxSpeed: 60 });
+    audio.updateEngine(true, 35, 5, 0.016, 'taxi', { maxSpeed: 60 });
     const wide = nodeOf(audio, 'engineBufSource').playbackRate.value;
-    audio.updateEngine(true, 55, 1, 0.016, 'taxi', { maxSpeed: 48 });
-    expect(nodeOf(audio, 'engineBufSource').playbackRate.value).toBeLessThan(wide);
+    audio.updateEngine(false, 0);
+    audio.updateEngine(true, 35, 5, 0.016, 'taxi', { maxSpeed: 40 });
+    const narrow = nodeOf(audio, 'engineBufSource').playbackRate.value;
+    expect(wide).toBeLessThan(narrow);
   });
 });

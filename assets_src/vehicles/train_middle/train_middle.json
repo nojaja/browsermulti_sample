@@ -23,7 +23,7 @@
     "specialAction": "rail",
     "classKey": "rail",
     "skidSize": "huge",
-    "engineSound": "sedan",
+    "engineSound": "e231_500",
     "hornSound": "car",
     "trafficBucket": "none",
     "syncOrder": 24

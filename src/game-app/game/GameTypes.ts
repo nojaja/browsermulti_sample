@@ -41,7 +41,23 @@ export type VehicleClassKey = 'standard' | 'transit' | 'emergency' | 'armored' |
 export type VehicleSkidSize = 'small' | 'medium' | 'big' | 'huge';
 
 /** 車両エンジン音プロファイル */
-export type VehicleEngineSound = 'sedan' | 'sports' | 'truck' | 'emergency';
+export type VehicleEngineSound =
+  | 'kei'
+  | 'sedan'
+  | 'sports'
+  | 'supercar'
+  | 'emergency'
+  | 'truck'
+  | 'bike'
+  | 'ev'
+  | 'silent'
+  | 'e231_500';
+
+/** 車両ミッション方式 */
+export type VehicleMission = 'AT' | 'MA' | 'CVT';
+
+/** 車両駆動方式 */
+export type VehicleDriveType = 'FF' | 'FR';
 
 /** 車両クラクション音プロファイル */
 export type VehicleHornSound = 'car' | 'truck';
@@ -146,8 +162,12 @@ export interface VehicleSpec {
   leanMaxRad?: number;
   /** スポーン時に自動で NPC 運転者を乗車させる車両か（二輪バイク等） */
   spawnWithNpcDriver?: boolean;
-  /** 電動モーター等の静音車両としてガソリンエンジン音を鳴らさないか */
-  silentEngine?: boolean;
+  /** ミッション方式（AT / MA / CVT） */
+  mission?: VehicleMission;
+  /** 駆動方式（FF / FR） */
+  driveType?: VehicleDriveType;
+  /** 車両重量 [kg] */
+  weightKg?: number;
 }
 
 /** 車両の周囲に流す BGM の設定（assets_src/vehicles/<id>/<id>.json の spec.music） */

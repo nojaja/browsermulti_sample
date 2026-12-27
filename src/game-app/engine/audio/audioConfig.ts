@@ -90,10 +90,14 @@ export const RADIO_STATIONS: RadioStation[] = [
  * 新しい効果音やラジオBGMを追加する場合はここにエントリを追加してください。
  */
 export const AUDIO_ASSET_PATHS: Record<string, string | string[]> = {
+  'sfx/engine_kei': 'assets/sfx/engine_kei.wav',
   'sfx/engine_sedan': 'assets/sfx/engine_sedan.wav',
   'sfx/engine_sports': 'assets/sfx/engine_sports.wav',
-  'sfx/engine_truck': 'assets/sfx/engine_truck.wav',
+  'sfx/engine_supercar': 'assets/sfx/engine_supercar.wav',
   'sfx/engine_emergency': 'assets/sfx/engine_emergency.wav',
+  'sfx/engine_truck': 'assets/sfx/engine_truck.wav',
+  'sfx/engine_bike': 'assets/sfx/engine_bike.wav',
+  'sfx/engine_ev': 'assets/sfx/engine_ev.wav',
   'sfx/siren_police_jp': 'assets/sfx/siren_police_jp.wav',
   'sfx/siren_ambulance_jp': 'assets/sfx/siren_ambulance_jp.wav',
   'sfx/horn_car': 'assets/sfx/horn_car.wav',

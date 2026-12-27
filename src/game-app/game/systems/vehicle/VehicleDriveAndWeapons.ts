@@ -1,6 +1,11 @@
 import { BOARD_RANGE, DOOR_CLOSE_SEC } from '../../../../domain/vfx/vehicleBoardingMotion';
 import { isVehicleBurningOut } from '../../../../domain/vfx/vehicleDamageVfx';
 import { InputAction, type PlayerInputState } from '../../../input/InputManager';
+import {
+  computeVehicleInertia,
+  resolveVehicleDriveType,
+  stepAutoTransmission,
+} from '../../config/vehicleDrivetrainConfig';
 import { VEHICLES, WANTED_LEVELS, WEAPONS } from '../../constants';
 import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
 import { frontWheelAngle, pullVelocityByFrontWheel, turnAroundRearAxle, yawFromFrontWheel } from './FrontWheelSteering';
@@ -325,30 +330,41 @@ export class VehicleDriveController {
 
   /**
    * 車両ギア・速度倍率解決。
-   * 損傷ステージに応じた最大速度倍率と現在速度比に応じたギア段数・加速倍率を算出する。
-   * ネストした三項演算子を排除し driveVehicle の複雑度を低減するため切り出している。
+   * 損傷ステージに応じた最大速度倍率と drift-33.html 準拠の AT 多段変速（シフト時間・トルク抜け）を算出する。
+   * 後退中は後退段（1 速固定）としてシフトアップしないように前進速度を基準に判定する。
    * @param v 対象車両
    * @param maxSpeedBase 車両定義の基本最高速度
+   * @param forwardSpeed 現在の前進速度成分 [m/s]
+   * @param dt 経過時間（秒）
    * @returns 最大速度上限とギア加速倍率
    */
-  private resolveVehicleGearAndMaxSpeed(v: VehicleActor, maxSpeedBase: number): { maxSpd: number; gearMult: number } {
+  private resolveVehicleGearAndMaxSpeed(
+    v: VehicleActor,
+    maxSpeedBase: number,
+    forwardSpeed: number,
+    dt: number,
+  ): { maxSpd: number; gearMult: number } {
     const stage = getVehicleDamageStage(v);
     let speedMult = 1.0;
     if (stage >= 3) speedMult = 0.78;
     else if (stage === 2) speedMult = 0.9;
 
     const maxSpd = maxSpeedBase * speedMult;
-    const ratio = Math.hypot(v.vx, v.vy) / Math.max(1, maxSpd);
-    if (ratio < 0.35) {
-      v.gear = 1;
-      return { maxSpd, gearMult: 1.35 };
-    }
-    if (ratio < 0.7) {
-      v.gear = 2;
-      return { maxSpd, gearMult: 1.0 };
-    }
-    v.gear = 3;
-    return { maxSpd, gearMult: 0.82 };
+    const spec = VEHICLES[v.category];
+    // 後退時は 1 速（R ギア）固定として前進多段 AT シフトを行わない
+    const gearSpeed = forwardSpeed > 0 ? Math.hypot(v.vx, v.vy) : 0;
+    const tx = stepAutoTransmission(
+      { gear: v.gear, shiftTimer: v.shiftTimer, shiftDown: v.shiftDown },
+      gearSpeed,
+      maxSpd,
+      spec.engineSound,
+      dt,
+      spec.mission,
+    );
+    v.gear = tx.gear;
+    v.shiftTimer = tx.shiftTimer;
+    v.shiftDown = tx.shiftDown;
+    return { maxSpd, gearMult: tx.gearMult };
   }
 
   /**
@@ -378,7 +394,8 @@ export class VehicleDriveController {
   ): void {
     const spec = VEHICLES[v.category];
     if (handbrake) {
-      const hbDecay = isDrifting ? 0.48 : 1.1;
+      const inertia = computeVehicleInertia(spec);
+      const hbDecay = (isDrifting ? 0.48 : 1.1) / Math.pow(inertia, 0.45);
       v.vx *= Math.max(0, 1 - hbDecay * dt);
       v.vy *= Math.max(0, 1 - hbDecay * dt);
       return;
@@ -481,9 +498,10 @@ export class VehicleDriveController {
   ): { isDrifting: boolean; turnMult: number } {
     const curSpeed = Math.hypot(v.vx, v.vy);
     const latSpeed = Math.abs(v.vx * -fwdY + v.vy * fwdX);
+    const isRearDrive = resolveVehicleDriveType(VEHICLES[v.category]) === 'FR';
     if (v.braking && Math.abs(steer) > 0.15 && forwardSpeed > 5.0) {
       this.driftTimers.set(v.id, 0.4);
-    } else if (v.throttleActive && latSpeed > 2.2 && curSpeed > 6.0) {
+    } else if (isRearDrive && v.throttleActive && latSpeed > 2.2 && curSpeed > 6.0) {
       const prev = this.driftTimers.get(v.id) ?? 0;
       if (prev > 0) this.driftTimers.set(v.id, Math.max(prev, 0.25));
     }
@@ -493,6 +511,10 @@ export class VehicleDriveController {
       turnMult = 1.0 + Math.max(0.25, handbrakeSlide * 0.45);
     } else if (handbrake) {
       turnMult = 1.0 + handbrakeSlide * 0.55;
+    } else if (!isRearDrive && v.throttleActive && curSpeed > 12.0) {
+      // FF は中高速域のアクセル＋急操舵でわずかにフロントプッシュ（アンダーステア）が生じる
+      const push = 0.14 * Math.abs(steer) * Math.min(1, (curSpeed - 12.0) / 14);
+      turnMult = 1.0 - push;
     }
     return { isDrifting, turnMult };
   }
@@ -529,7 +551,7 @@ export class VehicleDriveController {
     v.leanSteerInput = steer;
     const handbrake = (input.actions & InputAction.JUMP_HANDBRAKE) !== 0;
 
-    const { maxSpd, gearMult } = this.resolveVehicleGearAndMaxSpeed(v, spec.maxSpeed);
+    const { maxSpd, gearMult } = this.resolveVehicleGearAndMaxSpeed(v, spec.maxSpeed, forwardSpeed, dt);
 
     v.throttleActive = throttle > 0.05;
     v.handbraking = handbrake;

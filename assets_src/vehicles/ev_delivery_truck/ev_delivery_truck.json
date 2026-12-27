@@ -28,9 +28,12 @@
     "specialAction": "none",
     "classKey": "standard",
     "skidSize": "big",
-    "engineSound": "sedan",
+    "engineSound": "ev",
     "hornSound": "car",
     "trafficBucket": "bad_car",
-    "syncOrder": 22
+    "syncOrder": 22,
+    "mission": "AT",
+    "driveType": "FR",
+    "weightKg": 2550
   }
 }

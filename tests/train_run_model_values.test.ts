@@ -6,6 +6,7 @@ import {
   computeTrainRunGain,
   computeTrainRunLevels,
   computeViaductSwells,
+  resolveRoadVehicleTrainDrive,
   TractionSoundTracker,
   type TrainDrive,
 } from '../src/game-app/engine/audio/TrainRunModel';
@@ -106,6 +107,19 @@ describe('走行中に鳴り続ける音の値', () => {
 
   it('音量は 0m で最大の 0.5、30m では 3 分の 2 の 2 乗になる', () => {
     expect([0, -5, 30].map(computeTrainRunGain)).toEqual([0.5, 0.5, near(0.5 * (2 / 3) ** 2)]);
+  });
+
+  it.each([
+    [{ speed: 0, throttleActive: false, braking: false, handbraking: false }, 'stopped'],
+    [{ speed: 0, throttleActive: true, braking: false, handbraking: false }, 'power'],
+    [{ speed: 8, throttleActive: true, braking: false, handbraking: false }, 'power'],
+    [{ speed: 8, throttleActive: false, braking: false, handbraking: false }, 'coast'],
+    [{ speed: 8, throttleActive: false, braking: true, handbraking: false }, 'brake'],
+    [{ speed: 8, throttleActive: true, braking: false, handbraking: true }, 'brake'],
+    [{ speed: 0.1, throttleActive: false, braking: true, handbraking: false }, 'stopped'],
+    [{ speed: 6, throttleActive: false, braking: false, handbraking: false, assumePowerWhenMoving: true }, 'power'],
+  ] as const)('道路車両の状態 %o は運転状態 %s になる', (source, want) => {
+    expect(resolveRoadVehicleTrainDrive(source)).toBe(want);
   });
 });
 

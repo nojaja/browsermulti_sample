@@ -28,9 +28,12 @@
     "specialAction": "none",
     "classKey": "standard",
     "skidSize": "medium",
-    "engineSound": "sports",
+    "engineSound": "supercar",
     "hornSound": "car",
     "trafficBucket": "good_car",
-    "syncOrder": 2
+    "syncOrder": 2,
+    "mission": "AT",
+    "driveType": "FR",
+    "weightKg": 1470
   }
 }

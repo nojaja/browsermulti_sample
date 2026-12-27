@@ -358,7 +358,13 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
     expect(high.cutoffHz).toBeGreaterThan(low.cutoffHz);
     expect(high.playbackRate).toBeGreaterThan(low.playbackRate);
 
-    expect(getEngineSoundProfile('sports')).toBe('sports');
+    expect(getEngineSoundProfile('sports')).toBe('supercar');
+    expect(getEngineSoundProfile('ae86')).toBe('sports');
+    expect(getEngineSoundProfile('kei_truck')).toBe('kei');
+    expect(getEngineSoundProfile('ev_delivery_truck')).toBe('ev');
+    expect(getEngineSoundProfile('proto_bike')).toBe('bike');
+    expect(getEngineSoundProfile('kickboard')).toBe('silent');
+    expect(getEngineSoundProfile('train')).toBe('e231_500');
     expect(getEngineSoundProfile('truck')).toBe('truck');
     expect(getEngineSoundProfile('police')).toBe('emergency');
     expect(getEngineSoundProfile('compact')).toBe('sedan');
@@ -404,10 +410,14 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
   it('仕様書通り SE (-12 LUFS) が生成・正規化され、BGM (OGG) とともに台帳に登録されている', () => {
     const root = process.cwd();
     const seFiles = [
+      'assets/sfx/engine_kei.wav',
       'assets/sfx/engine_sedan.wav',
       'assets/sfx/engine_sports.wav',
-      'assets/sfx/engine_truck.wav',
+      'assets/sfx/engine_supercar.wav',
       'assets/sfx/engine_emergency.wav',
+      'assets/sfx/engine_truck.wav',
+      'assets/sfx/engine_bike.wav',
+      'assets/sfx/engine_ev.wav',
       'assets/sfx/siren_police_jp.wav',
       'assets/sfx/siren_ambulance_jp.wav',
       'assets/sfx/horn_car.wav',

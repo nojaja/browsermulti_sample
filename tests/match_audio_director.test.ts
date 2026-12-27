@@ -110,6 +110,9 @@ describe('MatchAudioDirector', () => {
       skidding: false,
       latSpeed: 4,
       maxSpeed: VEHICLES.taxi.maxSpeed,
+      shiftTimer: 0,
+      shiftDown: false,
+      skidIntensity: 0,
     });
     director.updatePlayerAudio(world, local, firstCar, 0.02, input);
     director.updatePlayerAudio(world, local, secondCar, 0.02, { ...input, weaponSlot: 4, actions: 0 });
