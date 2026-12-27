@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { getProjectLaneNetwork } from '../src/domain/road/laneNetwork';
 import { getProjectRoadSurfaces, type RoadSurfaceQuery } from '../src/domain/road/walkSurface';
 import { resolveMissionMarkerFrame } from '../src/game-app/game/systems/MissionMarkerFrame';
@@ -18,7 +18,7 @@ function surfacesOf(
   isRoad: (x: number, y: number) => boolean,
   isSidewalk: (x: number, y: number) => boolean,
 ): RoadSurfaceQuery {
-  return { isRoad: vi.fn(isRoad), isSidewalk: vi.fn(isSidewalk) };
+  return { isRoad, isSidewalk };
 }
 
 /** 車道 |y| < 6.5、北側だけに歩道（-9.5 < y < -6.5）がある東西の道 */
@@ -27,7 +27,17 @@ const oneSided = surfacesOf(
   (_x, y) => y <= -6.5 && y > -9.5,
 );
 const frame = { x: 0, y: 0, yaw: 0, size: 13 };
-const free = vi.fn(() => true);
+/**
+ * 障害物の無い地点を表す。
+ * @returns 立てる
+ */
+const free = () => true;
+
+/**
+ * 障害物でふさがれた地点を表す。
+ * @returns 立てない
+ */
+const blocked = () => false;
 
 /** 枠の端から 8m 先が、横へ探す刻み（0.6m から 0.5m おき）にちょうど重なる枠の大きさ */
 const SIZE_AT_STEP = 12.2;
@@ -95,7 +105,12 @@ describe('目的地で待つ NPC の立ち位置', () => {
   });
 
   it('障害物があれば歩道に沿ってずらし、目的地の側に歩道が無ければ反対側を使う', () => {
-    const blockedNear = vi.fn((x: number) => Math.abs(x) > 3);
+    /**
+     * 枠の中心に近い歩道を障害物でふさぐ。
+     * @param x ワールド X
+     * @returns 立てるか
+     */
+    const blockedNear = (x: number) => Math.abs(x) > 3;
     const query = { surfaces: oneSided, canStand: blockedNear };
     const shifted = findSidewalkSpot(query, frame, { x: 0, y: -4 });
     expect(shifted?.x).toBeCloseTo(4, 9);
@@ -106,7 +121,7 @@ describe('目的地で待つ NPC の立ち位置', () => {
     const surfaces = surfacesOf(oneSided.isRoad, () => false);
     expect(findSidewalkSpot({ surfaces, canStand: free }, frame, { x: 0, y: 4 })).toBeNull();
     expect(Math.abs(findOffRoadSpot({ surfaces, canStand: free }, frame)?.y ?? 0)).toBeGreaterThanOrEqual(6.5);
-    expect(findOffRoadSpot({ surfaces, canStand: vi.fn(() => false) }, frame)).toBeNull();
+    expect(findOffRoadSpot({ surfaces, canStand: blocked }, frame)).toBeNull();
   });
 
   it('斜めの道でも、目的地の車線の側から、近い順に前後へ探す', () => {
@@ -179,6 +194,28 @@ describe('目的地で待つ NPC の立ち位置', () => {
     // 枠の端 6m + 24m = 30m
     const spot = findOffRoadSpot({ ...localQuery(() => false), canStand }, { ...tilted, size: 12 });
     expect(toLocal(spot)).toEqual([0, 30]);
+  });
+
+  it('立てる場所が無くても、各半径の16方向を一度ずつ調べて終わる', () => {
+    let samples = 0;
+    const query = { ...localQuery(() => false), canStand: blocked };
+    const surfaces = surfacesOf(() => {
+      samples++;
+      return false;
+    }, query.surfaces.isSidewalk);
+    expect(findOffRoadSpot({ ...query, surfaces }, frame)).toBeNull();
+    expect(samples).toBe(15 * 16);
+  });
+
+  it('縁石から0.6m離れると歩道を出る地点には立たせない', () => {
+    const narrow = localQuery((across) => across >= 6.4 && across <= 6.6);
+    expect(sidewalkFrom(narrow, 4)).toBeNull();
+  });
+
+  it('中心線から反対側へちょうど1cmのずれは中心線上と同じ側として扱う', () => {
+    const surfaces = surfacesOf(oneSided.isRoad, (_x, y) => Math.abs(y) >= 6.5 && Math.abs(y) <= 9.5);
+    const spot = findSidewalkSpot({ surfaces, canStand: free }, frame, { x: 0, y: -0.01 });
+    expect(spot?.y).toBeCloseTo(7.1, 9);
   });
 
   it('実際の道路では、交差点を含むどの車線の目的地でも、大型車でも、歩道の上になる', () => {

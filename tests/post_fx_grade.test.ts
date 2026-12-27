@@ -102,9 +102,13 @@ describe('buildColorGradeLut（32³ の LUT を 1024×32 の帯へ並べる）',
     }
   });
 
-  it('渡した配列へ書き込む（時間帯の切り替えで新しく確保しない）', () => {
-    const out = new Uint8Array(32 * 32 * 32 * 4);
+  it('渡した配列の LUT 領域だけへ書き込む', () => {
+    const size = COLOR_GRADE_LUT_SIZE ** 3 * 4;
+    const out = new Uint8Array(size + 4);
+    const sentinel = [37, 61, 89, 17];
+    out.set(sentinel, size);
     expect(buildColorGradeLut('dusk', out)).toBe(out);
+    expect([...out.subarray(size)]).toEqual(sentinel);
   });
 });
 
@@ -153,8 +157,8 @@ describe('時間帯の LUT の作り置きと補間', () => {
       expect(blendColorGradeLuts('noon', 'night', t, out)).toBe(out);
       const k = Math.min(1, Math.max(0, t));
       const wrong = out.findIndex((v, i) => v !== Math.round(a[i] * (1 - k) + b[i] * k));
-      // 計算の順の違いによる、ちょうど 0.5 の境目の誤差だけを許す
-      if (wrong >= 0) expect((a[wrong] * (1 - k) + b[wrong] * k) % 1).toBeCloseTo(0.5, 6);
+      // 選んだ割合は有限の二進小数なので、丸め方は全画素で完全に一致する。
+      expect(wrong).toBe(-1);
     }
     expect(Buffer.compare(blendColorGradeLuts('noon', 'noon', 0.5, new Uint8Array(size)), a)).toBe(0);
   });

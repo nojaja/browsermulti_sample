@@ -28,6 +28,9 @@ describe('太陽の動き（visual_update_daytime_tokyo_spec §10.6）', () => {
     sunStateAt(17, s);
     expect(s.dirX).toBeGreaterThan(0.9);
     expect(Math.hypot(s.dirX, s.dirY)).toBeCloseTo(1, 9);
+    sunStateAt(9, s);
+    expect(s.dirX).toBeCloseTo(-Math.SQRT1_2, 9);
+    expect(s.dirY).toBeCloseTo(-Math.SQRT1_2, 9);
   });
 
   it('影の長さは 1 / tan(仰角)。正午が最短（仰角 62°）で、低い太陽では上限 2.5', () => {
@@ -56,8 +59,8 @@ describe('太陽の動き（visual_update_daytime_tokyo_spec §10.6）', () => {
     sunStateAt(2, s);
     expect(s.strength).toBe(0);
     sunStateAt(6.5, s);
-    expect(s.strength).toBeGreaterThan(0);
-    expect(s.strength).toBeLessThan(1);
+    const t = (62 * Math.sin(Math.PI / 24)) / 12;
+    expect(s.strength).toBeCloseTo(t * t * (3 - 2 * t), 9);
   });
 
   it('固定の太陽は §3.2 の影（北西へ高さ × 0.55・濃さ 1）', () => {
@@ -82,6 +85,7 @@ describe('太陽の動き（visual_update_daytime_tokyo_spec §10.6）', () => {
     expect(Math.hypot(out.x, out.y, out.z)).toBeCloseTo(50, 6);
     // 朝の太陽は東（+X）の空、影は西へ
     expect(out.x).toBeGreaterThan(0);
+    expect(out.z).toBeGreaterThan(0);
     expect(Math.hypot(out.x, out.z) / out.y).toBeCloseTo(s.lengthPerMeter, 6);
   });
 });
