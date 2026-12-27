@@ -11,6 +11,7 @@ import {
   shouldShowGlobalFullscreenButton,
   toggleDocumentFullscreen,
 } from '../ui/fullscreen';
+import type { Minimap } from '../ui/Minimap';
 import { computeLogicalViewportSize, detectTouchDevice, shouldRotatePortraitViewport } from '../ui/orientation';
 import { MatchHudUpdater } from './MatchHudUpdater';
 import { buildKeyControlsHelpHtml } from './screens/SettingsAndResultScreens';
@@ -45,6 +46,9 @@ export abstract class GameViewport {
 
   protected hudLayer: HTMLDivElement | null = null;
 
+  /** 画面左下のミニマップ（ui_hud_and_score §3.6） */
+  protected minimap: Minimap | null = null;
+
   protected overlayLayer: HTMLDivElement | null = null;
 
   private globalFullscreenBtn: HTMLButtonElement | null = null;
@@ -63,7 +67,9 @@ export abstract class GameViewport {
    */
   protected applyTouchLayout(): void {
     this.touchOverlay.relayout();
-    this.hudUpdater.applyHotbarPlacement(this.hudLayer, this.touchOverlay.getInventoryPlacement());
+    const inventory = this.touchOverlay.getInventoryPlacement();
+    this.hudUpdater.applyHotbarPlacement(this.hudLayer, inventory);
+    this.minimap?.setTouchUnit(inventory?.scale ?? null);
   }
 
   /**

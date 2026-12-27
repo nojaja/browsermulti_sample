@@ -10,6 +10,8 @@ import { applyBrakingStop, isStaticRoadBlockedAt, steerTowards, type TrafficFram
 
 /** 合流先車線の安全確認でサンプリングする前方距離 [m] */
 const MERGE_CHECK_DISTANCES: readonly number[] = [0, 2.5, 5.5];
+/** 迂回し直すときに、迂回を始めた向きから離れてよい最大の角度 [rad] */
+const MAX_DETOUR_FROM_BASE = Math.PI / 2;
 /** 前後を塞がれた車両が切り返しで向きを変えるときの微速 [m/s] */
 const BLOCKED_CREEP_SPEED = 2;
 /** 経路障害物判定で maxDist の前に走査する固定距離 [m] */
@@ -601,9 +603,11 @@ export class TrafficAvoidance {
     const ai = v.aiDriver;
     if (!ai) return;
     const nextDetour = this.findOpenDetourSide(v, excludeVehicleId, waitHonkBeforeAvoid);
-    if (nextDetour) {
+    const nextAngle = v.angle + (nextDetour ? nextDetour.side * nextDetour.offsetAngle : 0);
+    const turned = Math.abs(angleDiff(nextAngle, ai.avoidanceBaseAngle ?? v.angle));
+    if (nextDetour && turned <= MAX_DETOUR_FROM_BASE) {
       ai.avoidanceDir = nextDetour.side;
-      ai.avoidanceTargetAngle = v.angle + nextDetour.side * nextDetour.offsetAngle;
+      ai.avoidanceTargetAngle = nextAngle;
       ai.avoidanceLaneX = nextDetour.laneCenter?.x;
       ai.avoidanceLaneY = nextDetour.laneCenter?.y;
       steerTowards(v, ai.avoidanceTargetAngle, Math.min(maxSpd, 9), dt, 2.2);

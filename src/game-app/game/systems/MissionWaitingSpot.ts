@@ -45,6 +45,8 @@ function alternatingOffsets(limit: number, step: number): number[] {
  * @param frame 目的地の枠
  * @param along 車道に沿ったずれ [m]
  * @param side 進む側（1 または -1）
+ * @param cos 車道の向きの余弦
+ * @param sin 車道の向きの正弦
  * @returns 立ち位置（無ければ null）
  */
 function scanAcross(
@@ -52,24 +54,20 @@ function scanAcross(
   frame: MissionMarkerFrame,
   along: number,
   side: number,
+  cos: number,
+  sin: number,
 ): WaitingSpot | null {
-  const cos = Math.cos(frame.yaw);
-  const sin = Math.sin(frame.yaw);
   const { surfaces } = query;
-  /**
-   * 枠の中心から横へ d [m] の点
-   * @param d 横への距離 [m]
-   * @returns ワールド座標
-   */
-  const at = (d: number): [number, number] => [
-    frame.x + cos * along - sin * side * d,
-    frame.y + sin * along + cos * side * d,
-  ];
+  const x0 = frame.x + cos * along;
+  const y0 = frame.y + sin * along;
+  const acrossX = sin * side;
+  const acrossY = cos * side;
   for (let d = CURB_CLEARANCE; d <= frame.size / 2 + SEARCH_BEYOND_FRAME; d += ACROSS_STEP) {
-    const [x, y] = at(d);
-    if (surfaces.isSidewalk(x, y) && surfaces.isSidewalk(...at(d - CURB_CLEARANCE)) && query.canStand(x, y)) {
-      return { x, y };
-    }
+    const x = x0 - acrossX * d;
+    const y = y0 + acrossY * d;
+    if (!surfaces.isSidewalk(x, y)) continue;
+    const inner = d - CURB_CLEARANCE;
+    if (surfaces.isSidewalk(x0 - acrossX * inner, y0 + acrossY * inner) && query.canStand(x, y)) return { x, y };
   }
   return null;
 }
@@ -89,11 +87,14 @@ export function findSidewalkSpot(
   frame: MissionMarkerFrame,
   dest: { x: number; y: number },
 ): WaitingSpot | null {
-  const across = (dest.y - frame.y) * Math.cos(frame.yaw) - (dest.x - frame.x) * Math.sin(frame.yaw);
+  const cos = Math.cos(frame.yaw);
+  const sin = Math.sin(frame.yaw);
+  const across = (dest.y - frame.y) * cos - (dest.x - frame.x) * sin;
   const nearSide = across < -0.01 ? -1 : 1;
+  const offsets = alternatingOffsets(SEARCH_ALONG, ALONG_STEP);
   for (const side of [nearSide, -nearSide]) {
-    for (const along of alternatingOffsets(SEARCH_ALONG, ALONG_STEP)) {
-      const spot = scanAcross(query, frame, along, side);
+    for (const along of offsets) {
+      const spot = scanAcross(query, frame, along, side, cos, sin);
       if (spot) return spot;
     }
   }

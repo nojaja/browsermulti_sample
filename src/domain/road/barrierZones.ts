@@ -95,6 +95,55 @@ function connectedGroups(edges: readonly MapEdge[]): MapEdge[][] {
 }
 
 /**
+ * 柵を 1 本ずつたどり、始点へ戻るまでの輪にする（たどった柵は残りから除く）
+ * @param start 最初の柵
+ * @param rest まだたどっていない柵
+ * @param nodeMap ノード
+ * @returns 輪の頂点
+ */
+function traceRing(start: MapEdge, rest: Set<MapEdge>, nodeMap: ReadonlyMap<string, MapNode>): Vec2[] {
+  const ring: Vec2[] = [];
+  let at: string = start.from;
+  let edge: MapEdge | undefined = start;
+  while (edge) {
+    rest.delete(edge);
+    const { from, to }: MapEdge = edge;
+    const line = evaluateEdgeCenterline(edge, nodeMap.get(from) as MapNode, nodeMap.get(to) as MapNode);
+    ring.push(...(from === at ? line : line.reverse()));
+    const end: string = from === at ? to : from;
+    at = end;
+    edge = end === start.from ? undefined : [...rest].find((e) => e.from === end || e.to === end);
+  }
+  return ring;
+}
+
+/**
+ * 囲い終えた柵を、1 周ずつの輪に分ける
+ * @param group つながった柵（どのノードにも偶数本がつながる）
+ * @param nodeMap ノード
+ * @returns 輪ごとの頂点
+ */
+function traceRings(group: readonly MapEdge[], nodeMap: ReadonlyMap<string, MapNode>): Vec2[][] {
+  const rest = new Set(group);
+  return group.flatMap((start) => (rest.has(start) ? [traceRing(start, rest, nodeMap)] : []));
+}
+
+/**
+ * 立入禁止の柵で囲い終えた範囲の輪郭を返す（描画用。囲い終えていない柵は含まない）
+ * @param nodes ノード
+ * @param edges エッジ
+ * @returns 輪郭ごとの頂点
+ */
+export function barrierRings(nodes: readonly MapNode[], edges: readonly MapEdge[]): Vec2[][] {
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const barriers = edges.filter((e) => isBarrierEdge(e) && nodeMap.has(e.from) && nodeMap.has(e.to));
+  const open = new Set(findOpenBarrierNodes(nodes, barriers).map((n) => n.id));
+  return connectedGroups(barriers)
+    .filter((group) => !group.some((e) => open.has(e.from) || open.has(e.to)))
+    .flatMap((group) => traceRings(group, nodeMap));
+}
+
+/**
  * 点から +X へ伸ばした半直線が、折れ線と交わる回数
  * @param line 折れ線
  * @param x 点 X

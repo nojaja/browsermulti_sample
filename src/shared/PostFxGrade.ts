@@ -11,6 +11,8 @@ export const COLOR_GRADE_LUT_SIZE = 32;
 
 type Rgb = readonly [number, number, number];
 
+type MutableRgb = [number, number, number];
+
 /** 時間帯ごとの色調補正の係数 */
 interface GradeParams {
   /** 全体の彩度の倍率 */
@@ -79,24 +81,36 @@ function smoothstep(e0: number, e1: number, x: number): number {
  * @param b 青
  * @returns 補正後の色
  */
-export function gradeColor(tod: TimeOfDay, r: number, g: number, b: number): [number, number, number] {
-  const p = GRADE_PARAMS[tod];
+export function gradeColor(tod: TimeOfDay, r: number, g: number, b: number): MutableRgb {
+  const out: MutableRgb = [0, 0, 0];
+  gradeColorInto(GRADE_PARAMS[tod], r, g, b, out);
+  return out;
+}
+
+/**
+ * 色調補正の結果を既存の配列に書き込む。
+ * @param p 色調補正の係数
+ * @param r 赤
+ * @param g 緑
+ * @param b 青
+ * @param out 補正後の色の書き込み先
+ */
+function gradeColorInto(p: GradeParams, r: number, g: number, b: number, out: MutableRgb): void {
   const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
   // 緑が赤・青より強いほど彩度を足す（新緑・街路樹）
   const greenness = clamp01((g - Math.max(r, b)) * 4);
   const sat = p.saturation + p.greenBoost * greenness;
   const shadowW = 1 - smoothstep(0.05, 0.55, lum);
   const highW = smoothstep(0.4, 1, lum);
-  const out: [number, number, number] = [0, 0, 0];
-  const src: Rgb = [r, g, b];
   for (let i = 0; i < 3; i++) {
-    let c = lum + (src[i] - lum) * sat;
+    const channel = i === 0 ? r : i === 1 ? g : b;
+    let c = lum + (channel - lum) * sat;
     c *= 1 + (p.shadowTint[i] - 1) * shadowW;
     c *= 1 + (p.highlightTint[i] - 1) * highW;
     c = clamp01(c);
-    out[i] = clamp01(c + (smoothstep(0, 1, c) - c) * p.contrast);
+    // c は既に 0〜1 なので、コントラストの補間では切り詰めを省く。
+    out[i] = clamp01(c + (c * c * (3 - 2 * c) - c) * p.contrast);
   }
-  return out;
 }
 
 /**
@@ -111,10 +125,12 @@ export function buildColorGradeLut(
 ): Uint8Array {
   const n = COLOR_GRADE_LUT_SIZE;
   const step = 1 / (n - 1);
+  const p = GRADE_PARAMS[tod];
+  const c: MutableRgb = [0, 0, 0];
   for (let gi = 0; gi < n; gi++) {
     for (let bi = 0; bi < n; bi++) {
       for (let ri = 0; ri < n; ri++) {
-        const c = gradeColor(tod, ri * step, gi * step, bi * step);
+        gradeColorInto(p, ri * step, gi * step, bi * step, c);
         const i = (gi * n * n + bi * n + ri) * 4;
         out[i] = Math.round(c[0] * 255);
         out[i + 1] = Math.round(c[1] * 255);

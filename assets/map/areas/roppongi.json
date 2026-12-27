@@ -303,8 +303,15 @@
       }
     ]
   },
+  "greenery": {},
   "inputs": {
-    "osm": ".cache/osm/roppongi_osm.json",
+    "osm": [".cache/osm/roppongi_osm.json", ".cache/osm/roppongi_green_osm.json"],
+    "landUse": [
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/luse/533935_luse_6697_op.gml",
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/luse/533936_luse_6697_op.gml",
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/luse/533945_luse_6697_op.gml",
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/luse/533946_luse_6697_op.gml"
+    ],
     "buildings": [
       ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/bldg/53393587_bldg_6697_op.gml",
       ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/bldg/53393588_bldg_6697_op.gml",

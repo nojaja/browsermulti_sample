@@ -52,8 +52,13 @@ export function riverBedZ(waterZ: number): number {
 function lowestLand(reach: RiverReach, surface: TerrainSurface | undefined): number {
   if (!surface) return 0;
   const pts = densifyPolyline(reach.line, LEVEL_STEP);
-  const samples = [reach.halfWidth, 0, -reach.halfWidth].flatMap((d) => offsetPolyline(pts, d));
-  return samples.reduce((min, [x, y]) => Math.min(min, surface.meshHeightAt(x, y)), Infinity);
+  let min = Infinity;
+  for (const offset of [reach.halfWidth, 0, -reach.halfWidth]) {
+    // 中心線は細分化済みの点を再利用し、3 本分の点を連結せずに調べる。
+    const line = offset === 0 ? pts : offsetPolyline(pts, offset);
+    for (const [x, y] of line) min = Math.min(min, surface.meshHeightAt(x, y));
+  }
+  return min;
 }
 
 /**

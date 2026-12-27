@@ -10,8 +10,28 @@ import { SHOT_LOS_RADIUS } from './bot/BotWorldSense';
 import type { LaneBounds } from './BotLaneRouter';
 import { type PathPoint } from './BotPathfinder';
 import { isAboveStreet } from './vehicle/VehicleLevels';
+import { vehicleObbSurfaceDist } from './vehicle/VehicleObbGeometry';
 
 const VEHICLE_EXIT_COOLDOWN_SEC = 4.0;
+
+/** 電動キックボード乗車中に他の車両へ乗り換える探索半径（m） */
+const KICKBOARD_UPGRADE_SEARCH_DIST = 40.0;
+
+/** 乗り換えで降りた電動キックボードを再搭乗候補から除外する期間（秒） */
+const KICKBOARD_SWITCH_BLACKLIST_SEC = 20.0;
+
+/** 電動キックボードから乗り換える相手の車速の上限（m/s） */
+const KICKBOARD_UPGRADE_MAX_SPEED = 3.0;
+
+/** 電動キックボードから乗り換えない緊急車両（現場へ出動中・隊員が活動中のことが多い） */
+const KICKBOARD_UPGRADE_EXCLUDED: ReadonlySet<string> = new Set(['ambulance', 'firetruck']);
+
+/** 素手の Bot が相手から逃げ始める距離・逃げるのをやめる距離（m） */
+const UNARMED_FLEE_START_DIST = 12.0;
+const UNARMED_FLEE_STOP_DIST = 18.0;
+
+/** 乗車操作をする目標車両までの距離（m） */
+const ENTER_VEHICLE_DIST = 3.0;
 
 const VEHICLE_HEIGHT_DIFF_EXIT_METERS = 2.0;
 
@@ -87,6 +107,9 @@ function isPursuitGoal(strategy: BotGoalDecision): strategy is { kind: 'hunt' | 
 export class BotAiController extends BotFootMovement {
   /** スコア戦の行動選択（性格・イレギュラー行動。game_rules_and_master_data §5.2） */
   private readonly scoreStrategist: BotScoreStrategist;
+
+  /** 素手で相手から逃げている最中の Bot */
+  private readonly unarmedFleeing = new Set<string>();
 
   /**
    * Bot の現在の目標と目的スタックを返す（隠しモードの参照モード F4 表示用。replay_and_free_camera_spec §5.2）。
@@ -216,15 +239,56 @@ export class BotAiController extends BotFootMovement {
     const bounds = this.getBotBounds();
     let best: VehicleActor | null = null;
     let bestDist = maxDist;
+    let bestKickboard: VehicleActor | null = null;
+    let bestKickboardDist = maxDist;
     for (const v of this.world.vehicles.values()) {
       if (skipIds?.has(v.id) || !this.isVehicleAvailableForBot(v, bounds, allowNpcOccupied)) continue;
       const d = Math.hypot(v.x - px, v.y - py);
-      if (d < bestDist) {
+      if (v.category === 'kickboard') {
+        if (d < bestKickboardDist) {
+          bestKickboardDist = d;
+          bestKickboard = v;
+        }
+      } else if (d < bestDist) {
         bestDist = d;
         best = v;
       }
     }
-    return best;
+    return best ?? bestKickboard;
+  }
+
+  /**
+   * 電動キックボード乗車中に、乗り換え可能な他の車両が近くにあれば降車して乗り換えるか判定する。
+   * 降車直後に別の車両へ即座に向かえるよう、ここでは再乗車クールダウンは設定せず元の電動キックボードのみ一時除外する。
+   * @param bot 対象BOTプレイヤー
+   * @returns 乗り換えのため降車すべきなら true
+   */
+  private shouldExitKickboardForUpgrade(bot: PlayerEntity): boolean {
+    const currentVeh = bot.vehicleId ? this.world.vehicles.get(bot.vehicleId) : null;
+    if (!currentVeh || currentVeh.category !== 'kickboard') return false;
+    const summary = this.world.vehicleMissions?.getMissionSummaryForVehicle?.(currentVeh.id);
+    if (summary && MISSION_WAIT_PHASES.has(summary.phase)) return false;
+    if (!this.hasKickboardUpgradeNear(bot)) return false;
+    this.botStuckVehicleBlacklist.set(currentVeh.id, KICKBOARD_SWITCH_BLACKLIST_SEC);
+    return true;
+  }
+
+  /**
+   * 電動キックボードから乗り換えられる車両（無人または低速。緊急車両を除く）が近くにあるか判定する。
+   * 走り去る車を見て降りても追いつけず、また乗る繰り返しになるのを防ぐため、車速で絞る。
+   * @param bot 対象BOTプレイヤー
+   * @returns 乗り換え先があれば true
+   */
+  private hasKickboardUpgradeNear(bot: PlayerEntity): boolean {
+    const bounds = this.getBotBounds();
+    for (const v of this.world.vehicles.values()) {
+      if (v.category === 'kickboard' || KICKBOARD_UPGRADE_EXCLUDED.has(v.category)) continue;
+      if (Math.hypot(v.x - bot.x, v.y - bot.y) >= KICKBOARD_UPGRADE_SEARCH_DIST) continue;
+      const isCatchable = v.driverId === null || Math.hypot(v.vx, v.vy) <= KICKBOARD_UPGRADE_MAX_SPEED;
+      if (!isCatchable || bot.deliveredVehicleIds?.has(v.id)) continue;
+      if (this.isVehicleAvailableForBot(v, bounds, true)) return true;
+    }
+    return false;
   }
 
   /**
@@ -257,9 +321,9 @@ export class BotAiController extends BotFootMovement {
     const kept = keptId && !delivered?.has(keptId) ? this.world.vehicles.get(keptId) : undefined;
     const keepValid =
       kept !== undefined &&
-      !kept.exploded &&
-      !this.isVehicleDangerous(kept) &&
-      this.isVehicleClaimable(kept, true) &&
+      this.isVehicleAvailableForBot(kept, this.getBotBounds(), true) &&
+      // 電動キックボードは、他の車両が見つかるまでのつなぎ
+      (kept.category !== 'kickboard' || nearest?.category === 'kickboard') &&
       Math.hypot(kept.x - bot.x, kept.y - bot.y) <= MISSION_VEHICLE_SEARCH_DIST;
     const chosen =
       keepValid &&
@@ -468,6 +532,9 @@ export class BotAiController extends BotFootMovement {
       this.botVehicleExitCooldown.set(bot.id, VEHICLE_EXIT_COOLDOWN_SEC);
       return this.driveBotTowards(bot, bot.x, bot.y, true, dt);
     }
+    if (this.shouldExitKickboardForUpgrade(bot)) {
+      return this.driveBotTowards(bot, bot.x, bot.y, true, dt);
+    }
 
     if (others.length === 0) return this.computeIdleVehicleBotInput(bot, dt);
 
@@ -563,7 +630,7 @@ export class BotAiController extends BotFootMovement {
     const fleeFrom = strategy.kind === 'flee' ? this.world.players.get(strategy.targetId) : undefined;
     if (fleeFrom) return this.computeFleeOnFootInput(bot, fleeFrom, dt);
     const nearestThreat = others[0];
-    if (nearestThreat && nearestThreat.dist <= 12.0) {
+    if (nearestThreat && this.updateUnarmedFlee(bot.id, nearestThreat.dist)) {
       const escapeCar = this.findNearestAvailableVehicle(bot.x, bot.y, 8.0, false, bot.deliveredVehicleIds);
       if (escapeCar) {
         return this.buildEnterVehicleInput(bot, escapeCar, dt);
@@ -578,6 +645,23 @@ export class BotAiController extends BotFootMovement {
     }
 
     return this.computeRoamInput(bot, dt);
+  }
+
+  /**
+   * 素手の Bot が最寄りの相手から逃げるかを、開始と解除の距離を分けて決める。
+   * 1 つの距離で決めると、その境界で「逃走」と「目標へ接近」が毎ティック入れ替わるため。
+   * @param botId BOTのプレイヤーID
+   * @param dist 最寄りの相手までの距離（m）
+   * @returns 逃げるなら true
+   */
+  private updateUnarmedFlee(botId: string, dist: number): boolean {
+    const limit = this.unarmedFleeing.has(botId) ? UNARMED_FLEE_STOP_DIST : UNARMED_FLEE_START_DIST;
+    if (dist > limit) {
+      this.unarmedFleeing.delete(botId);
+      return false;
+    }
+    this.unarmedFleeing.add(botId);
+    return true;
   }
 
   /**
@@ -1140,13 +1224,24 @@ export class BotAiController extends BotFootMovement {
       const remain = timers.get(botId) ?? 0;
       if (remain > 0) timers.set(botId, Math.max(0, remain - dt));
     }
+    if (!this.sharedTimersTicked) {
+      this.sharedTimersTicked = true;
+      this.tickVehicleBlacklist(dt);
+    }
+    const latch = this.botPoliceLatch.get(botId);
+    if (latch) latch.holdTimer -= dt;
+  }
+
+  /**
+   * 一時除外した車両の残り時間を進める（全 Bot 共通なので 1 ティックに 1 回だけ呼ぶ）。
+   * @param dt 経過時間（秒）
+   */
+  private tickVehicleBlacklist(dt: number): void {
     for (const [vehId, remain] of this.botStuckVehicleBlacklist) {
       const next = remain - dt;
       if (next <= 0) this.botStuckVehicleBlacklist.delete(vehId);
       else this.botStuckVehicleBlacklist.set(vehId, next);
     }
-    const latch = this.botPoliceLatch.get(botId);
-    if (latch) latch.holdTimer -= dt;
   }
 
   /**
@@ -1236,6 +1331,24 @@ export class BotAiController extends BotFootMovement {
   }
 
   /**
+   * 乗車操作をすると、目標ではなく乗りたくない車両に乗ってしまう位置か判定する。
+   * 乗車操作は車体の表面が最も近い車両に乗るため、一時除外中の車両・電動キックボードが目標より近ければ乗らない。
+   * @param bot 対象BOTプレイヤー
+   * @param car 搭乗対象の車両エンティティ
+   * @returns 乗りたくない車両の方が近ければ true
+   */
+  private isUnwantedVehicleCloser(bot: PlayerEntity, car: VehicleActor): boolean {
+    for (const v of this.world.vehicles.values()) {
+      if (v.id === car.id || v.exploded) continue;
+      const isExcluded = (this.botStuckVehicleBlacklist.get(v.id) ?? 0) > 0;
+      const isSpareKickboard = v.category === 'kickboard' && car.category !== 'kickboard';
+      if (!isExcluded && !isSpareKickboard) continue;
+      if (vehicleObbSurfaceDist(bot.x, bot.y, v) < vehicleObbSurfaceDist(bot.x, bot.y, car)) return true;
+    }
+    return false;
+  }
+
+  /**
    * 車両搭乗移動入力生成。
    * 指定車両に向かって A* 経路探索で走行し、搭乗可能距離に入った際に乗降アクションを入力する。
    * 素手時や遠距離移動時の車両確保行動を共通化するため。
@@ -1248,7 +1361,8 @@ export class BotAiController extends BotFootMovement {
     const carDist = Math.hypot(car.x - bot.x, car.y - bot.y);
     const wp = this.resolvePathWaypoint(bot, car.id, car.x, car.y, carDist, dt, car.id);
     const angleToWp = Math.atan2(wp.y - bot.y, wp.x - bot.x);
-    const enterAction = carDist <= 3.0 && !bot.lastEnterExitPressed ? InputAction.ENTER_EXIT : 0;
+    const canEnter = carDist <= ENTER_VEHICLE_DIST && !this.isUnwantedVehicleCloser(bot, car);
+    const enterAction = canEnter && !bot.lastEnterExitPressed ? InputAction.ENTER_EXIT : 0;
     // 乗り込む車両の手前では、その車両を跳び越えない（§17-10）
     const allowHop = carDist > VEHICLE_HOP_ENTER_SUPPRESS_DIST;
     return this.buildFootMoveInput(

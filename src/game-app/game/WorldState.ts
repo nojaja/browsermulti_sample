@@ -50,7 +50,7 @@ import {
   VehiclePhysicsSystem,
 } from './systems/VehiclePhysicsSystem';
 import { RailVehicle, VehicleActor } from './VehicleActor';
-import { createOccupant, seatNpcDriver } from './VehicleOccupants';
+import { createOccupant, pedNumericIdOf, seatNpcDriver } from './VehicleOccupants';
 import { VehiclePool } from './VehiclePool';
 
 export type { WeaponSlot };
@@ -355,6 +355,11 @@ export class WorldState implements IWorldState {
        */
       nextEntityId: (prefix) => this.allocateEntityId(prefix),
       /**
+       * ミッションの乗客・受取人の同期用の番号を発行する。
+       * @returns 通りの歩行者と重ならない番号
+       */
+      nextPedestrianNumericId: () => pedNumericIdOf(this.npcManager.allocateSeq()),
+      /**
        * NPCが乗り込んだ車両を通常のNPC乗車車両として登録する。
        * @param vehicle 対象車両
        * @param npcId 乗り込んだNPC ID
@@ -627,7 +632,7 @@ export class WorldState implements IWorldState {
     if (v.spec.spawnWithNpcDriver) {
       v.isNpc = true;
       v.driverId = `npc_${v.id}`;
-      seatNpcDriver(v, createOccupant(v, seq, 'driver', 'civilian'));
+      seatNpcDriver(v, createOccupant(v, this.npcManager.allocateSeq(), 'driver', 'civilian'));
     }
     this.vehicles.set(id, v);
     const trailerSpec = spawnWithTrailer ? v.spec.trailer : undefined;

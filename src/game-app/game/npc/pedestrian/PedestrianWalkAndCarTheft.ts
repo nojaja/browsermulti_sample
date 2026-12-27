@@ -19,6 +19,15 @@ const TURN_CANDIDATES = [Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, M
 const WAIT_CROSSWALK_TIMEOUT_SEC = 30.0;
 
 /**
+ * 出動中または隊員を展開中の緊急車両か（自動車泥棒の対象から外す）
+ * @param v - 車両
+ * @returns 出動中・展開中なら true
+ */
+function isOnEmergencyDuty(v: VehicleActor): boolean {
+  return v.aiDriver?.state === 'responding_emergency' || v.aiDriver?.crewDeployed === true;
+}
+
+/**
  * 歩行者NPCの通常歩行・歩道折り返し・横断歩道判定・車両盗難AIを担当するクラス
  */
 export class PedestrianWalkAndCarTheft {
@@ -407,7 +416,7 @@ export class PedestrianWalkAndCarTheft {
     let bestDist = 16;
     for (const v of this.world.vehicles.values()) {
       if (v.exploded || v.category === 'train' || VEHICLES[v.category].isLawEnforcement) continue;
-      if (Math.hypot(v.vx, v.vy) > 18) continue;
+      if (Math.hypot(v.vx, v.vy) > 18 || isOnEmergencyDuty(v)) continue;
       const d = Math.hypot(v.x - ped.x, v.y - ped.y);
       if (d < bestDist && !isOtherLevel(ped.z, v.z)) {
         bestDist = d;

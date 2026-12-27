@@ -36,6 +36,12 @@ export interface Extent {
 }
 
 const CELL = 2;
+/** マップの端の外まで塗る幅 [m]（端の近くで骨格が縮んだり曲がったりしないようにする） */
+const PAINT_MARGIN = 90;
+/** 端の手前で終わる線を、マップの端まで延ばす距離 [m] */
+const EDGE_REACH = 40;
+/** これより近い交差点は 1 つにまとめ、端へ出る枝がこれより短ければ除く [m] */
+const MIN_EDGE_LENGTH = 34;
 const dist = (a: Vec, b: Vec): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /** 点から線分への距離 */
@@ -117,6 +123,16 @@ class Mask {
           if (px < 1 || py < 1 || px >= this.cols - 1 || py >= this.rows - 1) continue;
           if ((dx * dx + dy * dy) * CELL * CELL <= radius * radius) this.data[py * this.cols + px] = 1;
         }
+      }
+    }
+  }
+
+  /** 条件に合うセルを塗る（外周 1 セルは空けておく） */
+  fill(test: (p: Vec) => boolean): void {
+    for (let y = 1; y < this.rows - 1; y++) {
+      for (let x = 1; x < this.cols - 1; x++) {
+        const i = y * this.cols + x;
+        if (test(this.center(i))) this.data[i] = 1;
       }
     }
   }
@@ -311,13 +327,16 @@ function joinThroughNodes(graph: LineGraph): void {
   }
 }
 
-/** 行き止まりを取り除く（範囲の外へ抜ける道は残す） */
-function pruneDeadEnds(graph: LineGraph, keepOutside: Extent): void {
-  const isOutside = ([x, y]: Vec): boolean =>
-    x < keepOutside.minX || x > keepOutside.maxX || y < keepOutside.minY || y > keepOutside.maxY;
+/** マップの中から、最も近い端までの距離（端の上は 0、外は負） */
+function edgeDistance([x, y]: Vec, world: Extent): number {
+  return Math.min(x - world.minX, world.maxX - x, y - world.minY, world.maxY - y);
+}
+
+/** 行き止まりを取り除く（マップの端まで届く道は残す） */
+function pruneDeadEnds(graph: LineGraph, world: Extent): void {
   for (;;) {
     const deg = degrees(graph);
-    const isDead = (n: number): boolean => deg[n] === 1 && !isOutside(graph.nodes[n]);
+    const isDead = (n: number): boolean => deg[n] === 1 && edgeDistance(graph.nodes[n], world) > 0;
     const kept = graph.edges.filter((e) => !isDead(e.from) && !isDead(e.to));
     if (kept.length === graph.edges.length) return;
     graph.edges = kept;
@@ -363,10 +382,44 @@ function outsideDistance([x, y]: Vec, area: Extent): number {
   return Math.max(0, area.minX - x, x - area.maxX, area.minY - y, y - area.maxY);
 }
 
-/** 折れ線を、範囲から margin だけ外へ出た所で切る（塗り残しで曲がった端を捨てる） */
-export function cutOutside(points: readonly Vec[], area: Extent, margin: number): Vec[] {
-  const end = points.findIndex((p, i) => i > 0 && outsideDistance(p, area) >= margin);
-  return end < 0 ? [...points] : points.slice(0, end + 1);
+/** 範囲の外の点を、最も近い端の上へ寄せる */
+export function clampToExtent([x, y]: Vec, area: Extent): Vec {
+  return [Math.max(area.minX, Math.min(area.maxX, x)), Math.max(area.minY, Math.min(area.maxY, y))];
+}
+
+/** 範囲の中の点から、最も近い端へ下ろした点 */
+function nearestEdgePoint([x, y]: Vec, area: Extent): Vec {
+  const sides: Vec[] = [
+    [area.minX, y],
+    [area.maxX, y],
+    [x, area.minY],
+    [x, area.maxY],
+  ];
+  return sides.reduce((best, p) => (dist(p, [x, y]) < dist(best, [x, y]) ? p : best));
+}
+
+/** 中から始まる折れ線の終わりを、マップの端にそろえる（外へ出れば端で切り、わずかに届かなければ延ばす） */
+function endAtEdge(points: readonly Vec[], world: Extent): Vec[] {
+  const out = points.findIndex((p) => outsideDistance(p, world) > 0);
+  if (out > 0) return [...points.slice(0, out), clampToExtent(points[out], world)];
+  const last = points[points.length - 1];
+  const gap = edgeDistance(last, world);
+  return gap > 0 && gap <= EDGE_REACH ? [...points, nearestEdgePoint(last, world)] : [...points];
+}
+
+/** 端の手前で終わる道を、マップの端まで延ばす（骨格のひげは延ばさない） */
+function extendToEdge(graph: LineGraph, world: Extent): void {
+  const deg = degrees(graph);
+  for (const e of graph.edges) {
+    if (lineLength(e.points) < MIN_EDGE_LENGTH) continue;
+    for (const side of ['from', 'to'] as const) {
+      const gap = edgeDistance(graph.nodes[e[side]], world);
+      if (deg[e[side]] !== 1 || gap <= 0 || gap > EDGE_REACH) continue;
+      const end = nearestEdgePoint(graph.nodes[e[side]], world);
+      graph.nodes[e[side]] = end;
+      e.points = side === 'from' ? [end, ...e.points] : [...e.points, end];
+    }
+  }
 }
 
 /** 折れ線のうち、範囲の中を通る部分だけを取り出す */
@@ -386,19 +439,61 @@ export function clipToExtent(points: readonly Vec[], area: Extent): Vec[][] {
   return parts.filter((line) => lineLength(line) >= 10);
 }
 
-/** 範囲の外だけを通る線を除き、外へ抜ける道の端をそろえる */
-function trimOutside(graph: LineGraph, playable: Extent, margin: number): void {
-  const samplesOf = (e: GraphEdge): Vec[] => samplePoints(e.points, 4);
-  graph.edges = graph.edges.filter((e) => samplesOf(e).some((p) => outsideDistance(p, playable) === 0));
+/** マップの外を通る部分を除き、道をちょうど端で切る（外へ出て戻る道は、中の部分ごとに分ける） */
+function trimOutside(graph: LineGraph, world: Extent): void {
+  const addNode = (p: Vec): number => graph.nodes.push(p) - 1;
+  graph.edges = graph.edges.flatMap((e): GraphEdge[] => {
+    const samples = samplePoints(e.points, 4);
+    const isInside = samples.map((p) => outsideDistance(p, world) === 0);
+    if (isInside.every(Boolean)) return [e];
+    const starts = samples.flatMap((_, i) => (isInside[i] && !isInside[i - 1] ? [i] : []));
+    return starts.map((start) => {
+      const next = isInside.indexOf(false, start);
+      const end = next < 0 ? samples.length : next;
+      const points = samples.slice(start, end);
+      if (start > 0) points.unshift(clampToExtent(samples[start - 1], world));
+      if (end < samples.length) points.push(clampToExtent(samples[end], world));
+      return {
+        from: start > 0 ? addNode(points[0]) : e.from,
+        to: end < samples.length ? addNode(points[points.length - 1]) : e.to,
+        points,
+      };
+    });
+  });
+}
+
+/** 端の近くの交差点から、マップの端へ出る短い枝を除く（残りが 2 本以上ある交差点だけ） */
+function dropEdgeStubs(graph: LineGraph): void {
   for (const e of [...graph.edges]) {
-    const outFrom = outsideDistance(graph.nodes[e.from], playable) > 0;
-    const outTo = outsideDistance(graph.nodes[e.to], playable) > 0;
-    if (outFrom === outTo) continue;
-    const inner = outFrom ? e.to : e.from;
-    const path = cutOutside(outFrom ? samplesOf(e).reverse() : samplesOf(e), playable, margin);
-    graph.nodes.push(path[path.length - 1]);
-    Object.assign(e, { from: inner, to: graph.nodes.length - 1, points: path });
+    const deg = degrees(graph);
+    const [low, high] = [deg[e.from], deg[e.to]].sort((a, b) => a - b);
+    if (low === 1 && high >= 3 && lineLength(e.points) < MIN_EDGE_LENGTH)
+      graph.edges = graph.edges.filter((x) => x !== e);
   }
+}
+
+/** プレイ可能エリアを通る道につながらない道を除く */
+function keepConnected(graph: LineGraph, playable: Extent): void {
+  const reached = new Set(
+    graph.edges
+      .filter((e) => samplePoints(e.points, 4).some((p) => outsideDistance(p, playable) === 0))
+      .flatMap((e) => [e.from, e.to]),
+  );
+  for (let size = -1; size !== reached.size;) {
+    size = reached.size;
+    for (const e of graph.edges) if (reached.has(e.from) || reached.has(e.to)) reached.add(e.from).add(e.to);
+  }
+  graph.edges = graph.edges.filter((e) => reached.has(e.from));
+}
+
+/** 塗りつぶし用の格子を、マップの端の外まで含めて作る */
+function createMask(world: Extent): Mask {
+  return new Mask({
+    minX: world.minX - PAINT_MARGIN,
+    minY: world.minY - PAINT_MARGIN,
+    maxX: world.maxX + PAINT_MARGIN,
+    maxY: world.maxY + PAINT_MARGIN,
+  });
 }
 
 /** 使われなくなった頂点を詰める */
@@ -472,41 +567,60 @@ export function selectMinorStreets(
   return chosen;
 }
 
-/** 道路の線を、上下線をまとめた道路グラフにする */
+/** 道路の線を、上下線をまとめた道路グラフにする（プレイ可能エリアの外も、マップの端まで作る） */
 export function buildRoadGraph(
   majors: readonly SourceLine[],
   minors: readonly SourceLine[],
-  extent: Extent,
+  world: Extent,
   playable: Extent,
 ): LineGraph {
-  const mask = new Mask(extent);
+  const mask = createMask(world);
   for (const m of majors) mask.paint(m.points, 13);
   mask.fillHoles(1500);
   for (const points of selectMinorStreets(majors, minors, 38, 90)) mask.paint(points, 5);
   mask.fillHoles(500);
   mask.thin();
   const graph = mask.trace();
-  pruneDeadEnds(graph, playable);
+  extendToEdge(graph, world);
+  pruneDeadEnds(graph, world);
   joinThroughNodes(graph);
-  collapseShortEdges(graph, 34);
-  pruneDeadEnds(graph, playable);
+  collapseShortEdges(graph, MIN_EDGE_LENGTH);
+  pruneDeadEnds(graph, world);
   joinThroughNodes(graph);
-  trimOutside(graph, playable, 45);
+  trimOutside(graph, world);
   straightenArms(graph, 30);
   removeAcuteEdges(graph, Math.PI / 6);
-  pruneDeadEnds(graph, playable);
+  dropEdgeStubs(graph);
+  pruneDeadEnds(graph, world);
+  keepConnected(graph, playable);
   joinThroughNodes(graph);
   for (const e of graph.edges) e.points = simplifyLine(e.points, 4);
   return compact(graph);
 }
 
-/** 複々線などの束を、端から端までの 1 本の線にまとめる */
-export function buildTrunkLine(lines: readonly Vec[][], extent: Extent, playable: Extent): Vec[] {
-  const mask = new Mask(extent);
+/** 複々線などの束を、マップの端から端までの 1 本の線にまとめる */
+export function buildTrunkLine(lines: readonly Vec[][], world: Extent, playable: Extent): Vec[] {
+  const mask = createMask(world);
   for (const points of lines) mask.paint(points, 14);
   mask.fillHoles(4000);
   mask.thin();
-  const graph = mask.trace();
+  const best = longestPath(mask.trace());
+  // プレイ可能エリアの中から両側へたどり、マップの端で切る
+  const middle = best.findIndex((p) => outsideDistance(p, playable) === 0) + 1;
+  const head = endAtEdge(best.slice(0, middle).reverse(), world).reverse();
+  return simplifyLine([...head, ...endAtEdge(best.slice(middle - 1), world).slice(1)], 5);
+}
+
+/** 細長い範囲の骨格のうち、最も長くつながる線（範囲の端より、幅の半分ほど内側で終わる） */
+export function skeletonLine(extent: Extent, isInArea: (p: Vec) => boolean): Vec[] {
+  const mask = new Mask(extent);
+  mask.fill(isInArea);
+  mask.thin();
+  return longestPath(mask.trace());
+}
+
+/** グラフの中で、最も長くつながる線 */
+function longestPath(graph: LineGraph): Vec[] {
   // 最も離れた 2 端点を結ぶ最短経路が本線になる
   const shortest = (start: number): { cost: number[]; via: Array<GraphEdge | undefined> } => {
     const cost = graph.nodes.map(() => Infinity);
@@ -550,10 +664,7 @@ export function buildTrunkLine(lines: readonly Vec[][], extent: Extent, playable
     }
     if (lineLength(path) > lineLength(best)) best = path;
   }
-  // 中ほどから両側へたどり、範囲の外に出た所で切る
-  const middle = best.findIndex((p) => outsideDistance(p, playable) === 0) + 1;
-  const head = cutOutside(best.slice(0, middle).reverse(), playable, 60).reverse();
-  return simplifyLine([...head, ...cutOutside(best.slice(middle - 1), playable, 60).slice(1)], 5);
+  return best;
 }
 
 /** まとめた道路の、元の道路から見た重要度と車線数 */

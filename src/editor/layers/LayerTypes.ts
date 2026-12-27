@@ -1,5 +1,5 @@
 import type { MergeBlock } from '../../domain/road/edgeMerge';
-import { isExpressway, isExpresswayRamp } from '../../domain/road/expressway';
+import { EXPRESSWAY_LINE_COLOR, isExpressway, isExpresswayRamp } from '../../domain/road/expressway';
 import { normalizeViaductHeight } from '../../domain/road/viaductHeight';
 /**
  * 編集レイヤーの種類・表示名・色と、選択中の項目の内容
@@ -63,9 +63,9 @@ export const UNSET_TILE_ROLE: TileRole = 'plaza';
 
 export const EDGE_KIND_COLORS: Record<EdgeKind, string> = {
   road: '#06b6d4',
-  expressway: '#39966F',
-  expressway_lower: '#39966F',
-  expressway_ramp: '#39966F',
+  expressway: EXPRESSWAY_LINE_COLOR,
+  expressway_lower: EXPRESSWAY_LINE_COLOR,
+  expressway_ramp: EXPRESSWAY_LINE_COLOR,
   sidewalk: '#10b981',
   railway: '#f59e0b',
   station: '#f97316',

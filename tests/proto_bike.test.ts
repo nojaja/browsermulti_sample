@@ -29,6 +29,15 @@ describe('試験型高速二輪車 (proto_bike)', () => {
     expect(atlasMeta['characters/weapon_bike_grip']).toBeDefined();
   });
 
+  it('初めから乗っている運転者の番号は、通りの歩行者・ミッションの乗客と重ならない', () => {
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const riders = [0, 1, 2].map((i) => world.spawnVehicle('proto_bike', 100 + i * 10, 140, 0).npcDriver);
+    const walkers = [0, 1, 2, 3].map((i) => world.npcManager.pedManager.spawnPedestrian('civilian', 100 + i, 120));
+    const port = (world.vehicleMissions as unknown as { port: { nextPedestrianNumericId(): number } }).port;
+    const ids = [...riders, ...walkers].map((p) => p?.numericId).concat(port.nextPedestrianNumericId());
+    expect(new Set(ids).size).toBe(8);
+  });
+
   it('スポーンした直後から NPC 運転者が乗車しており、オープンライダーとして描画される', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     const p = world.addPlayer('p1', 'Observer', false);

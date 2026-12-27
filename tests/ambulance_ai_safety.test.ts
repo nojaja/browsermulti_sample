@@ -40,7 +40,7 @@ describe('救急車AIの暴走抑制・歩行者回避・撤収通常走行', ()
     if (amb.aiDriver) {
       amb.aiDriver.state = 'responding_emergency';
       amb.aiDriver.missionOrder = 'goto_area';
-      amb.aiDriver.targetX = C + 200;
+      amb.aiDriver.targetX = C + 42;
       amb.aiDriver.targetY = C - 4.7;
     }
     // 移動を妨げて到達不能にする

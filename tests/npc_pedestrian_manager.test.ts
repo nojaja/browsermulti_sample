@@ -682,7 +682,14 @@ describe('動けなくなった歩行者', () => {
       const d = Math.round((Math.atan2(y - 10, x - 10) * 180) / Math.PI);
       return d === -180 ? 180 : d;
     };
-    world.blockedAt = vi.fn((x: number, y: number) => blocked.includes(degrees(x, y)));
+    /**
+     * 自分の位置か（自分の位置は塞がれていない。壁へのめり込みの確認）
+     * @param x - X
+     * @param y - Y
+     * @returns 自分の位置なら true
+     */
+    const isSelf = (x: number, y: number): boolean => x === 10 && y === 10;
+    world.blockedAt = vi.fn((x: number, y: number) => !isSelf(x, y) && blocked.includes(degrees(x, y)));
     if (road) world.roadSurfaces = { isRoad: vi.fn((x: number, y: number) => road.includes(degrees(x, y))) };
     peds.updatePedestrians(0.1);
     peds.updatePedestrians(1.5);

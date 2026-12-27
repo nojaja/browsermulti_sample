@@ -507,6 +507,18 @@ export function connectLanePair(
 }
 
 /**
+ * 流入アプローチから流出アプローチへ進むときの向きの差
+ * @param inc 流入アプローチ
+ * @param out 流出アプローチ
+ * @returns 向きの差 [rad]（正 = 右へ）
+ */
+function approachDelta(inc: Approach, out: Approach): number {
+  const tin = endTangent(inc.lanes[0].points, true);
+  const tout = endTangent(out.lanes[0].points, false);
+  return wrap(Math.atan2(tout[1], tout[0]) - Math.atan2(tin[1], tin[0]));
+}
+
+/**
  * 流入アプローチと流出アプローチを接続する
  * @param nodeId ノード ID
  * @param inc 流入アプローチ
@@ -524,13 +536,86 @@ export function connectApproachPair(
   paths: Map<string, LanePath>,
 ): void {
   if (out.edge.id === inc.edge.id && !isDeadEnd) return;
-  const tin = endTangent(inc.lanes[0].points, true);
-  const tout = endTangent(out.lanes[0].points, false);
-  const delta = wrap(Math.atan2(tout[1], tout[0]) - Math.atan2(tin[1], tin[0]));
+  const delta = approachDelta(inc, out);
   const turn: LaneTurn = isDeadEnd ? 'uturn' : classifyTurn(delta);
   if (!isDeadEnd && Math.abs(delta) > MAX_TURN) return;
   for (const [i, j] of laneMapping(turn, inc.lanes.length, out.lanes.length, degree2)) {
     connectLanePair(nodeId, inc.lanes[i], out.lanes[j], turn, j, paths);
+  }
+}
+
+/**
+ * 鋭角の枝しか無く、どの車線もつながらなかった流入アプローチを、曲がる角度が最も小さい枝へつなぐ
+ * @param nodeId ノード ID
+ * @param inc 流入アプローチ
+ * @param outgoing 流出アプローチ
+ * @param paths 追加先
+ */
+function connectSharpestBranch(
+  nodeId: string,
+  inc: Approach,
+  outgoing: Approach[],
+  paths: Map<string, LanePath>,
+): void {
+  const branches = outgoing
+    .filter((out) => out.edge.id !== inc.edge.id)
+    .map((out) => ({ out, delta: approachDelta(inc, out) }))
+    .sort((a, b) => Math.abs(a.delta) - Math.abs(b.delta));
+  const best = branches.at(0);
+  if (!best) return;
+  const turn = classifyTurn(best.delta);
+  for (const [i, j] of laneMapping(turn, inc.lanes.length, best.out.lanes.length, true)) {
+    connectLanePair(nodeId, inc.lanes[i], best.out.lanes[j], turn, j, paths);
+  }
+}
+
+/**
+ * どこにもつながらない車線を、隣の車線と同じ枝へつなぐ（直進先の無い T 字路の中央車線など）
+ * 次の経路が無い車線に入った車両は、終点を狙ったまま回り続けてしまうため。
+ * @param nodeId ノード ID
+ * @param lane つながっていない車線
+ * @param neighbor 接続済みの隣の車線
+ * @param isRightNeighbor 右隣の車線に合わせるか
+ * @param paths 追加先
+ */
+function followNeighborLane(
+  nodeId: string,
+  lane: LanePath,
+  neighbor: LanePath,
+  isRightNeighbor: boolean,
+  paths: Map<string, LanePath>,
+): void {
+  const via = paths.get(neighbor.next[0]);
+  const joined = via?.kind === 'connector' ? paths.get(via.next[0]) : via;
+  if (!via || !joined) return;
+  const besideId = isRightNeighbor ? joined.leftId : joined.rightId;
+  const target = (besideId ? paths.get(besideId) : undefined) ?? joined;
+  connectLanePair(nodeId, lane, target, via.turn, target.laneIndex, paths);
+}
+
+/**
+ * 流入アプローチの、次の経路が無い車線をすべてつなぐ
+ * @param nodeId ノード ID
+ * @param inc 流入アプローチ
+ * @param outgoing 流出アプローチ
+ * @param paths 追加先
+ */
+function connectStrandedLanes(nodeId: string, inc: Approach, outgoing: Approach[], paths: Map<string, LanePath>): void {
+  const { lanes } = inc;
+  if (lanes.every((lane) => lane.next.length === 0)) {
+    connectSharpestBranch(nodeId, inc, outgoing, paths);
+    return;
+  }
+  // 右の車線から順に見て、右隣（すでにつながっている）を優先する
+  for (let i = lanes.length - 1; i >= 0; i--) {
+    if (lanes[i].next.length > 0) continue;
+    const right = lanes.slice(i + 1).find((lane) => lane.next.length > 0);
+    const left = lanes
+      .slice(0, i)
+      .filter((lane) => lane.next.length > 0)
+      .at(-1);
+    const neighbor = right ?? left;
+    if (neighbor) followNeighborLane(nodeId, lanes[i], neighbor, right !== undefined, paths);
   }
 }
 
@@ -548,6 +633,7 @@ function connectNode(nodeId: string, incoming: Approach[], outgoing: Approach[],
     for (const out of outgoing) {
       connectApproachPair(nodeId, inc, out, isDeadEnd, degree2, paths);
     }
+    connectStrandedLanes(nodeId, inc, outgoing, paths);
   }
 }
 

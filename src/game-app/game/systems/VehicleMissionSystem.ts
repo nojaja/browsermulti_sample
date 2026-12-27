@@ -276,6 +276,8 @@ export interface MissionWorldPort {
   isOutsideAllPlayersVisibility?(x: number, y: number): boolean;
   addActionPoints(playerId: string, points: number): void;
   nextEntityId(prefix: string): string;
+  /** 乗客・受取人の同期用の番号を発行する（通りの歩行者と重ならない） */
+  nextPedestrianNumericId(): number;
   /** NPCが乗り込んだ車両を通常のNPC乗車車両として登録する */
   assignNpcDriver(vehicle: VehicleActor, npcId: string): void;
 }
@@ -983,6 +985,7 @@ export class VehicleMissionSystem {
     const npcId = this.port.nextEntityId('mission_npc');
     const npc = new NpcPedestrianActor({
       id: npcId,
+      numericId: this.port.nextPedestrianNumericId(),
       role: 'civilian',
       state: 'walk',
       x: standPos.x,
@@ -1338,6 +1341,7 @@ export class VehicleMissionSystem {
     this.port.pedestrians.push(
       new NpcPedestrianActor({
         id: npcId,
+        numericId: this.port.nextPedestrianNumericId(),
         role: 'civilian',
         state: 'walk',
         x: standPos.x,
