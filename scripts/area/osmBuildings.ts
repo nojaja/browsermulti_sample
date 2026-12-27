@@ -82,8 +82,28 @@ export function fillMissingBuildings(
  * @returns 輪（つながらない線は使わない。最後の重複点は除く）
  */
 export function joinRing(lines: ReadonlyArray<readonly Vec[]>): Vec[] {
-  const same = (a: Vec, b: Vec): boolean => a[0] === b[0] && a[1] === b[1];
+  return joinRings(lines)[0] ?? [];
+}
+
+/**
+ * 端がつながる線を輪にし、つながらない線は別の輪にする
+ * @param lines 線（向きと順序は問わない）
+ * @returns 輪（最後の重複点は除く）
+ */
+export function joinRings(lines: ReadonlyArray<readonly Vec[]>): Vec[][] {
   const rest = lines.map((line) => [...line]);
+  const rings: Vec[][] = [];
+  while (rest.length > 0) rings.push(takeRing(rest));
+  return rings;
+}
+
+/**
+ * 残りの線から 1 つの輪を作る（使った線は残りから除く）
+ * @param rest 残りの線
+ * @returns 輪
+ */
+function takeRing(rest: Vec[][]): Vec[] {
+  const same = (a: Vec, b: Vec): boolean => a[0] === b[0] && a[1] === b[1];
   const ring = rest.shift() ?? [];
   while (rest.length > 0) {
     const end = ring[ring.length - 1];

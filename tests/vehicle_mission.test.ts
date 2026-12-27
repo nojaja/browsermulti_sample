@@ -64,6 +64,7 @@ function createTestMissionPort(seed = 42): {
   const vehicles = new Map<string, ReturnType<typeof createVehicleActor>>();
   const assignedDrivers: Array<{ vehicleId: string; npcId: string }> = [];
   let seq = 1;
+  let pedSeq = 0;
 
   const port: MissionWorldPort = {
     map,
@@ -99,6 +100,8 @@ function createTestMissionPort(seed = 42): {
      * @returns 採番ID
      */
     nextEntityId: (prefix) => `${prefix}_${seq++}`,
+    /** @returns 歩行者の同期用の番号 */
+    nextPedestrianNumericId: () => 30000 + pedSeq++,
     /**
      * テスト用のNPC運転手割り当て記録。
      * @param vehicle 対象車両

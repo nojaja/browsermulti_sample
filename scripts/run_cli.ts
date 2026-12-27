@@ -1,16 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { projectGeoPoint } from '../src/domain/geo/geoProjection';
-import { pointsBounds } from '../src/domain/math/bounds';
-import type { PlateauBuilding } from '../src/domain/plateau/plateauZoning';
 import type { AssetManifest, MapProject } from '../src/domain/schema/mapSchema';
-import { checkAreaOutput, readAll } from './area/areaFiles';
-import { readBuildings, readTerrainPoints } from './area/citygml';
-import { type AreaConfig, createAreaFrame, importArea, totalRoadLength } from './area/importArea';
+import { checkAreaOutput } from './area/areaFiles';
+import { loadAreaInput } from './area/areaInputs';
+import { type AreaConfig, importArea, totalRoadLength } from './area/importArea';
 import {
   type DemInputData,
   type ImportMapOptions,
-  type OverpassOsmInput,
   runBuildAssets,
   runBuildMap,
   runImportMap,
@@ -80,28 +76,6 @@ function parseImportMapArgs(
   };
 }
 
-/** ファイルを文字列の断片として順に読む */
-function readTextChunks(file: string): AsyncIterable<string> {
-  return fs.createReadStream(file, { encoding: 'utf8', highWaterMark: 1 << 22 });
-}
-
-/** 対象範囲の建物を全ファイルから読み、ワールド座標へ投影する */
-async function loadAreaBuildings(config: AreaConfig, root: string): Promise<PlateauBuilding[]> {
-  const frame = createAreaFrame(config);
-  const found = new Map<string, PlateauBuilding>();
-  await Promise.all(
-    config.inputs.buildings.map(async (file) => {
-      for await (const b of readBuildings(readTextChunks(path.join(root, file)))) {
-        const footprint = b.ring.map(([lat, lon]) => projectGeoPoint(frame.geo, frame.rect, lat, lon));
-        const box = pointsBounds(footprint);
-        if (box.maxX < 0 || box.maxY < 0 || box.minX > frame.world.maxX || box.minY > frame.world.maxY) continue;
-        found.set(b.id, { footprint, height: b.height, storeys: b.storeys, usage: b.usage });
-      }
-    }),
-  );
-  return [...found.values()];
-}
-
 /** 設定ファイルから地域マップを作り、assets/map/v3 へ書き出す */
 async function runImportAreaCommand(args: readonly string[], root: string): Promise<void> {
   const configPath = args.find((arg) => !arg.startsWith('--'));
@@ -110,15 +84,7 @@ async function runImportAreaCommand(args: readonly string[], root: string): Prom
   const mapsDir = path.join(root, 'assets', 'map', 'v3');
   const out = path.join(mapsDir, `${config.id}.json`);
   checkAreaOutput(path.relative(root, out), fs.existsSync(out), args.includes('--force'));
-  const source = JSON.parse(fs.readFileSync(path.join(mapsDir, `${config.biomesFrom}.json`), 'utf8')) as MapProject;
-  const buildings = await loadAreaBuildings(config, root);
-  const { project, report } = await importArea({
-    config,
-    osm: JSON.parse(fs.readFileSync(path.join(root, config.inputs.osm), 'utf8')) as OverpassOsmInput,
-    buildings,
-    terrainPoints: readAll(config.inputs.terrain, (file) => readTerrainPoints(readTextChunks(path.join(root, file)))),
-    biomes: source.spec.biomes,
-  });
+  const { project, report } = await importArea(await loadAreaInput(config, root));
   fs.writeFileSync(out, `${JSON.stringify(project, null, 2)}\n`, 'utf8');
   console.log(
     `[import:area] ${path.relative(root, out)} nodes=${project.nodes.length}, edges=${project.edges.length}, roads=${Math.round(totalRoadLength(project))}m, zones=${project.zoningAreas.length}`,

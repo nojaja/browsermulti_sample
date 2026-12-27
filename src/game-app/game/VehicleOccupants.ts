@@ -151,6 +151,15 @@ export function placeOutside(ped: NpcPedestrianActor, at: OutsidePlacement): voi
 }
 
 /**
+ * 歩行者 NPC の同期用の番号を連番から作る（通りの歩行者・乗員・ミッションの NPC で共通）。
+ * @param seq NpcVehicleManager.allocateSeq() の連番
+ * @returns 30000 番台からの番号
+ */
+export function pedNumericIdOf(seq: number): number {
+  return 30000 + (seq % 29000);
+}
+
+/**
  * 初めから車両に乗っている NPC を作る（車外に出るまで歩行者の一覧には載せない）。
  * @param v 乗っている車両
  * @param seq 連番
@@ -166,7 +175,7 @@ export function createOccupant(
 ): NpcPedestrianActor {
   return new NpcPedestrianActor({
     id: `${kind}_${v.id}_${seq}`,
-    numericId: 30000 + (seq % 29000),
+    numericId: pedNumericIdOf(seq),
     role,
     x: v.x,
     y: v.y,

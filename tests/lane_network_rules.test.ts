@@ -266,6 +266,36 @@ describe('曲がり方の判定', () => {
     expect([149, 151, -149, -151].map(turnTo)).toEqual(['right', undefined, 'left', undefined]);
   });
 
+  it('直進先の無い T 字路では、中央の車線も隣の車線と同じ枝へ曲がれる', () => {
+    const at = nodesAt({ J: [0, 0], W: [-200, 0], N: [0, -200], S: [0, 200] });
+    const SIX = { roadProfile: 'R4_6L_MED' } as const;
+    const net = buildLaneNetwork(at, [road('W', 'J', SIX), road('J', 'N', SIX), road('J', 'S', SIX)]);
+    expect(pathOf(net, 'W-J>J#0').next).toEqual(['W-J>J#0@J>J-N>N#0']);
+    expect(pathOf(net, 'W-J>J#1').next).toEqual(['W-J>J#1@J>J-S>S#1']);
+    expect(pathOf(net, 'W-J>J#2').next).toEqual(['W-J>J#2@J>J-S>S#2']);
+    expect(pathOf(net, 'W-J>J#1@J>J-S>S#1').turn).toBe('right');
+  });
+
+  it('曲がった先の車線が 1 本なら、中央の車線も同じ車線へ合流する', () => {
+    const at = nodesAt({ J: [0, 0], W: [-200, 0], N: [0, -200], S: [0, 200] });
+    const net = buildLaneNetwork(at, [road('W', 'J', { roadProfile: 'R4_6L_MED' }), road('J', 'N'), road('J', 'S')]);
+    expect(pathOf(net, 'W-J>J#1').next).toEqual(['W-J>J#1@J>J-S>S#0']);
+  });
+
+  it('右に曲がれる枝が無ければ、左隣の車線に合わせる', () => {
+    const at = nodesAt({ J: [0, 0], W: [-200, 0], N: [0, -200], A: [-200, -30] });
+    const net = buildLaneNetwork(at, [road('W', 'J', FOUR), road('J', 'N', FOUR), road('J', 'A', FOUR)]);
+    expect(pathOf(net, 'W-J>J#1').next).toEqual(['W-J>J#1@J>J-N>N#1']);
+  });
+
+  it('鋭角の枝しか無いときは、その枝へ同じ番号の車線でつなぐ', () => {
+    const at = nodesAt({ J: [0, 0], W: [-200, 0], A: [-190, 60] });
+    const net = buildLaneNetwork(at, [road('W', 'J', FOUR), road('J', 'A', FOUR)]);
+    expect(pathOf(net, 'W-J>J#0').next).toEqual(['W-J>J#0@J>J-A>A#0']);
+    expect(pathOf(net, 'W-J>J#1').next).toEqual(['W-J>J#1@J>J-A>A#1']);
+    expect(pathOf(net, 'J-A>J#1').next).toEqual(['J-A>J#1@J>W-J>W#1']);
+  });
+
   it('枝が 2 本だけのノードでは、曲がっていても全車線をそのままつなぐ', () => {
     const at = nodesAt({ a: [0, 0], m: [50, 0], b: [50, 50] });
     const net = buildLaneNetwork(at, [road('a', 'm', FOUR), road('m', 'b', FOUR)]);

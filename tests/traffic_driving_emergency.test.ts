@@ -349,18 +349,21 @@ describe('TrafficDriving: 緊急出動 (responding_emergency)', () => {
     expect(h.world.vehicles.has('em')).toBe(true);
   });
 
-  it('救急車は出動から 25 秒経っても着けなければその場で隊員を展開する（消防車はしない）', () => {
-    const amb = responding('ambulance', 30);
-    expect(d.handleSpecialAiStates(amb, 12.5)).toBe(false);
+  it.each(['ambulance', 'firetruck'] as const)('%s は 25 秒経っても着けなければ、24m 以内なら展開する', (category) => {
+    const v = responding(category, 24);
+    expect(d.handleSpecialAiStates(v, 12.5)).toBe(false);
     expect(crewOf('em')).toHaveLength(0);
-    expect(d.handleSpecialAiStates(amb, 12.5)).toBe(true);
+    expect(d.handleSpecialAiStates(v, 12.5)).toBe(true);
     expect(crewOf('em')).toHaveLength(2);
+  });
 
-    h.world.vehicles.clear();
-    h.manager.pedestrians.length = 0;
-    const fire = responding('firetruck', 30);
-    expect(d.handleSpecialAiStates(fire, 30)).toBe(false);
+  it.each(['ambulance', 'firetruck'] as const)('%s は 25 秒経っても 24m より遠ければ撤収する', (category) => {
+    const v = responding(category, 24.1);
+    v.aiDriver!.missionOrder = 'goto_area';
+    d.handleSpecialAiStates(v, 25);
     expect(crewOf('em')).toHaveLength(0);
+    expect(v.aiDriver).toMatchObject({ state: 'leaving_scene', aggression: false, missionOrder: null });
+    expect(v.sirenActive).toBe(false);
   });
 
   it('展開した救急車が再出動するときは出動時間を 0 から数える', () => {

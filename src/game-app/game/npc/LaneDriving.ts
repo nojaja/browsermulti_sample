@@ -18,6 +18,7 @@ import type { VehicleActor, IWorldState as WorldState } from '../WorldTypes';
 import { canUseExpressway, drivingNetwork, mergeYieldSpeed, nearestDrivingLane } from './ExpresswayDriving';
 import { rightTurnYieldSpeed } from './RightTurnYield';
 import { findTrafficLightAt, getTrafficLightState } from './RoadNavigation';
+import { distancesToScene } from './SceneRoute';
 
 /**
  * 車線走行（v3 マップの通常交通。npc_vehicle_ai_spec.md §7.2〜§7.5）
@@ -40,6 +41,8 @@ const FOLLOW_SCAN = 14;
 const FOLLOW_GAP = 2.5;
 /** 前の車がこの割合より遅ければ追い越す */
 const OVERTAKE_SPEED_RATIO = 0.6;
+/** 無人の車両が止まっているとみなす速さ [m/s] */
+const UNMANNED_STOPPED_SPEED = 0.2;
 /** 追い越し後、右車線に留まる時間 [s] */
 const OVERTAKE_HOLD_SEC = 2.5;
 /** 停止線のこの手前では追い越しを始めない [m] */
@@ -227,9 +230,20 @@ function routeDistance(path: LanePath): number {
 interface RouteOption {
   edgeId: string;
   turn: LanePath['turn'];
-  /** その進路へ進める車線（複数あれば最も左）と、その本数 */
+  /** その進路へ進める車線（最も左・最も右）と、その本数 */
   laneIndex: number;
+  lastLaneIndex: number;
   lanes: number;
+  /** その進路の最初の経路（接続路または車線）の ID */
+  viaIds: string[];
+}
+
+/** 緊急出動中の車両の、現場までの道のりの表 */
+interface SceneRoute {
+  net: LaneNetwork;
+  x: number;
+  y: number;
+  distances: Map<string, number>;
 }
 
 /** 走っている経路と、その上の位置（弧長 [m]） */
@@ -268,6 +282,9 @@ export class LaneDriver {
 
   /** ノードごとの信号（信号の一覧は試合中に変わらないため、全信号の走査はノードごとに 1 度だけにする） */
   private readonly signalByNode = new WeakMap<LaneNode, TrafficLightZone | null>();
+
+  /** 緊急出動中の車両ごとの、現場までの道のり */
+  private readonly sceneRoutes = new WeakMap<VehicleActor, SceneRoute>();
 
   /**
    * X 座標順に並んだ全車両（交通の更新中は 1 フレームに 1 度だけ並べた列を使い、それ以外ではその場で並べる）
@@ -431,8 +448,15 @@ export class LaneDriver {
       if (!canEnterLane(category, lane, out)) continue;
       const key = `${out.edgeId}|${c.turn}`;
       const known = options.get(key);
-      if (known) known.lanes++;
-      else options.set(key, { edgeId: out.edgeId, turn: c.turn, laneIndex: lane.laneIndex, lanes: 1 });
+      if (known) {
+        known.lanes++;
+        known.lastLaneIndex = lane.laneIndex;
+        known.viaIds.push(id);
+        continue;
+      }
+      const { laneIndex } = lane;
+      const route = { edgeId: out.edgeId, turn: c.turn, laneIndex, lastLaneIndex: laneIndex, lanes: 1, viaIds: [id] };
+      options.set(key, route);
     }
   }
 
@@ -454,7 +478,58 @@ export class LaneDriver {
   }
 
   /**
-   * 次の交差点での進路を決める（信号付きは乱数、信号無しは直進優先。§7.2）
+   * 通常走行の進路を選ぶ（信号付きは乱数、信号無しは直進優先。§7.2）
+   * @param net 車線ネットワーク
+   * @param path 車線
+   * @param list 進路候補（1 件以上）
+   * @returns 選んだ進路
+   */
+  private pickPatrolRoute(net: LaneNetwork, path: LanePath, list: RouteOption[]): RouteOption {
+    const straight = list.filter((o) => o.turn === 'straight');
+    const pool = this.signalZone(net, path) || straight.length === 0 ? list : straight;
+    return pool[Math.min(pool.length - 1, Math.floor(this.world.trafficRandom.next() * pool.length))];
+  }
+
+  /**
+   * 緊急出動中の車両について、現場までの道のりが最も短い進路を選ぶ（§4.2）
+   * @param v 車両
+   * @param net 車線ネットワーク
+   * @param list 進路候補
+   * @returns 選んだ進路（緊急出動中でない・現場へ着ける進路が無ければ null）
+   */
+  private pickRouteToScene(v: VehicleActor, net: LaneNetwork, list: RouteOption[]): RouteOption | null {
+    const ai = v.aiDriver;
+    if (ai?.state !== 'responding_emergency' || ai.targetX === undefined || ai.targetY === undefined) return null;
+    const distances = this.sceneDistances(v, net, ai.targetX, ai.targetY);
+    let best: RouteOption | null = null;
+    let bestDist = Infinity;
+    for (const option of list) {
+      const dist = Math.min(...option.viaIds.map((id) => distances.get(id) ?? Infinity));
+      if (dist >= bestDist) continue;
+      best = option;
+      bestDist = dist;
+    }
+    return best;
+  }
+
+  /**
+   * 現場までの道のりの表を返す（現場が変わらない間は使い回す）
+   * @param v 車両
+   * @param net 車線ネットワーク
+   * @param x 現場 X
+   * @param y 現場 Y
+   * @returns 経路 ID → 道のり [m]
+   */
+  private sceneDistances(v: VehicleActor, net: LaneNetwork, x: number, y: number): Map<string, number> {
+    const known = this.sceneRoutes.get(v);
+    if (known && known.net === net && known.x === x && known.y === y) return known.distances;
+    const distances = distancesToScene(net, x, y);
+    this.sceneRoutes.set(v, { net, x, y, distances });
+    return distances;
+  }
+
+  /**
+   * 次の交差点での進路を決める（緊急出動中は現場へ近づく枝、それ以外は §7.2 の規則）
    * @param v 車両
    * @param net 車線ネットワーク
    * @param path 車線
@@ -464,14 +539,15 @@ export class LaneDriver {
     if (!ai) return;
     const list = this.collectRouteOptions(net, path, v.category);
     if (list.length === 0) return;
-    const straight = list.filter((o) => o.turn === 'straight');
-    const pool = this.signalZone(net, path) || straight.length === 0 ? list : straight;
-    const pick = pool[Math.min(pool.length - 1, Math.floor(this.world.trafficRandom.next() * pool.length))];
+    const pick = this.pickRouteToScene(v, net, list) ?? this.pickPatrolRoute(net, path, list);
     ai.laneRouteEdgeId = pick.edgeId;
     ai.laneRouteTurn = pick.turn;
     // 高速道路の分岐は曲がらないが、分かれる側へは寄っている側の車線からしか入れない
     const oneLaneOnly = Boolean(path.lifts) && pick.lanes < path.laneCount;
-    ai.laneRouteIndex = pick.turn === 'left' || pick.turn === 'right' || oneLaneOnly ? pick.laneIndex : null;
+    // 一部の車線からだけ右折できるときは、そのうち最も右の車線へ寄せる
+    const turnsFromRightmost = pick.turn === 'right' && pick.lanes < path.laneCount;
+    const laneIndex = turnsFromRightmost ? pick.lastLaneIndex : pick.laneIndex;
+    ai.laneRouteIndex = pick.turn === 'left' || pick.turn === 'right' || oneLaneOnly ? laneIndex : null;
   }
 
   /**
@@ -519,6 +595,8 @@ export class LaneDriver {
   ): number {
     const ai = v.aiDriver;
     if (!ai) return path.laneIndex;
+    const bypass = this.bypassLaneIndex(v, path, ahead);
+    if (bypass !== null) return bypass;
     if (VEHICLES[v.category].keepLeftEdge) {
       ai.preferRightLane = false;
       return 0;
@@ -539,6 +617,18 @@ export class LaneDriver {
       desired = Math.max(desired, path.laneIndex + 1);
     }
     return desired;
+  }
+
+  /**
+   * 動かない障害物（止まった無人の車両・工事で塞いだ区間）を避けて移る車線を選ぶ（§7.3）
+   * @param v 車両
+   * @param path 現在の経路
+   * @param ahead 前方車両情報
+   * @returns 移る先の車線番号（避ける必要が無い・隣が空いていなければ null）
+   */
+  private bypassLaneIndex(v: VehicleActor, path: LanePath, ahead: AheadVehicle | null): number | null {
+    if (!ahead?.unmanned || ahead.speed > UNMANNED_STOPPED_SPEED || ahead.gap >= FOLLOW_SCAN) return null;
+    return this.freeSideLane(v, path)?.laneIndex ?? null;
   }
 
   /**
@@ -865,11 +955,22 @@ export class LaneDriver {
   private hasFreeSideLane(v: VehicleActor): boolean {
     const net = drivingNetwork(this.world);
     const path = v.aiDriver?.laneId ? net?.paths.get(v.aiDriver.laneId) : undefined;
-    if (!net || !path) return false;
-    return [path.rightId, path.leftId].some((id) => {
-      const lane = id ? net.paths.get(id) : undefined;
-      return lane !== undefined && this.isLaneClear(v, lane);
-    });
+    return path !== undefined && this.freeSideLane(v, path) !== null;
+  }
+
+  /**
+   * 隣の空いている同方向の車線（右を優先する）
+   * @param v 車両
+   * @param path 現在の車線
+   * @returns 空いている車線（無ければ null）
+   */
+  private freeSideLane(v: VehicleActor, path: LanePath): LanePath | null {
+    const net = drivingNetwork(this.world);
+    for (const id of [path.rightId, path.leftId]) {
+      const lane = id ? net?.paths.get(id) : undefined;
+      if (lane && this.isLaneClear(v, lane)) return lane;
+    }
+    return null;
   }
 
   /**

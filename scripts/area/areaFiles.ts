@@ -1,6 +1,21 @@
 /**
  * 地域の取り込みで読み書きするファイルの扱い
  */
+import type { OverpassElement, OverpassOsmInput } from '../cli_pipeline';
+
+/**
+ * 複数の OSM の入力を 1 つにする（同じ要素は、タグのある方を残す）
+ * @param inputs 入力
+ * @returns まとめた入力
+ */
+export function mergeOsm(inputs: readonly OverpassOsmInput[]): OverpassOsmInput {
+  const found = new Map<string, OverpassElement>();
+  for (const e of inputs.flatMap((input) => input.elements)) {
+    const key = `${e.type}/${e.id}`;
+    if (!found.get(key)?.tags) found.set(key, e);
+  }
+  return { elements: [...found.values()] };
+}
 
 /**
  * 1 つまたは複数のファイルを、指定の順に続けて読む

@@ -590,7 +590,9 @@ export class PedestrianSpatialDodge {
         ped.radius,
         ped.z,
       );
-      if (!altBlocked) chosenSide = -preferredSide as -1 | 1;
+      // 左右とも壁の路地では、避けずに直進してすれ違う（npc_vehicle_ai.md §7.6）
+      if (altBlocked) return baseAngle;
+      chosenSide = -preferredSide as -1 | 1;
     }
     ped.avoidSide = chosenSide;
     ped.avoidTimer = 0.45;

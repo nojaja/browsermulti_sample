@@ -834,6 +834,8 @@ describe('updateWalkingPedestrian: 役割ごとの割り込み', () => {
     ['警察車両', { category: 'police' }],
     ['高速走行中', { vx: 18.1 }],
     ['16m 離れている', { x: 116 }],
+    ['出動中の救急', { category: 'ambulance', aiDriver: { state: 'responding_emergency' } }],
+    ['隊員を展開中の消防', { category: 'firetruck', aiDriver: { state: 'patrol', crewDeployed: true } }],
   ])('%sの車は狙わずに歩く', (_label, extra) => {
     const { ai, world } = setup();
     const ped = makePed('car_thief', 100, 100);

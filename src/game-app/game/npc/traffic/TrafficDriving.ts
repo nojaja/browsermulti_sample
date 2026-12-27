@@ -83,8 +83,10 @@ const NPC_TAXI_STOP_DWELL_SEC = 2.2;
 const NPC_TAXI_MAX_PASSENGERS = 1;
 /** バス停で乗る市民がいないときに乗せる乗客の人数 */
 const NPC_BUS_REFILL_COUNT = 2;
-/** 救急車が現場へ到達できない場合に強制展開へ切り替えるタイムアウト（秒） */
-const AMBULANCE_RESPONSE_TIMEOUT_SEC = 25.0;
+/** 救急車・消防車が現場へ到達できない場合に、その場での展開か撤収へ切り替えるタイムアウト（秒） */
+const EMERGENCY_RESPONSE_TIMEOUT_SEC = 25.0;
+/** 時間切れのとき、その場で隊員を展開してよい現場までの距離 [m]（救命士が負傷者を探す範囲） */
+const EMERGENCY_TIMEOUT_DEPLOY_DIST = 24.0;
 /** 緊急車両が撤収開始後に視界外でデスポーン可能になる経過時間（秒） */
 const EMERGENCY_LEAVING_TIMEOUT_SEC = 15.0;
 
@@ -105,7 +107,7 @@ export class TrafficDriving {
   /** NPCバス・タクシーごとの乗降再停車クールダウン（秒） */
   private readonly npcTransitCooldowns = new Map<string, number>();
   /** 救急車ごとの現場出動経過タイマー（秒） */
-  private readonly ambulanceResponseTimers = new WeakMap<VehicleActor, number>();
+  private readonly emergencyResponseTimers = new WeakMap<VehicleActor, number>();
   /** 緊急車両ごとの撤収経過タイマー（秒） */
   private readonly leavingSceneTimers = new WeakMap<VehicleActor, number>();
   /**
@@ -412,16 +414,15 @@ export class TrafficDriving {
   }
 
   /**
-   * 救急車の現場出動経過時間を進め、タイムアウト超過か判定する
+   * 救急車・消防車の現場出動経過時間を進め、タイムアウト超過か判定する
    * @param v - 緊急車両
    * @param dt - 経過時間（秒）
    * @returns タイムアウト超過なら true
    */
-  private tickAmbulanceResponseTimeout(v: VehicleActor, dt: number): boolean {
-    if (v.category !== 'ambulance') return false;
-    const elapsed = (this.ambulanceResponseTimers.get(v) ?? 0) + dt;
-    this.ambulanceResponseTimers.set(v, elapsed);
-    return elapsed >= AMBULANCE_RESPONSE_TIMEOUT_SEC;
+  private tickEmergencyResponseTimeout(v: VehicleActor, dt: number): boolean {
+    const elapsed = (this.emergencyResponseTimers.get(v) ?? 0) + dt;
+    this.emergencyResponseTimers.set(v, elapsed);
+    return elapsed >= EMERGENCY_RESPONSE_TIMEOUT_SEC;
   }
 
   /**
@@ -436,7 +437,15 @@ export class TrafficDriving {
     const ai = v.aiDriver;
     const distToTarget = Math.hypot((ai.targetX ?? v.x) - v.x, (ai.targetY ?? v.y) - v.y);
     const stopDist = v.category === 'ambulance' ? AMBULANCE_STOP_DISTANCE : 5.5;
-    let shouldDeployHere = distToTarget < stopDist || ai.crewDeployed || this.tickAmbulanceResponseTimeout(v, dt);
+    let shouldDeployHere = distToTarget < stopDist || ai.crewDeployed;
+
+    if (!shouldDeployHere && this.tickEmergencyResponseTimeout(v, dt)) {
+      if (distToTarget > EMERGENCY_TIMEOUT_DEPLOY_DIST) {
+        this.beginLeavingScene(v, ai);
+        return true;
+      }
+      shouldDeployHere = true;
+    }
 
     if (!shouldDeployHere && v.category === 'ambulance') {
       const approachResult = this.handleAmbulanceSlowApproach(v, distToTarget, stopDist, dt);
@@ -461,7 +470,7 @@ export class TrafficDriving {
     v.vx *= Math.max(0, 1 - 12 * dt);
     v.vy *= Math.max(0, 1 - 12 * dt);
     if (!ai.crewDeployed) {
-      this.ambulanceResponseTimers.delete(v);
+      this.emergencyResponseTimers.delete(v);
       ai.crewDeployed = true;
       this.deployEmergencyVehicleCrew(v);
       return;
@@ -470,15 +479,22 @@ export class TrafficDriving {
     const hasDeployedCrew = this.manager.pedestrians.some(
       (ped) => ped.alive && ped.sourceVehicleId === v.id && (ped.role === 'paramedic' || ped.role === 'firefighter'),
     );
-    if (!hasDeployedCrew) {
-      this.ambulanceResponseTimers.delete(v);
-      this.leavingSceneTimers.set(v, 0);
-      ai.state = 'leaving_scene';
-      ai.aggression = false;
-      ai.missionOrder = null;
-      v.sirenActive = false;
-      v.braking = false;
-    }
+    if (!hasDeployedCrew) this.beginLeavingScene(v, ai);
+  }
+
+  /**
+   * 緊急車両を現場からの撤収へ移す
+   * @param v - 緊急車両
+   * @param ai - AIドライバー状態
+   */
+  private beginLeavingScene(v: VehicleActor, ai: NonNullable<VehicleActor['aiDriver']>): void {
+    this.emergencyResponseTimers.delete(v);
+    this.leavingSceneTimers.set(v, 0);
+    ai.state = 'leaving_scene';
+    ai.aggression = false;
+    ai.missionOrder = null;
+    v.sirenActive = false;
+    v.braking = false;
   }
 
   /**
@@ -861,7 +877,7 @@ export class TrafficDriving {
     if (v.isPoliceNpc && v.policeTargetId) return false;
     if ((ai.roadAlignTimer ?? 0) > 0 || (ai.avoidanceMode ?? 'none') !== 'none') return false;
     if ((ai.laneFallbackTimer ?? 0) > 0) return false;
-    if (v.category === 'ambulance' && ai.state === 'responding_emergency') {
+    if ((v.category === 'ambulance' || v.category === 'firetruck') && ai.state === 'responding_emergency') {
       const dist = Math.hypot((ai.targetX ?? v.x) - v.x, (ai.targetY ?? v.y) - v.y);
       return dist > 18.0;
     }

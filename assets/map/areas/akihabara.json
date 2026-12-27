@@ -36,8 +36,12 @@
     }
   ],
   "riverHalfWidth": 11,
+  "greenery": {},
   "inputs": {
-    "osm": ".cache/osm/akihabara_osm.json",
+    "osm": [".cache/osm/akihabara_osm.json", ".cache/osm/akihabara_green_osm.json"],
+    "landUse": [
+      ".cache/plateau/roppongi/13103_minato-ku_pref_2025_citygml_1_op/udx/luse/533946_luse_6697_op.gml"
+    ],
     "buildings": [
       ".cache/plateau/akihabara/bldg/53394621_bldg_6697_op.gml",
       ".cache/plateau/akihabara/bldg/53394622_bldg_6697_op.gml",

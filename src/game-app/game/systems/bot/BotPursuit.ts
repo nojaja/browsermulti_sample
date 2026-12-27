@@ -13,6 +13,19 @@ const TURN_CIRCLE_MIN_RADIUS_METERS = 3.5;
 /** 最小旋回円の半径の車速係数（秒。§15-3） */
 const TURN_CIRCLE_RADIUS_PER_SPEED = 0.5;
 
+/** カーブ前減速で経路を見る最大距離（m。§18-1） */
+const CORNER_SCAN_METERS = 70.0;
+/** カーブの曲がり角を測る区間の長さ（m。§18-1） */
+const CORNER_ARC_METERS = 12.0;
+/** 減速の対象にするカーブの最小の曲がり角（rad。§18-1） */
+const CORNER_MIN_ANGLE_RAD = 0.3;
+/** カーブ通過速度の下限（m/s。§18-1） */
+const CORNER_MIN_SPEED = 10.0;
+/** 車種の旋回性能・制動力のうち、減速の見積もりに使う割合（§18-1） */
+const CORNER_GRIP_USE_RATIO = 0.6;
+/** カーブの手前で減速を終えておく距離（m。§18-1） */
+const CORNER_BRAKE_MARGIN_METERS = 4.0;
+
 /**
  * 車速に応じた先読み距離 `clamp(速度 × 0.6, 6, 16)` を返す（§15-2）。
  * @param speed 車速（m/s）
@@ -155,4 +168,91 @@ export function pickPursuitPoint(
     prev = wp;
   }
   return waypoints[waypoints.length - 1];
+}
+
+/**
+ * 2 つの向きの差を -π〜π で返す。
+ * @param from 元の向き（rad）
+ * @param to 先の向き（rad）
+ * @returns 向きの差（rad）
+ */
+function headingDelta(from: number, to: number): number {
+  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
+/** 経路の 1 区間（長さ 0 の区間は除く） */
+interface RouteLeg {
+  /** 経路上の起点から区間の始点までの距離（m） */
+  start: number;
+  /** 区間の向き（rad） */
+  heading: number;
+}
+
+/**
+ * 自車の射影点から先の経路を、向きと距離を持つ区間の列にする。
+ * @param px 自車 X
+ * @param py 自車 Y
+ * @param waypoints ウェイポイント列（1 点以上）
+ * @param index 現在のウェイポイント番号
+ * @returns 区間の列（近い順）
+ */
+function collectRouteLegs(px: number, py: number, waypoints: PathPoint[], index: number): RouteLeg[] {
+  const legs: RouteLeg[] = [];
+  let prev = pursuitStartPoint(px, py, waypoints, index);
+  let start = 0;
+  for (let j = index; j < waypoints.length && start <= CORNER_SCAN_METERS + CORNER_ARC_METERS; j++) {
+    const wp = waypoints[j];
+    const length = Math.hypot(wp.x - prev.x, wp.y - prev.y);
+    if (length > 0.05) legs.push({ start, heading: Math.atan2(wp.y - prev.y, wp.x - prev.x) });
+    start += length;
+    prev = wp;
+  }
+  return legs;
+}
+
+/**
+ * 折れ点から 12m の区間で曲がる角度（符号付き累積の絶対値）を返す。
+ * @param legs 経路の区間の列
+ * @param first 折れ点から始まる区間の番号（1 以上）
+ * @returns 曲がる角度（rad）
+ */
+function cornerAngleAt(legs: RouteLeg[], first: number): number {
+  let turn = 0;
+  for (let k = first; k < legs.length && legs[k].start <= legs[first].start + CORNER_ARC_METERS; k++) {
+    turn += headingDelta(legs[k - 1].heading, legs[k].heading);
+  }
+  return Math.abs(turn);
+}
+
+/**
+ * 経路の先にあるカーブを曲がりきるために、いま出してよい車速の上限を返す（§18-1）。
+ * カーブの通過速度は車種の旋回性能から、手前での許容速度は車種の制動力から求める。
+ * @param px 自車 X
+ * @param py 自車 Y
+ * @param waypoints ウェイポイント列
+ * @param index 現在のウェイポイント番号
+ * @param turnRate 車種の旋回性能（rad/s）
+ * @param brakePower 車種の制動力（m/s²）
+ * @returns 車速の上限（m/s。減速するカーブがなければ Infinity）
+ */
+export function cornerSpeedLimit(
+  px: number,
+  py: number,
+  waypoints: PathPoint[],
+  index: number,
+  turnRate: number,
+  brakePower: number,
+): number {
+  if (index >= waypoints.length) return Infinity;
+  const legs = collectRouteLegs(px, py, waypoints, index);
+  const decel = brakePower * CORNER_GRIP_USE_RATIO;
+  let limit = Infinity;
+  for (let i = 1; i < legs.length && legs[i].start <= CORNER_SCAN_METERS; i++) {
+    const angle = cornerAngleAt(legs, i);
+    if (angle <= CORNER_MIN_ANGLE_RAD) continue;
+    const corner = Math.max(CORNER_MIN_SPEED, (CORNER_GRIP_USE_RATIO * turnRate * CORNER_ARC_METERS) / angle);
+    const room = Math.max(0, legs[i].start - CORNER_BRAKE_MARGIN_METERS);
+    limit = Math.min(limit, Math.sqrt(corner * corner + 2 * decel * room));
+  }
+  return limit;
 }

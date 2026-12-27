@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { findLowerBoundX } from '../src/domain/math/sortedSearch';
-import { type LanePath, lanePointAt, projectOnLane } from '../src/domain/road/laneNetwork';
+import { type LaneNetwork, type LanePath, lanePointAt, projectOnLane } from '../src/domain/road/laneNetwork';
 import { VEHICLES } from '../src/game-app/game/constants';
 import { decidePreferRightLane, LaneDriver, snapToLane } from '../src/game-app/game/npc/LaneDriving';
 import type { VehicleActor, WorldState } from '../src/game-app/game/WorldState';
-import { carAt, type LaneDriverInternals, pathById, setupCrossLanes } from './helpers/laneDriverFixture';
+import { carAt, type LaneDriverInternals, laneDriverOf, pathById, setupCrossLanes } from './helpers/laneDriverFixture';
 import { CROSS_CENTER as C, gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 
 const SEDAN_HALF = VEHICLES.taxi.lengthMeters / 2;
@@ -149,6 +149,41 @@ describe('LaneDriver: 交差点の進路 (decideRoute / pickNext)', () => {
     { label: UNSIGNALED, signal: false, r: 0.9, edge: 'eE', turn: 'straight', index: null },
   ])('$label (乱数 $r → $turn)', ({ signal, r, edge, turn, index }) => {
     expect(decide(signal, r)).toEqual({ edge, turn, index });
+  });
+
+  it('同じ枝へ右折できる車線が複数あれば、最も右の車線へ寄せる', () => {
+    const { world } = makeRoadGraphWorld({
+      nodes: [gnode('J', 200, 200, { hasTrafficLight: false }), gnode('W', 50, 200), gnode('S', 200, 350)].concat(
+        gnode('N', 200, 50),
+      ),
+      edges: ['W', 'S', 'N'].map((id) => gedge(`e${id}`, 'J', id, { roadProfile: 'R4_6L_MED' })),
+      objects: [],
+    });
+    const net = world.laneNetwork as LaneNetwork;
+    const lane = pathById(net, 'eW>J#0');
+    vi.spyOn(world.trafficRandom, 'next').mockReturnValue(0.99);
+    const v = laneCar(world, lane, 100);
+    laneDriverOf(world).decideRoute(v, net, lane);
+    expect(aiOf(v)).toMatchObject({ laneRouteEdgeId: 'eS', laneRouteTurn: 'right', laneRouteIndex: 2 });
+  });
+
+  it.each([
+    { scene: '北', x: C, y: C - 100, edge: 'eN', index: 0 },
+    { scene: '南', x: C, y: C + 100, edge: 'eS', index: 1 },
+    { scene: '東', x: C + 100, y: C, edge: 'eE', index: null },
+  ])('緊急出動中は乱数によらず現場（$scene）へ近づく枝へ進む', ({ x, y, edge, index }) => {
+    for (const r of [0, 0.4, 0.9]) {
+      const ctx = setupCrossLanes(true);
+      vi.spyOn(ctx.world.trafficRandom, 'next').mockReturnValue(r);
+      const v = laneCar(ctx.world, ctx.lane0, 100);
+      Object.assign(aiOf(v), { state: 'responding_emergency', targetX: x, targetY: y });
+      ctx.driver.decideRoute(v, ctx.net, ctx.lane0);
+      expect(aiOf(v)).toMatchObject({ laneRouteEdgeId: edge, laneRouteIndex: index });
+      // 現場が変われば経路も引き直す
+      Object.assign(aiOf(v), { targetX: C + 100, targetY: C });
+      ctx.driver.decideRoute(v, ctx.net, ctx.lane0);
+      expect(aiOf(v).laneRouteEdgeId).toBe('eE');
+    }
   });
 
   it('1 番車線からも 0 番車線の進路（左折）を選べる', () => {
@@ -422,6 +457,25 @@ describe('LaneDriver: 工事で塞いだ区間 (findClosureAhead / findVehicleAh
     const r = ctx.driver.findClosureAhead(me, ctx.lane0, s);
     if (found === null) expect(r).toBeNull();
     else expect(r).toEqual({ gap: expect.closeTo(found, 9), speed: 0, unmanned: true });
+  });
+
+  it.each(['taxi', 'proto_bike'] as const)('停止線の手前でも、%s は塞いだ区間を避けて隣の車線へ移る', (category) => {
+    const near = (ctx.lane0.stopS ?? 0) - 15;
+    const me = carAt(ctx.world, ctx.lane0, near, 0, category);
+    aiOf(me).preferRightLane = false;
+    ctx.world.laneClosures.set(ctx.lane0.id, [{ start: near + 5, end: near + 25 }]);
+    expect(ctx.driver.selectLane(me, ctx.net, ctx.lane0, near, 14).path).toBe(ctx.lane1);
+  });
+
+  it('右端の車線が塞がれていれば左の車線へ避け、隣も塞がれていれば移らない', () => {
+    const me = laneCar(ctx.world, ctx.lane1, s);
+    aiOf(me).preferRightLane = true;
+    const block = [{ start: s + 5, end: s + 25 }];
+    ctx.world.laneClosures.set(ctx.lane1.id, block);
+    expect(ctx.driver.selectLane(me, ctx.net, ctx.lane1, s, 14).path).toBe(ctx.lane0);
+    ctx.world.laneClosures.set(ctx.lane0.id, block);
+    aiOf(me).laneId = ctx.lane1.id;
+    expect(ctx.driver.selectLane(me, ctx.net, ctx.lane1, s, 14).path).toBe(ctx.lane1);
   });
 
   it('前の車と塞いだ区間の近い方を前の障害物とする', () => {

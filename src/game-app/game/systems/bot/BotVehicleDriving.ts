@@ -51,6 +51,9 @@ const TURN_CIRCLE_COAST_MIN_SPEED = 5.0;
 
 const TURN_CIRCLE_COAST_MAX_SPEED = 14.0;
 
+/** 車速の上限をこれだけ超えたらブレーキを踏む（m/s。§18-1） */
+const ROUTE_SPEED_BRAKE_MARGIN = 1.5;
+
 const OSCILLATION_WINDOW_SEC = 8.0;
 
 const OSCILLATION_NET_DISP_MAX_METERS = 8.0;
@@ -185,12 +188,25 @@ export abstract class BotVehicleDriving extends BotPathFollowing {
   }
 
   /**
-   * 速度に応じた前進スロットル入力を算出する。
-   * Bot は交差点・カーブで一時停止や徐行を行わないため、前進時は常にフルスロットルを返す（§16-1）。
-   * @returns 前進スロットル入力（-1）
+   * 前進中のスロットル入力を、経路の先のカーブに合わせて決める（§18-1）。
+   * @param speed 車速（m/s）
+   * @param speedLimit 車速の上限（m/s。減速が要らなければ Infinity）
+   * @returns スロットル入力（-1 = 加速、0 = アクセルを離す、+1 = ブレーキ）
    */
-  private computeForwardThrottle(): number {
-    return -1;
+  private computeForwardThrottle(speed: number, speedLimit: number): number {
+    if (speed > speedLimit + ROUTE_SPEED_BRAKE_MARGIN) return 1;
+    return speed > speedLimit ? 0 : -1;
+  }
+
+  /**
+   * 経路選択で求めた車速の上限を取り出す（1 回限り。未設定時は上限なし）。
+   * @param botId BOTのプレイヤーID
+   * @returns 車速の上限（m/s）
+   */
+  private takeRouteSpeedLimit(botId: string): number {
+    const limit = this.botRouteSpeedLimit.get(botId) ?? Infinity;
+    this.botRouteSpeedLimit.delete(botId);
+    return limit;
   }
 
   /**
@@ -225,7 +241,10 @@ export abstract class BotVehicleDriving extends BotPathFollowing {
     const steerDiff = reverseState ? reverseState.steer : diff;
     const moveX = this.computeVehicleSteer(bot.id, steerDiff, speed, shouldReverse, dt);
     const isFinalTarget = this.takeIsFinalWaypoint(bot.id);
-    const moveY = exitCar ? 0 : this.resolveVehicleThrottle(v, speed, shouldReverse, targetX, targetY, isFinalTarget);
+    const forward = this.computeForwardThrottle(speed, this.takeRouteSpeedLimit(bot.id));
+    const moveY = exitCar
+      ? 0
+      : this.resolveVehicleThrottle(v, speed, shouldReverse, targetX, targetY, forward, isFinalTarget);
     const actions = exitCar && !bot.lastEnterExitPressed ? InputAction.ENTER_EXIT : 0;
     return {
       seq: 0,
@@ -243,6 +262,7 @@ export abstract class BotVehicleDriving extends BotPathFollowing {
    * @param shouldReverse 後退中か
    * @param targetX 目標X座標
    * @param targetY 目標Y座標
+   * @param forward 前進中のスロットル入力
    * @param isFinalTarget 目標点が最終目標か（中間ウェイポイント時は旋回円ブレーキを抑止）
    * @returns moveY（後退・ブレーキは +1、前進は負）
    */
@@ -252,10 +272,10 @@ export abstract class BotVehicleDriving extends BotPathFollowing {
     shouldReverse: boolean,
     targetX: number,
     targetY: number,
-    isFinalTarget = true,
+    forward: number,
+    isFinalTarget: boolean,
   ): number {
     if (shouldReverse) return 1;
-    const forward = this.computeForwardThrottle();
     return v && isFinalTarget ? this.capThrottleForPath(v, speed, targetX, targetY, forward) : forward;
   }
 
@@ -294,7 +314,6 @@ export abstract class BotVehicleDriving extends BotPathFollowing {
 
   /**
    * 最終目標が最小旋回円の内側にある場合のみブレーキで減速する（§16-2）。
-   * 交差点・カーブ手前での徐行・一時停止は行わない（§16-1）。
    * @param v 乗車中車両
    * @param speed 車速（m/s）
    * @param targetX 目標X座標

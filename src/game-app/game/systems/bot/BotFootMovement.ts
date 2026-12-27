@@ -49,6 +49,15 @@ const VEHICLE_HOP_PROBE_RADIUS = 0.3;
 /** 車両の上面が足元よりこれ以上高ければ進路をふさぐとみなす [m] */
 const VEHICLE_HOP_MIN_HEIGHT = 0.25;
 
+/** 進路をふさぐ段差・白ガードレールを調べる前方の距離 [m] */
+const OBSTACLE_HOP_PROBE_METERS = [0.85, 1.5] as const;
+
+/** 段差・白ガードレール判定点の半径 [m] */
+const OBSTACLE_HOP_PROBE_RADIUS = 0.35;
+
+/** ジャンプで越えられるか調べる上空の高さ [m]（最高到達高度 3.24m より低い安全値） */
+const OBSTACLE_HOP_CLEAR_HEIGHT_METERS = 2.8;
+
 /**
  * 徒歩の移動（障害物の回避・立ち往生からの脱出・徘徊）。
  */
@@ -529,6 +538,35 @@ export abstract class BotFootMovement extends BotVehicleDriving {
   }
 
   /**
+   * 進行角（段差・白ガードレール越え時は回避せず目的地方向を維持）と追加ジャンプアクションを返す。
+   * @param bot 対象BOT
+   * @param rawMoveAngle 目標進行角
+   * @param rawActions 既存のアクションビットマスク
+   * @param canMove 移動するか
+   * @param skipSteer 建物回避ステアリングをスキップするか
+   * @param dt 経過時間（秒）
+   * @param allowVehicleHop 進路をふさぐ車両をジャンプで越えてよいか
+   * @returns 調整後の進行角とアクションビットマスク
+   */
+  private resolveFootMoveAngleAndActions(
+    bot: PlayerEntity,
+    rawMoveAngle: number,
+    rawActions: number,
+    canMove: boolean,
+    skipSteer: boolean,
+    dt: number,
+    allowVehicleHop: boolean,
+  ): { moveAngle: number; actions: number } {
+    if (!canMove) return { moveAngle: rawMoveAngle, actions: rawActions };
+    const canCheckObstacle = !skipSteer && (rawActions & (InputAction.JUMP_HANDBRAKE | InputAction.ENTER_EXIT)) === 0;
+    const jumpableAhead = canCheckObstacle && this.hasJumpableObstacleAhead(bot, rawMoveAngle);
+    const moveAngle = skipSteer || jumpableAhead ? rawMoveAngle : this.steerAroundBuilding(bot, rawMoveAngle, dt);
+    const obstacleJump = jumpableAhead && !bot.lastJumpPressed ? InputAction.JUMP_HANDBRAKE : 0;
+    const vehicleJump = allowVehicleHop ? this.resolveVehicleHopAction(bot, moveAngle, rawActions) : 0;
+    return { moveAngle, actions: rawActions | obstacleJump | vehicleJump };
+  }
+
+  /**
    * 操作モード (type1 旋回 / casual ダイレクト) に応じた徒歩移動入力を生成する
    * @param bot 対象BOT
    * @param rawMoveAngle 目標進行角
@@ -553,9 +591,15 @@ export abstract class BotFootMovement extends BotVehicleDriving {
     if (skipSteer) {
       this.botAvoidHold.delete(bot.id);
     }
-    const moveAngle = canMove && !skipSteer ? this.steerAroundBuilding(bot, rawMoveAngle, dt) : rawMoveAngle;
-    const actions =
-      canMove && allowVehicleHop ? rawActions | this.resolveVehicleHopAction(bot, moveAngle, rawActions) : rawActions;
+    const { moveAngle, actions } = this.resolveFootMoveAngleAndActions(
+      bot,
+      rawMoveAngle,
+      rawActions,
+      canMove,
+      skipSteer,
+      dt,
+      allowVehicleHop,
+    );
     if ((this.world.controlPreset ?? 'type1') === 'type1') {
       const targetAngle = canMove ? moveAngle : aimAngle;
       const diff = Math.atan2(Math.sin(targetAngle - bot.angle), Math.cos(targetAngle - bot.angle));
@@ -576,6 +620,28 @@ export abstract class BotFootMovement extends BotVehicleDriving {
       aimAngle,
       actions,
     };
+  }
+
+  /**
+   * 進む向きのすぐ先に、ジャンプで越えられる段差や白ガードレールがあるか調べる。
+   * 建物・立入禁止の柵などジャンプ到達高度でも遮蔽される壁や水域には跳ばない。
+   * @param bot 対象BOTプレイヤー
+   * @param moveAngle 目的地方向角 [rad]
+   * @returns 跳び越えられる段差・白ガードレールが前方にあり進めないなら true
+   */
+  private hasJumpableObstacleAhead(bot: PlayerEntity, moveAngle: number): boolean {
+    const dirX = Math.cos(moveAngle);
+    const dirY = Math.sin(moveAngle);
+    const z = bot.z ?? 0;
+    return OBSTACLE_HOP_PROBE_METERS.some((d) => {
+      const px = bot.x + dirX * d;
+      const py = bot.y + dirY * d;
+      if (this.world.getTileAtWorld?.(px, py) === TileType.WATER) return false;
+      return (
+        this.world.isPointBlocked(px, py, OBSTACLE_HOP_PROBE_RADIUS, z) &&
+        !this.world.isPointBlocked(px, py, OBSTACLE_HOP_PROBE_RADIUS, z + OBSTACLE_HOP_CLEAR_HEIGHT_METERS)
+      );
+    });
   }
 
   /**

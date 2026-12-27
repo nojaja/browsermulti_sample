@@ -15,7 +15,8 @@ import {
   type PlateauBuilding,
   type PlateauZoningReport,
 } from '../../src/domain/plateau/plateauZoning';
-import { roadHalfWidth } from '../../src/domain/road/profiles';
+import { buildBarrierZones } from '../../src/domain/road/barrierZones';
+import { roadHalfWidth, SIDEWALK_WIDTH_METERS } from '../../src/domain/road/profiles';
 import {
   BORDER_CHUNKS,
   type BiomeDefinition,
@@ -37,7 +38,22 @@ import {
   type OverpassOsmInput,
   runImportMap,
 } from '../cli_pipeline';
+import type { LandUseLot } from './citygml';
 import { addExpressway, type ExpresswayPlan } from './expressway';
+import {
+  areaSize,
+  barrierGraph,
+  buildEstateFences,
+  createArea,
+  findEstates,
+  findMoats,
+  GREENERY_DEFAULTS,
+  type GreenArea,
+  type GreeneryConfig,
+  isInArea,
+  LAND_USE_WOOD,
+  type Moat,
+} from './greenery';
 import {
   type AreaLandmarks,
   buildLandmarkZones,
@@ -45,7 +61,7 @@ import {
   type LandmarkReport,
   reportLandmarks,
 } from './landmarks';
-import { fillMissingBuildings, isInside, joinRing, toBuilding } from './osmBuildings';
+import { fillMissingBuildings, isInside, joinRing, joinRings, toBuilding } from './osmBuildings';
 import {
   buildRoadGraph,
   buildTrunkLine,
@@ -110,8 +126,10 @@ export interface AreaConfig {
   landmarks?: AreaLandmarks;
   /** 地下鉄の出入口を OSM の位置の近くに置くか（省略時は置かない。同 §6.4） */
   subwayEntrances?: boolean;
+  /** 森・堀・立入禁止の柵を特徴から作る設定（省略時は作らない。akihabara_plateau_map §6） */
+  greenery?: GreeneryConfig;
   /** 入力ファイル（リポジトリのルートから） */
-  inputs: { osm: string; buildings: string[]; terrain: string | string[] };
+  inputs: { osm: string | string[]; buildings: string[]; terrain: string | string[]; landUse?: string[] };
 }
 
 /** バイオームを指定する地区 */
@@ -134,6 +152,8 @@ const MIN_POND_AREA = 400;
 
 /** 取付道路の縁から配置物まで空ける距離 [m] */
 const OBJECT_RAMP_CLEARANCE = 2;
+/** 柵から配置物まで空ける距離 [m] */
+const OBJECT_FENCE_CLEARANCE = 1;
 
 /** 運輸倉庫施設の用途コード */
 const TRANSPORT_USAGE = '431';
@@ -150,8 +170,6 @@ export interface AreaFrame {
   rect: Bounds;
   /** 境界チャンクを含むマップ全体 */
   world: Extent;
-  /** 線を取り込む範囲（プレイ可能エリアの少し外まで） */
-  extent: Extent;
 }
 
 /** 設定から投影の枠を作る */
@@ -162,7 +180,6 @@ export function createAreaFrame(config: Pick<AreaConfig, 'bounds' | 'playable'>)
     geo: config.bounds,
     rect,
     world: { minX: 0, minY: 0, maxX: rect.maxX + margin, maxY: rect.maxY + margin },
-    extent: { minX: rect.minX - 90, minY: rect.minY - 90, maxX: rect.maxX + 90, maxY: rect.maxY + 90 },
   };
 }
 
@@ -173,6 +190,8 @@ class OsmLines {
   readonly nodes: Array<{ tags: Record<string, string>; point: Vec }> = [];
   /** 建物（複数の線でできた外形は 1 つの輪にする） */
   readonly buildings: PlateauBuilding[] = [];
+  /** 面として使える要素（閉じた線と、複数の線でできた範囲） */
+  readonly areas: Array<{ tags: Record<string, string>; area: GreenArea }> = [];
 
   constructor(elements: readonly OverpassElement[], frame: AreaFrame) {
     for (const e of elements) {
@@ -190,15 +209,24 @@ class OsmLines {
       if (!e.tags) continue;
       this.ways.push({ id: Number(e.id), tags: e.tags, points });
       this.addBuilding(e.tags, [points]);
+      this.addArea(e.tags, [points]);
     }
     for (const { type, tags, members = [] } of elements) {
       if (type !== 'relation' || !tags) continue;
-      const outer = members.filter((m) => m.type === 'way' && m.role === 'outer');
-      this.addBuilding(
-        tags,
-        outer.map((m) => lines.get(m.ref)).filter((p): p is Vec[] => p !== undefined),
-      );
+      const linesOf = (role: string): Vec[][] =>
+        members
+          .filter((m) => m.type === 'way' && m.role === role)
+          .map((m) => lines.get(m.ref))
+          .filter((p): p is Vec[] => p !== undefined);
+      this.addBuilding(tags, linesOf('outer'));
+      this.addArea(tags, linesOf('outer'), linesOf('inner'));
     }
+  }
+
+  /** 面として使える要素を加える */
+  private addArea(tags: Record<string, string>, outer: Vec[][], inner: Vec[][] = []): void {
+    const rings = [...joinRings(outer), ...joinRings(inner)].filter((ring) => ring.length >= 3);
+    if (rings.length > 0) this.areas.push({ tags, area: createArea(rings) });
   }
 
   /** 建物の線なら、外形を加える */
@@ -239,7 +267,7 @@ function withExpressway(
     osm.ways.filter(({ tags }) => tags.highway?.startsWith('motorway')).map((w) => [w.id, w.points]),
   );
   const ramps = expressway.ramps.map((r) => ({ ...r, path: r.path.map(toWorld) }));
-  return addExpressway(graph, ways, { ...expressway, ramps }, frame.rect);
+  return addExpressway(graph, ways, { ...expressway, ramps }, frame.world);
 }
 
 /** エッジの折れ線 */
@@ -261,7 +289,7 @@ function toImportInput(osm: OsmLines, config: AreaConfig, frame: AreaFrame): Osm
     return id;
   };
   const { majors, minors } = collectRoads(osm);
-  const graph = buildRoadGraph(majors, minors, frame.extent, frame.rect);
+  const graph = buildRoadGraph(majors, minors, frame.world, frame.rect);
   graph.nodes.forEach((p, i) => addNode(`n${i}`, p));
   graph.edges.forEach((e, i) => {
     const { rank, lanes } = classifyEdge(e.points, majors);
@@ -278,7 +306,7 @@ function toImportInput(osm: OsmLines, config: AreaConfig, frame: AreaFrame): Osm
     const lines = osm.ways
       .filter(({ tags }) => tags.railway === 'rail' && !tags.tunnel && rail.names.some((n) => tags.name?.includes(n)))
       .map((w) => w.points);
-    const line = buildTrunkLine(lines, frame.extent, frame.rect);
+    const line = buildTrunkLine(lines, frame.world, frame.rect);
     if (line.length < 2) throw new Error(`線路が見つかりません: ${rail.id}`);
     ways.push({ id: rail.id, nodeIds: line.map((p, k) => addNode(`${rail.id}_p${k}`, p)), railway: 'rail' });
   }
@@ -333,6 +361,68 @@ export async function buildTerrainGrid(
   };
 }
 
+/** 特徴から決めた森と堀 */
+interface Greenery {
+  woods: GreenArea[];
+  estates: GreenArea[];
+  moats: Moat[];
+}
+
+/** 森にする樹林か */
+const isWood = (tags: Record<string, string>): boolean =>
+  tags.natural === 'wood' || tags.natural === 'scrub' || tags.landuse === 'forest';
+
+/** 緑のある所か（樹林・公園・庭園・草地） */
+const isGreen = (tags: Record<string, string>): boolean =>
+  isWood(tags) || tags.leisure === 'park' || tags.leisure === 'garden' || tags.landuse === 'grass';
+
+/** 森と堀を決める（設定が無ければ何も作らない） */
+function buildGreenery(
+  osm: OsmLines,
+  config: AreaConfig,
+  frame: AreaFrame,
+  landUse: readonly LandUseLot[],
+): Greenery | undefined {
+  if (!config.greenery) return undefined;
+  const limits = { ...GREENERY_DEFAULTS, ...config.greenery };
+  const toWorld = ([lat, lon]: Vec): Vec => projectGeoPoint(frame.geo, frame.rect, lat, lon);
+  const lots = landUse.map((lot) => ({ landUse: lot.landUse, area: createArea(lot.rings) }));
+  const areasOf = (test: (tags: Record<string, string>) => boolean): GreenArea[] =>
+    osm.areas.filter(({ tags }) => test(tags)).map(({ area }) => area);
+  const woodLots = lots.filter((lot) => lot.landUse === LAND_USE_WOOD).map((lot) => lot.area);
+  return {
+    woods: [...areasOf(isWood), ...woodLots].filter((area) => areaSize(area) >= limits.woodMinArea),
+    estates: findEstates(lots, [...areasOf(isGreen), ...woodLots], frame.world, {
+      minArea: limits.estateMinArea,
+      minGreen: limits.estateMinGreen,
+      include: (limits.estates?.include ?? []).map(toWorld),
+      exclude: (limits.estates?.exclude ?? []).map(toWorld),
+    }),
+    moats: findMoats(
+      areasOf((tags) => tags.natural === 'water'),
+      collectRivers(osm),
+      frame.world,
+      limits.moatMinRatio,
+    ),
+  };
+}
+
+/** 緑の敷地を囲む柵（道路の歩道に掛からないようにする） */
+function buildFences(
+  graph: Pick<MapProject, 'nodes' | 'edges'>,
+  greenery: Greenery | undefined,
+  frame: AreaFrame,
+): Vec[][] {
+  if (!greenery) return [];
+  const streets = graph.edges.filter((e) => e.kind === 'road' && e.elevationMode !== 'viaduct');
+  const roads = edgeLines(graph, streets).map((line, i) => {
+    const { roadProfile, sidewalkLeft, sidewalkRight } = streets[i];
+    const sidewalk = Math.max(SIDEWALK_WIDTH_METERS[sidewalkLeft], SIDEWALK_WIDTH_METERS[sidewalkRight]);
+    return { line, reach: roadHalfWidth(roadProfile) + sidewalk };
+  });
+  return buildEstateFences(greenery.estates, roads, frame.rect);
+}
+
 /** 公園・池・駅と、首都高の下の空き地のブロックを決める */
 function buildFeatureRoles(
   osm: OsmLines,
@@ -340,6 +430,7 @@ function buildFeatureRoles(
   frame: AreaFrame,
   rails: readonly Vec[][],
   decks: readonly Vec[][],
+  { woods, estates, moats }: Greenery = { woods: [], estates: [], moats: [] },
 ): Record<string, string> {
   const roles: Record<string, string> = {};
   const paint = (role: string, test: (p: Vec) => boolean): void => {
@@ -350,6 +441,9 @@ function buildFeatureRoles(
       }
     }
   };
+  const banks = moats.map((m) => m.area);
+  const forests = [...woods, ...estates, ...banks];
+  if (forests.length > 0) paint('park', (p) => forests.some((area) => isInArea(p, area)));
   for (const { tags, points } of osm.ways) {
     if (tags.leisure === 'park' && Math.abs(signedArea(points)) >= 600) paint('park', (p) => isInside(p, points));
   }
@@ -358,7 +452,7 @@ function buildFeatureRoles(
   if (decks.length > 0) paint('plaza', (p) => decks.some((line) => lineDistance(p, line) < reach));
   for (const { tags, points } of config.ponds ? osm.ways : []) {
     if (tags.natural === 'water' && Math.abs(signedArea(points)) >= MIN_POND_AREA)
-      paint('water', (p) => isInside(p, points));
+      paint('water', (p) => isInside(p, points) && !banks.some((area) => isInArea(p, area)));
   }
   for (const { name, operator } of config.stations) {
     const site = findStation(osm, name, operator);
@@ -431,8 +525,13 @@ function collectRivers(osm: OsmLines): Vec[][] {
   return osm.ways.filter(({ tags }) => tags.waterway === 'river' && !tags.tunnel).map((w) => w.points);
 }
 
-/** 川の中心線を、グラフの河川エッジにする（端の座標が同じ川はノードを共有する） */
-function buildRiverGraph(osm: OsmLines, config: AreaConfig, frame: AreaFrame): Pick<MapProject, 'nodes' | 'edges'> {
+/** 川と堀の中心線を、グラフの河川エッジにする（端の座標が同じ川はノードを共有する） */
+function buildRiverGraph(
+  osm: OsmLines,
+  config: AreaConfig,
+  frame: AreaFrame,
+  moats: readonly Moat[],
+): Pick<MapProject, 'nodes' | 'edges'> {
   const nodes = new Map<string, MapNode>();
   const nodeAt = ([x, y]: Vec): string => {
     const [px, py] = [round2(x), round2(y)];
@@ -441,18 +540,22 @@ function buildRiverGraph(osm: OsmLines, config: AreaConfig, frame: AreaFrame): P
     nodes.set(key, node);
     return node.id;
   };
-  const lines = collectRivers(osm).flatMap((line) => clipToExtent(line, frame.world));
-  const edges = lines.map((line, i): MapEdge => {
+  const rivers = collectRivers(osm).flatMap((line) => clipToExtent(line, frame.world));
+  const lines = [
+    ...rivers.map((line, i) => ({ id: `river_${i}`, line, width: config.riverHalfWidth * 2 })),
+    ...moats.map(({ line, width }, i) => ({ id: `moat_${i}`, line, width })),
+  ];
+  const edges = lines.map(({ id, line, width }): MapEdge => {
     const points = simplifyLine(line, 1);
     return {
-      id: `river_${i}`,
+      id,
       kind: 'river',
       from: nodeAt(points[0]),
       to: nodeAt(points[points.length - 1]),
       geometryType: 'line',
       controlPoints: points.slice(1, -1).map(([x, y]) => [round2(x), round2(y)]),
       elevationMode: 'ground',
-      riverWidthMeters: config.riverHalfWidth * 2,
+      riverWidthMeters: width,
       roadProfile: 'R1_2L',
       medianStyle: 'none',
       sidewalkLeft: 'S1_STANDARD',
@@ -522,6 +625,8 @@ export interface AreaImportInput {
   buildings: PlateauBuilding[];
   terrainPoints: AsyncIterable<[number, number, number]>;
   biomes: BiomeDefinition[];
+  /** 土地利用の区画（ワールド座標へ投影済み。`greenery` で使う） */
+  landUse?: LandUseLot[];
 }
 
 /** 大型ビルと鉄塔の区画を加え、そのタイルの用途の指定を消す（池は残す） */
@@ -577,12 +682,12 @@ export interface AreaImportReport extends PlateauZoningReport {
   landmarks?: LandmarkReport;
   /** 置いた地下鉄の出入口の数と、置ける場所が無かった数 */
   subway?: { placed: number; skipped: number };
+  /** 森にした樹林と敷地、柵、堀の数 */
+  greenery?: { woods: number; estates: number; fences: number; moats: number };
 }
 
 /** 設定と入力データから地域マップを作る */
-export async function importArea(
-  input: AreaImportInput,
-): Promise<{ project: MapProject; report: AreaImportReport }> {
+export async function importArea(input: AreaImportInput): Promise<{ project: MapProject; report: AreaImportReport }> {
   const { config } = input;
   const frame = createAreaFrame(config);
   const osm = new OsmLines(input.osm.elements, frame);
@@ -623,10 +728,13 @@ export async function importArea(
   const graph = withExpressway(streets, osm, config, frame);
   const elevated = graph.edges.filter((e) => e.kind === 'road' && e.elevationMode !== 'ground');
   const decks = elevated.filter((e) => e.elevationMode === 'viaduct');
-  const rivers = buildRiverGraph(osm, config, frame);
+  const greenery = buildGreenery(osm, config, frame, input.landUse ?? []);
+  const rivers = buildRiverGraph(osm, config, frame, greenery?.moats ?? []);
+  const rings = buildFences(graph, greenery, frame);
+  const fences = barrierGraph(rings);
   const withRoads: MapProject = {
     ...base,
-    nodes: [...graph.nodes, ...rivers.nodes],
+    nodes: [...graph.nodes, ...rivers.nodes, ...fences.nodes],
     spec: {
       ...base.spec,
       name: config.name,
@@ -635,11 +743,12 @@ export async function importArea(
       // 周回列車ではなく、端から端まで走る路線
       hasCircularTrain: false,
       biomes: input.biomes,
+      ...(greenery && { forestParks: true }),
     },
-    edges: [...graph.edges, ...rivers.edges],
+    edges: [...graph.edges, ...rivers.edges, ...fences.edges],
     zoningAreas: [],
     chunkBiomes: buildDistrictBiomes(config, frame),
-    tileRoles: buildFeatureRoles(osm, config, frame, railLines, edgeLines(graph, decks)),
+    tileRoles: buildFeatureRoles(osm, config, frame, railLines, edgeLines(graph, decks), greenery),
   };
   const buildings = config.osmBuildings ? fillMissingBuildings(input.buildings, osm.buildings) : input.buildings;
   const { project: zoned, report } = applyPlateauZoning(withRoads, dropRailsideUsage(buildings, railLines), {
@@ -657,7 +766,9 @@ export async function importArea(
     { ...project, edges: project.edges.filter((e) => !elevated.some((x) => x.id === e.id)) },
     frame.rect,
   );
+  const zones = buildBarrierZones(fences.nodes, fences.edges);
   const isClear = (o: MapObjectPlacement): boolean =>
+    !zones?.blocks(o.x, o.y, OBJECT_FENCE_CLEARANCE) &&
     ramps.every((r) => lineDistance([o.x, o.y], r.line) > r.half + OBJECT_RAMP_CLEARANCE);
   const cleared = { ...project, objects: objects.filter(isClear) };
   const { project: result, subway } = withSubwayEntrances(cleared, osm, config, frame);
@@ -667,6 +778,14 @@ export async function importArea(
       ...report,
       ...(config.landmarks && { landmarks: reportLandmarks(result, areas) }),
       ...(subway && { subway }),
+      ...(greenery && {
+        greenery: {
+          woods: greenery.woods.length,
+          estates: greenery.estates.length,
+          fences: rings.length,
+          moats: greenery.moats.length,
+        },
+      }),
     },
   };
 }

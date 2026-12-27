@@ -14,7 +14,14 @@ import { distanceToPopulationAnchor } from '../PopulationAnchors';
 import { beginEjected, beginEnter, beginExit, stepBoarding } from '../systems/vehicle/VehicleBoarding';
 import { isAboveStreet } from '../systems/vehicle/VehicleLevels';
 import { computeVehicleObbContact } from '../systems/VehiclePhysicsSystem';
-import { createOccupant, pedRoleOfDriver, placeOutside, seatNpcDriver, seatPassenger } from '../VehicleOccupants';
+import {
+  createOccupant,
+  pedNumericIdOf,
+  pedRoleOfDriver,
+  placeOutside,
+  seatNpcDriver,
+  seatPassenger,
+} from '../VehicleOccupants';
 import type {
   NpcPedestrian,
   INpcVehicleManager as NpcVehicleManager,
@@ -85,6 +92,14 @@ const PED_STUCK_RADIUS_METERS = 0.5;
 const PED_STUCK_INTERVAL_SEC = 1.5;
 /** 停滞脱出の最大リトライ回数（超過かつ視界外でデスポーン） */
 const PED_STUCK_MAX_RETRIES = 3;
+/** 往復したままの停滞を調べる間隔 [s] */
+const PED_NO_PROGRESS_INTERVAL_SEC = 6;
+/** 上の間隔で、進んでいるとみなす正味の移動距離 [m] */
+const PED_NO_PROGRESS_METERS = 1.5;
+/** 壁にめり込んだとき、空いた位置を探す距離 [m]（近い順） */
+const PED_PUSH_OUT_METERS: readonly number[] = [0.25, 0.5, 0.75, 1, 1.25, 1.5];
+/** 壁にめり込んだとき、空いた位置を探す向きの数 */
+const PED_PUSH_OUT_DIRECTIONS = 16;
 /** 脱出方向候補のオフセット角（8方向・交互） */
 const PED_ESCAPE_OFFSETS: readonly number[] = [
   Math.PI / 2,
@@ -100,15 +115,72 @@ const PED_ESCAPE_OFFSETS: readonly number[] = [
 /**
  * NPC 歩行者の生成・ダメージ・死亡・車両乗降排出・歩行/戦闘/蘇生/強奪 AI を担当するマネージャー。
  */
+/** 停滞の見張り（基準点からの移動距離と、続けて停滞とみなした回数） */
+interface StuckWatch {
+  x: number;
+  y: number;
+  timer: number;
+  retries: number;
+}
+
+/** 歩行者の停滞の状態 */
+interface PedStuckState {
+  /** ほとんど動けない停滞 */
+  still: StuckWatch;
+  /** 小刻みに動くが、往復して正味では進まない停滞 */
+  progress: StuckWatch;
+}
+
+/**
+ * 今の位置を基準に、停滞の見張りを始める
+ * @param ped - 歩行NPC
+ * @returns 停滞の見張り
+ */
+function startStuckWatch(ped: NpcPedestrian): StuckWatch {
+  return { x: ped.x, y: ped.y, timer: 0, retries: 0 };
+}
+
+/**
+ * ほとんど動けない停滞を見張る（0.5m 動けばその場で数え直す）
+ * @param watch - 停滞の見張り
+ * @param ped - 歩行NPC
+ * @param dt - 経過時間（秒）
+ * @returns 停滞とみなしたら true
+ */
+function watchStandstill(watch: StuckWatch, ped: NpcPedestrian, dt: number): boolean {
+  if (vectorLength(ped.x - watch.x, ped.y - watch.y) >= PED_STUCK_RADIUS_METERS) {
+    Object.assign(watch, startStuckWatch(ped));
+    return false;
+  }
+  watch.timer += dt;
+  if (watch.timer < PED_STUCK_INTERVAL_SEC) return false;
+  watch.timer = 0;
+  watch.retries += 1;
+  return true;
+}
+
+/**
+ * 往復したまま進まない停滞を見張る（決まった間隔ごとに、正味の移動距離で調べる）
+ * @param watch - 停滞の見張り
+ * @param ped - 歩行NPC
+ * @param dt - 経過時間（秒）
+ * @returns 停滞とみなしたら true
+ */
+function watchNoProgress(watch: StuckWatch, ped: NpcPedestrian, dt: number): boolean {
+  watch.timer += dt;
+  if (watch.timer < PED_NO_PROGRESS_INTERVAL_SEC) return false;
+  const stuck = vectorLength(ped.x - watch.x, ped.y - watch.y) < PED_NO_PROGRESS_METERS;
+  const retries = stuck ? watch.retries + 1 : 0;
+  Object.assign(watch, startStuckWatch(ped), { retries });
+  return stuck;
+}
+
 /**
  * 歩行者NPCのスポーン・AI更新・衝突・負傷/蘇生判定を管理するマネージャー
  */
 export class NpcPedestrianManager {
   readonly pedestrians: NpcPedestrian[] = [];
-  private readonly pedStuckState = new WeakMap<
-    NpcPedestrian,
-    { x: number; y: number; timer: number; retries: number }
-  >();
+  private readonly pedStuckState = new WeakMap<NpcPedestrian, PedStuckState>();
   private readonly alivePlayersBuf: PlayerEntity[] = [];
   private readonly corpsesBuf: Array<{ x: number; y: number }> = [];
   /**
@@ -176,7 +248,7 @@ export class NpcPedestrianManager {
     const seqNum = this.manager.allocateSeq();
     const ped = new NpcPedestrianActor({
       id: `ped_${seqNum}`,
-      numericId: 30000 + (seqNum % 29000),
+      numericId: pedNumericIdOf(seqNum),
       role,
       state: 'walk',
       x,
@@ -594,30 +666,44 @@ export class NpcPedestrianManager {
       this.pedStuckState.delete(ped);
       return;
     }
-    let st = this.pedStuckState.get(ped);
+    const st = this.pedStuckState.get(ped);
     if (!st) {
-      st = { x: ped.x, y: ped.y, timer: 0, retries: 0 };
-      this.pedStuckState.set(ped, st);
+      this.pedStuckState.set(ped, { still: startStuckWatch(ped), progress: startStuckWatch(ped) });
       return;
     }
-    if (vectorLength(ped.x - st.x, ped.y - st.y) >= PED_STUCK_RADIUS_METERS) {
-      st.x = ped.x;
-      st.y = ped.y;
-      st.timer = 0;
-      st.retries = 0;
-      return;
-    }
-    st.timer += dt;
-    if (st.timer < PED_STUCK_INTERVAL_SEC) return;
+    const isStill = watchStandstill(st.still, ped, dt);
+    const isGoingNowhere = watchNoProgress(st.progress, ped, dt);
+    if (!isStill && !isGoingNowhere) return;
 
-    st.timer = 0;
-    st.retries += 1;
-    if (st.retries >= PED_STUCK_MAX_RETRIES && this.world.isOutsideAllPlayersVisibility(ped.x, ped.y)) {
+    const retries = Math.max(st.still.retries, st.progress.retries);
+    if (retries >= PED_STUCK_MAX_RETRIES && this.world.isOutsideAllPlayersVisibility(ped.x, ped.y)) {
       this.pedStuckState.delete(ped);
       this.pedestrians.splice(index, 1);
       return;
     }
+    this.pushPedestrianOutOfWall(ped);
     ped.angle = this.findPedestrianEscapeAngle(ped);
+  }
+
+  /**
+   * 体が進入不可の範囲（段差の擁壁など）と重なっている歩行者を、最も近い空いた位置へ押し出す
+   * 重なったままでは、どの向きへの小さな移動も塞がれて抜け出せないため。
+   * @param ped - 歩行NPC
+   */
+  private pushPedestrianOutOfWall(ped: NpcPedestrian): void {
+    if (!this.world.isPointBlocked(ped.x, ped.y, ped.radius, ped.z)) return;
+    for (const dist of PED_PUSH_OUT_METERS) {
+      for (let i = 0; i < PED_PUSH_OUT_DIRECTIONS; i++) {
+        const angle = ped.angle + (i * 2 * Math.PI) / PED_PUSH_OUT_DIRECTIONS;
+        const x = ped.x + Math.cos(angle) * dist;
+        const y = ped.y + Math.sin(angle) * dist;
+        if (this.world.getTileAtWorld(x, y) === TileType.WATER) continue;
+        if (this.world.isPointBlocked(x, y, ped.radius, ped.z)) continue;
+        ped.x = x;
+        ped.y = y;
+        return;
+      }
+    }
   }
 
   /**

@@ -1,7 +1,15 @@
+import { VEHICLES } from '../../constants';
 import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
 import { findLaneGraphPath } from '../BotLaneRouter';
 import { BotPathfinder, PATHFIND_MAX_TARGET_DIST, type PathPoint } from '../BotPathfinder';
-import { advanceLaneRouteIndex, isInsideTurningCircle, pickPursuitPoint, pursuitLookahead } from './BotPursuit';
+import { footBrakePower } from '../vehicle/VehicleBraking';
+import {
+  advanceLaneRouteIndex,
+  cornerSpeedLimit,
+  isInsideTurningCircle,
+  pickPursuitPoint,
+  pursuitLookahead,
+} from './BotPursuit';
 import { BotWorldSense } from './BotWorldSense';
 
 interface BotPathState {
@@ -15,6 +23,8 @@ interface BotPathState {
   inVehicle: boolean;
   /** 車線グラフ由来の経路か（経路上にいる間は再探索せず維持する。§14-3） */
   laneRoute?: boolean;
+  /** 探索距離の上限を超える目標へ、途中まで探した経路か */
+  isPartial?: boolean;
 }
 
 const MAX_REPATHS_PER_TICK = 1;
@@ -38,6 +48,12 @@ const VEHICLE_REPATH_JITTER_SEC = 0.3;
 
 /** 車線経路を維持できる、経路の線分までの最大距離（m。減速廃止に伴うカーブ膨らみを許容。§16-1） */
 const LANE_ROUTE_KEEP_DIST_METERS = 12.0;
+
+/** 車道の外にいる間の先読み距離の上限（m。§18-2） */
+const OFF_ROAD_MAX_LOOKAHEAD_METERS = 8.0;
+
+/** 車道の外にいる間の車速の上限（m/s。§18-2） */
+const OFF_ROAD_MAX_SPEED = 14.0;
 
 /** 車線経路の維持判定で見る現在ウェイポイント前後の線分数 */
 const LANE_ROUTE_KEEP_LOOKAHEAD = 3;
@@ -68,11 +84,15 @@ export abstract class BotPathFollowing extends BotWorldSense {
 
   private repathsThisTick = 0;
 
+  /** 全 Bot 共通のタイマーを、このティックで進めたか */
+  protected sharedTimersTicked = false;
+
   /**
    * ティック開始時にフレーム内 A* 再計算予算をリセットする。
    */
   beginTick(): void {
     this.repathsThisTick = 0;
+    this.sharedTimersTicked = false;
   }
 
   /**
@@ -85,6 +105,9 @@ export abstract class BotPathFollowing extends BotWorldSense {
 
   /** 直近の resolvePathWaypoint が返した点が最終目標か（同ティックの driveBotTowards で 1 回だけ消費。§16-1） */
   protected botFinalTargetFlag = new Map<string, boolean>();
+
+  /** 直近の resolvePathWaypoint が求めた車速の上限（同ティックの driveBotTowards で 1 回だけ消費。§18-1） */
+  protected readonly botRouteSpeedLimit = new Map<string, number>();
 
   /**
    * 車両が狭い道で通れない場合（A* が空配列、または近中距離で目標手前で途切れている）か判定する。
@@ -109,6 +132,7 @@ export abstract class BotPathFollowing extends BotWorldSense {
     if (expectedTargetId !== undefined && cache.targetId !== expectedTargetId) return false;
     if (expectedInVehicle !== undefined && cache.inVehicle !== expectedInVehicle) return false;
     if (cache.waypoints.length === 0) return true;
+    if (cache.isPartial) return false;
     if (checkPartialEnd && goalX !== undefined && goalY !== undefined) {
       const lastWp = cache.waypoints[cache.waypoints.length - 1];
       return Math.hypot(goalX - lastWp.x, goalY - lastWp.y) > 3.0;
@@ -356,6 +380,7 @@ export abstract class BotPathFollowing extends BotWorldSense {
       if (this.repathsThisTick < MAX_REPATHS_PER_TICK) {
         this.repathsThisTick++;
         cache = this.recomputeBotPath(bot, goalId, effGoalX, effGoalY, inVehicle, excludeVehicleId);
+        cache.isPartial = !inVehicle && dist > PATHFIND_MAX_TARGET_DIST;
       } else if (!cache) {
         return { x: effGoalX, y: effGoalY };
       }
@@ -412,6 +437,7 @@ export abstract class BotPathFollowing extends BotWorldSense {
     const veh = inVehicle && bot.vehicleId ? this.world.vehicles.get(bot.vehicleId) : null;
     const speed = veh ? Math.hypot(veh.vx ?? 0, veh.vy ?? 0) : 0;
     const straightReach = inVehicle ? Math.max(2.6, Math.min(14.0, speed * 0.45)) : 1.2;
+    if (veh) this.updateRouteSpeedLimit(bot, veh, cache);
     if (veh && cache.laneRoute)
       return this.pickLaneRoutePursuitPoint(bot, cache, speed, straightReach, effGoalX, effGoalY);
     while (cache.waypointIndex < cache.waypoints.length) {
@@ -424,6 +450,29 @@ export abstract class BotPathFollowing extends BotWorldSense {
     }
     this.markFinalWaypointFlag(bot.id, inVehicle, true);
     return { x: effGoalX, y: effGoalY };
+  }
+
+  /**
+   * 車道の外にいるか（車道の情報がないマップでは常に false）。
+   * @param bot 対象BOTプレイヤー
+   * @returns 車道の外なら true
+   */
+  private isOffRoad(bot: PlayerEntity): boolean {
+    return this.world.roadSurfaces?.isRoad(bot.x, bot.y) === false;
+  }
+
+  /**
+   * 経路の先のカーブと車道外への逸脱に合わせた車速の上限を記録する（§18-1・§18-2）。
+   * @param bot 対象BOTプレイヤー
+   * @param veh 乗車中車両
+   * @param cache 経路キャッシュ
+   */
+  private updateRouteSpeedLimit(bot: PlayerEntity, veh: VehicleActor, cache: BotPathState): void {
+    const spec = VEHICLES[veh.category];
+    const brake = footBrakePower(spec);
+    const limit = cornerSpeedLimit(bot.x, bot.y, cache.waypoints, cache.waypointIndex, spec.turnRate, brake);
+    const offRoad = cache.laneRoute && this.isOffRoad(bot);
+    this.botRouteSpeedLimit.set(bot.id, offRoad ? Math.min(limit, OFF_ROAD_MAX_SPEED) : limit);
   }
 
   /**
@@ -465,7 +514,9 @@ export abstract class BotPathFollowing extends BotWorldSense {
       return { x: effGoalX, y: effGoalY };
     }
     this.botFinalTargetFlag.set(bot.id, cache.waypointIndex >= wps.length - 1);
-    return pickPursuitPoint(bot.x, bot.y, wps, cache.waypointIndex, pursuitLookahead(speed));
+    const lookahead = pursuitLookahead(speed);
+    const reach = this.isOffRoad(bot) ? Math.min(OFF_ROAD_MAX_LOOKAHEAD_METERS, lookahead) : lookahead;
+    return pickPursuitPoint(bot.x, bot.y, wps, cache.waypointIndex, reach);
   }
 
   /**

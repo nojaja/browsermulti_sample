@@ -655,9 +655,10 @@ describe('PedestrianSpatialDodge: 他アクターの回避', () => {
     });
   });
 
-  it('両側が塞がっていれば優先側のまま避ける', () => {
-    const { angle } = steerActor({ others: [other('a', 11, 10.2)], blocked: blockActorSideChecks });
-    expect(angle).toBeCloseTo(-0.48 * Math.PI);
+  it('両側が塞がった路地では横へ避けず、そのまま直進してすれ違う', () => {
+    const { angle, ped } = steerActor({ others: [other('a', 11, 10.2)], blocked: blockActorSideChecks });
+    expect(angle).toBe(0);
+    expect(ped.avoidTimer ?? 0).toBe(0);
   });
 
   it.each([
