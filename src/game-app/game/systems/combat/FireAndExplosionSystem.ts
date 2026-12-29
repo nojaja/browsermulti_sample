@@ -42,6 +42,9 @@ function launchActorFromExplosionCore(actor: CharacterActor): void {
  * 火炎瓶起爆・炎ゾーン延焼・燃焼 DoT・爆発イベントおよび爆風物理を担当するシステム。
  */
 export class FireAndExplosionSystem {
+  /** 毎ティックの炎上の更新で集める相手（作り直さず使い回す） */
+  private readonly burnTargetsBuf: CharacterActor[] = [];
+
   /**
    * 火災・爆発システムの初期化。
    * @param world ワールド状態インターフェース
@@ -135,10 +138,11 @@ export class FireAndExplosionSystem {
    * 炎上対象アクター収集。
    * 生存中の歩行者および徒歩プレイヤーを共通の CharacterActor 配列にまとめる。
    * updateBurningEntities の配列収集と複雑度を分離するため切り出している。
+   * @param actors 集める先（中身は空にしてから使う）
    * @returns 炎上処理対象アクター配列
    */
-  private collectBurnableActors(): CharacterActor[] {
-    const actors: CharacterActor[] = [];
+  private collectBurnableActors(actors: CharacterActor[] = []): CharacterActor[] {
+    actors.length = 0;
     for (const ped of this.world.npcManager.pedestrians) {
       if (ped.alive) actors.push(ped);
     }
@@ -210,7 +214,7 @@ export class FireAndExplosionSystem {
    * @param dt 経過時間（秒）
    */
   updateBurningEntities(dt: number): void {
-    const actors = this.collectBurnableActors();
+    const actors = this.collectBurnableActors(this.burnTargetsBuf);
     for (const actor of actors) {
       if (!actor.alive || !actor.onFire) continue;
       this.setNpcFleeStateIfApplicable(actor);

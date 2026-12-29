@@ -410,6 +410,22 @@ export function getVehicleDamageStage(v: VehicleActor): VehicleDamageStage {
 }
 
 /**
+ * 指定座標・半径に重なる車両の上面の Z 高度を返す。
+ * @param x 判定X座標
+ * @param y 判定Y座標
+ * @param radius 判定半径
+ * @param v 判定対象車両
+ * @returns 車両上面のZ高度（重ならない車両と列車は -Infinity）
+ */
+export function vehicleTopAt(x: number, y: number, radius: number, v: VehicleActor): number {
+  if (v.category === 'train') return -Infinity;
+  const spec = VEHICLES[v.category];
+  const bound = (spec.lengthMeters + spec.widthMeters) * 0.5 + radius;
+  if (Math.abs(x - v.x) > bound || Math.abs(y - v.y) > bound) return -Infinity;
+  return vehicleObbSurfaceDist(x, y, v) < radius ? v.z + spec.heightMeters : -Infinity;
+}
+
+/**
  * 車両イテラブルから指定座標・半径に重なる車両上面の最大Z高度を返す。
  * @param x 判定X座標
  * @param y 判定Y座標
@@ -423,17 +439,9 @@ export function findVehicleTopInList(
   radius: number,
   vehicles: Iterable<VehicleActor>,
 ): number | null {
-  let maxTop: number | null = null;
-  for (const v of vehicles) {
-    if (v.category === 'train') continue;
-    const spec = VEHICLES[v.category];
-    const bound = (spec.lengthMeters + spec.widthMeters) * 0.5 + radius;
-    if (Math.abs(x - v.x) > bound || Math.abs(y - v.y) > bound) continue;
-    if (vehicleObbSurfaceDist(x, y, v) < radius) {
-      maxTop = Math.max(maxTop ?? -Infinity, v.z + spec.heightMeters);
-    }
-  }
-  return maxTop;
+  let maxTop = -Infinity;
+  for (const v of vehicles) maxTop = Math.max(maxTop, vehicleTopAt(x, y, radius, v));
+  return maxTop === -Infinity ? null : maxTop;
 }
 
 /**

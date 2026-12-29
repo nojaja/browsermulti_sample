@@ -699,17 +699,22 @@ export class MatchNetBridge {
     const world = this.ctx.getWorld();
     if (!world) return;
     const all = buildHostSnapshotEntities(world);
-    // 記録は全体を見る観戦ゲストと同じ AOI で絞らないスナップショット
-    this.recorder()?.recordState(encodeSnapshotPacket(tick, all));
+    // AOI で絞らないパケットは記録・観戦ゲスト・位置不明のゲストで中身が同じなので、必要になったとき 1 回だけ作る
+    let fullPacket: ArrayBuffer | null = null;
+    const recorder = this.recorder();
+    if (recorder) {
+      fullPacket = encodeSnapshotPacket(tick, all);
+      recorder.recordState(fullPacket);
+    }
     for (const hs of this.ctx.getHostSessions()) {
       if (hs.session.stateChannel.readyState !== 'open') continue;
-      if (hs.isSpectator) {
-        hs.session.stateChannel.send(encodeSnapshotPacket(tick, all));
+      const gp = hs.isSpectator ? undefined : world.players.get(hs.peerId);
+      if (gp) {
+        hs.session.stateChannel.send(encodeSnapshotPacket(tick, filterEntitiesByAOI(all, gp.x, gp.y, 90)));
         continue;
       }
-      const gp = world.players.get(hs.peerId);
-      const aoi = gp ? filterEntitiesByAOI(all, gp.x, gp.y, 90) : all;
-      hs.session.stateChannel.send(encodeSnapshotPacket(tick, aoi));
+      fullPacket ??= encodeSnapshotPacket(tick, all);
+      hs.session.stateChannel.send(fullPacket);
     }
   }
 }

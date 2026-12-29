@@ -1,7 +1,7 @@
 /**
  * 水域の表示格子（Dual-Grid）
  */
-import { type MapProject, PLACEMENT_BLOCK_METERS } from '../../schema/mapSchema';
+import { CHUNK_METERS, type MapProject, PLACEMENT_BLOCK_METERS } from '../../schema/mapSchema';
 import type { TerrainSurface } from '../../terrain/terrainSurface';
 import { computeDualGridMask } from '../dualGridWater';
 import { WATER_SURFACE_OFFSET } from './OpenBlocks';
@@ -49,15 +49,13 @@ function buildDualWaterCellAt(
   dx: number,
   dy: number,
 ): DualWaterCellDescriptor | null {
-  const kinds: SurfaceKind[] = [
-    sampleSurfaceGrid(grid, dx, dy),
-    sampleSurfaceGrid(grid, dx + 1, dy),
-    sampleSurfaceGrid(grid, dx, dy + 1),
-    sampleSurfaceGrid(grid, dx + 1, dy + 1),
-  ];
-  const [nw, ne, sw, se] = kinds.map((kind) => kind === 'water');
-  const mask = computeDualGridMask(nw, ne, sw, se);
+  const nw = sampleSurfaceGrid(grid, dx, dy);
+  const ne = sampleSurfaceGrid(grid, dx + 1, dy);
+  const sw = sampleSurfaceGrid(grid, dx, dy + 1);
+  const se = sampleSurfaceGrid(grid, dx + 1, dy + 1);
+  const mask = computeDualGridMask(nw === 'water', ne === 'water', sw === 'water', se === 'water');
   if (mask === 0) return null;
+  const kinds = [nw, ne, sw, se];
 
   const B = PLACEMENT_BLOCK_METERS;
   const cellCx = (dx + 1) * B;
@@ -95,19 +93,35 @@ function buildDualWaterCellAt(
  * @param project マッププロジェクト
  * @param surface 地形表面
  * @param grid 地表種別の格子
+ * @param filter 集めるチャンクのキー（省略時はマップ全体。セルは中心のあるチャンクに属する）
  * @returns 水面セル
  */
 export function collectDualWaterCells(
   project: MapProject,
   surface: TerrainSurface | undefined,
   grid: SurfaceKind[][] | null,
+  filter?: ReadonlySet<string>,
 ): DualWaterCellDescriptor[] {
   const cells: DualWaterCellDescriptor[] = [];
   if (!grid) return cells;
   const W = grid[0].length;
   const H = grid.length;
+  const blocks = CHUNK_METERS / PLACEMENT_BLOCK_METERS;
+  /**
+   * 対象でないチャンクの左端の列か（次のチャンクの手前までまとめて飛ばす）
+   * @param dx 表示格子 X
+   * @param cy チャンク Y
+   * @returns 飛ばすなら true
+   */
+  const isSkipped = (dx: number, cy: number): boolean =>
+    filter !== undefined && (dx + 1) % blocks === 0 && !filter.has(`${(dx + 1) / blocks},${cy}`);
   for (let dy = -1; dy < H; dy++) {
+    const cy = Math.floor((dy + 1) / blocks);
     for (let dx = -1; dx < W; dx++) {
+      if (isSkipped(dx, cy)) {
+        dx += blocks - 1;
+        continue;
+      }
       const cell = buildDualWaterCellAt(project, surface, grid, dx, dy);
       if (cell) cells.push(cell);
     }

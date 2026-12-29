@@ -41,7 +41,8 @@ const EDGE_SWING = (PARK_EDGE_RANGE[1] - PARK_EDGE_RANGE[0]) / 2;
  * @returns しきい値
  */
 export function parkEdgeThreshold(x: number, y: number): number {
-  const wave = WAVES.reduce((sum, w) => sum + w.weight * Math.sin(x * w.x + y * w.y + w.phase), 0);
+  let wave = 0;
+  for (const w of WAVES) wave += w.weight * Math.sin(x * w.x + y * w.y + w.phase);
   return EDGE_MIDDLE + EDGE_SWING * wave;
 }
 
@@ -63,14 +64,17 @@ function easedWeight(t: number): number {
  * @returns 割合（陸の隅が無ければ 0）
  */
 export function parkShare(parkMask: number, waterMask: number, u: number, v: number): number {
-  const [east, south] = [easedWeight(u), easedWeight(v)];
-  const weights = [(1 - east) * (1 - south), east * (1 - south), (1 - east) * south, east * south];
-  let [park, land] = [0, 0];
-  weights.forEach((weight, i) => {
-    if ((waterMask >> i) & 1) return;
+  const east = easedWeight(u);
+  const south = easedWeight(v);
+  let park = 0;
+  let land = 0;
+  // 隅は北西・北東・南西・南東の順（植栽の候補の点ごとに呼ぶため、配列を作らない）
+  for (let i = 0; i < 4; i++) {
+    if ((waterMask >> i) & 1) continue;
+    const weight = (i & 1 ? east : 1 - east) * (i & 2 ? south : 1 - south);
     land += weight;
     if ((parkMask >> i) & 1) park += weight;
-  });
+  }
   return land > 1e-6 ? park / land : 0;
 }
 

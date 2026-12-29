@@ -1,7 +1,7 @@
 import { DEFAULT_START_TIME } from '../../domain/vfx/dayCycle';
 import { loadV3MapProject } from '../../map/MapData';
 import { getCatalogMapHash, loadMapCatalog } from '../../map/MapSpecs';
-import { getCachedV3MapProject } from '../../map/V3RuntimeBridge';
+import { getCachedV3MapProject, releaseOtherLoadedMaps } from '../../map/V3RuntimeBridge';
 import type { MatchConfig } from '../game/rules/GameRules';
 import { WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
@@ -381,6 +381,9 @@ export class GameApp extends GameReplayControls {
     this.hostDistributedSeed = null;
     this.matchSeed = seed;
     console.info(`[debug] match seed=${seed} 再現: ${buildSeedReproUrl(window.location.href, seed)}`);
+    // 前の試合のワールドとマップを先に手放す（残したまま作ると、2 マップ分の路面・道路網などが同時にメモリへ載る）
+    this.world = null;
+    releaseOtherLoadedMaps(config.mapId);
     return new WorldState(config, { seed });
   }
 

@@ -38,6 +38,7 @@ export interface LaneDriverInternals {
     s: number,
     maxSpd: number,
   ): { path: LanePath; s: number; laneChanged: boolean; ahead?: Ahead | null };
+  sceneDistances(v: VehicleActor, net: LaneNetwork, x: number, y: number): object;
   decideRoute(v: VehicleActor, net: LaneNetwork, path: LanePath): void;
   pickNext(v: VehicleActor, path: LanePath): string | null;
   pointAhead(v: VehicleActor, net: LaneNetwork, path: LanePath, s: number): { x: number; y: number };

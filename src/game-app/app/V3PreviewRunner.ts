@@ -6,7 +6,7 @@ import { updateGiantVisions } from '../../map/GiantVisionMesh';
 import { addPreviewLights } from '../../map/PreviewLights';
 import { createPreviewSeeThrough } from '../../map/PreviewSeeThrough';
 import { loadEditorDraftFromIndexedDb, RegionStreamManager, receiveEditorPreviewSync } from '../../map/V3RuntimeBridge';
-import { type PopulateV3SceneOptions, populateV3SceneGroup } from '../../map/V3SceneBuilder';
+import { type PopulateV3SceneOptions, populateV3SceneGroup, releaseGpuGeometry } from '../../map/V3SceneBuilder';
 import {
   applyWorldLightToGroup,
   getWorldLightUniforms,
@@ -177,16 +177,17 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
   const groundAt = (x: number, y: number): number => surface?.meshHeightAt(x, y) ?? 0;
   let mobs: PreviewMobsPort | null = null;
   let buildSeq = 0;
+  /** 直前の構築の終わり（失敗しても次へ進む） */
+  let lastBuild: Promise<void> = Promise.resolve();
   /**
-   * プレビューシーン再構築
+   * シーンの構築（待っている間に次の更新が届いていれば何もしない）
    * @param project 描画対象のマッププロジェクト
-   * @returns 構築完了を待つ Promise
+   * @param seq 構築の番号
    */
-  const rebuildScene = async (project: MapProject) => {
-    const seq = ++buildSeq;
-    // 古いマップの Mob を、作り直し中の新しいマップの上で動かさない
-    mobs?.dispose();
-    mobs = null;
+  const buildScene = async (project: MapProject, seq: number): Promise<void> => {
+    if (seq !== buildSeq) return;
+    // グループを空にするだけでは、古い形状が GPU に残る
+    releaseGpuGeometry(worldGroup);
     await populateV3SceneGroup(worldGroup, project, { includePickupMarkers: true, ...options.sceneOptions });
     surface = project.terrainCells.length > 0 ? getProjectTerrainSurface(project) : null;
     if (options.worldLight) applyWorldLightToGroup(worldGroup, getWorldLightUniforms(), options.worldLight);
@@ -194,6 +195,20 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
     if (seq !== buildSeq) return;
     mobs = options.createMobs?.(project) ?? null;
     mobs?.attach(scene, worldGroup);
+  };
+  /**
+   * プレビューシーン再構築（同じグループへ同時に書き込まないよう、1 つずつ行う）
+   * @param project 描画対象のマッププロジェクト
+   * @returns 構築完了を待つ Promise
+   */
+  const rebuildScene = (project: MapProject): Promise<void> => {
+    const seq = ++buildSeq;
+    // 古いマップの Mob を、作り直し中の新しいマップの上で動かさない
+    mobs?.dispose();
+    mobs = null;
+    const build = lastBuild.then(() => buildScene(project, seq));
+    lastBuild = build.catch(() => undefined);
+    return build;
   };
 
   const initialDraft = await loadEditorDraftFromIndexedDb();
@@ -210,7 +225,9 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
       payload.focusX ?? (payload.focusCx + 0.5) * CHUNK_METERS,
       payload.focusY ?? (payload.focusCy + 0.5) * CHUNK_METERS,
     );
-    void rebuildScene(payload.project);
+    rebuildScene(payload.project).catch((error: unknown) => {
+      console.error('プレビューの作り直しに失敗しました', error);
+    });
   });
 
   // ポストエフェクト（visual_update_daytime_tokyo_spec §6）。X キーで画面中央に爆発の衝撃（陽炎・色収差）を起こして確認できる
@@ -242,6 +259,7 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
     seeThrough.update(camera, worldGroup, { x, y, z: groundAt(x, y) }, dt);
   };
 
+  let shownHud = '';
   let lastTime = performance.now();
   let worldLightTime = 0;
   /**
@@ -287,12 +305,17 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
     const cx = Math.floor(camX / CHUNK_METERS);
     const cy = Math.floor(camY / CHUNK_METERS);
     const modeLabel = options.describeCameraMode?.() ?? '';
-    hud.innerHTML =
+    const hudHtml =
       `<b>実ゲームプレビュー (?preview=1 / 4レイヤー道路・25m地形統一)</b><br/>` +
       `カメラ: (${Math.round(camX)}m, ${Math.round(camY)}m) | 高度: ${Math.round(rig.getHeight())}m | チャンク: (${cx}, ${cy}) [${streamer.getChunkRingState(cx, cy)}]<br/>` +
       (modeLabel ? `カメラモード: ${modeLabel}<br/>` : '') +
       `キャッシュリージョン: ${streamer.getLoadedRegionKeys().join(', ')}<br/>` +
       `操作: マウスドラッグ / WASD で移動 / ホイールでズーム（自由俯瞰系のみ。標準・航空写真はゲーム本体同様の速度連動ズーム）`;
+    // 同じ内容でも書き直すと DOM が作り直されるため、変わったときだけ書く
+    if (hudHtml !== shownHud) {
+      shownHud = hudHtml;
+      hud.innerHTML = hudHtml;
+    }
 
     if (postFx) {
       postFx.update(dt, camera);

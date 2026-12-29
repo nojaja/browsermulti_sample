@@ -105,6 +105,31 @@ describe('敷地の多角形の計算', () => {
     expect(roundAcutePolygonCorners(SQUARE, Math.PI / 2)).toHaveLength(20);
   });
 
+  it('角の丸め方は、多角形の向きと位置によらない', () => {
+    const wedge: Array<[number, number]> = [
+      [0, 0],
+      [10, 0],
+      [9, 3],
+    ];
+    /**
+     * (0.6, 0.8) の向きへ回してから、(20, 30) ずらす
+     * @param p 点
+     * @returns 動かした点
+     */
+    const move = (p: readonly [number, number]): [number, number] => [
+      20 + 0.6 * p[0] - 0.8 * p[1],
+      30 + 0.8 * p[0] + 0.6 * p[1],
+    ];
+    const want = roundAcutePolygonCorners(wedge).map(move);
+    const got = roundAcutePolygonCorners(wedge.map(move));
+    expect(want).toHaveLength(7);
+    expect(got).toHaveLength(7);
+    for (const [k, p] of got.entries()) {
+      expect(p[0]).toBeCloseTo(want[k][0], 6);
+      expect(p[1]).toBeCloseTo(want[k][1], 6);
+    }
+  });
+
   it('短い辺では、短い方の辺の 35% だけ手前から丸める', () => {
     const near = roundAcutePolygonCorners([
       [0, 0],

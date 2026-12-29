@@ -180,46 +180,45 @@ function headingDelta(from: number, to: number): number {
   return Math.atan2(Math.sin(to - from), Math.cos(to - from));
 }
 
-/** 経路の 1 区間（長さ 0 の区間は除く） */
-interface RouteLeg {
-  /** 経路上の起点から区間の始点までの距離（m） */
-  start: number;
-  /** 区間の向き（rad） */
-  heading: number;
-}
+/** 経路の各区間（長さ 0 の区間は除く）の、起点から区間の始点までの距離（m。毎ティック使うため、使い回す） */
+const legStarts: number[] = [];
+/** 経路の各区間の向き（rad。legStarts と同じ並び） */
+const legHeadings: number[] = [];
 
 /**
- * 自車の射影点から先の経路を、向きと距離を持つ区間の列にする。
+ * 自車の射影点から先の経路を、近い順の区間の列（legStarts・legHeadings）にする。
  * @param px 自車 X
  * @param py 自車 Y
  * @param waypoints ウェイポイント列（1 点以上）
  * @param index 現在のウェイポイント番号
- * @returns 区間の列（近い順）
  */
-function collectRouteLegs(px: number, py: number, waypoints: PathPoint[], index: number): RouteLeg[] {
-  const legs: RouteLeg[] = [];
+function collectRouteLegs(px: number, py: number, waypoints: PathPoint[], index: number): void {
+  legStarts.length = 0;
+  legHeadings.length = 0;
   let prev = pursuitStartPoint(px, py, waypoints, index);
   let start = 0;
   for (let j = index; j < waypoints.length && start <= CORNER_SCAN_METERS + CORNER_ARC_METERS; j++) {
     const wp = waypoints[j];
     const length = Math.hypot(wp.x - prev.x, wp.y - prev.y);
-    if (length > 0.05) legs.push({ start, heading: Math.atan2(wp.y - prev.y, wp.x - prev.x) });
+    if (length > 0.05) {
+      legStarts.push(start);
+      legHeadings.push(Math.atan2(wp.y - prev.y, wp.x - prev.x));
+    }
     start += length;
     prev = wp;
   }
-  return legs;
 }
 
 /**
  * 折れ点から 12m の区間で曲がる角度（符号付き累積の絶対値）を返す。
- * @param legs 経路の区間の列
  * @param first 折れ点から始まる区間の番号（1 以上）
  * @returns 曲がる角度（rad）
  */
-function cornerAngleAt(legs: RouteLeg[], first: number): number {
+function cornerAngleAt(first: number): number {
   let turn = 0;
-  for (let k = first; k < legs.length && legs[k].start <= legs[first].start + CORNER_ARC_METERS; k++) {
-    turn += headingDelta(legs[k - 1].heading, legs[k].heading);
+  const end = legStarts[first] + CORNER_ARC_METERS;
+  for (let k = first; k < legStarts.length && legStarts[k] <= end; k++) {
+    turn += headingDelta(legHeadings[k - 1], legHeadings[k]);
   }
   return Math.abs(turn);
 }
@@ -244,14 +243,14 @@ export function cornerSpeedLimit(
   brakePower: number,
 ): number {
   if (index >= waypoints.length) return Infinity;
-  const legs = collectRouteLegs(px, py, waypoints, index);
+  collectRouteLegs(px, py, waypoints, index);
   const decel = brakePower * CORNER_GRIP_USE_RATIO;
   let limit = Infinity;
-  for (let i = 1; i < legs.length && legs[i].start <= CORNER_SCAN_METERS; i++) {
-    const angle = cornerAngleAt(legs, i);
+  for (let i = 1; i < legStarts.length && legStarts[i] <= CORNER_SCAN_METERS; i++) {
+    const angle = cornerAngleAt(i);
     if (angle <= CORNER_MIN_ANGLE_RAD) continue;
     const corner = Math.max(CORNER_MIN_SPEED, (CORNER_GRIP_USE_RATIO * turnRate * CORNER_ARC_METERS) / angle);
-    const room = Math.max(0, legs[i].start - CORNER_BRAKE_MARGIN_METERS);
+    const room = Math.max(0, legStarts[i] - CORNER_BRAKE_MARGIN_METERS);
     limit = Math.min(limit, Math.sqrt(corner * corner + 2 * decel * room));
   }
   return limit;

@@ -554,6 +554,17 @@ function pushGuardrail(sink: Sink, g: GuardrailPlacement): void {
   }
 }
 
+let guardrailMaterial: THREE.MeshLambertMaterial | null = null;
+
+/**
+ * ガードレールの共有マテリアル（チャンクごとに作ると、読み込むたびに材質と差し込んだシェーダの控えが増える）
+ * @returns 頂点カラーのマテリアル
+ */
+function getGuardrailMaterial(): THREE.MeshLambertMaterial {
+  guardrailMaterial ??= new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  return guardrailMaterial;
+}
+
 /**
  * 大通り沿いの白いガードレールを 1 つの静的メッシュに結合して生成する
  * @param guardrails ガードレール配置配列
@@ -567,7 +578,7 @@ export function buildGuardrailMesh(guardrails: ReadonlyArray<GuardrailPlacement>
   geo.setAttribute('position', new THREE.Float32BufferAttribute(sink.pos, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(sink.col, 3));
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(geo, getGuardrailMaterial());
   mesh.name = 'streetGuardrails';
   return mesh;
 }

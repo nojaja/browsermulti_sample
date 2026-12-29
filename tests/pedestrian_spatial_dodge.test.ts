@@ -870,7 +870,7 @@ describe('PedestrianSpatialDodge: 車両への接近と強制降車', () => {
 
 /** 回避クラス内部のアクター空間グリッド（再構築の繰り返しで候補が溜まらないかを調べる） */
 interface ActorGridInternals {
-  actorGrid: Map<number, Array<{ id: string }>>;
+  actorGrid: Map<number, { items: Array<{ id: string }>; count: number }>;
   actorCandidatePool: Array<{ id: string }>;
 }
 
@@ -885,7 +885,7 @@ describe('PedestrianSpatialDodge: アクター空間グリッドの再構築', (
       peds[1].x += 20;
       dodge.rebuildActorSpatialGrid();
     }
-    const registered = [...internals.actorGrid.values()].flat().map((c) => c.id);
+    const registered = [...internals.actorGrid.values()].flatMap((b) => b.items.slice(0, b.count).map((c) => c.id));
     expect(registered.sort()).toEqual(['a', 'b', 'g', 'p']);
     expect(internals.actorCandidatePool).toHaveLength(4);
     expect(internals.actorCandidatePool).toEqual(firstPool);

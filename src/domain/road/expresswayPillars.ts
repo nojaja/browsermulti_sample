@@ -16,6 +16,8 @@ const LEG_CLEARANCE = 1;
 /** 脚を立てる位置を探す範囲と刻み [m] */
 const LEG_REACH = 24;
 const LEG_STEP = 0.5;
+/** 脚が届かない道路を除くときの余裕 [m]（計算の丸めで、縁にある道路を落とさないため） */
+const REACH_MARGIN = 1;
 /** 下段とみなす高さの差 [m] */
 const LOWER_DECK_DROP = 1.5;
 
@@ -63,17 +65,22 @@ export function collectDeckRefs(
  * @returns 距離と位置（0〜1）
  */
 function nearestOnLine(p: Vec2, pts: readonly Vec2[]): { distance: number; t: number } {
-  let best = { distance: Infinity, at: 0 };
+  let nearest = Infinity;
+  let at = 0;
   let total = 0;
   for (let i = 1; i < pts.length; i++) {
-    const [a, b] = [pts[i - 1], pts[i]];
+    const a = pts[i - 1];
+    const b = pts[i];
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const t = segmentProjectionT(p[0], p[1], a[0], a[1], b[0], b[1], 1e-8);
     const distance = Math.hypot(a[0] + (b[0] - a[0]) * t - p[0], a[1] + (b[1] - a[1]) * t - p[1]);
-    if (distance < best.distance) best = { distance, at: total + length * t };
+    if (distance < nearest) {
+      nearest = distance;
+      at = total + length * t;
+    }
     total += length;
   }
-  return { distance: best.distance, t: best.at / (total || 1) };
+  return { distance: nearest, t: at / (total || 1) };
 }
 
 /**
@@ -91,6 +98,15 @@ function isLowerDeckNear(p: Vec2, height: number, reach: number, deck: DeckRef):
 }
 
 /**
+ * 脚の中心から、道路の中心線まで空ける距離
+ * @param road 地上の道路
+ * @returns 距離 [m]
+ */
+function roadClearance(road: GroundRoadRef): number {
+  return road.halfWidth + road.sidewalkWidth + LEG_CLEARANCE;
+}
+
+/**
  * 上段の橋脚の脚の位置を決める
  * @param site 橋脚の位置
  * @param roads 地上の道路
@@ -104,13 +120,17 @@ export function planPortalLegs(
 ): [Vec2, Vec2] | null | undefined {
   const near = decks.filter((d) => isLowerDeckNear(site.point, site.height, LEG_REACH, d));
   if (near.length === 0) return undefined;
+  // 脚を探す範囲に掛からない道路は、候補の点ごとに調べない
+  const reachable = roads.filter(
+    (r) => nearestOnLine(site.point, r.pts).distance < roadClearance(r) + LEG_REACH + REACH_MARGIN,
+  );
   /**
    * 脚を立てられる位置か
    * @param p 脚の中心
    * @returns 立てられるなら true
    */
   const isClear = (p: Vec2): boolean =>
-    roads.every((r) => nearestOnLine(p, r.pts).distance >= r.halfWidth + r.sidewalkWidth + LEG_CLEARANCE) &&
+    reachable.every((r) => nearestOnLine(p, r.pts).distance >= roadClearance(r)) &&
     near.every((d) => !isLowerDeckNear(p, site.height, LEG_CLEARANCE, d));
   const legs = [-1, 1].map((side) => {
     for (let d = LEG_STEP * 2; d <= LEG_REACH; d += LEG_STEP) {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { lerpHex } from '../src/domain/math/scalar';
 import { isWorldPointBlockedByGraph } from '../src/domain/placement/placement';
 import { buildGroundCarriagewayMask, overlapsCarriageway } from '../src/domain/placement/structures/CarriagewayMask';
 import {
@@ -284,6 +285,29 @@ describe('地面のタイル', () => {
   });
 });
 
+describe('地面のタイルの中間の値', () => {
+  it('色は 2 色の間を波の高さに応じて混ぜる', () => {
+    // sin 30° = 0.5 → 割合 0.75、cos 60° を掛けると 0.625
+    const [x, y] = [Math.PI / 6, Math.PI / 3];
+    expect(smoothGreenColor(x / 0.03, 0, 0)).toBe(lerpHex(0x3f6212, 0x4d7c0f, 0.75));
+    expect(smoothPlazaColor(x / 0.04, y / 0.04, 0)).toBe(lerpHex(0xcbd5e1, 0xe2e8f0, 0.625));
+  });
+
+  it('横に離れた車道のせいで、掛かっていないタイルを分けない', () => {
+    const [minX, maxX, minY, maxY] = [14, 20, -20, 30];
+    const polygon: Point[] = [
+      [minX, minY],
+      [maxX, minY],
+      [maxX, maxY],
+      [minX, maxY],
+    ];
+    const mask: GroundCarriagewayMask = { edges: [], junctions: [{ polygon, minX, maxX, minY, maxY }] };
+    const out: ParkPadDescriptor[] = [];
+    pushAdaptiveSurfacePads(undefined, out, 5, 5, 10, 10, 0.12, 0xabcdef, mask);
+    expect(out.map((p) => [p.w, p.d])).toEqual([[10, 10]]);
+  });
+});
+
 describe('公園の草', () => {
   /**
    * 中心 (50, 100) の 40m × 20m に草を 200 か所試す
@@ -408,6 +432,24 @@ describe('公園・広場・水域のブロック', () => {
     placeParkBlock(EMPTY, new Map(), surface, hidden.ctx, 1, 2, 3, 4, 14, hidden.out);
     expect([used(ctx), used(hidden.ctx)]).toEqual([[[3, 4, 'park']], [[3, 4, 'park']]]);
     expect([hidden.out.parkPads, hidden.out.grassClumps, hidden.out.parkTrees]).toEqual([[], [], []]);
+  });
+
+  it('森にする公園では、マップ全体のタイルで森かを判定し、草の代わりに樹冠を置く', () => {
+    // マップ全体で (23, 44) のタイルと、その四方だけを公園にする
+    const parks = ['23,44', '22,44', '24,44', '23,43', '23,45'];
+    const base = createTestMapProject({ chunksX: 3, chunksY: 3 });
+    const forest: MapProject = {
+      ...base,
+      spec: { ...base.spec, forestParks: true },
+      tileRoles: Object.fromEntries(parks.map((key) => [key, 'park'])),
+    };
+    const [inside, outside] = [world(), world()];
+    placeParkBlock(forest, new Map(), undefined, inside.ctx, 1, 2, 3, 4, 14, inside.out);
+    expect(inside.out.forestCrowns?.length).toBeGreaterThan(0);
+    expect(inside.out.grassClumps).toEqual([]);
+    placeParkBlock(forest, new Map(), undefined, outside.ctx, 0, 0, 3, 4, 14, outside.out);
+    expect(outside.out.forestCrowns).toBeUndefined();
+    expect(outside.out.grassClumps).toHaveLength(19);
   });
 
   it('公園の草は、ブロックの列と行から決めたシードで散らす', () => {

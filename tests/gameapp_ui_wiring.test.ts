@@ -797,4 +797,14 @@ describe('GameApp.createMatchWorld', () => {
     expect(b.random.next()).toBe(firstA);
     expect(c.random.next()).not.toBe(firstA);
   });
+
+  it('前の試合のワールドを手放してから、次のワールドを作る', () => {
+    const app = createApp() as unknown as { world: WorldState | null; createMatchWorld: (cfg: unknown) => WorldState };
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const cfg = { mode: 'points', mapId: 'shibuya', targetValue: 50000, timeLimitSec: 300, copsEnabled: false };
+    app.world = app.createMatchWorld(cfg);
+    const next = app.createMatchWorld(cfg);
+    expect(next.map.id).toBe('shibuya');
+    expect(app.world).toBeNull();
+  });
 });

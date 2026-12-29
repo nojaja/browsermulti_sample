@@ -8,6 +8,12 @@ import { createTestMapProject } from '../helpers/testMapProject';
 type Folder = Map<string, Uint8Array | Folder>;
 
 /**
+ * 後の処理が先に進める間を空ける（待たずに進む誤りを見つけるため、書き込みと削除を遅らせる）
+ * @returns 次のタイマーで解決する Promise
+ */
+const delay = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+
+/**
  * ブラウザの保存領域と同じ窓口を持つフォルダ
  * @param entries 中身
  * @param log 作成・削除の記録
@@ -26,7 +32,10 @@ function folderHandle(entries: Folder, log: string[]): object {
       return folderHandle(child, log);
     }),
     getFileHandle: vi.fn(async (name: string, options: { create: boolean }) => {
-      if (!entries.has(name) && !options.create) throw new Error('NotFound');
+      if (!entries.has(name)) {
+        if (!options.create) throw new Error('NotFound');
+        entries.set(name, new Uint8Array());
+      }
       let pending = new Uint8Array();
       return {
         getFile: vi.fn(async () => ({
@@ -34,10 +43,15 @@ function folderHandle(entries: Folder, log: string[]): object {
         })),
         createWritable: vi.fn(async () => ({
           write: vi.fn(async (data: Uint8Array) => {
+            // 閉じる処理より長く掛かるようにして、待たずに閉じる誤りを見つける
+            await delay();
+            await delay();
+            await delay();
             pending = data.slice();
           }),
           // 書き込みは閉じたときに確定する
           close: vi.fn(async () => {
+            await delay();
             entries.set(name, pending);
           }),
         })),
@@ -46,6 +60,7 @@ function folderHandle(entries: Folder, log: string[]): object {
     removeEntry: vi.fn(async (name: string, options: { recursive: boolean }) => {
       if (!entries.has(name)) throw new Error('NotFound');
       if (!options.recursive) throw new Error('InvalidModification');
+      await delay();
       entries.delete(name);
       log.push(`rm ${name}`);
     }),
@@ -75,8 +90,8 @@ async function withBrowserStorage() {
   const getDirectory = vi.fn(async () => folderHandle(root, log));
   vi.stubGlobal('navigator', { storage: { getDirectory } });
   vi.resetModules();
-  const { getV4MapStorageAdapter } = await import('../../src/map/opfsMapStorage');
-  return { fs: getV4MapStorageAdapter(), root, log, getDirectory };
+  const { getV4MapStorageAdapter, deleteOpfsMap } = await import('../../src/map/opfsMapStorage');
+  return { fs: getV4MapStorageAdapter(), deleteOpfsMap, root, log, getDirectory };
 }
 
 afterEach(() => {
@@ -127,6 +142,28 @@ describe('ブラウザの保存領域への読み書き', () => {
     for (const path of ['maps/none', 'none/a', '', 'maps/a']) await fs.deleteDir(path);
     expect(log).toEqual(['rm a']);
     expect((root.get('maps') as Folder).size).toBe(0);
+  });
+
+  it('余分な区切りのあるパスでも、同じフォルダを読み書き・一覧・削除する', async () => {
+    const { fs, root } = await withBrowserStorage();
+    await fs.writeFile('/maps//a/meta.json', bytes(1));
+    expect(await fs.readFile(META_PATH)).toEqual(bytes(1));
+    expect(await fs.listSubDirs('/maps/')).toEqual(['a']);
+    await fs.deleteDir('/maps//a/');
+    expect((root.get('maps') as Folder).size).toBe(0);
+  });
+
+  it('無いフォルダの一覧では、フォルダを作らない', async () => {
+    const { fs, root } = await withBrowserStorage();
+    expect(await fs.listSubDirs('none/a')).toEqual([]);
+    expect(root.size).toBe(0);
+  });
+
+  it('マップの削除は、消し終わるまで待つ', async () => {
+    const { fs, deleteOpfsMap, root } = await withBrowserStorage();
+    await fs.writeFile('maps_custom/m1/meta.json', bytes(1));
+    await deleteOpfsMap('m1');
+    expect((root.get('maps_custom') as Folder).size).toBe(0);
   });
 
   it('保存領域が途中で使えなくなったら、読み書きを失敗にする', async () => {

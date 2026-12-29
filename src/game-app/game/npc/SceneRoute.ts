@@ -8,59 +8,95 @@ const SCENE_NEAREST_SLACK = 4;
 /** 隣の車線へ移る手間を道のりに換算した長さ [m] */
 const LANE_CHANGE_COST = 5;
 
-/** 現場までの道のりを逆向きに求める途中の状態 */
-interface SceneSearch {
-  paths: LanePath[];
-  indexOf: Map<string, number>;
-  costs: Float64Array;
-  heap: MinScoreHeap;
+/** 車線網の経路を番号で引けるようにした索引（車線網は作った後に変わらないので、1 度だけ作る） */
+interface LaneGraph {
+  readonly paths: readonly LanePath[];
+  readonly indexOf: ReadonlyMap<string, number>;
+  /** 経路ごとの、その経路へ進める経路の番号 */
+  readonly incoming: ReadonlyArray<readonly number[]>;
+}
+
+/** 進入してくる経路が無い経路で共有する空の一覧 */
+const NO_INCOMING: readonly number[] = [];
+
+const graphs = new WeakMap<LaneNetwork, LaneGraph>();
+
+/** 探索の待ち行列（使い終わると空になるので、すべての探索で使い回す） */
+const heap = new MinScoreHeap();
+
+/** 各経路の始点から現場までの道のり */
+export class SceneDistances {
+  /**
+   * @param indexOf 経路 ID → 番号
+   * @param costs 番号ごとの道のり [m]
+   */
+  constructor(
+    private readonly indexOf: ReadonlyMap<string, number>,
+    private readonly costs: Float64Array,
+  ) {}
+
+  /**
+   * 経路の始点から現場までの道のりを返す
+   * @param id 経路 ID
+   * @returns 道のり [m]（現場へ着けない経路・車線網に無い経路は Infinity）
+   */
+  get(id: string): number {
+    const index = this.indexOf.get(id);
+    return index === undefined ? Infinity : this.costs[index];
+  }
 }
 
 /**
  * 経路の始点から現場までの道のりを、より短ければ更新する。
- * @param search 探索の状態
- * @param id 経路 ID
+ * @param costs 番号ごとの道のり [m]（書き換える）
+ * @param index 経路の番号（車線網に無ければ undefined）
  * @param cost 道のり [m]
  */
-function relax(search: SceneSearch, id: string | null, cost: number): void {
-  const index = id === null ? undefined : search.indexOf.get(id);
-  if (index === undefined || cost >= search.costs[index]) return;
-  search.costs[index] = cost;
-  search.heap.push(index, cost);
+function relax(costs: Float64Array, index: number | undefined, cost: number): void {
+  if (index === undefined || cost >= costs[index]) return;
+  costs[index] = cost;
+  heap.push(index, cost);
 }
 
 /**
  * 現場の近くの車線を到着先として登録する。
- * @param search 探索の状態
+ * @param paths 経路の一覧
+ * @param costs 番号ごとの道のり [m]（書き換える）
  * @param net 車線ネットワーク
  * @param x 現場 X
  * @param y 現場 Y
  */
-function seedSceneLanes(search: SceneSearch, net: LaneNetwork, x: number, y: number): void {
+function seedSceneLanes(paths: readonly LanePath[], costs: Float64Array, net: LaneNetwork, x: number, y: number): void {
   const nearest = net.nearestLane(x, y);
   const reach = Math.max(SCENE_REACH, (nearest?.dist ?? 0) + SCENE_NEAREST_SLACK);
-  for (const path of search.paths) {
+  for (let index = 0; index < paths.length; index++) {
+    const path = paths[index];
     if (path.kind !== 'lane' || path.lifts || !isNearLaneBounds(path, x, y, reach)) continue;
     const at = projectOnLane(path, x, y);
-    if (at.dist <= reach) relax(search, path.id, at.s);
+    if (at.dist <= reach) relax(costs, index, at.s);
   }
 }
 
 /**
- * 各経路へ入ってくる経路の一覧を作る。
- * @param paths 経路の一覧
- * @returns 経路 ID → その経路へ進める経路
+ * 車線網の索引を返す（車線網ごとに 1 度だけ作る）。
+ * @param net 車線ネットワーク
+ * @returns 索引
  */
-function collectIncoming(paths: readonly LanePath[]): Map<string, LanePath[]> {
-  const incoming = new Map<string, LanePath[]>();
-  for (const path of paths) {
+function laneGraphOf(net: LaneNetwork): LaneGraph {
+  const known = graphs.get(net);
+  if (known) return known;
+  const paths = [...net.paths.values()];
+  const indexOf = new Map(paths.map((path, i) => [path.id, i]));
+  const incoming: number[][] = [];
+  for (const [from, path] of paths.entries()) {
     for (const id of path.next) {
-      const list = incoming.get(id);
-      if (list) list.push(path);
-      else incoming.set(id, [path]);
+      const to = indexOf.get(id);
+      if (to !== undefined) (incoming[to] ??= []).push(from);
     }
   }
-  return incoming;
+  const graph = { paths, indexOf, incoming };
+  graphs.set(net, graph);
+  return graph;
 }
 
 /**
@@ -69,25 +105,20 @@ function collectIncoming(paths: readonly LanePath[]): Map<string, LanePath[]> {
  * @param net 車線ネットワーク
  * @param x 現場 X
  * @param y 現場 Y
- * @returns 経路 ID → 道のり [m]（現場へ着けない経路は含まない）
+ * @returns 経路ごとの道のり
  */
-export function distancesToScene(net: LaneNetwork, x: number, y: number): Map<string, number> {
-  const paths = [...net.paths.values()];
-  const indexOf = new Map(paths.map((path, i) => [path.id, i]));
+export function distancesToScene(net: LaneNetwork, x: number, y: number): SceneDistances {
+  const { paths, indexOf, incoming } = laneGraphOf(net);
   const costs = new Float64Array(paths.length).fill(Infinity);
-  const search: SceneSearch = { paths, indexOf, costs, heap: new MinScoreHeap() };
-  const incoming = collectIncoming(paths);
-  seedSceneLanes(search, net, x, y);
-  const result = new Map<string, number>();
-  while (!search.heap.isEmpty) {
-    const index = search.heap.pop();
-    const path = paths[index];
-    if (result.has(path.id)) continue;
+  heap.clear();
+  seedSceneLanes(paths, costs, net, x, y);
+  while (!heap.isEmpty) {
+    const index = heap.pop();
+    const { leftId, rightId } = paths[index];
     const cost = costs[index];
-    result.set(path.id, cost);
-    for (const from of incoming.get(path.id) ?? []) relax(search, from.id, cost + from.length);
-    relax(search, path.leftId, cost + LANE_CHANGE_COST);
-    relax(search, path.rightId, cost + LANE_CHANGE_COST);
+    for (const from of incoming[index] ?? NO_INCOMING) relax(costs, from, cost + paths[from].length);
+    if (leftId) relax(costs, indexOf.get(leftId), cost + LANE_CHANGE_COST);
+    if (rightId) relax(costs, indexOf.get(rightId), cost + LANE_CHANGE_COST);
   }
-  return result;
+  return new SceneDistances(indexOf, costs);
 }

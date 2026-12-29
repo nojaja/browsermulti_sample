@@ -360,7 +360,7 @@ describe('TrafficDriving: 緊急出動 (responding_emergency)', () => {
   it.each(['ambulance', 'firetruck'] as const)('%s は 25 秒経っても 24m より遠ければ撤収する', (category) => {
     const v = responding(category, 24.1);
     v.aiDriver!.missionOrder = 'goto_area';
-    d.handleSpecialAiStates(v, 25);
+    expect(d.handleSpecialAiStates(v, 25)).toBe(true);
     expect(crewOf('em')).toHaveLength(0);
     expect(v.aiDriver).toMatchObject({ state: 'leaving_scene', aggression: false, missionOrder: null });
     expect(v.sirenActive).toBe(false);
@@ -377,6 +377,7 @@ describe('TrafficDriving: 緊急出動 (responding_emergency)', () => {
     amb.x = SCENE.x - 30;
     d.handleSpecialAiStates(amb, 10);
     expect(crewOf('em')).toHaveLength(0);
+    expect(amb.aiDriver?.state).toBe('responding_emergency');
   });
 
   it('撤収へ移った救急車が再出動するときも出動時間を 0 から数える', () => {
@@ -389,6 +390,7 @@ describe('TrafficDriving: 緊急出動 (responding_emergency)', () => {
     amb.aiDriver!.crewDeployed = false;
     d.handleSpecialAiStates(amb, 10);
     expect(crewOf('em')).toHaveLength(0);
+    expect(amb.aiDriver?.state).toBe('responding_emergency');
   });
 });
 

@@ -4,6 +4,7 @@
 import { buildProceduralEnvironment, buildRoundedBarrelPolygon, getProjectTerrainSurface } from '../../domain/index';
 import { type Bounds, pointsBounds } from '../../domain/math/bounds';
 import { evenPositions } from '../../domain/math/cellGrid';
+import { buildDenseCellIndex, cellRangeOf, denseCellAt } from '../../domain/math/denseCellIndex';
 import { closestPointOnSegment } from '../../domain/math/scalar';
 import { latticeTowerLegs } from '../../domain/placement/latticeTower';
 import type { LatticeTowerDescriptor } from '../../domain/placement/proceduralStructures';
@@ -16,6 +17,7 @@ import {
   SUBWAY_ENTRANCE_LENGTH,
   SUBWAY_ENTRANCE_WIDTH,
 } from '../../domain/placement/subwayEntrances';
+import type { DeckArea } from '../../domain/road/barrierOpenings';
 import { collectGroundDecks } from '../../domain/road/network/RiverBridges';
 import { getCachedRoadLayout } from '../../domain/road/roadLayout';
 import type { MapProject } from '../../domain/schema/mapSchema';
@@ -224,6 +226,35 @@ export function markBuildingTileAtWorld(
 
 /** 橋の床版の縁から、水タイルにしない余白（タイルの対角線の半分に対する倍率） */
 const HALF_DIAGONAL = Math.SQRT1_2;
+/** 橋の床版を探す格子の一辺 [m] */
+const DECK_CELL_METERS = 16;
+
+/**
+ * 橋の床版に掛かるタイルかを調べる関数を作る（全タイルから呼ぶため、床版の線分を格子に分けて近くだけを調べる）
+ * @param decks 床版
+ * @param margin 床版の縁から、掛かるとみなす距離 [m]
+ * @returns タイルの中心が床版に掛かるなら true を返す関数
+ */
+function deckTester(decks: readonly DeckArea[], margin: number): (x: number, y: number) => boolean {
+  const segments = decks.flatMap(({ pts, halfWidth }) =>
+    pts.slice(1).map((b, i) => ({ a: pts[i], b, limit: halfWidth + margin })),
+  );
+  const index = buildDenseCellIndex(
+    segments.map(({ a, b, limit }) => {
+      const { minX, maxX, minY, maxY } = pointsBounds([a, b]);
+      const reach = { minX: minX - limit, maxX: maxX + limit, minY: minY - limit, maxY: maxY + limit };
+      return cellRangeOf(reach, DECK_CELL_METERS);
+    }),
+  );
+  return (x, y) => {
+    const cell = denseCellAt(index, Math.floor(x / DECK_CELL_METERS), Math.floor(y / DECK_CELL_METERS));
+    for (let k = index.cellStart[cell]; k < index.cellEnd[cell]; k++) {
+      const { a, b, limit } = segments[index.cellItems[k]];
+      if (closestPointOnSegment(x, y, a[0], a[1], b[0], b[1]).dist < limit) return true;
+    }
+    return false;
+  };
+}
 
 /**
  * 川の帯に四隅とも入るタイルを水域にする（橋の床版に掛かるタイルは変えない。river_and_bridge §7）
@@ -235,22 +266,13 @@ function markRiverTiles(cityMap: CityMapData, project: MapProject, ts: number): 
   const river = getRiverNetwork(project.nodes, project.edges);
   if (!river) return;
   const decks = [...collectGroundDecks(project.edges, getCachedRoadLayout(project.nodes, project.edges)).values()];
-  /**
-   * 橋の床版に掛かるタイルか
-   * @param x タイルの中心 X
-   * @param y タイルの中心 Y
-   * @returns 掛かるなら true
-   */
-  const isOnDeck = (x: number, y: number): boolean =>
-    decks.some(({ pts, halfWidth }) =>
-      pts.slice(1).some((b, i) => {
-        const [a, limit] = [pts[i], halfWidth + ts * HALF_DIAGONAL];
-        return closestPointOnSegment(x, y, a[0], a[1], b[0], b[1]).dist < limit;
-      }),
-    );
-  for (const idx of cityMap.tiles.keys()) {
-    const [x, y] = [(idx % cityMap.width) * ts, Math.floor(idx / cityMap.width) * ts];
-    const isInRiver = [0, ts].every((dx) => [0, ts].every((dy) => river.contains(x + dx, y + dy)));
+  const isOnDeck = deckTester(decks, ts * HALF_DIAGONAL);
+  // 全タイルを調べるので、タイルごとに配列を作らない
+  for (let idx = 0; idx < cityMap.tiles.length; idx++) {
+    const x = (idx % cityMap.width) * ts;
+    const y = Math.floor(idx / cityMap.width) * ts;
+    const isInRiver =
+      river.contains(x, y) && river.contains(x, y + ts) && river.contains(x + ts, y) && river.contains(x + ts, y + ts);
     if (isInRiver && !isOnDeck(x + ts / 2, y + ts / 2)) setWaterTile(cityMap, idx);
   }
 }

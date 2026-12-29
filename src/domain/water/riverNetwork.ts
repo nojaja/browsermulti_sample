@@ -104,7 +104,7 @@ function extendChain(
   let next = nextEdge(chain.ends[1], chain.width, incidence, unused);
   while (next) {
     unused.delete(next);
-    const line = edgeLine(next, nodes);
+    const line = riverEdgeLine(next, nodes);
     const isForward = next.from === chain.ends[1];
     chain.line.push(...(isForward ? line : line.reverse()).slice(1));
     chain.ends[1] = isForward ? next.to : next.from;
@@ -113,12 +113,12 @@ function extendChain(
 }
 
 /**
- * エッジの中心線
+ * 川のエッジの中心線
  * @param edge エッジ
  * @param nodes ノード辞書
  * @returns 点列（端のノードが無ければ空）
  */
-function edgeLine(edge: MapEdge, nodes: ReadonlyMap<string, MapNode>): Vec2[] {
+export function riverEdgeLine(edge: MapEdge, nodes: ReadonlyMap<string, MapNode>): Vec2[] {
   const [a, b] = [nodes.get(edge.from), nodes.get(edge.to)];
   return a && b ? evaluateEdgeCenterline(edge, a, b) : [];
 }
@@ -135,7 +135,7 @@ function buildChains(edges: readonly MapEdge[], nodes: ReadonlyMap<string, MapNo
   const chains: Chain[] = [];
   for (const edge of edges) {
     if (!unused.delete(edge)) continue;
-    const chain: Chain = { line: edgeLine(edge, nodes), width: riverWidthOf(edge), ends: [edge.from, edge.to] };
+    const chain: Chain = { line: riverEdgeLine(edge, nodes), width: riverWidthOf(edge), ends: [edge.from, edge.to] };
     for (let side = 0; side < 2; side++) {
       extendChain(chain, nodes, incidence, unused);
       chain.line.reverse();
@@ -208,7 +208,7 @@ export function buildRiverGrid(reaches: readonly RiverReach[], heightOf: (reach:
  */
 function buildRiverNetwork(nodes: readonly MapNode[], edges: readonly MapEdge[]): RiverNetwork | null {
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
-  const rivers = edges.filter((e) => isRiverEdge(e) && polylineLength(edgeLine(e, nodeMap)) > 0.5);
+  const rivers = edges.filter((e) => isRiverEdge(e) && polylineLength(riverEdgeLine(e, nodeMap)) > 0.5);
   if (rivers.length === 0) return null;
   const incidence = groupEdgesByNode(rivers);
   const chains = buildChains(rivers, nodeMap, incidence);

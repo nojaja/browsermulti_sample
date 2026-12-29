@@ -302,7 +302,11 @@ export function computeBuildingLidShading(
  * @param sunDirXY.x 太陽光 X 方向成分
  * @param sunDirXY.y 太陽光 Y 方向成分
  * @param lengthPerMeter 高さ 1m あたりの影の長さ（今の太陽。visual_update_daytime_tokyo_spec §10.6）
- * @returns 投影された影の XY 座標と地面 Y オフセット
+ * @param out 書き込み先（毎フレーム呼ぶときに使い回す。省略時は新しく作る）
+ * @param out.x 影の X 座標
+ * @param out.y 影の Y 座標
+ * @param out.groundY 影を描く高さ
+ * @returns 投影された影の XY 座標と地面 Y オフセット（out と同じもの）
  */
 export function computeDropShadowOffset(
   entityX: number,
@@ -311,15 +315,15 @@ export function computeDropShadowOffset(
   groundZ = 0,
   sunDirXY: { x: number; y: number } = SHADOW_DIR,
   lengthPerMeter = SHADOW_LENGTH_PER_METER,
+  out: { x: number; y: number; groundY: number } = { x: 0, y: 0, groundY: 0 },
 ): { x: number; y: number; groundY: number } {
   const deltaH = Math.max(0, entityZ - groundZ);
   const k0 = 0.28;
   const offset = k0 + lengthPerMeter * deltaH;
-  return {
-    x: entityX + sunDirXY.x * offset,
-    y: entityY + sunDirXY.y * offset,
-    groundY: groundZ + RENDER_LAYERS.SHADOW.yOffset,
-  };
+  out.x = entityX + sunDirXY.x * offset;
+  out.y = entityY + sunDirXY.y * offset;
+  out.groundY = groundZ + RENDER_LAYERS.SHADOW.yOffset;
+  return out;
 }
 
 /**

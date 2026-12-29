@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { computeVehicleInertia } from '../src/game-app/game/config/vehicleDrivetrainConfig';
 import { VEHICLES } from '../src/game-app/game/constants';
+import { attachTrailerPair, computeInitialTrailerPose } from '../src/game-app/game/systems/vehicle/TrailerArticulation';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapTypes';
 import { createMinimalTestWorld } from './helpers/testMapProject';
@@ -26,6 +27,16 @@ describe('車両物理の単一ティック更新', () => {
 
     world.vehiclePhysics.updateVehicle(car, 0.25);
     expect(world.recentExplosions).toHaveLength(1);
+  });
+
+  it('爆発した車は、残骸の残り時間を減らし、サイレンと煙を止める', () => {
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const car = world.spawnVehicle('police', 50, 50, 0);
+    Object.assign(car, { exploded: true, wreckTimer: 3, sirenActive: true, isSmoking: true });
+
+    world.vehiclePhysics.updateVehicle(car, 0.25);
+
+    expect([car.wreckTimer, car.sirenActive, car.isSmoking]).toEqual([2.75, false, false]);
   });
 
   it('誘爆とカーボムのタイマーが同時に満了すると誘爆を先に処理する', () => {
@@ -284,6 +295,15 @@ describe('車両の坂道追従と飛び出し', () => {
 
     expect(car.z).toBeCloseTo(flatThenDownhill(car.x));
     expect(car.z).toBeLessThan(4);
+  });
+
+  it('平地から緩い下りへ高速で進んでも、地面に沿って下る', () => {
+    const { world, car } = setup(20, (x) => (x > 50 ? 4 - (x - 50) * 0.3 : 4));
+
+    world.vehiclePhysics.updateVehicle(car, 1 / 60);
+
+    expect(car.x).toBeGreaterThan(50.2);
+    expect(car.z).toBeCloseTo(4 - (car.x - 50) * 0.3);
   });
 
   it('すでに下っている坂を高速で進むと地面に沿って下る', () => {
@@ -598,5 +618,40 @@ describe('車両の向きとサブステップ分割', () => {
 
     expect(car.x).toBeGreaterThan(50.5);
     expect(car.z).toBe(4);
+  });
+});
+
+describe('車両の上面と、車体に付いて動く部分', () => {
+  it('重なる車両がなければ上面は無し（null）とする', () => {
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const car = world.spawnVehicle('taxi', 50, 50, 0);
+
+    expect(world.vehiclePhysics.getVehicleTopAtPoint(car.x, car.y)).toBeGreaterThan(car.z);
+    expect(world.vehiclePhysics.getVehicleTopAtPoint(car.x + 30, car.y)).toBeNull();
+  });
+
+  it('戦車の車体が回ると、砲塔も同じ角度だけ回る', () => {
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const tank = world.spawnVehicle('tank', 50, 50, 0);
+    const before = tank.turretAngle;
+    tank.omega = 1;
+
+    world.vehiclePhysics.updateVehicle(tank, 0.1);
+
+    expect(tank.angle).toBeGreaterThan(0.05);
+    expect(tank.turretAngle - before).toBeCloseTo(tank.angle, 9);
+  });
+
+  it('牽引しているトレーラも、動かした後に建物との衝突を調べる', () => {
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const tractor = world.spawnVehicle('truck', 50, 50, 0);
+    const pose = computeInitialTrailerPose(tractor, 'truck_trailer')!;
+    const trailer = world.spawnVehicle('truck_trailer', pose.x, pose.y, pose.angle);
+    attachTrailerPair(tractor, trailer);
+    const resolve = vi.spyOn(world.vehiclePhysics, 'resolveVehicleBuildingCollisions');
+
+    world.vehiclePhysics.updateVehicle(tractor, 1 / 60);
+
+    expect(resolve).toHaveBeenCalledWith(trailer);
   });
 });

@@ -60,6 +60,15 @@ describe('車両に乗っていた人を車外へ出す', () => {
       expect(ped.angle).toBeCloseTo(Math.sign(y - 40) * (Math.PI / 2), 6);
     });
 
+    it('斜めを向いた車でも、車体の真横 2m に立たせる', () => {
+      isBlocked = true;
+      car.angle = 0.5;
+      const ped = pedestrian('a');
+      letPassengerOut(world, pedestrians, car, ped);
+      expect(ped.x).toBeCloseTo(50 + Math.sin(0.5) * 2, 9);
+      expect(ped.y).toBeCloseTo(40 - Math.cos(0.5) * 2, 9);
+    });
+
     it('降り方の指定を優先する', () => {
       const ped = pedestrian('a');
       letPassengerOut(world, pedestrians, car, ped, { side: 1, hurried: false });

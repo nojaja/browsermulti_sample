@@ -145,4 +145,14 @@ describe('TriangleGrid', () => {
     expect(triangleGridHeightAt(grid, 0, 0)).toBeNull();
     expect(triangleGridContains(grid, 0, 0)).toBe(false);
   });
+
+  it('組み立てた後は登録内容を手放し、先に作った格子はそのまま使える', () => {
+    const builder = new TriangleGridBuilder();
+    builder.add(lower, 0);
+    const grid = builder.build();
+    const next = builder.build();
+    expect([next.coef.length, next.index.cellItems.length]).toEqual([0, 0]);
+    expect(triangleGridHeightAt(next, 1, 1)).toBeNull();
+    expect(triangleGridHeightAt(grid, 1, 1)).toBeCloseTo(1);
+  });
 });

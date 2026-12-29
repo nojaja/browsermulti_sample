@@ -47,18 +47,21 @@ export function bindPlaceMenu(
   const close = () => {
     menu.classList.remove('open');
   };
-  document.querySelectorAll<HTMLButtonElement>(`[${placeAttr}]`).forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const place = btn.getAttribute(placeAttr) ?? '';
-      const open = !(menu.classList.contains('open') && current === place);
-      current = place;
-      for (const item of menu.querySelectorAll<HTMLElement>('[data-only-for]')) {
-        item.style.display = item.dataset.onlyFor === place ? '' : 'none';
-      }
-      btn.parentElement?.appendChild(menu);
-      menu.classList.toggle('open', open);
-    });
+  // 配置ボタンは後から作り直されることがある（バイオームのボタンなど）ので、画面全体のクリックで受けて押されたボタンを探す
+  document.addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest(`[${placeAttr}]`) : null;
+    if (!btn) {
+      close();
+      return;
+    }
+    const place = btn.getAttribute(placeAttr) ?? '';
+    const open = !(menu.classList.contains('open') && current === place);
+    current = place;
+    for (const item of menu.querySelectorAll<HTMLElement>('[data-only-for]')) {
+      item.style.display = item.dataset.onlyFor === place ? '' : 'none';
+    }
+    btn.parentElement?.appendChild(menu);
+    menu.classList.toggle('open', open);
   });
   menu.querySelectorAll<HTMLButtonElement>(`[${itemAttr}]`).forEach((btn) => {
     btn.addEventListener('click', (e) => {
@@ -67,6 +70,5 @@ export function bindPlaceMenu(
       onChoose(btn.dataset.placeAs ?? current, btn.getAttribute(itemAttr) ?? '');
     });
   });
-  document.addEventListener('click', close);
   return close;
 }

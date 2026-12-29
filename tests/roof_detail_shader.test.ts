@@ -80,6 +80,13 @@ describe('屋上の設備の模様座標', () => {
     expect(detailsOf(triangle(w, d), 1, [detail(kind)])[1]).toEqual([...expected, kind]);
   });
 
+  it('斜めに置いた設備は、設備の向きにそろえた座標を使う', () => {
+    const angle = 0.6;
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    const turned = triangle(4, 2).map(([x, y, z]): Point => [x * cos - z * sin, y, z * cos + x * sin]);
+    expect(detailsOf(turned, 1, [{ ...detail(1), angle }])).toEqual(detailsOf(triangle(4, 2), 1, [detail(1)]));
+  });
+
   it('平らな面は、高さを上端として扱う', () => {
     const flat = triangle(4, 2).map(([x, , z]): Point => [x, 5, z]);
     expect(detailsOf(flat, 1, [detail(2)]).map((v) => v[1])).toEqual([255, 255, 255]);
@@ -112,6 +119,12 @@ describe('屋根の材質への模様の追加', () => {
     expect(vertexShader.split('attribute vec3 roofDetail').length).toBe(2);
     expect(fragmentShader).toMatch(/^\nvarying vec3 vRoofDetail;\nfloat roofHash/);
     expect(fragmentShader).toContain('#include <emissivemap_fragment>\n\nvec2 localRoof = vRoofDetail.xy/255.0;');
+    for (const [shader, line] of [
+      [vertexShader, 'vRoofDetail=roofDetail;'],
+      [fragmentShader, 'vec2 localRoof ='],
+    ]) {
+      expect(shader.indexOf(line)).toBeGreaterThan(shader.indexOf('void main'));
+    }
     expect(material.customProgramCacheKey()).toContain('|roof-detail');
     expect(material.userData.roofDetail).toBe(true);
   });

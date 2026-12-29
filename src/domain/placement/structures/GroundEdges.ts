@@ -1,7 +1,6 @@
 /**
  * 地表の種別が混ざるセルの地面と、岸のレンガの縁（env_water_grass_and_emergency_vfx_spec §3.5・§3.6）
  */
-import { cellSpan } from '../../math/cellGrid';
 import { type MapProject, PLACEMENT_BLOCKS_PER_CHUNK, PLACEMENT_BLOCK_METERS } from '../../schema/mapSchema';
 import type { TerrainSurface } from '../../terrain/terrainSurface';
 import { GROUND_CELL_HALF, type GroundCell, parkEdgeField } from '../dualGridGround';
@@ -107,19 +106,19 @@ export class MixedCells {
    * @returns 掛かるなら true
    */
   touches(pad: ParkPadDescriptor): boolean {
-    const columns = cellSpan(
-      pad.x - pad.w / 2 - GROUND_CELL_HALF + 1e-6,
-      pad.x + pad.w / 2 - GROUND_CELL_HALF - 1e-6,
-      PLACEMENT_BLOCK_METERS,
-    );
-    const rows = cellSpan(
-      pad.y - pad.d / 2 - GROUND_CELL_HALF + 1e-6,
-      pad.y + pad.d / 2 - GROUND_CELL_HALF - 1e-6,
-      PLACEMENT_BLOCK_METERS,
-    );
-    return rows.some((gy) =>
-      columns.some((gx) => this.at((gx + 1) * PLACEMENT_BLOCK_METERS, (gy + 1) * PLACEMENT_BLOCK_METERS) !== null),
-    );
+    const lastX = Math.floor((pad.x + pad.w / 2 - GROUND_CELL_HALF - 1e-6) / PLACEMENT_BLOCK_METERS);
+    const lastY = Math.floor((pad.y + pad.d / 2 - GROUND_CELL_HALF - 1e-6) / PLACEMENT_BLOCK_METERS);
+    const firstX = Math.floor((pad.x - pad.w / 2 - GROUND_CELL_HALF + 1e-6) / PLACEMENT_BLOCK_METERS);
+    for (
+      let gy = Math.floor((pad.y - pad.d / 2 - GROUND_CELL_HALF + 1e-6) / PLACEMENT_BLOCK_METERS);
+      gy <= lastY;
+      gy++
+    ) {
+      for (let gx = firstX; gx <= lastX; gx++) {
+        if (this.at((gx + 1) * PLACEMENT_BLOCK_METERS, (gy + 1) * PLACEMENT_BLOCK_METERS) !== null) return true;
+      }
+    }
+    return false;
   }
 }
 
@@ -136,7 +135,8 @@ function cutsOf(center: number, size: number): number[] {
     cuts.push(at);
     at += GROUND_CELL_HALF;
   }
-  return [...cuts, end];
+  cuts.push(end);
+  return cuts;
 }
 
 /**
@@ -153,15 +153,22 @@ function splitPad(pad: ParkPadDescriptor): ParkPadDescriptor[] {
    * @returns 高さ
    */
   const heightAt = (x: number, y: number): number => {
-    const [u, v] = [(x - pad.x) / pad.w + 0.5, (y - pad.y) / pad.d + 0.5];
+    const u = (x - pad.x) / pad.w + 0.5;
+    const v = (y - pad.y) / pad.d + 0.5;
     return (zNW * (1 - u) + zNE * u) * (1 - v) + (zSW * (1 - u) + zSE * u) * v;
   };
-  const [xs, ys] = [cutsOf(pad.x, pad.w), cutsOf(pad.y, pad.d)];
-  return ys.slice(1).flatMap((y1, j) =>
-    xs.slice(1).map((x1, i): ParkPadDescriptor => {
-      const [x0, y0] = [xs[i], ys[j]];
-      const [x, y] = [(x0 + x1) / 2, (y0 + y1) / 2];
-      return {
+  const xs = cutsOf(pad.x, pad.w);
+  const ys = cutsOf(pad.y, pad.d);
+  const parts: ParkPadDescriptor[] = [];
+  for (let j = 1; j < ys.length; j++) {
+    const y0 = ys[j - 1];
+    const y1 = ys[j];
+    for (let i = 1; i < xs.length; i++) {
+      const x0 = xs[i - 1];
+      const x1 = xs[i];
+      const x = (x0 + x1) / 2;
+      const y = (y0 + y1) / 2;
+      parts.push({
         x,
         y,
         w: x1 - x0,
@@ -172,9 +179,10 @@ function splitPad(pad: ParkPadDescriptor): ParkPadDescriptor[] {
         zSW: heightAt(x0, y1),
         zSE: heightAt(x1, y1),
         colorHex: pad.colorHex,
-      };
-    }),
-  );
+      });
+    }
+  }
+  return parts;
 }
 
 /** 種別ごとの地面の移し方 */

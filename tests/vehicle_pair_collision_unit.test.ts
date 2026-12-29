@@ -490,6 +490,10 @@ describe('車とプレイヤーの接触', () => {
       setup([v]).resolver.resolveVehiclePlayerRamming(v);
       expect(v.tireCoat).toBe(expected);
     }
+    // 傷つけない速さで人に触れただけなら、轢いたことにはしない
+    const slow = car({ tireCoat: 2, vx: 2.5 });
+    setup([slow], [person({ x: TL + 0.1 })]).resolver.resolveVehiclePlayerRamming(slow);
+    expect(slow.tireCoat).toBe(0);
     const v = car({ tireCoat: 2, vx: 10 });
     setup([v], [person({ x: TL + 0.1 })]).resolver.resolveVehiclePlayerRamming(v);
     expect(v.tireCoat).toBe(2);
@@ -685,6 +689,20 @@ describe('車同士の衝突', () => {
     resolver.resolveVehicleCollisions();
     expect(building.mock.calls.map(([v]) => v.id).sort()).toEqual(['a', 'b', 'c', 'z']);
     expect(list[2].x).toBe(30);
+  });
+
+  it('重なる 2 台の間に離れた車両が登録されていても、毎回 X 座標順に調べて見落とさない', () => {
+    const list = [car({ id: 'a' }), car({ id: 'far', x: 30 }), car({ id: 'b', x: 1 })];
+    const { building, resolver } = setup(list);
+    for (const [ax, farX, bx] of [
+      [0, 30, 1],
+      [61, 30, 60],
+    ]) {
+      building.mockClear();
+      [ax, farX, bx].forEach((x, i) => (list[i].x = x));
+      resolver.resolveVehicleCollisions();
+      expect(building.mock.calls.map(([v]) => v.id).sort()).toEqual(['a', 'b']);
+    }
   });
 
   it('接続部が触れたトラクタとトレーラは押し戻さずに連結する', () => {

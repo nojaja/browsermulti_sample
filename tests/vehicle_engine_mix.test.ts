@@ -85,6 +85,24 @@ describe('自車以外のエンジン音', () => {
     expect(near.gain).toBeCloseTo(0.26, 9);
   });
 
+  it('聞く位置からの相対位置で決まり、原点から離れていても隣の車両は 0.26 で正面から聞こえる', () => {
+    const listener = { x: 300, y: -200 };
+    const [near] = mixOtherVehicleEngines([car('a', { x: 300, y: -200, vx: 12 })], listener, null);
+    expect(near.gain).toBeCloseTo(0.26, 9);
+    expect(near.pan).toBeCloseTo(0, 9);
+  });
+
+  it.each([
+    ['taxi', 0, 0.5],
+    ['taxi', 6, 0.75],
+    ['taxi', 30, 1],
+    ['ev_delivery_truck', 1, 0.4],
+    ['ev_delivery_truck', 10, 1],
+  ] as const)('%s が速度 %s m/s のとき、音量は最大の %s 倍になる', (category, vx, ratio) => {
+    const [e] = mixOtherVehicleEngines([car('a', { category, x: 0, vx })], LISTENER, null);
+    expect(e.gain).toBeCloseTo(0.26 * ratio, 9);
+  });
+
   it('渋滞では近い車両から上限の台数まで鳴らし、合計の音量を抑える', () => {
     const jam = Array.from({ length: 40 }, (_, i) => car(`c${i}`, { x: 1 + i * 0.1, vx: 12 }));
     const mix = mixOtherVehicleEngines(jam, LISTENER, null);

@@ -103,6 +103,34 @@ describe('DecalParticlePool 精密検証', () => {
     expect(pool.totalAdded).toBe(6);
   });
 
+  it.each([
+    ['短い痕は中心から 0.5m', 'small', 0.5],
+    ['普通の痕は長さの半分', 'medium', 1.15 / 2],
+    ['大きい痕は長さの半分', 'huge', (1.65 * 1.15) / 2],
+  ] as const)('坂の勾配は、%s先の高さで調べる', (_label, size, half) => {
+    const xs: number[] = [];
+    const pool = new DecalParticlePool(2);
+    pool.setGroundHeightSource((x) => {
+      xs.push(x);
+      return 0;
+    });
+    pool.addSkidMark(10, 20, 0, size);
+    expect(Math.max(...xs)).toBeCloseTo(10 + half, 9);
+    expect(Math.min(...xs)).toBeCloseTo(10 - half, 9);
+  });
+
+  it('焦げ跡のように長さより幅が広い痕は、大きい方の半分先で勾配を調べる', () => {
+    const xs: number[] = [];
+    const pool = new DecalParticlePool(2);
+    pool.setGroundHeightSource((x) => {
+      xs.push(x);
+      return 0;
+    });
+    pool.addBloodPool(10, 20);
+    pool.addScorchMark(10, 20, 4);
+    expect(Math.max(...xs)).toBeCloseTo(10 + (4 * 1.4 * 1.15) / 2, 9);
+  });
+
   it('リングバッファが一周したら最古のインスタンスを上書きし、更新を GPU 転送対象にする', () => {
     const pool = new DecalParticlePool(2);
     const mv = pool.mesh.instanceMatrix.version;

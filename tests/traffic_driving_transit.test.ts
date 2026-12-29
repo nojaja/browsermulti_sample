@@ -120,6 +120,8 @@ describe('TrafficDriving: NPC バス・タクシーの乗降停車', () => {
     expect(h.manager.pedestrians.slice(4)).toEqual(riders.slice(0, 3));
     for (const p of riders.slice(0, 3)) expect(p).toMatchObject({ vehicleId: null, noTaxiBoarding: true });
     expect(near.map(isBoarding)).toEqual([true, true, true, false]);
+    // 0.3 秒ずつ間をあけて順に乗り込み始める
+    for (const [i, p] of near.slice(0, 3).entries()) expect(p.boarding?.time).toBeCloseTo(-0.3 * i, 9);
   });
 
   it('扉の前に立てない場所では、動作を付けずにその場で乗せる', () => {

@@ -162,6 +162,8 @@ export class AudioEngine {
   private vehicleMusicLoops = new Map<string, LoopHandle>();
   /** 自車以外のエンジン音（車両 ID ごと） */
   private otherEngineLoops = new Map<string, LoopHandle>();
+  /** 今のフレームで鳴らし続けるループのキー（毎フレーム使い回す） */
+  private readonly wantedLoopKeys = new Set<string>();
   private radioNoiseSource: AudioBufferSourceNode | null = null;
   private radioNoiseGain: GainNode | null = null;
   private menuBgmLoop: LoopHandle | null = null;
@@ -390,23 +392,33 @@ export class AudioEngine {
    */
   private releaseIdleBgmBuffers(dt: number): void {
     let newestIdle: string | null = null;
-    for (const key of [...this.buffers.keys()].filter(isBgmKey)) {
-      if (this.isBgmInUse(key)) {
-        this.idleBgmSec.delete(key);
-        continue;
-      }
-      const elapsed = this.idleBgmSec.get(key);
-      if (elapsed === undefined) {
-        // 読み込み終わった直後の曲は、これから鳴らすところなので、次の更新まで手放さない
-        this.idleBgmSec.set(key, 0);
-        continue;
-      }
-      const idle = elapsed + dt;
-      this.idleBgmSec.set(key, idle);
+    // 毎フレーム呼ばれるため、曲の一覧の配列は作らない（反復中に手放しても Map の反復は続けられる）
+    for (const key of this.buffers.keys()) {
+      if (!isBgmKey(key)) continue;
+      const idle = this.advanceIdleBgmSec(key, dt);
+      if (idle === null) continue;
       if (idle >= BGM_IDLE_RELEASE_SEC) this.releaseBgmBuffer(key);
       else if (newestIdle === null) newestIdle = key;
       else newestIdle = this.releaseOlderIdleBgm(newestIdle, key);
     }
+  }
+
+  /**
+   * 曲を鳴らしていない時間を進める
+   * @param key 音声アセットキー
+   * @param dt 経過時間（秒）
+   * @returns 鳴らしていない秒数（使っている曲と、数え始めたばかりの曲は null）
+   */
+  private advanceIdleBgmSec(key: string, dt: number): number | null {
+    if (this.isBgmInUse(key)) {
+      this.idleBgmSec.delete(key);
+      return null;
+    }
+    const elapsed = this.idleBgmSec.get(key);
+    // 読み込み終わった直後の曲は、これから鳴らすところなので、次の更新まで手放さない
+    const idle = elapsed === undefined ? 0 : elapsed + dt;
+    this.idleBgmSec.set(key, idle);
+    return elapsed === undefined ? null : idle;
   }
 
   /**
@@ -1481,8 +1493,10 @@ export class AudioEngine {
    * @param list 車両ごとの音量・ステレオパン・再生速度
    */
   private updateOtherEngineLoops(list: ReadonlyArray<VehicleEnginePlayback>): void {
-    this.stopUnusedLoops(this.otherEngineLoops, new Set(list.map((e) => e.vehicleId)));
-    for (const [i, e] of list.entries()) this.syncOtherEngineLoop(e, i);
+    this.wantedLoopKeys.clear();
+    for (const e of list) this.wantedLoopKeys.add(e.vehicleId);
+    this.stopUnusedLoops(this.otherEngineLoops, this.wantedLoopKeys);
+    for (let i = 0; i < list.length; i++) this.syncOtherEngineLoop(list[i], i);
   }
 
   /**
@@ -1531,7 +1545,9 @@ export class AudioEngine {
    * @param list 曲ごとの音量・ステレオパン
    */
   private updateVehicleMusicLoops(list: ReadonlyArray<VehicleMusicPlayback>): void {
-    this.stopUnusedLoops(this.vehicleMusicLoops, new Set(list.map((m) => m.track)));
+    this.wantedLoopKeys.clear();
+    for (const m of list) this.wantedLoopKeys.add(m.track);
+    this.stopUnusedLoops(this.vehicleMusicLoops, this.wantedLoopKeys);
     for (const m of list) {
       this.syncVehicleMusicLoop(m);
     }

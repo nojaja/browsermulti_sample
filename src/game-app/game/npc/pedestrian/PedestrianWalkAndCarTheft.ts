@@ -1,3 +1,4 @@
+import type { LaneNetwork } from '../../../../domain/road/laneNetwork';
 import { TileType } from '../../../../map/MapData';
 import { VEHICLES } from '../../constants';
 import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
@@ -25,6 +26,36 @@ const WAIT_CROSSWALK_TIMEOUT_SEC = 30.0;
  */
 function isOnEmergencyDuty(v: VehicleActor): boolean {
   return v.aiDriver?.state === 'responding_emergency' || v.aiDriver?.crewDeployed === true;
+}
+
+/** ノード ID → 隣のノード ID（つながった順） */
+type NodeNeighbors = ReadonlyMap<string, ReadonlySet<string>>;
+
+/** 車線網ごとの、ノードのつながり（車線網は作った後に変わらないので、1 度だけ作る） */
+const neighborsCache = new WeakMap<LaneNetwork, NodeNeighbors>();
+
+/**
+ * 車線の両端から、向きを問わないノードのつながりを作る（車線網ごとに 1 度だけ作る）
+ * @param net - 車線網
+ * @returns ノード ID から隣のノード ID への対応
+ */
+function laneNodeNeighborsOf(net: LaneNetwork): NodeNeighbors {
+  const known = neighborsCache.get(net);
+  if (known) return known;
+  const neighbors = new Map<string, Set<string>>();
+  for (const { fromNodeId, toNodeId } of net.paths.values()) {
+    if (!fromNodeId || !toNodeId) continue;
+    for (const [from, to] of [
+      [fromNodeId, toNodeId],
+      [toNodeId, fromNodeId],
+    ]) {
+      const joined = neighbors.get(from);
+      if (joined) joined.add(to);
+      else neighbors.set(from, new Set([to]));
+    }
+  }
+  neighborsCache.set(net, neighbors);
+  return neighbors;
 }
 
 /**
@@ -180,7 +211,7 @@ export class PedestrianWalkAndCarTheft {
    */
   private buildRandomGraphRouteFrom(startX: number, startY: number): Array<{ x: number; y: number }> | undefined {
     const net = this.world.laneNetwork;
-    if (!net || net.nodes.size < 2) return undefined;
+    if (!net) return undefined;
     let startId: string | null = null;
     let bestDist = Infinity;
     for (const [id, node] of net.nodes) {
@@ -191,54 +222,33 @@ export class PedestrianWalkAndCarTheft {
       }
     }
     if (!startId) return undefined;
-    const adj = this.buildLaneNodeAdjacency();
-    return this.bfsRandomGoalRoute(startId, adj);
-  }
-
-  /**
-   * LaneNetwork の経路からノード間の無向隣接リストを構築する
-   * @returns ノードIDから隣接ノードID配列へのマップ
-   */
-  private buildLaneNodeAdjacency(): Map<string, string[]> {
-    const adj = new Map<string, string[]>();
-    const net = this.world.laneNetwork;
-    if (!net) return adj;
-    for (const p of net.paths.values()) {
-      if (!p.fromNodeId || !p.toNodeId || p.fromNodeId === p.toNodeId) continue;
-      const listA = adj.get(p.fromNodeId) ?? [];
-      if (!listA.includes(p.toNodeId)) listA.push(p.toNodeId);
-      adj.set(p.fromNodeId, listA);
-      const listB = adj.get(p.toNodeId) ?? [];
-      if (!listB.includes(p.fromNodeId)) listB.push(p.fromNodeId);
-      adj.set(p.toNodeId, listB);
-    }
-    return adj;
+    return this.bfsRandomGoalRoute(startId, laneNodeNeighborsOf(net));
   }
 
   /**
    * BFS で起点ノードから到達可能なランダムゴールまでの座標列を返す
    * @param startId 起点ノードID
-   * @param adj 隣接リスト
+   * @param neighbors ノードのつながり
    * @returns 座標列
    */
-  private bfsRandomGoalRoute(startId: string, adj: Map<string, string[]>): Array<{ x: number; y: number }> | undefined {
+  private bfsRandomGoalRoute(startId: string, neighbors: NodeNeighbors): Array<{ x: number; y: number }> | undefined {
     const net = this.world.laneNetwork;
     if (!net) return undefined;
     const parent = new Map<string, string | null>([[startId, null]]);
     const queue = [startId];
-    // 到達可能なノード数は隣接リストのノード数を超えないため、取り出し回数をその数で打ち切る（巡回の暴走防止）
-    for (let qi = 0; qi < queue.length && qi < adj.size; qi++) {
-      const cur = queue[qi];
-      for (const nxt of adj.get(cur) ?? []) {
+    // 1 度入れたノードは入れ直さないので、広げながら最後まで回せば到達できるノードがすべて並ぶ
+    for (const cur of queue) {
+      for (const nxt of neighbors.get(cur) ?? []) {
         if (!parent.has(nxt)) {
           parent.set(nxt, cur);
           queue.push(nxt);
         }
       }
     }
-    const candidates = queue.filter((id) => id !== startId);
-    if (candidates.length === 0) return undefined;
-    const goalId = candidates[Math.floor(this.world.random.next() * candidates.length)];
+    // 先頭は起点なので、その後ろから選ぶ
+    const goalCount = queue.length - 1;
+    if (goalCount === 0) return undefined;
+    const goalId = queue[1 + Math.floor(this.world.random.next() * goalCount)];
     return this.reconstructNodeRoute(net.nodes, parent, goalId);
   }
 

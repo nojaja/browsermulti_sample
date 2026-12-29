@@ -227,6 +227,18 @@ export function computeSlipIntensity(
   return Math.max(iDrift, iBrake, iSpin, iCoat);
 }
 
+/** タイヤの半幅 [m] とアトラスの横の範囲（毎フレーム全車両で引くため、作り直さない） */
+interface TireAtlas {
+  readonly halfWidth: number;
+  readonly uStart: number;
+  readonly uEnd: number;
+}
+
+const TIRE_HEAVY: TireAtlas = { halfWidth: 0.24, uStart: 0.25, uEnd: 0.5 };
+const TIRE_TRAIN: TireAtlas = { halfWidth: 0.28, uStart: 0.5, uEnd: 0.75 };
+const TIRE_COMPACT: TireAtlas = { halfWidth: 0.13, uStart: 0.0, uEnd: 0.25 };
+const TIRE_STANDARD: TireAtlas = { halfWidth: 0.17, uStart: 0.0, uEnd: 0.25 };
+
 /**
  * タイヤ幅・アトラス UV 取得
  *
@@ -235,17 +247,10 @@ export function computeSlipIntensity(
  * @param category 車両カテゴリ
  * @returns タイヤ半幅（メートル）とアトラス UV 範囲
  */
-function getTireWidthAndAtlas(category: VehicleCategory): { halfWidth: number; uStart: number; uEnd: number } {
-  if (category === 'truck' || category === 'firetruck' || category === 'swat') {
-    return { halfWidth: 0.24, uStart: 0.25, uEnd: 0.5 };
-  }
-  if (category === 'train') {
-    return { halfWidth: 0.28, uStart: 0.5, uEnd: 0.75 };
-  }
-  if (category === 'compact') {
-    return { halfWidth: 0.13, uStart: 0.0, uEnd: 0.25 };
-  }
-  return { halfWidth: 0.17, uStart: 0.0, uEnd: 0.25 };
+function getTireWidthAndAtlas(category: VehicleCategory): TireAtlas {
+  if (category === 'truck' || category === 'firetruck' || category === 'swat') return TIRE_HEAVY;
+  if (category === 'train') return TIRE_TRAIN;
+  return category === 'compact' ? TIRE_COMPACT : TIRE_STANDARD;
 }
 
 /**

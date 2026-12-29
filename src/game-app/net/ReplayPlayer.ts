@@ -106,12 +106,30 @@ function patchSeekPlayers(players: MatchPlayerInfo[], msg: Record<string, unknow
   }
 }
 
+/** 参加者一覧を変えるイベントの種類 */
+const PLAYER_EVENT_TYPES: ReadonlySet<unknown> = new Set(['match_start', 'player_joined', 'PLAYER_LEFT']);
+
+/**
+ * シークで使う項目だけをイベントから取り出す（world_sync などの大きな中身はメモリに残さない）
+ * @param data JSON 文字列
+ * @returns 参加者を変えるイベントは全項目、それ以外は種類だけ
+ */
+function parseSeekEvent(data: string): Record<string, unknown> {
+  const msg = parseEventObject(data);
+  return PLAYER_EVENT_TYPES.has(msg.type) ? msg : { type: msg.type };
+}
+
 /**
  * 1 フレームをシーク復元状態へ反映する
  * @param state 更新対象のシーク復元状態
  * @param frame 反映するリプレイフレーム
+ * @param events 読み解いたイベントの控え（足りなければ足す）
  */
-function applySeekFrame(state: ReplaySeekState, frame: ReplayFrame): void {
+function applySeekFrame(
+  state: ReplaySeekState,
+  frame: ReplayFrame,
+  events: Map<ReplayFrame, Record<string, unknown>>,
+): void {
   if (frame.kind === 's') {
     if (frame.data.byteLength % 12 === 6) {
       state.snapshotData = frame.data;
@@ -120,7 +138,11 @@ function applySeekFrame(state: ReplaySeekState, frame: ReplayFrame): void {
     }
     return;
   }
-  const msg = parseEventObject(frame.data);
+  let msg = events.get(frame);
+  if (!msg) {
+    msg = parseSeekEvent(frame.data);
+    events.set(frame, msg);
+  }
   patchSeekPlayers(state.players, msg);
   if (msg.type === 'world_sync') state.worldSyncJson = frame.data;
   if (msg.type === 'match_end') state.matchEndJson = frame.data;
@@ -139,6 +161,8 @@ export class ReplayPlayer {
   private cursor = 0;
   private clockMs = 0;
   private headerEndIndex = 0;
+  /** シークで読み解いたイベント（シークのたびに先頭から JSON を読み直さないための控え） */
+  private readonly seekEvents = new Map<ReplayFrame, Record<string, unknown>>();
 
   /**
    * @param data 再生するリプレイ
@@ -230,7 +254,7 @@ export class ReplayPlayer {
       const frame = frames[index];
       if (frame.t > clampedMs) break;
       if (index >= this.headerEndIndex) nextCursor = index + 1;
-      applySeekFrame(state, frame);
+      applySeekFrame(state, frame, this.seekEvents);
     }
 
     this.cursor = nextCursor;

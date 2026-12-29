@@ -39,6 +39,7 @@ export {
   loadV3MapProject,
   loadV4MapProject,
   registerV3MapProject,
+  releaseOtherLoadedMaps,
 } from './runtime/MapProjectLoader';
 export { buildElevatedNetworks, buildRailEdgePaths, buildRailEdgeTracks } from './runtime/RailNetworkRestore';
 export {

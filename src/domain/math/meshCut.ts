@@ -8,38 +8,37 @@ export type MeshVertex = [number, number, number];
 /** 線上とみなす距離 [m] */
 const ON_LINE = 1e-6;
 
+/** 頂点ごとの、直線からの符号付き距離（分けるたびに作らず使い回す） */
+const sides: number[] = [];
+
 /**
- * 多角形を直線で 2 つに分ける
+ * 辺をまたぐ多角形を、`sides` の符号で 2 つに分ける
  * @param polygon 多角形
- * @param sideOf 直線からの符号付き距離
- * @returns 負の側と正の側（無ければ空）
+ * @param negative 負の側の出力先
+ * @param positive 正の側の出力先
  */
-function splitPolygon(polygon: readonly MeshVertex[], sideOf: (v: MeshVertex) => number): [MeshVertex[], MeshVertex[]] {
-  const sides = polygon.map(sideOf);
-  if (sides.every((s) => s <= ON_LINE)) return [[...polygon], []];
-  if (sides.every((s) => s >= -ON_LINE)) return [[], [...polygon]];
-  const negative: MeshVertex[] = [];
-  const positive: MeshVertex[] = [];
-  polygon.forEach((v, i) => {
-    const k = (i + 1) % polygon.length;
+function splitPolygon(polygon: readonly MeshVertex[], negative: MeshVertex[], positive: MeshVertex[]): void {
+  const n = polygon.length;
+  for (let i = 0; i < n; i++) {
+    const v = polygon[i];
+    const k = (i + 1) % n;
     if (sides[i] <= 0) negative.push(v);
     if (sides[i] >= 0) positive.push(v);
-    if (sides[i] * sides[k] >= 0) return;
+    if (sides[i] * sides[k] >= 0) continue;
     const t = sides[i] / (sides[i] - sides[k]);
     const next = polygon[k];
     const cut: MeshVertex = [v[0] + (next[0] - v[0]) * t, v[1] + (next[1] - v[1]) * t, v[2] + (next[2] - v[2]) * t];
     negative.push(cut);
     positive.push(cut);
-  });
-  return [negative, positive];
+  }
 }
 
 /** 凸多角形で切り分けた結果 */
 export interface ConvexCut {
   /** 凸多角形の外に残った部分 */
-  outside: MeshVertex[][];
-  /** 凸多角形の中の部分（重ならなければ空） */
-  inside: MeshVertex[];
+  outside: Array<readonly MeshVertex[]>;
+  /** 凸多角形の中の部分（重ならなければ空。切られなければ元の多角形そのもの） */
+  inside: readonly MeshVertex[];
 }
 
 /**
@@ -49,18 +48,35 @@ export interface ConvexCut {
  * @returns 切り分けた結果
  */
 export function cutByConvex(polygon: readonly MeshVertex[], clip: ReadonlyArray<readonly [number, number]>): ConvexCut {
-  const outside: MeshVertex[][] = [];
-  let inside = [...polygon];
+  const outside: Array<readonly MeshVertex[]> = [];
+  let inside = polygon;
   const turn =
     (clip[1][0] - clip[0][0]) * (clip[2][1] - clip[0][1]) - (clip[1][1] - clip[0][1]) * (clip[2][0] - clip[0][0]);
   for (let i = 0; i < clip.length && inside.length > 0; i++) {
-    const [a, b] = [clip[i], clip[(i + 1) % clip.length]];
-    const scale = -Math.sign(turn) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1);
-    const [within, beyond] = splitPolygon(
-      inside,
-      (v) => ((b[0] - a[0]) * (v[2] - a[1]) - (b[1] - a[1]) * (v[0] - a[0])) * scale,
-    );
-    if (beyond.length > 0) outside.push(beyond);
+    const a = clip[i];
+    const b = clip[(i + 1) % clip.length];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const scale = -Math.sign(turn) / (Math.hypot(dx, dy) || 1);
+    let min = Infinity;
+    let max = -Infinity;
+    for (let j = 0; j < inside.length; j++) {
+      const v = inside[j];
+      const side = (dx * (v[2] - a[1]) - dy * (v[0] - a[0])) * scale;
+      sides[j] = side;
+      min = Math.min(min, side);
+      max = Math.max(max, side);
+    }
+    if (max <= ON_LINE) continue;
+    if (min >= -ON_LINE) {
+      outside.push(inside);
+      inside = [];
+      continue;
+    }
+    const within: MeshVertex[] = [];
+    const beyond: MeshVertex[] = [];
+    splitPolygon(inside, within, beyond);
+    outside.push(beyond);
     inside = within;
   }
   return { outside, inside };
@@ -72,5 +88,10 @@ export function cutByConvex(polygon: readonly MeshVertex[], clip: ReadonlyArray<
  * @param out 出力先（x, 高さ, y を 3 頂点ずつ）
  */
 export function pushFan(piece: readonly MeshVertex[], out: number[]): void {
-  for (let k = 1; k < piece.length - 1; k++) out.push(...piece[0], ...piece[k], ...piece[k + 1]);
+  const a = piece[0];
+  for (let k = 1; k < piece.length - 1; k++) {
+    const b = piece[k];
+    const c = piece[k + 1];
+    out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+  }
 }

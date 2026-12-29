@@ -61,10 +61,8 @@ export const ENGINE_SOUND_PROFILES: Readonly<Record<VehicleEngineSound, EngineSo
 
 /** AT シフトアップ判定の回転比しきい値（drift-33.html 準拠） */
 export const AT_SHIFT_UP_RATIO = 0.91;
-/** AT シフトダウン判定の回転比しきい値（drift-33.html 準拠） */
+/** AT シフトダウン判定の回転比しきい値（drift-33.html 準拠。オーバーレブ防止の上限 0.99 より低いので、別に上限は調べない） */
 export const AT_SHIFT_DOWN_RATIO = 0.76;
-/** シフトダウン時のオーバーレブ防止上限（drift-33.html 準拠） */
-const AT_DOWNSHIFT_MAX_RATIO = 0.99;
 /** AT シフトアップ直後にトルク抜けを適用する最大窓時間 [s]（現行の加速時間バランス維持用） */
 const AT_TORQUE_DIP_WINDOW_SEC = 0.11;
 /** AT シフトアップ直後のトルク抜け倍率 */
@@ -174,7 +172,7 @@ function resolveAtGearTransition(
   }
   if (gear > 1) {
     const lowerRatio = normSpeed * profile.ratios[gear - 1];
-    if (lowerRatio < AT_SHIFT_DOWN_RATIO && lowerRatio <= AT_DOWNSHIFT_MAX_RATIO) {
+    if (lowerRatio < AT_SHIFT_DOWN_RATIO) {
       return { gear: (gear - 1) as EngineGear, shiftTimer: profile.shiftSec * 0.6, shiftDown: true };
     }
   }

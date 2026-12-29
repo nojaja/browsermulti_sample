@@ -1,0 +1,96 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`高速道路の標識の表示面 > entrance の面の大きさ・画素数・絵 1`] = `
+[
+  "fillStyle = #0b7a43",
+  "fillRect(0, 0, 211, 125)",
+  "strokeStyle = #ffffff",
+  "lineWidth = 3.75",
+  "strokeRect(6.25, 6.25, 198.5, 112.5)",
+  "fillStyle = #ffffff",
+  "font = bold 45px sans-serif",
+  "textAlign = center",
+  "textBaseline = middle",
+  "fillText(絵の確認, 105.5, 42.5, 179.35)",
+  "font = bold 27.5px sans-serif",
+  "textAlign = center",
+  "textBaseline = middle",
+  "fillText(入口 ENTRANCE, 105.5, 92.5, 179.35)",
+]
+`;
+
+exports[`高速道路の標識の表示面 > exit の面の大きさ・画素数・絵 1`] = `
+[
+  "fillStyle = #0b7a43",
+  "fillRect(0, 0, 326, 163)",
+  "strokeStyle = #ffffff",
+  "lineWidth = 4.89",
+  "strokeRect(8.15, 8.15, 309.7, 146.7)",
+  "fillStyle = #ffffff",
+  "font = bold 58.68px sans-serif",
+  "textAlign = center",
+  "textBaseline = middle",
+  "fillText(絵の確認, 163, 55.42, 277.1)",
+  "font = bold 35.86px sans-serif",
+  "textAlign = center",
+  "textBaseline = middle",
+  "fillText(出口 EXIT, 163, 120.62, 277.1)",
+]
+`;
+
+exports[`高速道路の標識の表示面 > exit の面の大きさ・画素数・絵 2`] = `
+[
+  "fillStyle = #0b7a43",
+  "fillRect(0, 0, 326, 163)",
+  "strokeStyle = #ffffff",
+  "lineWidth = 4.89",
+  "strokeRect(8.15, 8.15, 309.7, 146.7)",
+  "fillStyle = #ffffff",
+  "font = bold 68.46px sans-serif",
+  "textAlign = center",
+  "textBaseline = middle",
+  "fillText(出口, 163, 68.46, 277.1)",
+  "font = bold 29.34px sans-serif",
+  "textAlign = center",
+  "textBaseline = middle",
+  "fillText(EXIT, 163, 127.14, 277.1)",
+]
+`;
+
+exports[`高速道路の標識の表示面 > motor_only の面の大きさ・画素数・絵 1`] = `
+[
+  "beginPath()",
+  "arc(48, 48, 41.28, 0, 6.28)",
+  "fillStyle = #1553a6",
+  "fill()",
+  "lineWidth = 11.52",
+  "strokeStyle = #1553a6",
+  "stroke()",
+  "fillStyle = #ffffff",
+  "fillRect(31.68, 28.8, 32.64, 19.2)",
+  "fillRect(23.04, 46.08, 49.92, 16.32)",
+  "fillRect(25.92, 62.4, 9.6, 8.64)",
+  "fillRect(60.48, 62.4, 9.6, 8.64)",
+  "fillStyle = #1553a6",
+  "fillRect(35.52, 32.64, 24.96, 12.48)",
+  "fillRect(27.84, 50.88, 8.64, 5.76)",
+  "fillRect(59.52, 50.88, 8.64, 5.76)",
+]
+`;
+
+exports[`高速道路の標識の表示面 > speed_limit の面の大きさ・画素数・絵 1`] = `
+[
+  "beginPath()",
+  "arc(48, 48, 41.28, 0, 6.28)",
+  "fillStyle = #ffffff",
+  "fill()",
+  "lineWidth = 11.52",
+  "strokeStyle = #c8161d",
+  "stroke()",
+  "fillStyle = #1553a6",
+  "font = bold 48px sans-serif",
+  "textAlign = center",
+  "textBaseline = middle",
+  "fillText(60, 48, 49.92, 67.2)",
+]
+`;

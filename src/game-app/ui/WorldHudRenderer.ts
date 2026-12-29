@@ -165,6 +165,9 @@ function createScoreSpriteTexture(amount: number, topColor: string, bottomColor:
   return tex;
 }
 
+/** 控えておく得点のテクスチャの数（1 枚約 98KB。同時に出る数の 2 倍） */
+const MAX_SCORE_TEXTURES = FLOATING_SCORE_POOL_SIZE * 2;
+
 /** 自機の周りの方向矢印を描く高さ（Three.js Y）[m] */
 export const ORBIT_ARROW_HEIGHT = 0.45;
 
@@ -360,6 +363,33 @@ export class WorldHudRenderer {
   }
 
   /**
+   * 得点のテクスチャ（同じ得点と色なら使い回す）
+   * @param amount 得点
+   * @param topColor 上端の色
+   * @param bottomColor 下端の色
+   * @returns テクスチャ
+   */
+  private scoreTexture(amount: number, topColor: string, bottomColor: string): THREE.CanvasTexture {
+    const cacheKey = `${amount}_${topColor}_${bottomColor}`;
+    const cached = this.scoreTexCache.get(cacheKey);
+    if (cached) return cached;
+    if (this.scoreTexCache.size >= MAX_SCORE_TEXTURES) this.releaseOldestScoreTexture();
+    const tex = createScoreSpriteTexture(amount, topColor, bottomColor);
+    this.scoreTexCache.set(cacheKey, tex);
+    return tex;
+  }
+
+  /** 表示していない得点のテクスチャのうち、最も古い 1 枚を GPU から解放する（得点の種類だけ増え続けるのを防ぐ） */
+  private releaseOldestScoreTexture(): void {
+    for (const [key, tex] of this.scoreTexCache) {
+      if (this.scoreSprites.some((sp) => sp.visible && sp.material.map === tex)) continue;
+      tex.dispose();
+      this.scoreTexCache.delete(key);
+      return;
+    }
+  }
+
+  /**
    * 浮遊スコアポップアップ用スプライトの同期
    * アクティブなスコアスロットの位置・スケール・テクスチャをスプライトプールへ反映する。
    * syncメソッドの認知的複雑度を下げ、種別ごとの描画更新を独立させるために実装。
@@ -373,17 +403,10 @@ export class WorldHudRenderer {
         sp.visible = false;
         continue;
       }
-      const cacheKey = `${slot.amount}_${slot.style.topColor}_${slot.style.bottomColor}`;
-      let tex = this.scoreTexCache.get(cacheKey);
-      if (!tex) {
-        tex = createScoreSpriteTexture(slot.amount, slot.style.topColor, slot.style.bottomColor);
-        this.scoreTexCache.set(cacheKey, tex);
-      }
       const mat = sp.material as THREE.SpriteMaterial;
-      if (mat.map !== tex) {
-        mat.map = tex;
-        mat.needsUpdate = true;
-      }
+      // シェーダの作り直しが要るのは、テクスチャが無い状態から付けるときだけ
+      if (!mat.map) mat.needsUpdate = true;
+      mat.map = this.scoreTexture(slot.amount, slot.style.topColor, slot.style.bottomColor);
       mat.opacity = slot.alpha;
 
       // カメラ手前 (+Z / Three.js Y方向) に向かって飛び出す

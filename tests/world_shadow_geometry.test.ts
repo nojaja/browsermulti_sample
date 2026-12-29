@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GrassClumpPlacement } from '../src/domain/index';
 import { GLARE_FAR_FADE, glassGlareCorners, planGlassGlare } from '../src/domain/placement/glassGlare';
 import { PARK_TREE_CANOPY_BASE, type ParkTreePlacement } from '../src/domain/placement/parkTrees';
@@ -123,7 +123,9 @@ describe('影のマテリアル', () => {
         stencilWrite: true,
       });
     }
-    expect(getVegetationShadowMaterial().customProgramCacheKey()).toContain('|sunShadowSlope');
+    const vegetation = getVegetationShadowMaterial();
+    expect(vegetation.customProgramCacheKey()).toContain('|flatShadowAlpha|sunShadowSlope');
+    expect(vegetation.userData.flatShadowAlphaAttached).toBe(true);
   });
 
   it('植物の影の円は、中心で不透明・半径上で半分・外側で透明になる', () => {
@@ -189,6 +191,15 @@ describe('柱の影', () => {
     expect(actual).toHaveLength(expected.length);
     for (let i = 0; i < expected.length; i++) expect(actual[i]).toBeCloseTo(expected[i], 4);
     expect(mesh.geometry.boundingSphere?.radius).toBeCloseTo(tightRadius(mesh) + 8 * MAX_SHIFT, 4);
+  });
+
+  it('地面の高さは、足元と上端の角ごとに 1 度だけ調べる', () => {
+    const groundAt = vi.fn((x: number, y: number) => x * 0.1 + y * 0.2);
+    const square: Array<[number, number]> = [...TRIANGLE.slice(0, 2), [10, 10], [0, 10]];
+    const casters = [square, TRIANGLE].map((polygon) => ({ polygon, height: 6 }));
+    const mesh = must(buildShadowCastersMesh(casters, groundAt));
+    expect(groundAt).toHaveBeenCalledTimes((4 + 3) * 2);
+    expect(attr(mesh, 'shadowH')).toHaveLength(36 + 24);
   });
 
   it('頂点が 3 つ未満の足元は飛ばし、負の高さは 0 とみなす', () => {
@@ -268,6 +279,22 @@ describe('足元の AO 帯', () => {
     }
     expect(mesh.geometry.boundingSphere?.radius).toBeGreaterThan(5);
   });
+
+  it('同じ平面形は 1 度だけ描き、数字の並びが似ただけの別の平面形は両方描く', () => {
+    const casters = [
+      [0, 1, 10, 1, 5, 9],
+      [0, 11, 0, 1, 5, 9],
+      [0, 1, 10, 1, 5, 9],
+    ].map(([ax, ay, bx, by, cx, cy]) => ({
+      polygon: [
+        [ax, ay],
+        [bx, by],
+        [cx, cy],
+      ] as Array<[number, number]>,
+      height: 5,
+    }));
+    expect(attr(must(buildFootprintAoMesh(casters, () => 0)), 'position')).toHaveLength(2 * 3 * 21 * 3);
+  });
 });
 
 describe('植物の円い影', () => {
@@ -328,6 +355,35 @@ describe('植物の円い影', () => {
       expect(Math.min(...clearances(mesh, ground))).toBeCloseTo(SHADOW_GROUND_OFFSET, 3);
     },
   );
+
+  it('海面より低い斜面でも、2 つ目以降の影まで傾きと高さを合わせる', () => {
+    /**
+     * 低い所の斜面
+     * @param x X
+     * @param y Y
+     * @returns 高さ
+     */
+    const low: GroundHeightFn = (x, y) => -50 + x * 0.3 - y * 0.2;
+    const mesh = must(buildGrassShadowMesh([clump(), clump({ x: 60 }), clump({ y: 90 })], 2, 0.5, undefined, low));
+    const slopes = attr(mesh, 'shadowSlope');
+    for (const [i, v] of slopes.entries()) expect(v).toBeCloseTo(i % 2 === 0 ? 0.3 : -0.2, 4);
+    for (const c of clearances(mesh, low)) expect(Math.abs(c - SHADOW_GROUND_OFFSET)).toBeLessThan(0.05);
+  });
+
+  it.each([-0.5, 0.5])('円の中ほど (%f) にだけある出っ張りの上へも持ち上げる', (at) => {
+    const flat = must(buildGrassShadowMesh([clump()], 2, 0.5, undefined, () => 0));
+    const { position, scale } = instance(flat);
+    const [x, y] = [position.x + (at * scale.x) / 2, position.z + (at * scale.z) / 2];
+    /**
+     * 1 か所だけ出っ張った平地
+     * @param px X
+     * @param py Y
+     * @returns 高さ
+     */
+    const bump: GroundHeightFn = (px, py) => (Math.hypot(px - x, py - y) < 0.05 ? 0.7 : 0);
+    const mesh = must(buildGrassShadowMesh([clump()], 2, 0.5, undefined, bump));
+    expect(instance(mesh).position.y).toBeCloseTo(0.7 + SHADOW_GROUND_OFFSET, 5);
+  });
 
   it('公園の木は樹冠の中ほどの高さで影をずらし、樹冠よりわずかに小さい円にする', () => {
     const tree = { x: 5, y: 6, z: 1, height: 10, canopyRadius: 4 } as ParkTreePlacement;

@@ -19,10 +19,7 @@ const LEAN_ZERO_EPSILON = 1e-4;
  * @returns 正規化後の角度差 [rad]
  */
 function normalizeAngleDelta(delta: number): number {
-  let d = delta;
-  while (d > Math.PI) d -= Math.PI * 2;
-  while (d < -Math.PI) d += Math.PI * 2;
-  return d;
+  return delta - Math.PI * 2 * Math.round(delta / (Math.PI * 2));
 }
 
 /**
