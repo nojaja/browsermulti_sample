@@ -2,11 +2,17 @@
 
 ## ミューテーションの結果
 
-- 2026-12-29 17:47 から、グループごとに順に実行中（`shared` → `editor` → `domain` → `map:*` → `game:root` → `game:systems:root` → 全体）。
+- 2026-12-29 23:19 に中断（実行中の処理はすべて停止済み。判定済みの分は `.mutator/scopes/` に残る）。
 - `shared`: 完了。全ファイル 90% 超。`ControllerGlyphs.ts` 13.3 → 91.5%、`BaseCameraController.ts` 97.4 → 99.5%（`--focus-file` で再測定）。
-- `editor`: 完了。90% 以下だったファイルにテストを追加し、`--focus-file` で再測定した（下の 12 本。`main.ts` だけ再測定中）。
-  `TutorialDetailPanel` 9.2 → 94.5、`ZoneRenderer` 16.3 → 100、`objectKindMeta` 25.0 → 100、`TutorialEditing` 32.0 → 96.0、`ZoneDetailPanel` 49.3 → 98.7、`EditorOpfsController` 81.8 → 100、`GraphPicking` 84.4 → 100、`ZoneEditing` 85.7 → 94.2、`LinterPanel` 86.2 → 100、`Editor2DRenderer` 86.7 → 98.9、`EditorPreviewCamera` 88.0 → 94.0、`main` 89.1 → 測定中。
-- `domain`（レポート名は `domain-basics`）: 実行中。途中の判定で 90% 以下は `tutorialSchema.ts` と `largestRectangle.ts` だけで、テストは追加済み（再測定はまだ）。
+- `editor`: 完了。90% 以下だったファイルにテストを追加し、`--focus-file` で再測定した（下の 12 本。すべて 90% 超）。
+  `TutorialDetailPanel` 9.2 → 94.5、`ZoneRenderer` 16.3 → 100、`objectKindMeta` 25.0 → 100、`TutorialEditing` 32.0 → 96.0、`ZoneDetailPanel` 49.3 → 98.7、`EditorOpfsController` 81.8 → 100、`GraphPicking` 84.4 → 100、`ZoneEditing` 85.7 → 94.2、`LinterPanel` 86.2 → 100、`Editor2DRenderer` 86.7 → 98.9、`EditorPreviewCamera` 88.0 → 94.0、`main` 89.1 → 91.2。
+- `domain` は小グループの集まり（`basics` → `rail` → `road` → `road-network` → `placement` → `structures` → `vfx`）。
+  - `domain-basics`: 完了。90% 以下は `tutorialSchema.ts`（62.5%）と `largestRectangle.ts`（83.9%）だけ。テストは追加済みで、**再測定はまだ**。
+  - `domain-rail` 以降: 未測定（`rail` は開始直後に停止）。
+- `map:scene-parts`: 完了、全体 95.9%。全ファイル 90% 超（最低は `ChunkEnvironment.ts` 90.4%。森の木の振り分けのテストをその後に追加）。
+- `map:storage-and-geometry`: 完了、全体 93.4%。90% 以下は `v4ChunkStreamer.ts`（89.6%）だけで、**未着手**。
+- `map:runtime`: 719 件中 7 件ほどで停止。生き残りが多くのテストを流すため、低速（見積もり約 12 時間。開始直後の値なので目安）。
+- `map:buildings`・`map:roadside`・`game:root`・`game:systems:root`・全体: 未測定。
 - `terrainSurface.ts` のように多くのテストが通るファイルは、生き残り 1 件ごとに関連テストを全部流すので数分かかる。生き残りを減らすと全体の時間も縮む。
 - 高負荷（load 15 前後）のときの Timeout は、色の文字列を空にするだけの変異でも出る。偽陽性が多いので、負荷の低いときに `--focus-file` と `--only` で確かめ直してから判断する。
 - 実行中の判定は `.mutator/report/<name>/shard-*.log` に 1 件ずつ出るため、完了を待たずに弱い箇所を拾える。
@@ -26,8 +32,12 @@
 
 ## 次にやること
 
-1. `test50-work` を `test50` に合わせ（`git merge --ff-only test50`）、mutation を再開して、完了したグループの弱いファイルから直す。
-2. 分割・集約が不要なソースの性能改善（未着手）。
+1. `test50-work`（`test50` = `1eb8b45` より先のコミットは未取り込み・未 push）を `test50` へ取り込み、`npm run qa` を全通過させる。全単体テストは `ac45da0` の時点で通過済み。qa は未実行。
+2. mutation を再開し、`domain-rail` 以降と未測定のグループを測る。済んだグループも含めて順に流してよい（キャッシュを再利用する）。
+3. `v4ChunkStreamer.ts` のテストを追加し、`tutorialSchema.ts`・`largestRectangle.ts`・`terrainSurface.ts`・`ChunkEnvironment.ts` を `--focus-file` で再測定する。
+4. 分割したファイル（`CarRadio`・`AudioEngine`・`Mission*`・`ActorCollisionResolver` など）の測定。
+
+集計は、リポジトリの直下で `python3 -I .claude/skills/mutation-campaign/scripts/report.py <レポート名> [ファイル名の一部]`（完了分）、`live.py`（実行中の分）。
 
 ## 性能改善（`test50-work` のみ、未取り込み）
 
