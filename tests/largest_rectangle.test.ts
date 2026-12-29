@@ -68,6 +68,7 @@ describe('格子の中の最大の長方形', () => {
 
   it('空きが無ければ何も返さない', () => {
     expect(findLargestRectangle(gridOf('...', '...'), 1)).toBeUndefined();
+    expect(findLargestRectangle(gridOf('...', '...'), 0)).toBeUndefined();
   });
 
   it('ばらばらに埋まった格子でも、総当たりと同じ面積になり、中はすべて空いている', () => {

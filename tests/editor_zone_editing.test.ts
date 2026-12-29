@@ -377,6 +377,38 @@ describe('区画の詳細パネル', () => {
     expect((panel.querySelector('#detail-zone-streetscape option[selected]') as HTMLOptionElement).value).toBe('');
   });
 
+  it('街並みと建物の型は、使える値をすべて名前付きで選べ、欄の名前を順に出す', () => {
+    ctrl.zones.update({ mergeDensity: 1 });
+    ctrl.beginSelectDrag(85, 75);
+    show();
+    ctrl.commitDrag();
+    /**
+     * 選択肢の値と文字
+     * @param id 要素 ID
+     * @returns 値と文字
+     */
+    const options = (id: string): string[] =>
+      Array.from(panel.querySelectorAll<HTMLOptionElement>(`#${id} option`), (o) => `${o.value}:${o.textContent}`);
+    expect(options('detail-zone-streetscape')).toEqual([
+      ':標準',
+      'electric_town:電気街 (electric_town)',
+      'hillside:坂の街 (hillside)',
+      'nightlife:繁華街 (nightlife)',
+      'business_tower:オフィス街 (business_tower)',
+    ]);
+    expect(options('detail-zone-design')).toEqual([
+      ':用途から決める',
+      'mega_tower:超高層ビル (mega_tower)',
+      'slab_tower:板状の高層 (slab_tower)',
+      'lattice_tower:鉄塔 (lattice_tower)',
+    ]);
+    for (const select of panel.querySelectorAll('select')) select.remove();
+    expect(panel.textContent).toBe(
+      '種別: 目印の建物の敷地ID: zone_1広さ: 63タイル (6300m²)用途:街並み:優先度（大きいほうを使う）:高さ倍率:' +
+        '密度（結合） 0〜1。1 で全体を 1 棟にする:建物の型:向き (度):高さ (m)。650 まで:建ぺい率（記録）: 0.4削除 (Delete)',
+    );
+  });
+
   it('目印の建物の敷地は、種別と建物の欄を続けて出し、動かしている間は広さを出さない', () => {
     ctrl.zones.update({ mergeDensity: 1 });
     show();

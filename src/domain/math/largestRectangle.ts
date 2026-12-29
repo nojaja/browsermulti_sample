@@ -63,7 +63,7 @@ export function findLargestRectangle(grid: FreeGrid, minSide: number): GridRecta
   let heights = new Uint16Array(cols);
   let best: GridRectangle | undefined;
   for (let row = 0; row < rows; row++) {
-    heights = heights.map((h, col) => (h + 1) * free[row * cols + col]);
+    heights = heights.map((h, col) => (free[row * cols + col] ? h + 1 : 0));
     const large = rectanglesEndingAt(heights, row).filter((r) => Math.min(r.w, r.h) >= minSide);
     best = [...(best ? [best] : []), ...large].reduce<GridRectangle | undefined>(widerOf, undefined);
   }

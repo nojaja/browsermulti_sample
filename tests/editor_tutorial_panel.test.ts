@@ -117,7 +117,26 @@ describe('左パネル', () => {
     expect(panel.textContent).toContain('このマップにはチュートリアル設定がありません。');
     expect(panel.querySelectorAll('button,input')).toHaveLength(1);
     click('#tut-init-btn');
-    expect(config()).toMatchObject({ enabled: true, startX: 80, startY: 200, nextMapId: 'shibuya' });
+    expect(config()).toEqual({
+      enabled: true,
+      startX: 80,
+      startY: 200,
+      startAngleRad: 0,
+      nextMapId: 'shibuya',
+      steps: [
+        {
+          id: 'step_1',
+          title: 'ステップ 1',
+          description: '{glyph:move} で目標地点へ移動しよう。',
+          glyphActions: ['move'],
+          objective: 'reach_zone',
+          targetZone: { x: 120, y: 200, radius: 6 },
+          showDestinationMarker: true,
+          successEffect: 'ring',
+          successMessage: 'CLEAR!',
+        },
+      ],
+    });
     expect(tutorial.getDetail()).toMatchObject({ kind: STEP, index: 0 });
     expect(onChanged).toHaveBeenCalledTimes(1);
     expect(panel.querySelector('#tut-init-btn')).toBeNull();
