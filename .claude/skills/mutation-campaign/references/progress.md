@@ -13,13 +13,14 @@
 |---|---|
 | `game/systems/VehicleMissionSystem.ts` | 済（2274 → 1427 行）。`MissionTypes` / `MissionRules` / `MissionDestinations` / `MissionBusStops` を分離 |
 | `game/WorldState.ts` | 済（2148 → 約 1740 行）。`ActorCollisionResolver` / `TutorialWorldPort` を分離 |
-| `engine/audio/AudioEngine.ts` | 未着手（2104 行）。候補: カーラジオ、BGM バッファの読み込みと解放 |
-| `editor/EditorLayerController.ts` | 未着手（2047 行）。候補: 標高ブラシ、グリッド塗り |
+| `engine/audio/AudioEngine.ts` | 済（2104 → 1758 行）。`CarRadio` / `LoopHandle` を分離（`test50-work` のみ、未取り込み） |
+| `editor/EditorLayerController.ts` | 済（2047 → 1890 行）。`layers/ElevationBrush` を分離し、塗りの走査をブラシ範囲に限定（160×160 セルで 1 回 約 3.4 → 0.17ms。`test50-work` のみ、未取り込み） |
 
-取り込み後に `npm run qa` を実行して確認した。**未実施: 分割したファイルのミューテーション再測定。**
+2000 行を超えるソースは無くなった。
+
+上 2 件は取り込み後に `npm run qa` を実行して確認した。下 2 件は静的検査と関連テストだけ確認済み。**未実施: 分割したファイルのミューテーション再測定。**
 
 ## 次にやること
 
 1. `test50-work` を `test50` に合わせ（`git merge --ff-only test50`）、mutation を再開して、完了したグループの弱いファイルから直す。
-2. 残り 2 ファイルを分割する。
-3. 分割・集約が不要なソースの性能改善（未着手）。
+2. 分割・集約が不要なソースの性能改善（未着手）。

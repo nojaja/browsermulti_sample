@@ -34,6 +34,14 @@ nohup setsid npm run test:mutation -- --max-workers 3 > .mutator/logs/test-mutat
 - `$!` は `setsid` の外側の PID で、本体のグループとは違う。止めるときは `ps -eo pid,pgid,args | grep mutation_group` でグループ ID と引数を確かめ、そのグループへ TERM を送る。その後、シャード（`mutator/dist/cli.js`）が残っていないかを必ず確かめる。残ったまま再起動すると二重実行になる。
 - 実行中は `package.json`・`package-lock.json`・`tsconfig.json`・Vitest と mutator の設定を変えない。環境ハッシュに含まれ、キャッシュがすべて無効になる。`--include` の追加もこれに当たるため、分割で作るファイルは既存の glob に入る場所（例: `systems/*.ts`）へ置く。
 
+### メインの作業ツリーに別作業の変更があるとき
+
+mutation 専用の固定 worktree（detached）で実行する。`.mutator` はメインへのシンボリックリンクでよい。
+
+- `node_modules` は**実体をコピーする**（`cp -a`、約 720MB）。リンクにすると `@mizchi/mutator-vitest/dist/setup.js` が見つからず、全テストが失敗して終了コード 4 になる。
+- `package.json`・`package-lock.json`・`tsconfig.json`・`vitest.config.ts` などの設定は、改行コードまでメインと同じバイト列にする（`cmp` で確かめる）。違うと環境ハッシュが変わり、キャッシュが使えない。
+- 起動後は、ドライランが終わって変異の処理に進むまで確認する。複数のグループを順に実行すると、失敗しても次へ進むため、`[campaign] failed` や終了コードも見る。
+
 ## 4. 修正は別の worktree で行う
 
 実行中の作業ツリーを書き換えると判定が狂うため、作業用ブランチの worktree で編集する。
