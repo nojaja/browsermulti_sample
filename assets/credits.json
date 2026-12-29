@@ -2160,6 +2160,16 @@
     "notes": "5 slices 16x16px"
   },
   {
+    "assetPath": "assets/sfx/engine_kei.wav",
+    "category": "se",
+    "sourceName": "Self-made (Procedural Engine Synth)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Kei 660cc 3-cyl seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
     "assetPath": "assets/sfx/engine_sedan.wav",
     "category": "se",
     "sourceName": "Self-made (Procedural Engine Synth)",
@@ -2167,7 +2177,7 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "Sedan/Compact seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
+    "notes": "Sedan/Compact 4-cyl seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
   },
   {
     "assetPath": "assets/sfx/engine_sports.wav",
@@ -2177,17 +2187,17 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "Sports car seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
+    "notes": "Sports 4-cyl seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
   },
   {
-    "assetPath": "assets/sfx/engine_truck.wav",
+    "assetPath": "assets/sfx/engine_supercar.wav",
     "category": "se",
     "sourceName": "Self-made (Procedural Engine Synth)",
     "sourceUrl": "-",
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "Truck/Heavy vehicle seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
+    "notes": "Supercar V8 seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
   },
   {
     "assetPath": "assets/sfx/engine_emergency.wav",
@@ -2197,7 +2207,37 @@
     "author": "Project Team",
     "licenseType": "Original",
     "attributionRequired": false,
-    "notes": "Emergency vehicle seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
+    "notes": "Emergency 6-cyl seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/engine_truck.wav",
+    "category": "se",
+    "sourceName": "Self-made (Procedural Engine Synth)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Heavy diesel 6-cyl seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/engine_bike.wav",
+    "category": "se",
+    "sourceName": "Self-made (Procedural Engine Synth)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "High-rev 4-cyl motorcycle seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
+  },
+  {
+    "assetPath": "assets/sfx/engine_ev.wav",
+    "category": "se",
+    "sourceName": "Self-made (Procedural Engine Synth)",
+    "sourceUrl": "-",
+    "author": "Project Team",
+    "licenseType": "Original",
+    "attributionRequired": false,
+    "notes": "Electric motor seamless whine loop (Normalized -12 LUFS, 22050Hz Mono WAV)"
   },
   {
     "assetPath": "assets/sfx/siren_police_jp.wav",
