@@ -3,12 +3,9 @@ import { planBusStops } from '../src/domain/road/busStops';
 import type { MapProject } from '../src/domain/schema/mapSchema';
 import { NpcPedestrianActor } from '../src/game-app/game/CharacterActor';
 import { GameRandom } from '../src/game-app/game/GameRandom';
-import {
-  BUS_BOARDING_MAX_COUNT,
-  type MissionWorldPort,
-  resolveMissionModeForVehicle,
-  VehicleMissionSystem,
-} from '../src/game-app/game/systems/VehicleMissionSystem';
+import { BUS_BOARDING_MAX_COUNT, VehicleMissionSystem } from '../src/game-app/game/systems/VehicleMissionSystem';
+import type { MissionWorldPort } from '../src/game-app/game/systems/MissionTypes';
+import { resolveMissionModeForVehicle } from '../src/game-app/game/systems/MissionRules';
 import { createVehicleActor } from '../src/game-app/game/VehicleActor';
 import type { NpcPedestrian, PlayerEntity } from '../src/game-app/game/WorldTypes';
 import type { CityMapData } from '../src/map/MapData';

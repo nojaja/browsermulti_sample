@@ -1,21 +1,8 @@
-import { parkingLocalToWorld } from '../../../domain/placement/parkingLots';
-import { getProjectParkingLots } from '../../../domain/placement/streetFront';
-import { type BusStopPlacement, planBusStops } from '../../../domain/road/busStops';
-import type { LaneNetwork } from '../../../domain/road/laneNetwork';
-import type { RoadSurfaceQuery } from '../../../domain/road/walkSurface';
-import {
-  CHUNK_METERS,
-  type MapProject,
-  type PlayableWorldBounds,
-  projectPlayableBounds,
-} from '../../../domain/schema/mapSchema';
+import type { BusStopPlacement } from '../../../domain/road/busStops';
+import { CHUNK_METERS } from '../../../domain/schema/mapSchema';
 import { boardingWorldToLocal } from '../../../domain/vfx/vehicleBoardingMotion';
 import { resolveVehicleDoors } from '../../../domain/vfx/vehicleDoors';
-import { type CityMapData, TileType } from '../../../map/MapData';
 import { NpcPedestrianActor } from '../CharacterActor';
-import { PED_SPAWN_MAX_DIST, SPAWN_MIN_DIST } from '../config/npcConfig';
-import { VEHICLES, type VehicleCategory, type VehicleSpec } from '../constants';
-import type { GameRandom } from '../GameRandom';
 import type { VehicleActor } from '../VehicleActor';
 import {
   passengerCapacityOf,
@@ -26,14 +13,33 @@ import {
   seatPassenger,
   takePassengers,
 } from '../VehicleOccupants';
-import type { HudNoticeEvent, NpcPedestrian, PlayerEntity, ScorePopupEvent } from '../WorldTypes';
+import type { HudNoticeEvent, NpcPedestrian, PlayerEntity } from '../WorldTypes';
+import { BUS_STOP_STOP_RADIUS_METERS, busStopDestination, MissionBusStops } from './MissionBusStops';
+import {
+  isInsidePlayableArea,
+  MISSION_MIN_DISTANCE_METERS,
+  pickForwardRoadDestination,
+  pickMissionDestination,
+  pickTaxiPickupPoint,
+  resolvePlayableBounds,
+  resolveSafeSidePosition,
+} from './MissionDestinations';
 import {
   isAtMissionDestination,
-  MISSION_MARKER_SIZE_METERS,
   type MissionMarkerFrame,
   missionVehicleLength,
   resolveMissionMarkerFrame,
 } from './MissionMarkerFrame';
+import { computeVehicleMissionReward, resolveMissionModeForVehicle } from './MissionRules';
+import type {
+  BusPickupStop,
+  MissionDestinationCandidate,
+  MissionWorldPort,
+  VehicleMissionEvent,
+  VehicleMissionMode,
+  VehicleMissionPhase,
+  VehicleMissionState,
+} from './MissionTypes';
 import { findOffRoadSpot, findSidewalkSpot, type WaitingSpotQuery } from './MissionWaitingSpot';
 import { beginEnter, beginExit, stepBoarding } from './vehicle/VehicleBoarding';
 import { vehicleObbSurfaceDist } from './vehicle/VehicleObbGeometry';
@@ -50,22 +56,12 @@ export const ADTRUCK_PASS_RADIUS_METERS = 7.5;
 /** タクシー・停車とみなす速度上限（m/s） */
 export const TAXI_STOP_SPEED_MPS = 1.2;
 
-/** バス停での停車判定半径（m） */
-export const BUS_STOP_STOP_RADIUS_METERS = 10.0;
-
 /** バス乗車時にスポーン／合流させる乗客数の最小・最大 */
 export const BUS_BOARDING_MIN_COUNT = 2;
 export const BUS_BOARDING_MAX_COUNT = 4;
 
-/** 同一車線の進行方向停留所とみなす最大横方向ズレ（m） */
-const BUS_SAME_LANE_MAX_LATERAL_METERS = 6.5;
-
 /** バス乗客探索半径（m） */
 const BUS_NEARBY_NPC_RADIUS_METERS = 18.0;
-
-/** バス停の次停留所候補の最小・最大距離（m） */
-const BUS_NEXT_STOP_MIN_DIST_METERS = 40.0;
-const BUS_NEXT_STOP_MAX_DIST_METERS = 420.0;
 
 /** 乗車マーカーを出している間に、もっと近い停留所が無いかを調べ直す間隔（秒） */
 const BUS_PICKUP_SEARCH_INTERVAL_SEC = 0.5;
@@ -78,21 +74,6 @@ const PASSENGER_DESTINATION_MIN_DISTANCES_METERS = [CHUNK_METERS, CHUNK_METERS /
 
 /** 一度巡回した停留所をしばらく目的地にしない履歴件数 */
 export const BUS_RECENT_STOP_COOLDOWN_COUNT = 5;
-
-/** 同一進行方向の停留所とみなす方向ベクトル内積の最小値（約±60°以内） */
-const BUS_SAME_DIR_COS_MIN = 0.5;
-
-/** 目的地が乗車地点から離れているべき最小距離（1チャンク = 200m） */
-export const MISSION_MIN_DISTANCE_METERS = CHUNK_METERS;
-
-/** ADトラックの進行方向チェックポイントの最小距離（m） */
-const ADTRUCK_MIN_DIST_METERS = 110;
-
-/** ADトラックの進行方向チェックポイントの最大距離（m） */
-const ADTRUCK_MAX_DIST_METERS = 380;
-
-/** プレイ可能境界（セーフエリア）の内側マージン（マーカー＋待機NPCがはみ出さない余白） */
-const MISSION_BOUNDARY_MARGIN_METERS = MISSION_MARKER_SIZE_METERS * 0.5 + 3.0;
 
 /** NPCが車両へ乗り込む/降りる際の歩行速度（m/s） */
 const MISSION_NPC_WALK_SPEED = 4.2;
@@ -119,622 +100,6 @@ const TAXI_PASSENGER_LOST_COOLDOWN_SEC = 2.0;
 /** タクシー降車完了後、次の乗車地点を選ぶまでの待機時間（秒） */
 const TAXI_NEXT_PASSENGER_COOLDOWN_SEC = 3.0;
 
-/** ミッション対象外とする車両カテゴリ（列車・緊急車両・軍用・戦闘車両） */
-const EXCLUDED_MISSION_VEHICLE_CATEGORIES: ReadonlySet<VehicleCategory> = new Set<VehicleCategory>([
-  'train',
-  'police',
-  'swat',
-  'agent_car',
-  'apc',
-  'tank',
-  'firetruck',
-  'ambulance',
-]);
-
-/** 車種カテゴリ別の報酬倍率 */
-const VEHICLE_CATEGORY_REWARD_MULTIPLIER: Partial<Record<VehicleCategory, number>> = {
-  sports: 1.5,
-  proto_bike: 1.4,
-  ae86: 1.35,
-  retro_coupe: 1.35,
-  taxi: 1.3,
-  bus: 1.35,
-  truck: 1.25,
-  adtruck: 1.0,
-  postvan: 1.15,
-  crossover_suv: 1.15,
-  van: 1.1,
-  compact: 1.0,
-  hatchback: 1.0,
-  kei_truck: 1.0,
-};
-
-/** ミッション種別 */
-export type VehicleMissionMode = 'delivery' | 'taxi' | 'adtruck' | 'bus';
-
-/** 目的地種別 */
-export type MissionDestinationKind = 'parking' | 'road' | 'sidewalk';
-
-/** ミッション状態フェーズ */
-export type VehicleMissionPhase = 'driving' | 'boarding' | 'idle_taxi' | 'pickup' | 'waiting_passenger' | 'alighting';
-
-/** ミッション目的地候補 */
-export interface MissionDestinationCandidate {
-  x: number;
-  y: number;
-  yaw: number;
-  kind: MissionDestinationKind;
-}
-
-/** バスの乗車マーカーを置く停留所 */
-export interface BusPickupStop {
-  /** 停留所キー */
-  key: string;
-  x: number;
-  y: number;
-  z: number;
-  yaw: number;
-  /** マーカーの枠 */
-  marker: MissionMarkerFrame;
-}
-
-/** 車両ごとのアクティブな車両ミッション状態 */
-export interface VehicleMissionState {
-  id: string;
-  mode: VehicleMissionMode;
-  vehicleId: string;
-  vehicleCategory: VehicleCategory;
-  /** 現在乗車しているプレイヤーID（未乗車時は null） */
-  activePlayerId: string | null;
-  /** 報酬受取対象のプレイヤーID（通常車両降車後やタクシー降車中などに使用） */
-  rewardPlayerId: string | null;
-  /** 後方互換: 表示オーナーID */
-  ownerId: string;
-  startX: number;
-  startY: number;
-  destX: number;
-  destY: number;
-  destZ: number;
-  destYaw: number;
-  destKind: MissionDestinationKind;
-  /** 目的地マーカーの枠（目的地の無い間と、古いリプレイには無い） */
-  marker?: MissionMarkerFrame;
-  distanceMeters: number;
-  /** 待機NPC / 乗り込み中NPC / 降車中NPC のID */
-  npcId: string | null;
-  phase: VehicleMissionPhase;
-  phaseElapsedSec: number;
-  /** 報酬計算時に固定する車両耐久度比（0〜1） */
-  lockedHpRatio: number | null;
-  /** 目的地が有効でマーカー・矢印を表示すべきか */
-  hasDestination: boolean;
-  /** 降車時に避けるべきプレイヤー座標 */
-  avoidPlayerX: number | null;
-  avoidPlayerY: number | null;
-  /** ADトラック通過回数 */
-  checkpointsCleared: number;
-  /** タクシー次乗客待ちクールダウン（秒） */
-  passengerCooldownSec?: number;
-  /** バス乗降中の複数NPC IDリスト */
-  passengerNpcIds?: string[];
-  /** バスに現在乗車しているNPC人数（運転者を除く） */
-  onboardPassengerCount?: number;
-  /** バスの乗客の定員（運転者を除く） */
-  passengerCapacity?: number;
-  /** バスの乗車マーカーを置く停留所（満員・見つからない間は無い） */
-  pickupStop?: BusPickupStop;
-  /** バスの目的地（destX 等）が、乗客を降ろす地点として決まっているか */
-  hasDropoff?: boolean;
-  /** バスの乗車マーカーを調べ直すまでの秒数 */
-  pickupSearchSec?: number;
-  /** バスの降車地点を選び直すまでの秒数 */
-  dropoffRetrySec?: number;
-  /** 現在の停留所キー */
-  currentBusStopKey?: string;
-  /** 直近に巡回した停留所キー履歴（しばらく目的地から除外する） */
-  recentBusStopKeys?: string[];
-  /** 今回降車しているNPC人数（報酬計算用） */
-  alightCount?: number;
-}
-
-/** VFX/HUD連携用ミッションイベント */
-export interface VehicleMissionEvent {
-  ownerId: string;
-  vehicleId: string;
-  missionId: string;
-  type: 'started' | 'completed' | 'failed' | 'cancelled';
-  x: number;
-  y: number;
-  z: number;
-  yaw: number;
-  reward?: number;
-}
-
-/** 報酬計算入力 */
-export interface MissionRewardInput {
-  category: VehicleCategory;
-  vehicleHpRatio: number;
-  distanceMeters: number;
-}
-
-/** 目的地探索・NPC運転化に必要なワールドポート */
-export interface MissionWorldPort {
-  readonly map: CityMapData;
-  readonly project: MapProject | null;
-  readonly laneNetwork: LaneNetwork | null;
-  /** 描画と同じ車道・歩道の範囲（地形の無いマップでは null） */
-  readonly roadSurfaces?: RoadSurfaceQuery | null;
-  readonly random: GameRandom;
-  readonly players: Map<string, PlayerEntity>;
-  readonly vehicles: Map<string, VehicleActor>;
-  readonly pedestrians: NpcPedestrian[];
-  readonly recentScorePopups: ScorePopupEvent[];
-  readonly recentHudNotices: HudNoticeEvent[];
-  getGroundElevationAt(x: number, y: number, refZ?: number): number;
-  isPointBlocked(x: number, y: number, radius: number, refZ?: number): boolean;
-  /** 全プレイヤーの視界外か（タクシーの乗車地点を通常の歩行者と同じ規則で選ぶため。省略時は視界を考慮しない） */
-  isOutsideAllPlayersVisibility?(x: number, y: number): boolean;
-  addActionPoints(playerId: string, points: number): void;
-  nextEntityId(prefix: string): string;
-  /** 乗客・受取人の同期用の番号を発行する（通りの歩行者と重ならない） */
-  nextPedestrianNumericId(): number;
-  /** NPCが乗り込んだ車両を通常のNPC乗車車両として登録する */
-  assignNpcDriver(vehicle: VehicleActor, npcId: string): void;
-}
-
-/**
- * 車両カテゴリに対応するミッションモードを返す。
- * @param category 車両カテゴリ
- * @returns ミッションモード（対象外車両は null）
- */
-export function resolveMissionModeForVehicle(category: VehicleCategory): VehicleMissionMode | null {
-  if (!isVehicleEligibleForMission(category)) return null;
-  if (category === 'taxi') return 'taxi';
-  if (category === 'bus') return 'bus';
-  if (category === 'adtruck') return 'adtruck';
-  return 'delivery';
-}
-
-/**
- * 指定の車両カテゴリが車両ミッション対象かどうかを返す。
- * 列車・緊急車両・軍用/武装車両などの一部車両はミッション発生対象外とする。
- * @param category 車両カテゴリ
- * @returns ミッション対象なら true
- */
-export function isVehicleEligibleForMission(category: VehicleCategory): boolean {
-  if (EXCLUDED_MISSION_VEHICLE_CATEGORIES.has(category)) return false;
-  const spec = VEHICLES[category];
-  if (!spec) return false;
-  return isVehicleSpecEligibleForMission(spec);
-}
-
-/**
- * 車両スペックがミッション対象かどうかを返す（法執行車両と、線路走行・砲撃・銃座を持つ車両は対象外）。
- * @param spec 車両スペック
- * @param spec.isLawEnforcement 法執行車両か
- * @param spec.specialAction 特殊アクション
- * @returns ミッション対象なら true
- */
-export function isVehicleSpecEligibleForMission(
-  spec: Pick<VehicleSpec, 'isLawEnforcement' | 'specialAction'>,
-): boolean {
-  if (spec.isLawEnforcement) return false;
-  return spec.specialAction !== 'rail' && spec.specialAction !== 'cannon' && spec.specialAction !== 'turret';
-}
-
-/**
- * 車両の種類・耐久度・乗車時点から目的地までの距離からミッション報酬を計算する。
- * @param input 報酬計算入力
- * @returns 10ドル単位に丸めた報酬金額
- */
-export function computeVehicleMissionReward(input: MissionRewardInput): number {
-  const dist = Math.max(0, Number.isFinite(input.distanceMeters) ? input.distanceMeters : 0);
-  const hpRatio = Math.max(0, Math.min(1, Number.isFinite(input.vehicleHpRatio) ? input.vehicleHpRatio : 0));
-  const spec = VEHICLES[input.category];
-  const categoryMul = VEHICLE_CATEGORY_REWARD_MULTIPLIER[input.category] ?? (spec?.maxSpeed >= 40 ? 1.35 : 1.0);
-  const distanceBase = Math.max(250, dist * 2.5);
-  const baseBonus = spec ? Math.round(spec.maxHp * 0.6) : 150;
-  const durabilityMul = 0.25 + 0.75 * hpRatio;
-  const raw = (distanceBase + baseBonus) * categoryMul * durabilityMul;
-  return Math.max(100, Math.round(raw / 10) * 10);
-}
-
-/**
- * マップのプレイ可能エリア（セーフエリア）境界を取得する。
- * @param port ワールド読み取りポート
- * @returns プレイ可能エリア境界（未定義時は null）
- */
-function resolvePlayableBounds(port: MissionWorldPort): PlayableWorldBounds | null {
-  if (port.project) return projectPlayableBounds(port.project);
-  return port.map.playableBounds ?? null;
-}
-
-/**
- * 指定座標がプレイ可能エリア（セーフエリア）内に収まっているか判定する。
- * @param x ワールドX座標
- * @param y ワールドY座標
- * @param bounds プレイ可能エリア境界
- * @param margin 境界から内側への余白（m）
- * @returns セーフエリア内なら true
- */
-export function isInsidePlayableArea(x: number, y: number, bounds: PlayableWorldBounds | null, margin = 0): boolean {
-  if (!bounds) return true;
-  // NaN との比較は常に false、±Infinity は有限の境界を必ず越えるため、非有限座標は外側と判定される
-  return (
-    x >= bounds.minX + margin && x <= bounds.maxX - margin && y >= bounds.minY + margin && y <= bounds.maxY - margin
-  );
-}
-
-/**
- * 0 以上 n 未満の整数を stride 間隔で列挙する。
- * 回数を先に確定させるため、stride が 1 未満でも n 回以内で必ず終わる。
- * @param n 列挙する範囲の上限（含まない）
- * @param stride 間隔
- * @returns 列挙した整数
- */
-function stridedIndices(n: number, stride: number): number[] {
-  const count = Math.min(n, Math.ceil(n / stride));
-  const out: number[] = [];
-  for (let k = 0; k < count; k++) out.push(k * stride);
-  return out;
-}
-
-/**
- * タイル候補を走査する間引き間隔（マップの長辺を約 40 分割）を返す。
- * @param map マップデータ
- * @returns 間引き間隔（1 以上）
- */
-function tileSampleStride(map: CityMapData): number {
-  return Math.max(1, Math.floor(Math.max(map.width, map.height) / 40));
-}
-
-/**
- * パーキングの駐車枠から目的地候補を追加する。
- * @param project v3 マッププロジェクト
- * @param out 追加先候補配列
- */
-function appendParkingCandidates(project: MapProject | null, out: MissionDestinationCandidate[]): void {
-  if (!project) return;
-  for (const lot of getProjectParkingLots(project)) {
-    const centerX = lot.x + lot.w / 2;
-    const centerY = lot.y + lot.d / 2;
-    for (const stall of lot.stalls) {
-      const [wx, wy] = parkingLocalToWorld(centerX, centerY, lot.facingRad, stall.localX, stall.localY);
-      out.push({ x: wx, y: wy, yaw: lot.facingRad, kind: 'parking' });
-    }
-  }
-}
-
-/**
- * 車線ネットワークから道路の目的地候補を追加する。
- * @param laneNetwork 車線ネットワーク
- * @param out 追加先候補配列
- */
-function appendLaneCandidates(laneNetwork: LaneNetwork | null, out: MissionDestinationCandidate[]): void {
-  if (!laneNetwork) return;
-  for (const lane of laneNetwork.paths.values()) {
-    if (lane.kind !== 'lane' || lane.points.length < 2) continue;
-    appendSampledLanePoints(lane, out);
-  }
-}
-
-/**
- * タイルマップの道路・歩道から目的地候補を追加する。
- * @param map マップデータ
- * @param out 追加先候補配列
- */
-function appendTileCandidates(map: CityMapData, out: MissionDestinationCandidate[]): void {
-  const ts = map.tileSize;
-  const stride = tileSampleStride(map);
-  const columns = stridedIndices(map.width, stride);
-  for (const ty of stridedIndices(map.height, stride)) {
-    for (const tx of columns) {
-      const tile = map.tiles[ty * map.width + tx];
-      if (tile !== TileType.ROAD && tile !== TileType.SIDEWALK) continue;
-      out.push({
-        x: (tx + 0.5) * ts,
-        y: (ty + 0.5) * ts,
-        yaw: 0,
-        kind: tile === TileType.ROAD ? 'road' : 'sidewalk',
-      });
-    }
-  }
-}
-
-/**
- * パーキング・道路・歩道から目的地候補を収集する。
- * @param port ワールド読み取りポート
- * @returns 候補リスト
- */
-function collectDestinationCandidates(port: MissionWorldPort): MissionDestinationCandidate[] {
-  const out: MissionDestinationCandidate[] = [];
-  appendParkingCandidates(port.project, out);
-  appendLaneCandidates(port.laneNetwork, out);
-  appendTileCandidates(port.map, out);
-  return out;
-}
-
-/**
- * 乗車地点から1チャンク以上離れた、セーフエリア内のランダムなパーキング・道路・歩道の目的地を選定する。
- * @param port ワールド読み取りポート
- * @param startX 乗車地点X座標
- * @param startY 乗車地点Y座標
- * @param minDistanceMeters 最小距離（既定: 1チャンク = 200m）
- * @returns 選定された目的地候補（見つからなければ null）
- */
-export function pickMissionDestination(
-  port: MissionWorldPort,
-  startX: number,
-  startY: number,
-  minDistanceMeters = MISSION_MIN_DISTANCE_METERS,
-): MissionDestinationCandidate | null {
-  const candidates = collectDestinationCandidates(port);
-  const bounds = resolvePlayableBounds(port);
-  const margin = bounds?.hasBorder ? MISSION_BOUNDARY_MARGIN_METERS : 0;
-  const minDistSq = minDistanceMeters * minDistanceMeters;
-  const farCandidates: MissionDestinationCandidate[] = [];
-  for (const c of candidates) {
-    if (!isInsidePlayableArea(c.x, c.y, bounds, margin)) continue;
-    const dx = c.x - startX;
-    const dy = c.y - startY;
-    if (dx * dx + dy * dy >= minDistSq && !port.isPointBlocked(c.x, c.y, 1.5)) {
-      farCandidates.push(c);
-    }
-  }
-
-  if (farCandidates.length === 0) return null;
-  const idx = Math.floor(port.random.next() * farCandidates.length);
-  return farCandidates[Math.min(farCandidates.length - 1, idx)];
-}
-
-/**
- * タクシーの乗車地点を、通常の歩行者のスポーンと同じ規則で選ぶ（game_rules_and_master_data §4.5）。
- * タクシーから SPAWN_MIN_DIST〜PED_SPAWN_MAX_DIST の道路上の地点で、ふさがっておらずセーフエリア内のもの。
- * 全プレイヤーの視界外の候補があればそこから、無ければ視界内も含めて選ぶ。
- * @param port ワールド読み取りポート
- * @param x タクシーのX座標
- * @param y タクシーのY座標
- * @returns 乗車地点（候補が無ければ null）
- */
-export function pickTaxiPickupPoint(port: MissionWorldPort, x: number, y: number): MissionDestinationCandidate | null {
-  const bounds = resolvePlayableBounds(port);
-  const margin = bounds?.hasBorder ? MISSION_BOUNDARY_MARGIN_METERS : 0;
-  const inBand: MissionDestinationCandidate[] = [];
-  for (const c of collectDestinationCandidates(port)) {
-    if (c.kind !== 'road' || !isInsidePlayableArea(c.x, c.y, bounds, margin)) continue;
-    const d = Math.hypot(c.x - x, c.y - y);
-    if (d >= SPAWN_MIN_DIST && d <= PED_SPAWN_MAX_DIST && !port.isPointBlocked(c.x, c.y, 1.5)) inBand.push(c);
-  }
-  const hidden = inBand.filter((c) => port.isOutsideAllPlayersVisibility?.(c.x, c.y) ?? false);
-  const pool = hidden.length > 0 ? hidden : inBand;
-  if (pool.length === 0) return null;
-  return pool[Math.min(pool.length - 1, Math.floor(port.random.next() * pool.length))];
-}
-
-/**
- * 車線の終点からエリア内の別の道路（Uターン以外）へ接続があるかを判定する。
- * エリア外へ出る道路や行き止まりを除外するために使用する。
- * @param lane 判定対象レーン
- * @param lane.fromNodeId 始点ノードID
- * @param lane.toNodeId 終点ノードID
- * @param laneNetwork 車線ネットワーク
- * @param bounds セーフエリア境界
- * @param margin 内側マージン（m）
- * @returns 先にエリア内の他の道が繋がっていれば true
- */
-function hasConnectedInAreaNextLane(
-  lane: { fromNodeId: string | null; toNodeId: string | null },
-  laneNetwork: LaneNetwork,
-  bounds: PlayableWorldBounds | null,
-  margin: number,
-): boolean {
-  if (!lane.toNodeId) return false;
-  const toNode = laneNetwork.nodes.get(lane.toNodeId);
-  if (!toNode || !isInsidePlayableArea(toNode.x, toNode.y, bounds, margin)) return false;
-
-  for (const next of laneNetwork.paths.values()) {
-    if (next.kind !== 'lane' || next.fromNodeId !== lane.toNodeId) continue;
-    if (next.toNodeId === lane.fromNodeId || !next.toNodeId) continue;
-    const nextEnd = laneNetwork.nodes.get(next.toNodeId);
-    if (nextEnd && isInsidePlayableArea(nextEnd.x, nextEnd.y, bounds, margin)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/**
- * タイルマップ上で対象道路タイルの隣接4方向のうち、セーフエリア内の道路が2つ以上あるか判定する。
- * @param map マップデータ
- * @param tx タイルX
- * @param ty タイルY
- * @param bounds セーフエリア境界
- * @param margin 内側マージン（m）
- * @returns 行き止まりでなくエリア内に接続していれば true
- */
-function hasConnectedInAreaRoadTile(
-  map: CityMapData,
-  tx: number,
-  ty: number,
-  bounds: PlayableWorldBounds | null,
-  margin: number,
-): boolean {
-  const ts = map.tileSize;
-  const dirs = [
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
-  ] as const;
-  let connected = 0;
-  for (const [dx, dy] of dirs) {
-    const nx = tx + dx;
-    const ny = ty + dy;
-    if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height) continue;
-    if (map.tiles[ny * map.width + nx] !== TileType.ROAD) continue;
-    if (isInsidePlayableArea((nx + 0.5) * ts, (ny + 0.5) * ts, bounds, margin)) {
-      connected++;
-    }
-  }
-  return connected >= 2;
-}
-
-/**
- * 1本の接続済みレーン上のサンプル点をADトラック候補として追加する。
- * @param lane 対象レーン
- * @param lane.points レーン座標列
- * @param out 追加先候補リスト
- */
-function appendSampledLanePoints(
-  lane: { points: ReadonlyArray<[number, number]> },
-  out: MissionDestinationCandidate[],
-): void {
-  const pts = lane.points;
-  const step = Math.max(1, Math.floor(pts.length / 4));
-  for (const i of stridedIndices(pts.length, step)) {
-    const [px, py] = pts[i];
-    const [nx, ny] = pts[Math.min(pts.length - 1, i + 1)];
-    const [bx, by] = pts[Math.max(0, i - 1)];
-    out.push({ x: px, y: py, yaw: Math.atan2(ny - by, nx - bx), kind: 'road' });
-  }
-}
-
-/**
- * タイルマップから接続済み道路タイルをADトラック候補として収集する。
- * @param map マップデータ
- * @param bounds セーフエリア境界
- * @param margin 内側マージン（m）
- * @returns 道路上の候補リスト
- */
-function collectConnectedTileRoadCandidates(
-  map: CityMapData,
-  bounds: PlayableWorldBounds | null,
-  margin: number,
-): MissionDestinationCandidate[] {
-  const out: MissionDestinationCandidate[] = [];
-  const ts = map.tileSize;
-  const stride = tileSampleStride(map);
-  const columns = stridedIndices(map.width, stride);
-  for (const ty of stridedIndices(map.height, stride)) {
-    for (const tx of columns) {
-      if (map.tiles[ty * map.width + tx] !== TileType.ROAD) continue;
-      if (!hasConnectedInAreaRoadTile(map, tx, ty, bounds, margin)) continue;
-      out.push({ x: (tx + 0.5) * ts, y: (ty + 0.5) * ts, yaw: 0, kind: 'road' });
-    }
-  }
-  return out;
-}
-
-/**
- * ADトラック用の接続済み道路候補一覧を収集する（行き止まり・エリア外への道路を除外）。
- * @param port ワールド読み取りポート
- * @returns 道路上の候補リスト
- */
-function collectForwardRoadCandidates(port: MissionWorldPort): MissionDestinationCandidate[] {
-  const bounds = resolvePlayableBounds(port);
-  const margin = bounds?.hasBorder ? MISSION_BOUNDARY_MARGIN_METERS : 0;
-  if (!port.laneNetwork) {
-    return collectConnectedTileRoadCandidates(port.map, bounds, margin);
-  }
-  const roadCandidates: MissionDestinationCandidate[] = [];
-  for (const lane of port.laneNetwork.paths.values()) {
-    if (lane.kind !== 'lane' || lane.points.length < 2) continue;
-    if (!hasConnectedInAreaNextLane(lane, port.laneNetwork, bounds, margin)) continue;
-    appendSampledLanePoints(lane, roadCandidates);
-  }
-  return roadCandidates;
-}
-
-/**
- * 指定された道路候補群を進行方向優先候補とフォールバック候補に振り分ける。
- * @param port ワールド読み取りポート
- * @param roadCandidates 道路候補リスト
- * @param startX 現在X座標
- * @param startY 現在Y座標
- * @param headingRad 進行方向角（rad）
- * @returns 前方候補とフォールバック候補
- */
-function partitionForwardRoadCandidates(
-  port: MissionWorldPort,
-  roadCandidates: MissionDestinationCandidate[],
-  startX: number,
-  startY: number,
-  headingRad: number,
-): { forward: MissionDestinationCandidate[]; fallback: MissionDestinationCandidate[] } {
-  const bounds = resolvePlayableBounds(port);
-  const margin = bounds?.hasBorder ? MISSION_BOUNDARY_MARGIN_METERS : 0;
-  const dirX = Math.cos(headingRad);
-  const dirY = Math.sin(headingRad);
-  const forward: MissionDestinationCandidate[] = [];
-  const fallback: MissionDestinationCandidate[] = [];
-
-  for (const c of roadCandidates) {
-    if (!isInsidePlayableArea(c.x, c.y, bounds, margin) || port.isPointBlocked(c.x, c.y, 1.5)) continue;
-    const dx = c.x - startX;
-    const dy = c.y - startY;
-    const dist = Math.hypot(dx, dy);
-    if (dist < 40) continue;
-    fallback.push(c);
-    const dot = (dx * dirX + dy * dirY) / dist;
-    if (dot >= 0.35 && dist >= ADTRUCK_MIN_DIST_METERS && dist <= ADTRUCK_MAX_DIST_METERS) {
-      forward.push(c);
-    }
-  }
-  return { forward, fallback };
-}
-
-/**
- * ADトラック用：進行方向の道路の上から次の目的地を選定する。
- * 前方候補が無い場合はセーフエリア内の道路候補へフォールバックする。
- * @param port ワールド読み取りポート
- * @param startX 現在X座標
- * @param startY 現在Y座標
- * @param headingRad 進行方向角（rad）
- * @returns 選定された道路上の目的地候補
- */
-export function pickForwardRoadDestination(
-  port: MissionWorldPort,
-  startX: number,
-  startY: number,
-  headingRad: number,
-): MissionDestinationCandidate | null {
-  const roadCandidates = collectForwardRoadCandidates(port);
-  const { forward, fallback } = partitionForwardRoadCandidates(port, roadCandidates, startX, startY, headingRad);
-  const pool = forward.length > 0 ? forward : fallback;
-  if (pool.length === 0) return null;
-  const idx = Math.floor(port.random.next() * pool.length);
-  return pool[Math.min(pool.length - 1, idx)];
-}
-
-/**
- * マーカー脇または車両脇のNPC配置座標を算出する（セーフエリア内を保証）。
- * @param port ワールド読み取りポート
- * @param centerX 中心X座標
- * @param centerY 中心Y座標
- * @param yawRad 基準向き（rad）
- * @param offset 中心からのオフセット距離（m）
- * @returns 配置座標
- */
-function resolveSafeSidePosition(
-  port: MissionWorldPort,
-  centerX: number,
-  centerY: number,
-  yawRad: number,
-  offset: number,
-): { x: number; y: number } {
-  const bounds = resolvePlayableBounds(port);
-  const npcMargin = bounds?.hasBorder ? 1.5 : 0;
-  const angles = [yawRad + Math.PI / 2, yawRad - Math.PI / 2, yawRad, yawRad + Math.PI];
-  for (const a of angles) {
-    const nx = centerX + Math.cos(a) * offset;
-    const ny = centerY + Math.sin(a) * offset;
-    if (isInsidePlayableArea(nx, ny, bounds, npcMargin) && !port.isPointBlocked(nx, ny, 0.5)) {
-      return { x: nx, y: ny };
-    }
-  }
-  return { x: centerX, y: centerY };
-}
-
 /**
  * NPCが発進する際、降車したプレイヤーが車両正面にいる場合に踏まない向きへ角度を補正する。
  * @param vehicle 対象車両
@@ -757,15 +122,6 @@ function orientAwayFromPlayer(vehicle: VehicleActor, avoidX: number | null, avoi
 }
 
 /**
- * 停留所を目的地の候補の形にする。
- * @param stop 停留所
- * @returns 停車位置を中心とした目的地
- */
-function busStopDestination(stop: BusStopPlacement): MissionDestinationCandidate {
-  return { x: stop.bayCenterX, y: stop.bayCenterY, yaw: stop.headingRad, kind: 'road' };
-}
-
-/**
  * 車両ごとの乗車ミッションを管理するシステム。
  * - 通常車両（delivery）: 初回乗車で目的地確定・以降は乗り降りしても固定。降車後に脇のNPCが乗り込み、以降はプレイヤーを踏まない通常のNPC乗車車両になる。
  * - タクシー（taxi）: 乗車マーカーで待つ乗客 1 組を乗せ、降車マーカーで降ろすと報酬付与。乗客がいる間は他の人を乗せない。
@@ -778,14 +134,15 @@ export class VehicleMissionSystem {
   readonly recentEvents: VehicleMissionEvent[] = [];
   /** タクシーで一度降車したNPC ID（再度乗車させない） */
   readonly alightedTaxiNpcIds = new Set<string>();
-  /** マップから算出したバス停一覧のキャッシュ */
-  private cachedBusStopsProject: MapProject | null = null;
-  private cachedBusStops: BusStopPlacement[] = [];
+  /** 停留所の一覧と探索 */
+  private readonly busStops: MissionBusStops;
 
   /**
    * @param port ワールド状態アクセスポート
    */
-  constructor(private readonly port: MissionWorldPort) {}
+  constructor(private readonly port: MissionWorldPort) {
+    this.busStops = new MissionBusStops(port);
+  }
 
   /**
    * ティック冒頭で前フレームのミッションイベントをクリアする。
@@ -1666,35 +1023,11 @@ export class VehicleMissionSystem {
     const current = mission.pickupStop;
     if (current && this.isAtBusStop(current, vehicle)) return;
     mission.pickupSearchSec = Math.max(0, (mission.pickupSearchSec ?? 0) - dt);
-    if (current && mission.pickupSearchSec > 0 && this.isBusStopAhead(current, vehicle)) return;
+    if (current && mission.pickupSearchSec > 0 && this.busStops.isBusStopAhead(current, vehicle)) return;
     mission.pickupSearchSec = BUS_PICKUP_SEARCH_INTERVAL_SEC;
-    const stop = this.findPickupBusStop(vehicle);
-    if (stop && this.busStopKey(stop) === current?.key) return;
+    const stop = this.busStops.findPickupBusStop(vehicle);
+    if (stop && this.busStops.busStopKey(stop) === current?.key) return;
     mission.pickupStop = stop ? this.toPickupStop(vehicle, stop) : undefined;
-  }
-
-  /**
-   * 停留所が進行方向の前方にあり、同じ向きか。
-   * @param stop 停留所
-   * @param vehicle バス車両
-   * @returns 前方なら true
-   */
-  private isBusStopAhead(stop: BusPickupStop, vehicle: VehicleActor): boolean {
-    const dirX = Math.cos(vehicle.angle);
-    const dirY = Math.sin(vehicle.angle);
-    if (Math.cos(stop.yaw) * dirX + Math.sin(stop.yaw) * dirY < BUS_SAME_DIR_COS_MIN) return false;
-    return (stop.x - vehicle.x) * dirX + (stop.y - vehicle.y) * dirY >= 0;
-  }
-
-  /**
-   * 乗車マーカーを置く停留所を探す。今いる停留所を優先し、無ければ進行方向の最寄りの停留所を選ぶ。
-   * @param vehicle バス車両
-   * @returns 停留所（無ければ null）
-   */
-  private findPickupBusStop(vehicle: VehicleActor): BusStopPlacement | null {
-    const here = this.findNearbyBusStop(vehicle.x, vehicle.y);
-    if (here && this.isSameDirectionBusStop(here, Math.cos(vehicle.angle), Math.sin(vehicle.angle))) return here;
-    return this.findNextBusStopByFilter(vehicle, () => true, 0);
   }
 
   /**
@@ -1706,7 +1039,7 @@ export class VehicleMissionSystem {
   private toPickupStop(vehicle: VehicleActor, stop: BusStopPlacement): BusPickupStop {
     const dest = busStopDestination(stop);
     return {
-      key: this.busStopKey(stop),
+      key: this.busStops.busStopKey(stop),
       x: dest.x,
       y: dest.y,
       z: this.port.getGroundElevationAt(dest.x, dest.y),
@@ -1744,8 +1077,8 @@ export class VehicleMissionSystem {
     mission.hasDestination = false;
     if (mission.dropoffRetrySec > 0) return;
     const stop =
-      this.pickNextBusStop(vehicle, mission.currentBusStopKey, mission.recentBusStopKeys) ??
-      this.findNearestOtherBusStop(vehicle, mission.currentBusStopKey);
+      this.busStops.pickNextBusStop(vehicle, mission.currentBusStopKey, mission.recentBusStopKeys) ??
+      this.busStops.findNearestOtherBusStop(vehicle, mission.currentBusStopKey);
     const dest = stop ? busStopDestination(stop) : this.pickPassengerDestination(vehicle);
     if (!dest) {
       mission.dropoffRetrySec = DROPOFF_RETRY_SEC;
@@ -1755,68 +1088,6 @@ export class VehicleMissionSystem {
     mission.hasDropoff = true;
     mission.rewardPlayerId = mission.activePlayerId;
     this.pushEvent('started', mission);
-  }
-
-  /**
-   * 向きを問わず、今の停留所以外で最も近い停留所を探す（終点で折り返すときの降車地点に使う）。
-   * @param vehicle バス車両
-   * @param excludeKey 除外する停留所キー
-   * @returns 停留所（無ければ null）
-   */
-  private findNearestOtherBusStop(vehicle: VehicleActor, excludeKey: string | undefined): BusStopPlacement | null {
-    const bounds = resolvePlayableBounds(this.port);
-    const margin = bounds?.hasBorder ? MISSION_BOUNDARY_MARGIN_METERS : 0;
-    let best: { stop: BusStopPlacement; dist: number } | null = null;
-    for (const stop of this.getBusStops()) {
-      const dist = Math.hypot(stop.bayCenterX - vehicle.x, stop.bayCenterY - vehicle.y);
-      if (dist < BUS_NEXT_STOP_MIN_DIST_METERS || this.busStopKey(stop) === excludeKey) continue;
-      if (!isInsidePlayableArea(stop.bayCenterX, stop.bayCenterY, bounds, margin)) continue;
-      best = this.pickCloserBusStop(best, stop, dist);
-    }
-    return best?.stop ?? null;
-  }
-
-  /**
-   * マップ上のバス停一覧をキャッシュ付きで取得する。
-   * @returns バス停配置リスト
-   */
-  private getBusStops(): BusStopPlacement[] {
-    if (!this.port.project) return [];
-    if (this.cachedBusStopsProject !== this.port.project) {
-      this.cachedBusStopsProject = this.port.project;
-      this.cachedBusStops = planBusStops(this.port.project, (x, y) => this.port.getGroundElevationAt(x, y));
-    }
-    return this.cachedBusStops;
-  }
-
-  /**
-   * バス停の一意キーを返す。
-   * @param stop バス停
-   * @returns キー文字列
-   */
-  private busStopKey(stop: BusStopPlacement): string {
-    return `${stop.edgeId}:${stop.dir}:${Math.round(stop.zoneCenterS)}`;
-  }
-
-  /**
-   * 指定座標から停車判定半径内にある最寄りのバス停を探す。
-   * @param x X座標
-   * @param y Y座標
-   * @returns 最寄りバス停（無ければ null）
-   */
-  private findNearbyBusStop(x: number, y: number): BusStopPlacement | null {
-    let best: BusStopPlacement | null = null;
-    let bestDistSq = BUS_STOP_STOP_RADIUS_METERS * BUS_STOP_STOP_RADIUS_METERS;
-    for (const stop of this.getBusStops()) {
-      const dx = stop.bayCenterX - x;
-      const dy = stop.bayCenterY - y;
-      const d2 = dx * dx + dy * dy;
-      if (d2 <= bestDistSq) {
-        bestDistSq = d2;
-        best = stop;
-      }
-    }
-    return best;
   }
 
   /**
@@ -1834,46 +1105,6 @@ export class VehicleMissionSystem {
   }
 
   /**
-   * バス停が進行方向と同じ向きかつ前方候補として適切か判定する。
-   * @param dx 相対X
-   * @param dy 相対Y
-   * @param dist 距離 [m]
-   * @param dirX 進行方向X
-   * @param dirY 進行方向Y
-   * @returns 前方候補なら true
-   */
-  private isForwardBusStopCandidate(dx: number, dy: number, dist: number, dirX: number, dirY: number): boolean {
-    const dot = (dx * dirX + dy * dirY) / dist;
-    return dot >= 0.25 && dist <= BUS_NEXT_STOP_MAX_DIST_METERS;
-  }
-
-  /**
-   * バス停の向きが車両の進行方向と同じ向きかを判定する。
-   * @param stop 停留所
-   * @param dirX 車両進行方向X
-   * @param dirY 車両進行方向Y
-   * @returns 同じ進行方向の停留所なら true
-   */
-  private isSameDirectionBusStop(stop: BusStopPlacement, dirX: number, dirY: number): boolean {
-    return Math.cos(stop.headingRad) * dirX + Math.sin(stop.headingRad) * dirY >= BUS_SAME_DIR_COS_MIN;
-  }
-
-  /**
-   * 距離が短ければ最良候補を差し替える。
-   * @param current 現在の最良候補
-   * @param stop 候補バス停
-   * @param dist 候補までの距離 [m]
-   * @returns 更新後の最良候補
-   */
-  private pickCloserBusStop(
-    current: { stop: BusStopPlacement; dist: number } | null,
-    stop: BusStopPlacement,
-    dist: number,
-  ): { stop: BusStopPlacement; dist: number } {
-    return !current || dist < current.dist ? { stop, dist } : current;
-  }
-
-  /**
    * 巡回した停留所キーを直近履歴へ追加する（重複は末尾へ移動し、上限件数を維持する）。
    * @param mission ミッション状態
    * @param key 停留所キー
@@ -1884,84 +1115,6 @@ export class VehicleMissionSystem {
     // 末尾（新しい側）から上限件数だけ残す（ループを使わず件数を確定させる）
     mission.recentBusStopKeys = history.slice(-BUS_RECENT_STOP_COOLDOWN_COUNT);
     mission.currentBusStopKey = key;
-  }
-
-  /**
-   * 進行方向の次の停留所を選定する（直近巡回済みの停留所を除外し、同じ進行方向かつ前方優先で選ぶ）。
-   * すべての停留所が履歴に入って候補が無い場合のみ、現在停留所だけ除外してフォールバックする。
-   * @param vehicle バス車両
-   * @param excludeKey 除外する現在停留所キー（無ければ undefined）
-   * @param recentKeys 直近巡回済み停留所キー配列（無ければ undefined）
-   * @returns 次の停留所（無ければ null）
-   */
-  private pickNextBusStop(
-    vehicle: VehicleActor,
-    excludeKey: string | undefined,
-    recentKeys: readonly string[] | undefined,
-  ): BusStopPlacement | null {
-    const recentSet = new Set(recentKeys);
-    const nonRecent = this.findNextBusStopByFilter(
-      vehicle,
-      (key) => key !== excludeKey && !recentSet.has(key),
-      BUS_NEXT_STOP_MIN_DIST_METERS,
-    );
-    if (nonRecent) return nonRecent;
-    return this.findNextBusStopByFilter(vehicle, (key) => key !== excludeKey, BUS_NEXT_STOP_MIN_DIST_METERS);
-  }
-
-  /**
-   * 同じ進行方向と判定済みのバス停が、同じ車線かつ進行方向前方に位置するかを判定する。
-   * @param stop 停留所（呼び出し側で isSameDirectionBusStop を満たしたもの）
-   * @param vehicle バス車両
-   * @param dirX 車両進行方向X
-   * @param dirY 車両進行方向Y
-   * @returns 同じ車線の進行方向停留所なら true
-   */
-  private isSameLaneForwardBusStop(stop: BusStopPlacement, vehicle: VehicleActor, dirX: number, dirY: number): boolean {
-    const dx = stop.bayCenterX - vehicle.x;
-    const dy = stop.bayCenterY - vehicle.y;
-    const forward = dx * dirX + dy * dirY;
-    if (forward < 0) return false;
-    const lateral = Math.abs(-dy * dirX + dx * dirY);
-    return lateral <= BUS_SAME_LANE_MAX_LATERAL_METERS;
-  }
-
-  /**
-   * 指定キーフィルタを満たす同じ車線・進行方向の停留所の中から最も近い停留所を探す。
-   * @param vehicle バス車両
-   * @param allowKey 停留所キー許可述語
-   * @param minDist 最小距離 [m]
-   * @returns 次の停留所（無ければ null）
-   */
-  private findNextBusStopByFilter(
-    vehicle: VehicleActor,
-    allowKey: (key: string) => boolean,
-    minDist: number,
-  ): BusStopPlacement | null {
-    const bounds = resolvePlayableBounds(this.port);
-    const margin = bounds?.hasBorder ? MISSION_BOUNDARY_MARGIN_METERS : 0;
-    const dirX = Math.cos(vehicle.angle);
-    const dirY = Math.sin(vehicle.angle);
-    let bestSameLane: { stop: BusStopPlacement; dist: number } | null = null;
-    let bestSameDir: { stop: BusStopPlacement; dist: number } | null = null;
-
-    for (const stop of this.getBusStops()) {
-      const isValid =
-        allowKey(this.busStopKey(stop)) &&
-        this.isSameDirectionBusStop(stop, dirX, dirY) &&
-        isInsidePlayableArea(stop.bayCenterX, stop.bayCenterY, bounds, margin);
-      if (!isValid) continue;
-      const dx = stop.bayCenterX - vehicle.x;
-      const dy = stop.bayCenterY - vehicle.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist < minDist) continue;
-      if (this.isSameLaneForwardBusStop(stop, vehicle, dirX, dirY)) {
-        bestSameLane = this.pickCloserBusStop(bestSameLane, stop, dist);
-      } else if (this.isForwardBusStopCandidate(dx, dy, dist, dirX, dirY)) {
-        bestSameDir = this.pickCloserBusStop(bestSameDir, stop, dist);
-      }
-    }
-    return bestSameLane?.stop ?? bestSameDir?.stop ?? null;
   }
 
   /**
@@ -2036,8 +1189,8 @@ export class VehicleMissionSystem {
    * @param vehicle バス車両
    */
   private beginBusAlighting(mission: VehicleMissionState, vehicle: VehicleActor): void {
-    const stop = this.findNearbyBusStop(mission.destX, mission.destY);
-    if (stop) this.recordRecentBusStop(mission, this.busStopKey(stop));
+    const stop = this.busStops.findNearbyBusStop(mission.destX, mission.destY);
+    if (stop) this.recordRecentBusStop(mission, this.busStops.busStopKey(stop));
 
     const alightCount = 1 + Math.floor(this.port.random.next() * vehicle.passengers.length);
     // 人数が多いほど間隔を詰め、停車時間が延びすぎないようにする
