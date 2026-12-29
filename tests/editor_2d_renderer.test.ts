@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { MapEdge, MapNode, MapObjectPlacement, MapProject } from '../src/domain/schema/mapSchema';
+import type { MapEdge, MapNode, MapObjectPlacement, MapProject, TutorialStep } from '../src/domain/schema/mapSchema';
 import { drawEditor2D, type Editor2DFrame } from '../src/editor/Editor2DRenderer';
 import type { EditorLayerController, SelectedItemDetail } from '../src/editor/EditorLayerController';
+import { OBJECT_KIND_META } from '../src/editor/objectKindMeta';
 import { installRecordingCanvas2d } from './helpers/recordingCanvas2d';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 import { createTestMapProject } from './helpers/testMapProject';
@@ -461,5 +462,101 @@ describe('選択と目印の見え方', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain(`strokeStyle=${color}`);
     expect(zones.tileRect).toHaveBeenCalledWith(40, 80, 20, 95);
+  });
+});
+
+describe('配置物の種類の名前と色', () => {
+  it('どの種類も、ほかと見分けられる名前と色を持つ', () => {
+    const metas = Object.values(OBJECT_KIND_META);
+    for (const { label, color } of metas) {
+      expect(label).toMatch(/\S/);
+      expect(color).toMatch(/^#[0-9a-f]{6}$/);
+    }
+    expect(new Set(metas.map((m) => m.label)).size).toBe(metas.length);
+    expect(new Set(metas.map((m) => m.color)).size).toBe(metas.length);
+  });
+});
+
+describe('チュートリアルのレイヤー', () => {
+  const LABEL_AT = 'textAlign=center textBaseline=middle';
+
+  /**
+   * チュートリアルのあるマップの描画命令。画面の中心 (320, 240) がワールド (90, 70)、2 倍
+   * @param steps ステップの目標と敵
+   * @param sel 選択中のもの
+   * @returns 描画命令
+   */
+  const tutorial = (steps: Array<Partial<TutorialStep>>, sel: unknown = null): string[] =>
+    drawn(
+      { ...small(), tutorial: { enabled: true, startX: 90, startY: 70, steps: steps as TutorialStep[] } },
+      { layer: 'tutorial', sel },
+    )
+      .filter((l) => l !== '')
+      .map((l) => l.replace('globalAlpha=0.4 globalAlpha=1 ', ''));
+
+  const near = { targetZone: { x: 100, y: 70, radius: 3 } };
+  const far = { targetZone: { x: 90, y: 90, radius: 20 }, enemyNpc: { x: 80, y: 70 } };
+
+  /**
+   * 開始地点の描画命令
+   * @param edge 枠の指定
+   * @returns 描画命令
+   */
+  const start = (edge: string): string[] => [
+    'beginPath() arc(320,240,10,0,6.283185) fillStyle=#22c55e fill()',
+    `${edge} stroke()`,
+    `fillStyle=#0f172a font=bold 11px system-ui, sans-serif ${LABEL_AT} fillText(S,320,240)`,
+  ];
+
+  /**
+   * 目標地点の描画命令
+   * @param at 中心
+   * @param radius 半径 [px]
+   * @param look 塗りと枠
+   * @param label 番号
+   * @returns 描画命令
+   */
+  const target = (at: string, radius: number, look: [string, string], label: number): string[] => [
+    `beginPath() arc(${at},${radius},0,6.283185) fillStyle=${look[0]} fill()`,
+    `${look[1]} stroke()`,
+    `fillStyle=#f8fafc font=bold 11px system-ui, sans-serif ${LABEL_AT} fillText(${label},${at})`,
+  ];
+
+  const BLUE: [string, string] = ['rgba(56, 189, 248, 0.2)', 'lineWidth=2 strokeStyle=#38bdf8'];
+  const PICKED: [string, string] = ['rgba(250, 204, 21, 0.25)', `lineWidth=3 strokeStyle=${YELLOW}`];
+  const PLAIN_START = 'lineWidth=2 strokeStyle=#0f172a';
+
+  /**
+   * 敵の描画命令
+   * @param color 枠の色
+   * @returns 描画命令
+   */
+  const enemy = (color: string): string[] => [
+    'beginPath() arc(300,240,8,0,6.283185) fillStyle=#ef4444 fill()',
+    `strokeStyle=${color} lineWidth=2 stroke()`,
+    'fillStyle=#ffffff font=bold 9px system-ui, sans-serif fillText(敵,300,240)',
+  ];
+
+  it('開始地点から目標を順に破線で結び、番号・敵を重ねる。小さな目標も半径 10px で見せる', () => {
+    expect(tutorial([near, {}, far])).toEqual([
+      'save() strokeStyle=rgba(56, 189, 248, 0.7) lineWidth=2 setLineDash(6,4) beginPath() ' +
+        'moveTo(320,240) lineTo(340,240) lineTo(320,280) stroke()',
+      'restore()',
+      ...start(PLAIN_START),
+      ...target('340,240', 10, BLUE, 1),
+      ...target('320,280', 40, BLUE, 3),
+      ...enemy('#ffffff'),
+    ]);
+  });
+
+  it('選んだ開始地点かステップだけを、選択色で太く囲む', () => {
+    expect(tutorial([near, far], { kind: 'tutorial_step', index: 1 }).slice(2)).toEqual([
+      ...start(PLAIN_START),
+      ...target('340,240', 10, BLUE, 1),
+      ...target('320,280', 40, PICKED, 2),
+      ...enemy(YELLOW),
+    ]);
+    // 目標が無ければ経路の線は引かない
+    expect(tutorial([{}], { kind: 'tutorial_start' })).toEqual(start(`lineWidth=3 strokeStyle=${YELLOW}`));
   });
 });

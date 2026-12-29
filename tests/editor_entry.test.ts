@@ -122,6 +122,7 @@ const IDS = {
   left: 'left-panel',
   leftGraph: 'left-panel-graph',
   leftObject: 'left-panel-object',
+  leftTutorial: 'left-panel-tutorial',
   select: 'tool-select-move',
   graphLabel: 'graph-place-label',
   chunkLabel: 'chunk-place-label',
@@ -245,12 +246,15 @@ function key(key: string, extra: KeyboardEventInit = {}, target: EventTarget = d
 }
 
 /**
- * 表示されている要素の ID だけを選ぶ
+ * 表示されている要素の ID だけを選ぶ（ボタンのほかはスタイルシートで隠れているものがあるので、表示の指定があるものだけを数える）
  * @param ids ID の候補
  * @returns 表示されているもの
  */
 function shown(...ids: string[]): string[] {
-  return ids.filter((id) => el(id).style.display !== 'none');
+  return ids.filter((id) => {
+    const { tagName, style } = el(id);
+    return ['block', 'flex', ...(tagName === 'BUTTON' ? [''] : [])].includes(style.display);
+  });
 }
 
 /** @returns 選択表示になっているボタンの ID か種別（標高ブラシの形を除く） */
@@ -724,12 +728,13 @@ describe('画面の切り替え', () => {
     expect(el('meta-view').children.length).toBeGreaterThan(0);
   });
 
-  it('左の欄は、2D の交通網と配置物のレイヤーだけで出す', async () => {
+  it('左の欄は、2D の交通網・配置物・チュートリアルのレイヤーだけで出す', async () => {
     await openEditor();
     for (const [layer, panels] of [
       ['tile', []],
       ['object', [IDS.left, IDS.leftObject]],
       ['graph', [IDS.left, IDS.leftGraph]],
+      ['tutorial', [IDS.left, IDS.leftTutorial]],
     ] as const) {
       press(`#layer-${layer}`);
       press(PRESS.meta);
@@ -737,8 +742,25 @@ describe('画面の切り替え', () => {
       press(`#layer-${layer}`);
       expect(shown(IDS.left)).toEqual([]);
       press(PRESS.edit2d);
-      expect(shown(IDS.left, IDS.leftGraph, IDS.leftObject)).toEqual(panels);
+      const candidates = [IDS.left, IDS.leftGraph, IDS.leftObject, IDS.leftTutorial];
+      expect(shown(...candidates)).toEqual(panels);
+      press(PRESS.preview3d);
+      expect(shown(IDS.left)).toEqual([]);
+      press(PRESS.edit2d);
+      expect(shown(...candidates)).toEqual(panels);
     }
+  });
+
+  it('チュートリアルの欄は、レイヤーを選んだときに出し、操作のたびに描き直す', async () => {
+    await openEditor();
+    expect(el(IDS.leftTutorial).children).toHaveLength(0);
+    press('#layer-tutorial');
+    press('#tut-init-btn');
+    press('#tut-add-step');
+    expect(el(IDS.leftTutorial).querySelectorAll('[data-tut-select]')).toHaveLength(2);
+    expect(drawn().project.tutorial?.steps).toHaveLength(2);
+    press('#btn-undo');
+    expect(el(IDS.leftTutorial).querySelectorAll('[data-tut-select]')).toHaveLength(1);
   });
 
   it('メニューの幅を切り替える', async () => {

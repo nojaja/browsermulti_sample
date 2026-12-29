@@ -12,9 +12,10 @@ import { drawEditor2D } from '../src/editor/Editor2DRenderer';
 import { EditorLayerController } from '../src/editor/EditorLayerController';
 import { createEditorViewState } from '../src/editor/EditorViewState';
 import { EDITOR_LAYERS } from '../src/editor/layers/LayerTypes';
-import type { ZoneDetail } from '../src/editor/layers/ZoneEditing';
+import { type ZoneDetail, zoneCorners } from '../src/editor/layers/ZoneEditing';
 import { MapEditorStore } from '../src/editor/MapEditorStore';
 import { renderSelectionDetail } from '../src/editor/SelectionDetailPanel';
+import { drawZones } from '../src/editor/ZoneRenderer';
 import { installRecordingCanvas2d } from './helpers/recordingCanvas2d';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 import { createTestMapProject } from './helpers/testMapProject';
@@ -216,6 +217,57 @@ describe('区画の形の変更', () => {
     expect(box(zone())).toEqual([150, 120, 180, 160]);
   });
 
+  it('マップの左下へも、はみ出さずに動かす', () => {
+    drag([120, 115], [-900, 900]);
+    expect(box(zone())).toEqual([0, 370, 40, 400]);
+  });
+
+  it('右下の端で大きさを変えるときは、内側へ 1 タイル残す', () => {
+    drag([120, 115], [900, 900]);
+    expect(box(zone())).toEqual([360, 370, 400, 400]);
+    drag([360, 370], [400, 400]);
+    expect(box(zone())).toEqual([390, 390, 400, 400]);
+  });
+
+  it('四隅は軸に沿った長方形だけにあり、辺の途中に点があるものや傾いたものには無い', () => {
+    /**
+     * 四隅
+     * @param polygon 外形
+     * @returns 四隅
+     */
+    const corners = (polygon: Array<[number, number]>) => zoneCorners({ ...BASE, polygon });
+    expect(
+      corners([
+        [10, 20],
+        [10, 0],
+        [0, 0],
+        [0, 20],
+      ]),
+    ).toEqual([
+      [0, 0],
+      [10, 0],
+      [10, 20],
+      [0, 20],
+    ]);
+    expect(
+      corners([
+        [0, 0],
+        [10, 0],
+        [10, 20],
+        [0, 20],
+        [0, 0],
+      ]),
+    ).toEqual([]);
+    expect(
+      corners([
+        [0, 0],
+        [10, 5],
+        [10, 20],
+        [0, 15],
+      ]),
+    ).toEqual([]);
+  });
+
   it('長方形でない区画は、角を押しても大きさを変えずに動かす', () => {
     paint('remove', [130, 120, 139, 129]);
     drag([102, 102], [112, 102]);
@@ -310,6 +362,34 @@ describe('区画の詳細パネル', () => {
     expect(Object.keys(zone())).not.toContain('mergeDensity');
   });
 
+  it('区画の種別・広さ・建ぺい率と、設定の無い欄の意味を出す', () => {
+    // 90m × 70m = 9 × 7 タイル
+    expect(panel.innerHTML).toMatch(
+      /^<b>種別:<\/b> 区画<br><b>ID:<\/b> zone_1<br><b>広さ:<\/b> 63タイル \(6300m²\)<br><b>用途:<\/b><br><select/,
+    );
+    expect(panel.textContent).toContain('建ぺい率（記録）: 0.4');
+    expect(panel.textContent).not.toContain('建物の型');
+    const merge = panel.querySelector('#detail-zone-merge') as HTMLInputElement;
+    expect([merge.value, merge.placeholder]).toEqual(['', '従来どおり']);
+    expect((panel.querySelector('#detail-zone-priority') as HTMLInputElement).placeholder).toBe('');
+    ctrl.zones.update({ streetscape: undefined });
+    show();
+    expect((panel.querySelector('#detail-zone-streetscape option[selected]') as HTMLOptionElement).value).toBe('');
+  });
+
+  it('目印の建物の敷地は、種別と建物の欄を続けて出し、動かしている間は広さを出さない', () => {
+    ctrl.zones.update({ mergeDensity: 1 });
+    show();
+    expect(panel.innerHTML).toMatch(/^<b>種別:<\/b> 目印の建物の敷地<br>/);
+    expect(panel.textContent).toMatch(/建物の広さ: \d+m²建物の型:/);
+    expect(panel.innerHTML).toMatch(/<br><b>高さ \(m\)。650 まで:/);
+    expect((panel.querySelector('#detail-zone-design option[selected]') as HTMLOptionElement).value).toBe('');
+    ctrl.beginSelectDrag(85, 75);
+    show();
+    expect(panel.innerHTML).toMatch(/placeholder="従来どおり"[^>]*><br><b>建物の型:/);
+    ctrl.commitDrag();
+  });
+
   it('必須の欄は空にしても変わらず、建たない敷地では理由を出す', () => {
     change('detail-zone-priority', '');
     expect(zone().priority).toBe(10);
@@ -393,5 +473,164 @@ describe('区画レイヤーの画面', () => {
     log.length = 0;
     drawEditor2D({ ...frame, camX: 5000, dragMode: 'none' });
     expect(log.join()).not.toContain('#38bdf8');
+  });
+});
+
+describe('区画の描画', () => {
+  const FULL_ALPHA = 'globalAlpha=1';
+  const SOLID = 'setLineDash()';
+
+  /**
+   * 一辺 20m の区画
+   * @param id ID
+   * @param x 左上の X
+   * @param extra 変える項目
+   * @returns 区画
+   */
+  const square = (id: string, x: number, extra: Partial<ZoningArea> = {}): ZoningArea => ({
+    ...BASE,
+    id,
+    polygon: [
+      [x, 0],
+      [x + 20, 0],
+      [x + 20, 20],
+      [x, 20],
+    ],
+    ...extra,
+  });
+
+  /**
+   * 多角形のパスの描画命令
+   * @param points 点（画面座標）
+   * @returns 描画命令
+   */
+  const path = (...points: string[]): string[] => [
+    'beginPath()',
+    ...points.map((p, i) => `${i === 0 ? 'moveTo' : 'lineTo'}(${p})`),
+    'closePath()',
+  ];
+
+  /**
+   * 区画を描く。画面は幅 200 × 高さ 100、中心はワールド (10, 10)、2 倍
+   * @param zoningAreas 区画
+   * @param selectedId 選択中の区画
+   * @param outlines 建物の外形
+   * @returns 描画命令
+   */
+  const draw = (zoningAreas: ZoningArea[], selectedId?: string, outlines: Parameters<typeof drawZones>[2] = []) => {
+    const proto = { getContext: vi.fn() };
+    const { log } = installRecordingCanvas2d(proto);
+    const view = { ctx: proto.getContext() as CanvasRenderingContext2D, width: 200, height: 100 };
+    drawZones(
+      {
+        ...view,
+        camX: 10,
+        camY: 10,
+        zoom: 2,
+        project: { ...store.getProject(), zoningAreas },
+        /**
+         * @param x ワールド X
+         * @param y ワールド Y
+         * @returns 画面座標
+         */
+        toScreen: (x, y) => [(x - 10) * 2 + 100, (y - 10) * 2 + 50],
+      },
+      selectedId,
+      outlines,
+    );
+    return log;
+  };
+
+  it('優先度の低い順に用途の色で薄く塗り、選んだ区画は最後に濃く塗って四隅を出す', () => {
+    const top = square('top', 20, { priority: 5, archetype: 'park' });
+    const low = square('low', 0, { priority: 1, archetype: 'unknown' });
+    const picked = square('picked', 0, { priority: 0, archetype: 'office' });
+    const lowPath = path('80,30', '120,30', '120,70', '80,70');
+    /**
+     * 選んでいない区画の塗りと枠
+     * @param color 色
+     * @returns 描画命令
+     */
+    const thin = (color: string) => [
+      'globalAlpha=0.2',
+      `fillStyle=${color}`,
+      'fill()',
+      FULL_ALPHA,
+      `strokeStyle=${color}`,
+      'lineWidth=1',
+      'stroke()',
+    ];
+    expect(draw([top, picked, low], 'picked')).toEqual([
+      ...lowPath,
+      ...thin('#cbd5e1'),
+      ...path('120,30', '160,30', '160,70', '120,70'),
+      ...thin('#22c55e'),
+      ...lowPath,
+      'globalAlpha=0.45',
+      'fillStyle=#38bdf8',
+      'fill()',
+      FULL_ALPHA,
+      'strokeStyle=#facc15',
+      'lineWidth=3',
+      'stroke()',
+      ...['80,30', '120,30', '120,70', '80,70'].flatMap((at) => [
+        'fillStyle=#facc15',
+        'beginPath()',
+        `arc(${at},5,0,6.283185)`,
+        'fill()',
+      ]),
+    ]);
+  });
+
+  it('建つ建物は白い実線、建たない敷地は赤い破線で囲み、後の描画へ破線を残さない', () => {
+    const areas = [square('built', 0), square('unbuilt', 20)];
+    const log = draw(areas, undefined, [
+      {
+        id: 'built',
+        outline: [
+          [2, 2],
+          [8, 2],
+          [8, 8],
+        ],
+      },
+      { id: 'unbuilt' },
+      {
+        id: 'hidden',
+        outline: [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+        ],
+      },
+    ]);
+    expect(log.slice(log.lastIndexOf('moveTo(84,34)') - 1)).toEqual([
+      ...path('84,34', '96,34', '96,46'),
+      'strokeStyle=#f8fafc',
+      'lineWidth=2',
+      SOLID,
+      'stroke()',
+      SOLID,
+      ...path('120,30', '160,30', '160,70', '120,70'),
+      'strokeStyle=#ef4444',
+      'lineWidth=2',
+      'setLineDash(6,4)',
+      'stroke()',
+      SOLID,
+    ]);
+  });
+
+  it('画面に入らない区画は描かない', () => {
+    // 見える範囲は X が -40〜60、Y が -15〜35
+    const right = square('right', 70);
+    const below = square('below', 0, {
+      polygon: [
+        [0, 45],
+        [20, 45],
+        [20, 60],
+        [0, 60],
+      ],
+    });
+    expect(draw([right, below], 'right', [{ id: 'right' }])).toEqual([]);
+    expect(draw([square('edge', 50)])).not.toEqual([]);
   });
 });

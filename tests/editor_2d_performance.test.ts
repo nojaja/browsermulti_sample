@@ -66,6 +66,8 @@ describe('静的検証のパネル', () => {
     const list = document.createElement('div');
     new LinterPanel(list, onPick).update(roadMap());
     expect(list.textContent).toContain('未接続ノード: lost');
+    // 指摘のほかには何も出さない
+    expect(list.childNodes).toHaveLength(list.querySelectorAll('.linter-item').length);
     (list.querySelector('.linter-item') as HTMLElement).click();
     expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ code: 'DISCONNECTED_NODE' }));
   });
@@ -100,6 +102,19 @@ describe('静的検証のパネル', () => {
     vi.runAllTimers();
     expect(collect).toHaveBeenCalledTimes(2);
     expect(list.textContent).toContain('(55, 150)');
+  });
+
+  it('標高か横の大きさが変われば、道路が同じでも検証し直す', () => {
+    const panel = new LinterPanel(document.createElement('div'), onPick);
+    const p = roadMap();
+    panel.update(p);
+    const raised = { ...p, terrainCells: { ...p.terrainCells } };
+    panel.update(raised);
+    vi.runAllTimers();
+    expect(collect).toHaveBeenCalledTimes(2);
+    panel.update({ ...raised, spec: { ...raised.spec, chunksX: 2 } });
+    vi.runAllTimers();
+    expect(collect).toHaveBeenCalledTimes(3);
   });
 
   it('待っている間に同じ状態で描き直しても、待ち時間を延ばさない', () => {

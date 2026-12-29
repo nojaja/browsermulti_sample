@@ -742,10 +742,7 @@ async function bootEditor(): Promise<void> {
     metaView.style.display = next === 'meta' ? 'block' : 'none';
     layerBar.style.display = is2d ? 'flex' : 'none';
     workspace2d.style.display = is2d || is3d ? 'flex' : 'none';
-    const activeLayer = layerCtrl.getActiveLayer();
-    leftPanel.style.display = is2d && (activeLayer === 'object' || activeLayer === 'graph') ? 'block' : 'none';
-    leftPanelGraph.style.display = activeLayer === 'graph' ? 'block' : 'none';
-    leftPanelObject.style.display = activeLayer === 'object' ? 'block' : 'none';
+    syncLeftPanelForLayer(layerCtrl.getActiveLayer());
     rightPanel.style.display = is2d ? 'block' : 'none';
     canvas2d.style.display = is2d ? 'block' : 'none';
     container3d.style.display = is3d ? 'block' : 'none';

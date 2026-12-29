@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { V4MapMeta } from '../src/domain/map/v4ChunkArchive';
 import type { MapProject } from '../src/domain/schema/mapSchema';
 import { deleteEditorOpfsMap, loadEditorOpfsMap, saveEditorOpfsMap } from '../src/editor/EditorOpfsController';
 import {
@@ -16,6 +17,7 @@ import {
 import { buildEditorUrlSearch, type EditorUrlState, parseEditorUrlState } from '../src/editor/EditorUrlState';
 import { collectLinterIssues, edgeHandleShape, edgeHandles } from '../src/editor/GraphEditOps';
 import { type EditorCommand, MapEditorStore } from '../src/editor/MapEditorStore';
+import * as storage from '../src/map/opfsMapStorage';
 import { InMemoryMapFsAdapter, resetV4MapStorageAdapter, setV4MapStorageAdapter } from '../src/map/opfsMapStorage';
 import * as bridge from '../src/map/V3RuntimeBridge';
 import { gedge, gnode } from './helpers/roadGraphWorld';
@@ -251,6 +253,7 @@ describe('3D プレビューの視点', () => {
 
     it.each<[string, number, typeof RECT, (() => number) | undefined]>([
       ['水平を見ている', 0, RECT, undefined],
+      ['ほぼ水平で、当たる点が 100km 以上先になる', 0.003, RECT, undefined],
       ['空を見ている', -30, RECT, undefined],
       ['地面がカメラより高い', 45, RECT, () => 60],
       ['画面に幅が無い', 45, { ...RECT, width: 0 }, undefined],
@@ -458,6 +461,30 @@ describe('編集したマップのブラウザ内保存', () => {
     expect(await loadEditorOpfsMap(expected)).toBeNull();
     // 保存と削除のどちらでも、読み込み済みの控えを捨てる
     expect(invalidate.mock.calls).toEqual([[expected], [expected]]);
+  });
+
+  it('書き込みや削除が終わってから、読み込み済みの控えを捨てる', async () => {
+    const order: string[] = [];
+    /**
+     * 時間のかかる処理の代わり
+     * @param name 記録する名前
+     * @returns 保存した概要の代わり
+     */
+    const slow = async (name: string): Promise<V4MapMeta> => {
+      await new Promise((done) => setTimeout(done));
+      order.push(name);
+      return {} as V4MapMeta;
+    };
+    vi.spyOn(storage, 'saveProjectToOpfs').mockImplementation(() => slow('saved'));
+    vi.spyOn(storage, 'deleteOpfsMap').mockImplementation(async () => {
+      await slow('deleted');
+    });
+    vi.spyOn(bridge, 'invalidateV3MapProjectCache').mockImplementation(() => {
+      order.push('invalidated');
+    });
+    await saveEditorOpfsMap(createTestMapProject({ chunksX: 1, chunksY: 1 }));
+    await deleteEditorOpfsMap('m');
+    expect(order).toEqual(['saved', 'invalidated', 'deleted', 'invalidated']);
   });
 
   it('ID がどこにも無ければ untitled で保存する', async () => {
