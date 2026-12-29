@@ -177,7 +177,9 @@ export function buildRailEdgeRibbons(
 ): void {
   const zAt = edge.elevationMode === 'ground' ? (_p: Vec2, i: number): number => centerZs[i] : zAtSurface;
   const railBallastHalf = computeRailBallastHalfWidth(edge.roadProfile);
+  const bedStart = sinks.road.data.length;
   sinks.road.ribbon(pts, -railBallastHalf, railBallastHalf, ROAD_SURFACE_OFFSET, zAt);
+  sinks.railBedRanges.push([bedStart, sinks.road.data.length]);
   if (edge.elevationMode === 'ground' && terrain.surface) {
     for (const offset of [railBallastHalf, -railBallastHalf]) {
       emitEdgeOuterGapWalls(sinks.retainingWalls, terrain.surface, pts, zAt, offset, ROAD_SURFACE_OFFSET);
@@ -266,6 +268,7 @@ function emitRailArmGapCap(
 
   const surfaceZ = z + ROAD_SURFACE_OFFSET;
   sinks.road.tri(center, pA, pB, [surfaceZ, surfaceZ, surfaceZ]);
+  sinks.railBedRanges.push([sinks.road.data.length - 9, sinks.road.data.length]);
   if (!isViaductJunc) return;
 
   const botZ = z - VIADUCT_DECK_THICKNESS;

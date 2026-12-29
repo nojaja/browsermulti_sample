@@ -162,11 +162,22 @@ export function mixOtherVehicleEngines(
     const item = buildOtherVehicleEnginePlayback(v, listener, cruise);
     if (item) list.push(item);
   }
+  return limitVehicleMix(list, MAX_OTHER_ENGINES, TOTAL_GAIN_LIMIT);
+}
+
+/**
+ * 大きく聞こえる車両を残し、ゲインの二乗和が上限を超えたら全体を同じ倍率で下げる。
+ * @param list 今回の再生指定
+ * @param count 同時再生台数
+ * @param limit 合成音量の上限
+ * @returns 調整した一覧
+ */
+export function limitVehicleMix<T extends { gain: number }>(list: T[], count: number, limit: number): T[] {
   list.sort((a, b) => b.gain - a.gain);
-  if (list.length > MAX_OTHER_ENGINES) list.length = MAX_OTHER_ENGINES;
+  if (list.length > count) list.length = count;
   let squared = 0;
   for (const e of list) squared += e.gain * e.gain;
   const total = Math.sqrt(squared);
-  if (total > TOTAL_GAIN_LIMIT) for (const e of list) e.gain *= TOTAL_GAIN_LIMIT / total;
+  if (total > limit) for (const e of list) e.gain *= limit / total;
   return list;
 }

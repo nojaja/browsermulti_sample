@@ -24,6 +24,9 @@ import {
   createSeamlessRadioStaticBuffer,
   createWhiteNoiseBuffer,
 } from './ProceduralBuffers';
+import { RailNoisePlayer, type RailWheelPosition } from './RailRoadNoise';
+import type { RoadNoisePlayback } from './RoadNoiseMix';
+import { RoadNoisePlayer } from './RoadNoisePlayer';
 import {
   computeBrakeSkidParams,
   computeEnginePitchAndCutoff,
@@ -154,6 +157,8 @@ export class AudioEngine {
   private skidVoice: TireSkidVoice | null = null;
   /** 自車以外のブレーキ・スキッド音 */
   private otherSkids: OtherVehicleSkidPlayer | null = null;
+  private roadNoise: RoadNoisePlayer | null = null;
+  private railNoise: RailNoisePlayer | null = null;
 
   // ループチャンネル群
   private radioLoop: LoopHandle | null = null;
@@ -1261,6 +1266,8 @@ export class AudioEngine {
    * @param params.hornDistance クラクション音源距離（メートル）
    * @param params.hornPan クラクションステレオパン（-1..1）
    * @param params.train 最も近い電車（無ければ null）
+   * @param params.railNoise 線路上の最寄りの編成
+   * @param params.roadNoise 周囲の車両の接地音
    * @param params.vehicleMusic 周囲の車両 BGM（曲ごとに最も大きく聞こえる車両の音量・ステレオパン）
    * @param params.otherEngines 自車以外の車両のエンジン音
    * @param params.sirenDoppler サイレンのドップラー効果（高さの倍率）
@@ -1281,6 +1288,8 @@ export class AudioEngine {
     hornDistance?: number;
     hornPan?: number;
     train?: TrainRunPlayback | null;
+    railNoise?: (TrainRunPlayback & RailWheelPosition) | null;
+    roadNoise?: readonly RoadNoisePlayback[];
     vehicleMusic?: ReadonlyArray<VehicleMusicPlayback>;
     otherEngines?: ReadonlyArray<VehicleEnginePlayback>;
     otherSkids?: ReadonlyArray<VehicleSkidPlayback>;
@@ -1300,7 +1309,8 @@ export class AudioEngine {
     this.outdoorBus?.setAmount(params.buildingEcho ?? 0);
     this.updateCityAmbienceLoop(params.inVehicle);
     this.updateSirenLoop(params.sirenType, params.sirenDistance, params.sirenDoppler);
-    this.updateTrainRun(params.train ?? null);
+    this.updateTrainRun(params.train ?? null, params.railNoise ?? null);
+    this.updateRoadNoise(params.roadNoise ?? []);
     this.updateHornLoop(
       params.hornActive ?? false,
       params.hornProfile ?? 'car',
@@ -1549,13 +1559,26 @@ export class AudioEngine {
   /**
    * 電車の走行音・加速音・ブレーキ音の更新
    * @param train 最も近い電車（無ければ null）
+   * @param rail 最も近い線路上の編成
    */
-  private updateTrainRun(train: TrainRunPlayback | null): void {
+  private updateTrainRun(train: TrainRunPlayback | null, rail: (TrainRunPlayback & RailWheelPosition) | null): void {
     if (train && !this.trainRunSynth && this.ctx && this.masterGain && this.noiseBuffer) {
       this.trainRunSynth = new TrainRunSynth(this.ctx, this.seGain ?? this.masterGain, this.noiseBuffer);
     }
     if (train) this.prepareTrainSounds();
-    this.trainRunSynth?.update(train);
+    const output = this.trainRunSynth?.update(train);
+    if (rail && !this.railNoise && this.ctx && this.noiseBuffer && this.masterGain) {
+      this.railNoise = new RailNoisePlayer(this.ctx, this.noiseBuffer, this.seGain ?? this.masterGain);
+    }
+    this.railNoise?.update(rail, rail?.id === train?.id ? (output ?? null) : null);
+  }
+
+  /** @param list 周囲の車両のロードノイズ */
+  private updateRoadNoise(list: readonly RoadNoisePlayback[]): void {
+    if (list.length && !this.roadNoise && this.ctx && this.noiseBuffer && this.outdoorBus) {
+      this.roadNoise = new RoadNoisePlayer(this.ctx, this.noiseBuffer, this.outdoorBus.input);
+    }
+    this.roadNoise?.update(list);
   }
 
   /**
@@ -2064,6 +2087,8 @@ export class AudioEngine {
     this.vehicleMusicLoops.clear();
     this.stopUnusedLoops(this.otherEngineLoops, new Set());
     this.otherSkids?.stop();
+    this.roadNoise?.stop();
+    this.railNoise?.stop();
     this.outdoorBus?.setAmount(0);
     this.pedSignalScheduler?.reset();
   }

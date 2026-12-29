@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { RailJointCounter, rightWheelOffsets } from '../src/game-app/engine/audio/RailJointModel';
 import {
-  computeAxleClacks,
   computeE231Vvvf,
   computeTractionLevels,
   computeTrainRunGain,
   computeTrainRunLevels,
-  computeViaductSwells,
   resolveRoadVehicleTrainDrive,
   TractionSoundTracker,
   type TrainDrive,
@@ -126,8 +125,8 @@ describe('走行中に鳴り続ける音の値', () => {
 describe('継ぎ目の音の値', () => {
   it.each([
     [36, 10, 0.7815],
-    // 遅いときは 2.2m/s として間隔を決め、速いときは強さを 1.15 で止める
-    [3, 2.2, 0.505125],
+    // 低速でも実際の速度を使い、速いときは強さを 1.15 で止める
+    [3.6, 1, 0.51015],
     [200, 200 / 3.6, 1.15],
   ])('%f km/h', (kmh, speed, intensity) => {
     const axles = [
@@ -136,18 +135,25 @@ describe('継ぎ目の音の値', () => {
       [13.8, 0.9, 0.99],
       [15.9, 0.84, 0.91],
     ];
-    expect(computeAxleClacks(kmh)).toEqual(
-      axles.map(([at, level, pitch]) => ({ delaySec: near(at / speed), intensity: near(intensity * level), pitch })),
-    );
-    expect(computeViaductSwells(kmh)).toEqual(
-      [0, 13.8].map((at) => ({ delaySec: near(at / speed), decaySec: near(3 / speed) })),
+    const counter = new RailJointCounter(rightWheelOffsets('train_middle'));
+    counter.advance(kmh, 24 / speed);
+    expect(counter.advance(kmh, 17 / speed)).toEqual(
+      axles.map(([at, level, pitch], i) => ({
+        offset: at,
+        jointMeters: 25,
+        delaySec: near((1 + at) / speed),
+        intensity: near(intensity * level),
+        pitch,
+        bogieStart: i % 2 === 0,
+      })),
     );
   });
 });
 
 describe('実際の電車の加速の値', () => {
   it.each([
-    [0, 3.355],
+    [0, 1.485],
+    [2, 3.353828],
     [39, 3.306172],
     [40, 3.3042],
     [80, 2.0131913],

@@ -3,16 +3,15 @@ import { buildRailLineTracks } from '../src/domain/rail/railLines';
 import { type RailStructure, railStructureAt, type RailTrack } from '../src/domain/rail/trainTracks';
 import type { MapEdge, MapProject } from '../src/domain/schema/mapSchema';
 import { computeAirBrakeGain, VehicleAirBrakeTracker } from '../src/game-app/engine/audio/AirBrakeAudio';
+import { RailJointCounter, rightWheelOffsets } from '../src/game-app/engine/audio/RailJointModel';
+import { RailJointNoise } from '../src/game-app/engine/audio/RailRoadNoise';
 import { createTunnelImpulse, createViaductImpulse } from '../src/game-app/engine/audio/TrainEnvironmentBus';
 import { TrainRunSynth } from '../src/game-app/engine/audio/TrainRunAudio';
 import {
-  computeAxleClacks,
   computeE231Vvvf,
   computeTractionLevels,
   computeTrainRunGain,
   computeTrainRunLevels,
-  computeViaductSwells,
-  RailJointCounter,
   resolveTrainDrive,
   TractionSoundTracker,
   type TractionState,
@@ -21,6 +20,7 @@ import {
 } from '../src/game-app/engine/audio/TrainRunModel';
 import { VVVF_GATE_OFF, VvvfPwmCore } from '../src/game-app/engine/audio/VvvfPwmCore';
 import { VEHICLES } from '../src/game-app/game/constants';
+import { advanceTrainSpeed } from '../src/game-app/game/systems/vehicle/TrainRailController';
 import { buildRailEdgeTracks } from '../src/map/V3RuntimeBridge';
 import { createRecordingAudioContext, type RecordingAudio } from './helpers/recordingAudioGraph';
 
@@ -146,17 +146,19 @@ describe('電車の走行音の計算', () => {
   });
 
   it('継ぎ目は 25m ごとに数え、3km/h 以下では鳴らさない', () => {
-    const counter = new RailJointCounter();
-    const hits = Array.from({ length: 100 }, () => counter.advance(36, 0.1)).filter(Boolean);
+    const counter = new RailJointCounter([0]);
+    const hits = Array.from({ length: 100 }, () => counter.advance(36, 0.1)).filter((hits) => hits.length > 0);
     expect(hits).toHaveLength(4);
     counter.reset();
-    expect(counter.advance(36, 2.4)).toBe(false);
-    expect(counter.advance(3, 10)).toBe(false);
+    expect(counter.advance(36, 2.4)).toHaveLength(0);
+    expect(counter.advance(3, 10)).toHaveLength(0);
   });
 
   it('4 本の車軸の音は、車軸と台車の間隔を速度で割った時間だけ遅れる', () => {
-    const delays = computeAxleClacks(36).map((c) => c.delaySec);
-    for (const [i, sec] of [0, 0.21, 1.38, 1.59].entries()) expect(delays[i]).toBeCloseTo(sec);
+    const counter = new RailJointCounter(rightWheelOffsets('train'));
+    counter.advance(36, 2.4);
+    const delays = counter.advance(36, 1.7).map((c) => c.delaySec);
+    for (const [i, sec] of [0.1, 0.31, 1.48, 1.69].entries()) expect(delays[i]).toBeCloseTo(sec);
   });
 });
 
@@ -164,7 +166,7 @@ describe('モーターの音に使う速度', () => {
   const DT = 1 / 60;
 
   /**
-   * ゲームの電車と同じ動き（加速 12m/s²・減速 14m/s²）を進め、音に使う速度の列を返す
+   * ゲームの電車と同じ動き（発車後に加速度を上げ、減速は 14m/s²）を進め、音に使う速度の列を返す
    * @param tracker 対象
    * @param phase 駅での状態
    * @param from 最初の速度 [m/s]
@@ -174,7 +176,7 @@ describe('モーターの音に使う速度', () => {
   function drive(tracker: TractionSoundTracker, phase: string, from: number, seconds: number): TractionState[] {
     let speed = from;
     return Array.from({ length: Math.round(seconds / DT) }, () => {
-      if (phase === 'exit') speed = Math.min(28, speed + 12 * DT);
+      if (phase === 'exit') speed = advanceTrainSpeed(speed, DT);
       if (phase === 'entry') speed = Math.max(4, speed - 14 * DT);
       return tracker.advance({
         id: 'a',
@@ -196,14 +198,14 @@ describe('モーターの音に使う速度', () => {
       .filter((p) => p.active)
       .map((p) => p.fcHz);
 
-  it('発車の音程は、電車が最高速度に達した後も、実際の電車と同じ約 2.6 秒かけて滑らかに上がる', () => {
+  it('発車の音程は、出だしを緩やかにして約 2.9 秒かけて滑らかに上がる', () => {
     const tracker = new TractionSoundTracker();
     drive(tracker, 'platform', 0, 0.1);
     const states = drive(tracker, 'exit', 0, 6);
     const fc = carriers(states);
     const sweepSec = fc.filter((hz) => hz < 990).length * DT;
-    expect(sweepSec).toBeGreaterThan(2.4);
-    expect(sweepSec).toBeLessThan(2.8);
+    expect(sweepSec).toBeGreaterThan(2.8);
+    expect(sweepSec).toBeLessThan(3.0);
     expect(Math.max(...fc.slice(1).map((hz, i) => Math.abs(hz - fc[i])))).toBeLessThan(10);
     expect(states.every((s) => s.drive === 'power')).toBe(true);
   });
@@ -449,10 +451,12 @@ describe('電車の走行音の再生', () => {
    * シンセを作る
    * @returns 記録付きの音声とシンセ
    */
-  function createSynth(): { audio: RecordingAudio; synth: TrainRunSynth } {
+  function createSynth(): { audio: RecordingAudio; synth: TrainRunSynth; joints: RailJointNoise } {
     const audio = createRecordingAudioContext(8000);
-    const synth = new TrainRunSynth(audio.ctx, audio.destination, audio.ctx.createBuffer(1, 16000, 8000));
-    return { audio, synth };
+    const noise = audio.ctx.createBuffer(1, 16000, 8000);
+    const synth = new TrainRunSynth(audio.ctx, audio.destination, noise);
+    const joints = new RailJointNoise(audio.ctx, noise);
+    return { audio, synth, joints };
   }
 
   /**
@@ -463,46 +467,43 @@ describe('電車の走行音の再生', () => {
    */
   function hitsOn(target: ReturnType<typeof createSynth>, patch: Partial<TrainRunPlayback>): number {
     const before = target.audio.nodes.length;
-    target.synth.update({ ...RUNNING, ...patch });
+    const train = { ...RUNNING, ...patch };
+    target.joints.update(train, target.synth.update(train)!);
     return target.audio.nodes.slice(before).filter((n) => n.stopTime !== null).length;
   }
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it('25m 進むごとに 4 軸分の打音を鳴らし、高架橋では床の響きを足す', () => {
+  it('25m 進むごとに 4 両 16 軸分の打音を鳴らし、高架橋では床の響きを足す', () => {
     const target = createSynth();
     expect(hitsOn(target, { dtSec: 0 })).toBe(0);
-    expect(hitsOn(target, { dtSec: 0.9 })).toBe(0);
-    expect(hitsOn(target, { dtSec: 0.1 })).toBe(4 * 3);
-    expect(hitsOn(target, { dtSec: 1, structure: VIADUCT })).toBe(4 * 5);
+    expect(hitsOn(target, { dtSec: 1 })).toBe(16 * 3);
+    expect(hitsOn(target, { dtSec: 1, structure: VIADUCT })).toBe(16 * 5);
   });
 
   it('モーターが鳴る加速・減速・停車の間は、転動音を下げて埋もれないようにし、惰行で戻す', () => {
     const { audio, synth } = createSynth();
     for (const drive of ['coast', 'brake', 'stopped', 'power', 'coast'] as const) {
-      synth.update({ ...RUNNING, drive, speed: drive === 'stopped' ? 0 : 28, dtSec: drive === 'coast' ? 60 : 0.01 });
+      synth.update({ ...RUNNING, drive, speed: drive === 'stopped' ? 0 : 28, dtSec: drive === 'coast' ? 90 : 0.01 });
     }
     const rolling = audio.ofKind('gain').map((n) => n.gain.calls.map((c) => c.value).join());
     expect(rolling).toContain('1,0.4,0.4,0.4,1');
   });
 
   it.each([18, 100])('高架橋の響きは、%i km/h で継ぎ目を通る前後の台車の打音と同じ時刻に高まる', (kmh) => {
-    const clacks = computeAxleClacks(kmh);
-    expect(computeViaductSwells(kmh).map((s) => s.delaySec)).toEqual([clacks[0].delaySec, clacks[2].delaySec]);
-
-    const { audio, synth } = createSynth();
+    const { audio, synth, joints } = createSynth();
     const train = { ...RUNNING, speed: kmh / 3.6, structure: VIADUCT };
     synth.update({ ...train, dtSec: 0 });
     /** @returns 強弱を時刻つきで予約したノード */
     const swells = () => audio.ofKind('gain').filter((n) => n.gain.calls.some((c) => c.value === 1.5));
     expect(swells()).toHaveLength(0);
     const before = audio.nodes.length;
-    synth.update({ ...train, dtSec: 25.1 / train.speed });
+    joints.update({ ...train, dtSec: 25 / train.speed }, synth.update(train)!);
     const hits = audio.nodes.slice(before).flatMap((n) => (n.kind === 'oscillator' ? [n.startTime] : []));
     const peaks = swells()[0]
       .gain.calls.filter((c) => c.value === 1.5)
       .map((c) => c.time);
-    expect(peaks).toHaveLength(2);
+    expect(peaks).toHaveLength(8);
     for (const time of peaks) expect(hits).toContain(time);
   });
 

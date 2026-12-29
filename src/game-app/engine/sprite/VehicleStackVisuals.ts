@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { fillOrientedBoxShadowPositions } from '../../../domain/placement/projectedShadow';
 import {
+  TRAIN_CONSIST,
+  TRAIN_CAR_SPACING,
   buildRailArcLengths,
   findRailTrackById,
   projectTrainArcDistance,
@@ -1111,7 +1113,7 @@ export class VehicleStackVisuals {
     camY: number,
     hasCam: boolean,
   ): void {
-    const consistCategories = ['train', 'train_middle', 'train_middle', 'train'] as const;
+    const consistCategories = TRAIN_CONSIST;
     const cars = this.getOrCreateTrainConsist(train.id, consistCategories);
     const track = findRailTrackById(world.map.railTracks, world.map.trainLoopWaypoints, train.trackId);
     if (!track) {
@@ -1162,7 +1164,6 @@ export class VehicleStackVisuals {
     camY: number,
     hasCam: boolean,
   ): void {
-    const carSpacing = 20.4;
     const { cumulative, totalLength } = buildRailArcLengths(track.points, track.closed);
     const headArc = projectTrainArcDistance(track, cumulative, train.x, train.y, train.waypointIndex, train.direction);
     for (let i = 0; i < cars.length; i++) {
@@ -1171,7 +1172,7 @@ export class VehicleStackVisuals {
         track,
         cumulative,
         totalLength,
-        headArc - train.direction * (i * carSpacing),
+        headArc - train.direction * (i * TRAIN_CAR_SPACING),
         train.direction,
       );
       if (!pose.inBounds || isOutOfRenderRange(pose.x, pose.y, camX, camY, hasCam)) {

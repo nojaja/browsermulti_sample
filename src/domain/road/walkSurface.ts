@@ -10,9 +10,9 @@ import {
 import { segmentProjectionT } from '../math/scalar';
 import { buildSurfaceKindGrid } from '../placement/proceduralStructures';
 import { type MapProject, PLACEMENT_BLOCK_METERS, type RetainingWallDescriptor } from '../schema/mapSchema';
-import type { TerrainSurface } from '../terrain/terrainSurface';
 import { getRiverNetwork } from '../water/riverNetwork';
 import { type GroundFootprint, getRoadFootprint } from './groundFootprint';
+import type { ProceduralRoadMeshData } from './network/NetworkTypes';
 import { type RoadProject, buildProjectRoadGeometry, isFullProject } from './projectRoads';
 import { getProjectTerrainSurface } from './roadCorridor';
 import { TriangleGridBuilder, triangleGridContains, triangleGridHeightAt } from './triangleGrid';
@@ -590,10 +590,15 @@ function isPadRole(role: string | undefined): boolean {
   return role === 'plaza' || role === 'park';
 }
 
+/** 車輪が接している路面の種類 */
+export type WheelSurface = 'road' | 'sidewalk' | 'park' | 'rail';
+
 export type WalkProject = RoadProject;
 
 /** 地上の車道・歩道の範囲（歩行者が車道か歩道かを見分ける。npc_vehicle_ai_spec.md §7.6） */
 export interface RoadSurfaceQuery {
+  /** 車両の接地高さで地上と高架を区別した路面。範囲外は null */
+  wheelSurfaceAt?(x: number, y: number, z: number): WheelSurface | null;
   /** 車道（歩道に重ならない車道・交差点舗装）か */
   isRoad(x: number, y: number): boolean;
   /** 歩道か */
@@ -649,21 +654,50 @@ export function getProjectRoadFootprint(project: WalkProject): GroundFootprint {
 }
 
 /**
- * 広場・公園タイルの上面の高さを返す関数を作る（川の中には無い）
- * @param project プロジェクト
- * @param terrain 地形表面
- * @returns 位置 → 上面の高さ（広場・公園でなければ null）
+ * 配置ブロックを接地高さと路面判定で共有する。川にはパッドを置かない。
+ * @param project マップ
+ * @returns 位置から公園・広場などの種別を引く関数
  */
-function createPadHeightAt(project: WalkProject, terrain: TerrainSurface): (x: number, y: number) => number | null {
-  // ゲーム中に何度も引くので、種別の文字列でなく広場・公園かどうかだけを持つ
-  const pads = isFullProject(project) ? buildSurfaceKindGrid(project).map((row) => row.map((k) => isPadRole(k))) : null;
+function createPadKindAt(project: WalkProject) {
+  const kinds = isFullProject(project) ? buildSurfaceKindGrid(project) : null;
   const river = getRiverNetwork(project.nodes, project.edges);
-  return (x, y) => {
+  return (x: number, y: number) => {
     const bx = Math.floor(x / PLACEMENT_BLOCK_METERS);
     const by = Math.floor(y / PLACEMENT_BLOCK_METERS);
-    if (river?.contains(x, y)) return null;
-    const isPad = pads ? pads[by]?.[bx] : isPadRole(project.tileRoles?.[`${bx},${by}`]);
-    return isPad ? terrain.meshHeightAt(x, y) + PAD_SURFACE_ELEVATION : null;
+    if (river?.contains(x, y)) return undefined;
+    return kinds ? kinds[by]?.[bx] : project.tileRoles?.[`${bx},${by}`];
+  };
+}
+
+/**
+ * 道床の三角形だけを抽出し、車輪と同じ高さの描画面を調べる。
+ * @param mesh 車道と道床を含む描画メッシュ
+ * @param road 車道の高さ
+ * @param sidewalk 歩道の高さ
+ * @param pad 広場と公園の種別
+ * @returns 接地面の種別を返す関数
+ */
+function createWheelSurfaceQuery(
+  mesh: ProceduralRoadMeshData,
+  road: Required<WalkSurfaceIndex>,
+  sidewalk: Required<WalkSurfaceIndex>,
+  pad: ReturnType<typeof createPadKindAt>,
+): NonNullable<RoadSurfaceQuery['wheelSurfaceAt']> {
+  const builder = new TriangleGridBuilder();
+  for (const [start, end] of mesh.railBedRanges ?? []) {
+    for (let i = start; i < end; i += 9) builder.add(mesh.layer1RoadVertices, i);
+  }
+  const rail = builder.build();
+  return (x, y, z) => {
+    const bed = triangleGridHeightAt(rail, x, y, z + 0.01);
+    if (bed !== null && bed >= z - 0.01) return 'rail';
+    const walk = sidewalk.heightAtForZ(x, y, z);
+    if (walk !== null && Math.abs(walk - z) < 0.01) return 'sidewalk';
+    const asphalt = road.heightAtForZ(x, y, z);
+    if (asphalt !== null && Math.abs(asphalt - z) < 0.01) return 'road';
+    const kind = pad(x, y);
+    if (kind === 'park') return 'park';
+    return kind === 'plaza' ? 'sidewalk' : null;
   };
 }
 
@@ -686,12 +720,13 @@ function projectSurfaces(project: WalkProject): CacheEntry {
   }
   const terrain = getProjectTerrainSurface(project);
   const road = buildProjectRoadGeometry(project, terrain);
+  const pad = createPadKindAt(project);
   const index = buildWalkSurfaceIndex(
     [road.layer1RoadVertices, road.layer1SidewalkVertices, road.roadsideSlopeVertices],
     terrain,
     [...road.viaductBarriers, ...road.guardrailBarriers],
     road.viaductPillars,
-    createPadHeightAt(project, terrain),
+    (x, y) => (isPadRole(pad(x, y)) ? terrain.meshHeightAt(x, y) + PAD_SURFACE_ELEVATION : null),
     [...road.retainingWalls, ...(road.riverBankWalls ?? [])],
     [
       road.layer1RoadOnGround,
@@ -710,6 +745,7 @@ function projectSurfaces(project: WalkProject): CacheEntry {
   const roadOnly = layerIndex(road.layer1RoadVertices, road.layer1RoadOnGround);
   const sidewalk = layerIndex(road.layer1SidewalkVertices, road.layer1SidewalkOnGround);
   const surfaces: RoadSurfaceQuery = {
+    wheelSurfaceAt: createWheelSurfaceQuery(road, roadOnly, sidewalk, pad),
     /**
      * 指定座標が歩道に重ならない車道かどうかを判定する
      * @param x X 座標

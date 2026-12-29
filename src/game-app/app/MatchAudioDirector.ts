@@ -1,5 +1,13 @@
 import { closestPointOnSegment } from '../../domain/math/scalar';
-import { findRailTrackById, railStructureAt } from '../../domain/rail/trainTracks';
+import {
+  TRAIN_CONSIST,
+  TRAIN_CAR_SPACING,
+  buildRailArcLengths,
+  projectTrainArcDistance,
+  type RailTrack,
+  findRailTrackById,
+  railStructureAt,
+} from '../../domain/rail/trainTracks';
 import { type PedestrianSignalAudioMode, pedestrianSignalAudioModeAt } from '../../domain/road/signalTiming';
 import { VehicleAirBrakeTracker } from '../engine/audio/AirBrakeAudio';
 import {
@@ -14,6 +22,9 @@ import {
 import { BuildingEchoProbe } from '../engine/audio/BuildingEcho';
 import { computeDopplerRatio, type MovingPoint } from '../engine/audio/Doppler';
 import { mixOtherVehicleSkids } from '../engine/audio/OtherVehicleSkids';
+import { FRONT_WHEEL_FROM_CENTER } from '../engine/audio/RailJointModel';
+import type { RailWheelPosition } from '../engine/audio/RailRoadNoise';
+import { mixRoadNoise } from '../engine/audio/RoadNoiseMix';
 import type { TrainChimePlayback } from '../engine/audio/TrainChimeAudio';
 import {
   resolveRoadVehicleTrainDrive,
@@ -30,7 +41,17 @@ import type { PlayerEntity } from '../game/WorldTypes';
 import { InputAction, type PlayerInputState } from '../input/InputManager';
 
 /** 先頭車から最後尾の車両までの長さ [m]（4 両編成） */
-const TRAIN_TAIL_METERS = 61.2;
+const TRAIN_TAIL_METERS = (TRAIN_CONSIST.length - 1) * TRAIN_CAR_SPACING;
+
+/**
+ * 近い音源を残す。同距離なら先に選んだ編成を優先する。
+ * @param current 選択中の音源
+ * @param candidate 比較対象
+ * @returns 最寄りの音源
+ */
+function nearerTrain(current: TrainRunPlayback | null, candidate: TrainRunPlayback): TrainRunPlayback {
+  return current && current.distance <= candidate.distance ? current : candidate;
+}
 
 type SirenKind = 'none' | 'police' | 'ambulance';
 type HornKind = 'car' | 'truck';
@@ -70,6 +91,7 @@ export type ExplosionShockCallback = (
  * 試合中の効果音イベント再生・車載ラジオ制御・空間音響（サイレン/クラクション/列車/ロケット/車両BGM）・悲鳴を担当するディレクタ。
  */
 export class MatchAudioDirector {
+  private readonly trackLengths = new WeakMap<RailTrack, ReturnType<typeof buildRailArcLengths>>();
   private lastRadioPressed = false;
   /** 吹き飛び中のプレイヤー ID（悲鳴を吹き飛んだ瞬間に 1 回だけ鳴らすため） */
   private readonly blownPlayerIds = new Set<string>();
@@ -329,7 +351,8 @@ export class MatchAudioDirector {
       otherSkids: mixOtherVehicleSkids(world.vehicles.values(), local, local.vehicleId ?? null),
       buildingEcho: this.measureBuildingEcho(world, local, rawDt),
       ...this.findNearestRocketAudio(world, local),
-      train: this.findNearestTrain(world, local, rawDt),
+      roadNoise: mixRoadNoise(world, local, rawDt),
+      ...this.findNearestTrain(world, local, rawDt),
       pedSignal: { ...pedSignal, dtSec: rawDt },
     });
     this.playBlownPlayerScreams(world, local);
@@ -355,35 +378,66 @@ export class MatchAudioDirector {
    * @param world ワールド状態
    * @param local 聞く位置
    * @param dtSec 経過時間 [s]
-   * @returns 走行音の状態（対象車両が無ければ null）
+   * @returns 車両音と線路音の対象（それぞれ独立に選ぶ）
    */
-  private findNearestTrain(world: WorldState, local: AudioListenerPosition, dtSec: number): TrainRunPlayback | null {
-    const rail = this.findNearestRailE231(world, local, dtSec);
+  private findNearestTrain(world: WorldState, local: AudioListenerPosition, dtSec: number) {
+    let train: TrainRunPlayback | null = null;
+    let railNoise: TrainRunPlayback | null = null;
+    let nearest: RailVehicle | null = null;
+    for (const rail of world.getRailVehicles()) {
+      if (!rail.active || rail.exploded) continue;
+      const state = this.railPlayback(world, local, dtSec, rail);
+      railNoise = nearerTrain(railNoise, state);
+      if (railNoise === state) nearest = rail;
+      if (!isTrainEngineProfile(getEngineSoundProfile(rail.category ?? 'train'))) continue;
+      train = nearerTrain(train, state);
+    }
     const road = this.findNearestRoadE231(world, local, dtSec);
-    if (!rail) return road;
-    if (!road) return rail;
-    return road.distance < rail.distance ? road : rail;
+    if (road) train = nearerTrain(train, road);
+    if (nearest && railNoise && railNoise.distance < TRAIN_RUN_MAX_DISTANCE) {
+      railNoise = { ...railNoise, ...this.wheelPosition(world, local, nearest) };
+    }
+    return { train, railNoise };
   }
 
   /**
-   * 編成のどこかが最も近い軌道上の E231系500番台車両の状態を返す。
+   * 描画と同じ路線の累積距離で、折り返しを含めた車輪の通過位置を求める。
+   * @param world ワールド状態
+   * @param local 聞き手
+   * @param rail 軌道車両
+   * @returns 進行方向を正とした車輪位置。路線がなければ速度で補間する
+   */
+  private wheelPosition(world: WorldState, local: AudioListenerPosition, rail: RailVehicle): RailWheelPosition | null {
+    const track = findRailTrackById(world.map.railTracks, world.map.trainLoopWaypoints, rail.trackId);
+    if (!track || !rail.direction) return null;
+    const lengths = this.trackLengths.get(track) ?? buildRailArcLengths(track.points, track.closed);
+    this.trackLengths.set(track, lengths);
+    const head = projectTrainArcDistance(track, lengths.cumulative, rail.x, rail.y, rail.waypointIndex, rail.direction);
+    const frontMeters = head * rail.direction + FRONT_WHEEL_FROM_CENTER;
+    const listenerOffset =
+      (rail.x - local.x) * Math.cos(rail.angle) + (rail.y - local.y) * Math.sin(rail.angle) + FRONT_WHEEL_FROM_CENTER;
+    if (track.closed) return { frontMeters, listenerOffset };
+    const end = lengths.totalLength * rail.direction;
+    return { frontMeters, listenerOffset, minMeters: Math.min(0, end), maxMeters: Math.max(0, end) };
+  }
+
+  /**
+   * 編成上で最も近い位置を使い、車両音と線路音に共通する状態を求める。
    * @param world ワールド状態
    * @param local 聞く位置
    * @param dtSec 経過時間 [s]
-   * @returns 軌道車両の走行音状態（無ければ null）
+   * @param rail 軌道上の編成
+   * @returns 軌道車両の再生指定
    */
-  private findNearestRailE231(world: WorldState, local: AudioListenerPosition, dtSec: number): TrainRunPlayback | null {
-    let nearest: { rail: RailVehicle; at: { x: number; dist: number } } | null = null;
-    for (const rail of world.getRailVehicles()) {
-      const category = rail.category ?? 'train';
-      if (!rail.active || !isTrainEngineProfile(getEngineSoundProfile(category))) continue;
-      const tailX = rail.x - Math.cos(rail.angle) * TRAIN_TAIL_METERS;
-      const tailY = rail.y - Math.sin(rail.angle) * TRAIN_TAIL_METERS;
-      const at = closestPointOnSegment(local.x, local.y, rail.x, rail.y, tailX, tailY);
-      if (!nearest || at.dist < nearest.at.dist) nearest = { rail, at };
-    }
-    if (!nearest) return null;
-    const { rail, at } = nearest;
+  private railPlayback(
+    world: WorldState,
+    local: AudioListenerPosition,
+    dtSec: number,
+    rail: RailVehicle,
+  ): TrainRunPlayback {
+    const tailX = rail.x - Math.cos(rail.angle) * TRAIN_TAIL_METERS;
+    const tailY = rail.y - Math.sin(rail.angle) * TRAIN_TAIL_METERS;
+    const at = closestPointOnSegment(local.x, local.y, rail.x, rail.y, tailX, tailY);
     const category = rail.category ?? 'train';
     const track = findRailTrackById(world.map.railTracks, world.map.trainLoopWaypoints, rail.trackId);
     return {
@@ -407,8 +461,10 @@ export class MatchAudioDirector {
    */
   private findNearestRoadE231(world: WorldState, local: AudioListenerPosition, dtSec: number): TrainRunPlayback | null {
     let best: { v: VehicleActor; speed: number; distance: number } | null = null;
+    const tracks = world.getRailVehicles();
     for (const v of world.vehicles.values()) {
       const candidate = this.evaluateRoadE231Candidate(v, local);
+      if (candidate && tracks.some((rail) => rail.id === v.id)) continue;
       if (candidate && (!best || candidate.distance < best.distance)) best = candidate;
     }
     if (!best) return null;
