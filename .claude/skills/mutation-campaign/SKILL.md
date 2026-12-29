@@ -20,18 +20,18 @@ description: リポジトリ全体の npm run test:mutation を長時間バッ�
 2. 外部音源は Git 管理外のため、無いと音声関連テストが 23 件失敗し、mutator が起動できない（終了コード 4）。`gh-pages` から足りないファイルだけ復元する（`docs/specs/github_pages_deployment.md`）:
    `git fetch --depth 1 origin gh-pages:refs/remotes/origin/gh-pages`、`git archive origin/gh-pages assets/bgm assets/sfx | tar -x -C <空の作業フォルダ>`、`cp -n` で `public/assets/` へ。その後 `assets:generate` と `assets:check` を実行する。
 3. ビルドやテストで差分が出る `public/maps/v4/`・`src/game-app/game/data/*.json`・`tests/**/*.snap`（改行のみ）・`assets_manifest.csv` は、この作業のコミットに含めない。`git add` はファイルを指定して行う。
+4. `core.autocrlf=true` の環境ではソースが CRLF になり、Linux で `format:check` が全件失敗する。`npm run format` で作業ツリーを LF に揃える（コミット内容は変わらない）。
 
 ## 3. 全体の実行
 
 ```sh
 mkdir -p .mutator/logs
 nohup setsid npm run test:mutation -- --max-workers 3 > .mutator/logs/test-mutation.log 2>&1 < /dev/null &
-echo $! > .mutator/logs/test-mutation.pid
 ```
 
 - `--max-workers` は**シャードごと**の値。既定は 2 シャードなので、3 で合計 6 になる。並行度はキャッシュキーに含まれない。
 - 中断後に同じコマンドを実行すると、判定済みの変異を再利用する。
-- 止めるときは、プロセスグループへの TERM の後にシャード（`mutator/dist/cli.js`）が残っていないかを必ず確かめる。残ったまま再起動すると二重実行になる。
+- `$!` は `setsid` の外側の PID で、本体のグループとは違う。止めるときは `ps -eo pid,pgid,args | grep mutation_group` でグループ ID と引数を確かめ、そのグループへ TERM を送る。その後、シャード（`mutator/dist/cli.js`）が残っていないかを必ず確かめる。残ったまま再起動すると二重実行になる。
 - 実行中は `package.json`・`package-lock.json`・`tsconfig.json`・Vitest と mutator の設定を変えない。環境ハッシュに含まれ、キャッシュがすべて無効になる。`--include` の追加もこれに当たるため、分割で作るファイルは既存の glob に入る場所（例: `systems/*.ts`）へ置く。
 
 ## 4. 修正は別の worktree で行う

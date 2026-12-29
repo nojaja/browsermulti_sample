@@ -1,7 +1,7 @@
 import { CoherentXSorter, sortNearlySortedByX } from '../../domain/math/coherentSort';
 import { moveWithSliding } from './CharacterActor';
 import { ACTOR_COLLISION_RADIUS } from './config/actorConfig';
-import { isOffFloor, isOtherLevel } from './systems/vehicle/VehicleLevels';
+import { guardFloorZ, isOffFloor, isOtherLevel } from './systems/vehicle/VehicleLevels';
 import type { VehiclePhysicsSystem } from './systems/VehiclePhysicsSystem';
 import type { IWorldState } from './WorldTypes';
 
@@ -115,7 +115,7 @@ export class ActorCollisionResolver {
     }
     for (const g of this.world.guards) {
       if (g.hp <= 0) continue;
-      const z = this.world.getGroundElevationAt(g.x, g.y, this.world.players.get(g.ownerId)?.z);
+      const z = guardFloorZ(this.world, g);
       count = this.pushCollidableActor(count, g, ACTOR_COLLISION_RADIUS, z, g.id);
     }
     return this.active;

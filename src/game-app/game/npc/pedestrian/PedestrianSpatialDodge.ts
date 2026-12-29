@@ -5,7 +5,7 @@ import { resolveVehicleDoors } from '../../../../domain/vfx/vehicleDoors';
 import { isBoardingVehicle } from '../../BoardingState';
 import { VEHICLES } from '../../constants';
 import { beginEnter, stepBoarding } from '../../systems/vehicle/VehicleBoarding';
-import { isOffFloor, isOtherLevel } from '../../systems/vehicle/VehicleLevels';
+import { guardFloorZ, isOffFloor, isOtherLevel } from '../../systems/vehicle/VehicleLevels';
 import { vehicleObbSurfaceDist } from '../../systems/vehicle/VehicleObbGeometry';
 import {
   computeVehicleObbContact,
@@ -173,7 +173,7 @@ export class PedestrianSpatialDodge {
     }
     for (const g of this.world.guards) {
       if (g.hp <= 0) continue;
-      const z = this.world.getGroundElevationAt(g.x, g.y, this.world.players.get(g.ownerId)?.z);
+      const z = guardFloorZ(this.world, g);
       poolIdx = this.pushActorToGrid(g.id, g.x, g.y, z, 0.4, poolIdx);
     }
   }
