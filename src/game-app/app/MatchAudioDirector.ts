@@ -11,6 +11,9 @@ import {
   isTrainEngineProfile,
   type VehicleMusicPlayback,
 } from '../engine/audio/AudioEngine';
+import { BuildingEchoProbe } from '../engine/audio/BuildingEcho';
+import { computeDopplerRatio, type MovingPoint } from '../engine/audio/Doppler';
+import { mixOtherVehicleSkids } from '../engine/audio/OtherVehicleSkids';
 import type { TrainChimePlayback } from '../engine/audio/TrainChimeAudio';
 import {
   resolveRoadVehicleTrainDrive,
@@ -18,7 +21,7 @@ import {
   TRAIN_RUN_MAX_DISTANCE,
   type TrainRunPlayback,
 } from '../engine/audio/TrainRunModel';
-import { mixOtherVehicleEngines } from '../engine/audio/VehicleEngineMix';
+import { CruiseEngines, mixOtherVehicleEngines } from '../engine/audio/VehicleEngineMix';
 import { computeVehicleMusicGain, isVehicleMusicPlaying, isVehicleRadioAllowed } from '../engine/audio/VehicleMusic';
 import type { CameraController } from '../engine/camera/CameraController';
 import { type ExplosionClass, VEHICLES } from '../game/constants';
@@ -35,18 +38,20 @@ type HornKind = 'car' | 'truck';
 interface NearbyVehicleAudioState {
   sirenType: SirenKind;
   sirenDistance: number;
+  sirenDoppler: number;
   hornActive: boolean;
   hornProfile: HornKind;
   hornDistance: number;
   hornPan: number;
+  hornDoppler: number;
   /** 周囲の車両 BGM（曲ごとに最も大きく聞こえる車両） */
   vehicleMusic: VehicleMusicPlayback[];
 }
 
 /** 音を聞く位置（プレイヤー、または実ゲームプレビューのカメラの注視点） */
-export interface AudioListenerPosition {
-  x: number;
-  y: number;
+export interface AudioListenerPosition extends MovingPoint {
+  /** 高さ（省略時は地面） */
+  z?: number;
   /** 自分が乗っている車両（そのエンジン音は自車の音として別に鳴らす） */
   vehicleId?: string | null;
 }
@@ -74,6 +79,10 @@ export class MatchAudioDirector {
   private stationChimes: Array<{ x: number; y: number; playback: TrainChimePlayback }> = [];
   /** バス・トラックの空気ブレーキの記録 */
   private readonly airBrakes = new VehicleAirBrakeTracker();
+  /** 変速を計算していない車両の、エンジンの回転 */
+  private readonly cruiseEngines = new CruiseEngines();
+  /** 周りのビルによる反響の強さ */
+  private readonly buildingEcho = new BuildingEchoProbe();
   private lastVehicleId: string | null = null;
   private lastRadioSlotMask = 0;
 
@@ -92,6 +101,7 @@ export class MatchAudioDirector {
     this.trainDepartureSeqById.clear();
     this.stationChimes = [];
     this.airBrakes.reset();
+    this.buildingEcho.reset();
     this.lastVehicleId = null;
     this.lastRadioSlotMask = 0;
     this.lastRadioPressed = false;
@@ -310,16 +320,33 @@ export class MatchAudioDirector {
       }
     }
     const pedSignal = this.findNearestPedestrianSignal(world, local);
+    this.cruiseEngines.beginFrame(rawDt);
     this.audio.updateSpatialAmbience({
       inGame: true,
       inVehicle,
       ...vehicleAudio,
-      otherEngines: mixOtherVehicleEngines(world.vehicles.values(), local, local.vehicleId ?? null),
+      otherEngines: mixOtherVehicleEngines(world.vehicles.values(), local, local.vehicleId ?? null, this.cruiseEngines),
+      otherSkids: mixOtherVehicleSkids(world.vehicles.values(), local, local.vehicleId ?? null),
+      buildingEcho: this.measureBuildingEcho(world, local, rawDt),
       ...this.findNearestRocketAudio(world, local),
       train: this.findNearestTrain(world, local, rawDt),
       pedSignal: { ...pedSignal, dtSec: rawDt },
     });
     this.playBlownPlayerScreams(world, local);
+  }
+
+  /**
+   * 聞く位置の周りのビルによる反響の強さを求める
+   * @param world ワールド状態
+   * @param local 聞く位置
+   * @param dtSec 経過時間 [s]
+   * @returns 反響の強さ（0〜1）
+   */
+  private measureBuildingEcho(world: WorldState, local: AudioListenerPosition, dtSec: number): number {
+    const z = local.z ?? world.getGroundElevationAt(local.x, local.y);
+    return this.buildingEcho.update({ x: local.x, y: local.y, z }, dtSec, (x, y) =>
+      world.mapQuery.getBuildingTopAt(x, y),
+    );
   }
 
   /**
@@ -542,10 +569,12 @@ export class MatchAudioDirector {
     const state: NearbyVehicleAudioState = {
       sirenType: 'none',
       sirenDistance: Infinity,
+      sirenDoppler: 1,
       hornActive: false,
       hornProfile: 'car',
       hornDistance: Infinity,
       hornPan: 0,
+      hornDoppler: 1,
       vehicleMusic: [],
     };
 
@@ -560,15 +589,13 @@ export class MatchAudioDirector {
   /**
    * 単一車両の車両 BGM 状態を評価して集約状態へ反映する
    * @param v 評価対象の車両エンティティ
-   * @param dx プレイヤーからの相対 X 座標
-   * @param dy プレイヤーからの相対 Y 座標
-   * @param d プレイヤーからの距離
+   * @param local 聞く位置
+   * @param d 聞く位置からの距離
    * @param state 集約状態
    */
   private accumulateVehicleMusic(
     v: VehicleActor,
-    dx: number,
-    dy: number,
+    local: AudioListenerPosition,
     d: number,
     state: NearbyVehicleAudioState,
   ): void {
@@ -577,15 +604,17 @@ export class MatchAudioDirector {
     // 曲ごとに最も大きく聞こえる車両の音量・定位で流す
     const gain = computeVehicleMusicGain(music, d);
     const current = state.vehicleMusic.find((m) => m.track === music.track);
-    const pan = computeSpatialAttenuationAndPan(dx, dy, music.maxDistance).pan;
+    const pan = computeSpatialAttenuationAndPan(v.x - local.x, v.y - local.y, music.maxDistance).pan;
+    const doppler = computeDopplerRatio(v, local);
     if (gain > 0 && !current) {
       state.vehicleMusic.push({
         track: music.track,
         gain,
         pan,
+        doppler,
         ...(music.randomStart ? { randomStart: true } : {}),
       });
-    } else if (current && gain > current.gain) Object.assign(current, { gain, pan });
+    } else if (current && gain > current.gain) Object.assign(current, { gain, pan, doppler });
   }
 
   /**
@@ -602,13 +631,15 @@ export class MatchAudioDirector {
     const d = Math.hypot(dx, dy);
     if (v.sirenActive && d < state.sirenDistance) {
       state.sirenDistance = d;
+      state.sirenDoppler = computeDopplerRatio(v, local);
       state.sirenType = v.category === 'ambulance' ? 'ambulance' : 'police';
     }
-    this.accumulateVehicleMusic(v, dx, dy, d, state);
+    this.accumulateVehicleMusic(v, local, d, state);
     if (v.honking && d < state.hornDistance) {
       state.hornActive = true;
       state.hornDistance = d;
       state.hornProfile = getHornSoundProfile(v.category);
+      state.hornDoppler = computeDopplerRatio(v, local);
       state.hornPan = computeSpatialAttenuationAndPan(dx, dy, 55).pan;
     }
   }

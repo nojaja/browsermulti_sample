@@ -1,4 +1,6 @@
-import type { VehicleCategory } from '../../game/constants';
+import { resolveCruiseGear } from '../../game/config/vehicleDrivetrainConfig';
+import { VEHICLES, type VehicleCategory } from '../../game/constants';
+import { computeDopplerRatio, type MovingPoint } from './Doppler';
 import {
   computeEnginePitchAndCutoff,
   computeSpatialAttenuationAndPan,
@@ -29,7 +31,7 @@ export interface VehicleEnginePlayback {
   gain: number;
   /** ステレオパン（-1..1） */
   pan: number;
-  /** 再生速度（回転数） */
+  /** 再生速度（回転数とドップラー効果） */
   playbackRate: number;
 }
 
@@ -43,9 +45,52 @@ export interface VehicleEngineSource {
   vy: number;
   gear: EngineGear;
   exploded: boolean;
+  /** NPC の車両か（変速を計算していない） */
+  isNpc?: boolean;
+  isPoliceNpc?: boolean;
   driverId: string | null;
   lightsOccupied?: boolean;
   towingTractorId: string | null;
+}
+
+/** 変速を計算していない車両の回転が、速さの変化に追いつく時定数 [s]（急な発進・停止・変速で音が跳ねないようにする） */
+const CRUISE_REV_SEC = 0.35;
+
+/**
+ * 変速を計算していない車両の、エンジンの回転の記録
+ */
+export class CruiseEngines {
+  private readonly records = new WeakMap<VehicleEngineSource, { gear: EngineGear; rate: number }>();
+  /** 1 フレームで目標の回転へ近づく割合 */
+  private follow = 1;
+
+  /**
+   * フレームを始める
+   * @param dtSec 経過時間 [s]
+   */
+  beginFrame(dtSec: number): void {
+    this.follow = 1 - Math.exp(-dtSec / CRUISE_REV_SEC);
+  }
+
+  /**
+   * エンジン音の再生速度を返す
+   * プレイヤー・Bot の車両は計算済みのギアで決め、NPC と、ギアが通信で届かないゲスト側の車両は速さから求めたギアで決める。
+   * @param v 車両の状態
+   * @param speed 速さ [m/s]
+   * @returns 再生速度
+   */
+  playbackRateOf(v: VehicleEngineSource, speed: number): number {
+    if (!v.isNpc && !v.isPoliceNpc && v.driverId !== null) {
+      return computeEnginePitchAndCutoff(speed, v.gear, v.category).playbackRate;
+    }
+    const spec = VEHICLES[v.category];
+    const last = this.records.get(v);
+    const gear = resolveCruiseGear(last?.gear ?? 1, speed, spec.maxSpeed, spec.engineSound);
+    const target = computeEnginePitchAndCutoff(speed, gear, v.category).playbackRate;
+    const rate = last ? last.rate + (target - last.rate) * this.follow : target;
+    this.records.set(v, { gear, rate });
+    return rate;
+  }
 }
 
 /**
@@ -65,14 +110,14 @@ export function isVehicleEngineRunning(v: VehicleEngineSource): boolean {
  * 単一車両のサンプリングエンジン再生指定を算出する。
  * mixOtherVehicleEngines の認知的複雑度を 10 以下に抑えるため切り出している。
  * @param v 対象車両
- * @param listener 聞く位置
- * @param listener.x ワールド X
- * @param listener.y ワールド Y
+ * @param listener 聞く位置と速度
+ * @param cruise 変速を計算していない車両の回転の記録
  * @returns 聞こえる場合は再生指定、聞こえない場合は null
  */
 function buildOtherVehicleEnginePlayback(
   v: VehicleEngineSource,
-  listener: { x: number; y: number },
+  listener: MovingPoint,
+  cruise: CruiseEngines,
 ): VehicleEnginePlayback | null {
   const dx = v.x - listener.x;
   const dy = v.y - listener.y;
@@ -93,28 +138,28 @@ function buildOtherVehicleEnginePlayback(
     profile,
     gain: OTHER_ENGINE_GAIN * attenuation * attenuation * load,
     pan,
-    playbackRate: computeEnginePitchAndCutoff(speed, v.gear, v.category).playbackRate,
+    playbackRate: cruise.playbackRateOf(v, speed) * computeDopplerRatio(v, listener),
   };
 }
 
 /**
  * 自車以外のエンジンがかかっている車両の、聞こえる音の一覧を作る（近い＝大きく聞こえる順）
  * @param vehicles 全車両
- * @param listener 聞く位置
- * @param listener.x ワールド X
- * @param listener.y ワールド Y
+ * @param listener 聞く位置と速度
  * @param ownVehicleId 自分が運転している車両（自車の音は別に鳴らす。無ければ null）
+ * @param cruise 変速を計算していない車両の回転の記録（省略時は、今の速さだけから求める）
  * @returns エンジン音の再生指定
  */
 export function mixOtherVehicleEngines(
   vehicles: Iterable<VehicleEngineSource>,
-  listener: { x: number; y: number },
+  listener: MovingPoint,
   ownVehicleId: string | null,
+  cruise = new CruiseEngines(),
 ): VehicleEnginePlayback[] {
   const list: VehicleEnginePlayback[] = [];
   for (const v of vehicles) {
     if (v.id === ownVehicleId) continue;
-    const item = buildOtherVehicleEnginePlayback(v, listener);
+    const item = buildOtherVehicleEnginePlayback(v, listener, cruise);
     if (item) list.push(item);
   }
   list.sort((a, b) => b.gain - a.gain);

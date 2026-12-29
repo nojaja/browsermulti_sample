@@ -453,8 +453,6 @@ describe('マップ・車両・オーディオ改善仕様', () => {
       audio.updateEngine(true, 2, 1, 0.016, 'sports', { throttleActive: false, maxSpeed: 48 });
       const engInternals = audio as unknown as {
         engineOsc: { frequency: { value: number } } | null;
-        skidSquealOsc: { frequency: { value: number } } | null;
-        skidGain: { gain: { value: number } } | null;
       };
       const idleFreq = engInternals.engineOsc!.frequency.value;
 
@@ -477,8 +475,7 @@ describe('マップ・車両・オーディオ改善仕様', () => {
         latSpeed: 8,
         maxSpeed: 48,
       });
-      expect(engInternals.skidSquealOsc).not.toBeNull();
-      expect(engInternals.skidGain!.gain.value).toBeGreaterThan(0);
+      expect(audio['skidVoice']!.skidGain.gain.value).toBeGreaterThan(0);
     } finally {
       fake.restore();
     }

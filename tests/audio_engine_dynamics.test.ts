@@ -149,25 +149,25 @@ describe('エンジン音を鳴らさない乗り物', () => {
     audio.updateEngine(true, 10, 1, DT, 'kickboard', { braking: true });
     expect(engine.stopped).toBe(true);
     expect(audio['engineBufSource']).toBeNull();
-    expect(nodeOf(audio, 'skidGain').gain.value).toBeGreaterThan(0);
+    expect(nodeOf(audio['skidVoice']!, 'skidGain').gain.value).toBeGreaterThan(0);
     expect(audio['radioStaticLoop']).not.toBeNull();
   });
 
   it('電車へ乗り換えるとブレーキの滑り音を止める', async () => {
     await unlock();
     audio.updateEngine(true, 10, 1, DT, 'kickboard', { braking: true });
-    const skid = nodeOf(audio, 'skidNoiseSource');
+    const skid = nodeOf(audio['skidVoice']!, 'skidNoiseSource');
     audio.updateEngine(true, 10, 1, DT, 'train', { braking: true });
     expect(skid.stopped).toBe(true);
-    expect(audio['skidGain']).toBeNull();
+    expect(audio['skidVoice']).toBeNull();
   });
 
   it('ノイズを作れなかった環境では、滑り音とラジオのノイズを省く', async () => {
     await unlock();
     audio['noiseBuffer'] = null;
     audio.updateEngine(true, 10, 1, DT, 'taxi', { braking: true });
-    expect(audio['skidGain']).not.toBeNull();
-    expect(audio['skidNoiseSource']).toBeNull();
+    expect(audio['skidVoice']).not.toBeNull();
+    expect(audio['skidVoice']?.skidNoiseSource).toBeNull();
     await audio['loadBuffer'](SONG_A);
     audio['startRadioBufferLoop'](SONG_A, audio['buffers'].get(SONG_A)!);
     expect(audio['radioLoop']).not.toBeNull();
@@ -401,7 +401,7 @@ describe('周りの車両と電車の音', () => {
   });
 
   it('エア排気音は定位を付けて SE バスへ流し、定位の使えない環境では直接流す', () => {
-    const se = nodeOf(audio, 'seGain');
+    const se = nodeOf(audio['outdoorBus']!, 'input');
     audio.playVehicleAirBrake('release', 10, 0.5);
     const panner = fake.ofKind('panner').at(-1);
     expect(panner?.pan.value).toBe(0.5);

@@ -266,7 +266,7 @@ describe('周囲の車両の音', () => {
   it('車両 BGM は曲ごとに最も大きく聞こえる 1 台だけを流し、聞こえない距離では流さない', () => {
     const { world, walk } = createHarness();
     const music = VEHICLES[MUSIC_CAR].music as VehicleMusicSpec;
-    const track = { track: music.track, randomStart: true };
+    const track = { track: music.track, randomStart: true, doppler: 1 };
     const far = world.spawnVehicle(MUSIC_CAR, 100, 200 + music.maxDistance, 0);
     expect(walk().vehicleMusic).toEqual([]);
     far.y = 240;
@@ -299,7 +299,7 @@ describe('周囲の車両の音', () => {
       const taxi = world.spawnVehicle('taxi', 100, 210, 0);
       expect(walk().vehicleMusic).toHaveLength(1);
       taxi.driverId = 'someone';
-      expect(walk().vehicleMusic?.[1]).toStrictEqual({ track: 'bgm/x', gain: music.volume, pan: 0 });
+      expect(walk().vehicleMusic?.[1]).toStrictEqual({ track: 'bgm/x', gain: music.volume, pan: 0, doppler: 1 });
     } finally {
       VEHICLES.taxi = original;
     }

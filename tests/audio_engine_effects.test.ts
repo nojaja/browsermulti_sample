@@ -223,14 +223,14 @@ describe('AudioEngine のブレーキ・スキッド音', () => {
    */
   function skidParams() {
     return {
-      gain: nodeOf(audio, 'skidGain').gain.value,
-      squeal: nodeOf(audio, 'skidSquealGain').gain.value,
-      bandHz: nodeOf(audio, 'skidBandFilter').frequency.value,
-      formantAHz: nodeOf(audio, 'skidFormantA').frequency.value,
-      formantBHz: nodeOf(audio, 'skidFormantB').frequency.value,
-      formantAQ: nodeOf(audio, 'skidFormantA').Q.value,
-      formantBQ: nodeOf(audio, 'skidFormantB').Q.value,
-      lfoHz: nodeOf(audio, 'skidLfo').frequency.value,
+      gain: nodeOf(audio['skidVoice']!, 'skidGain').gain.value,
+      squeal: nodeOf(audio['skidVoice']!, 'skidSquealGain').gain.value,
+      bandHz: nodeOf(audio['skidVoice']!, 'skidBandFilter').frequency.value,
+      formantAHz: nodeOf(audio['skidVoice']!, 'skidFormantA').frequency.value,
+      formantBHz: nodeOf(audio['skidVoice']!, 'skidFormantB').frequency.value,
+      formantAQ: nodeOf(audio['skidVoice']!, 'skidFormantA').Q.value,
+      formantBQ: nodeOf(audio['skidVoice']!, 'skidFormantB').Q.value,
+      lfoHz: nodeOf(audio['skidVoice']!, 'skidLfo').frequency.value,
     };
   }
 
@@ -262,13 +262,13 @@ describe('AudioEngine のブレーキ・スキッド音', () => {
 
   it('スキッド音はノイズ→路面帯域とデュアルフォルマント→ダンピングローパス→SE バスで鳴らし、LFO でフォルマントを揺らす', () => {
     audio.updateEngine(true, 10, 1, 0.016, 'taxi', { drifting: true });
-    const noise = nodeOf(audio, 'skidNoiseSource');
-    const band = nodeOf(audio, 'skidBandFilter');
-    const formantA = nodeOf(audio, 'skidFormantA');
-    const formantB = nodeOf(audio, 'skidFormantB');
-    const skidGain = nodeOf(audio, 'skidGain');
-    const squealGain = nodeOf(audio, 'skidSquealGain');
-    const damping = nodeOf(audio, 'skidDampingFilter');
+    const noise = nodeOf(audio['skidVoice']!, 'skidNoiseSource');
+    const band = nodeOf(audio['skidVoice']!, 'skidBandFilter');
+    const formantA = nodeOf(audio['skidVoice']!, 'skidFormantA');
+    const formantB = nodeOf(audio['skidVoice']!, 'skidFormantB');
+    const skidGain = nodeOf(audio['skidVoice']!, 'skidGain');
+    const squealGain = nodeOf(audio['skidVoice']!, 'skidSquealGain');
+    const damping = nodeOf(audio['skidVoice']!, 'skidDampingFilter');
     expect(noise).toMatchObject({ loop: true, started: true, buffer: audio['noiseBuffer'] });
     expect(noise.targets).toEqual([band, formantA, formantB]);
     expect(band.targets).toEqual([skidGain]);
@@ -276,10 +276,10 @@ describe('AudioEngine のブレーキ・スキッド音', () => {
     expect(formantB.targets).toEqual([squealGain]);
     expect(skidGain.targets).toEqual([damping]);
     expect(squealGain.targets).toEqual([damping]);
-    expect(damping).toMatchObject({ type: 'lowpass', targets: [audio['seGain']] });
+    expect(damping).toMatchObject({ type: 'lowpass', targets: [audio['outdoorBus']?.input] });
     expect(damping.frequency.value).toBe(3400);
-    const lfo = nodeOf(audio, 'skidLfo');
-    const lfoGain = nodeOf(audio, 'skidLfoGain');
+    const lfo = nodeOf(audio['skidVoice']!, 'skidLfo');
+    const lfoGain = nodeOf(audio['skidVoice']!, 'skidLfoGain');
     expect(lfo).toMatchObject({ type: 'sine', started: true, targets: [lfoGain] });
     expect(lfoGain.targets).toEqual([formantA.frequency, formantB.frequency]);
   });
@@ -287,12 +287,12 @@ describe('AudioEngine のブレーキ・スキッド音', () => {
   it('滑りが収まる・滞空するとスキッド音を消音する', () => {
     audio.updateEngine(true, 10, 1, 0.016, 'taxi', { drifting: true });
     audio.updateEngine(true, 10, 1, 0.016, 'taxi', { drifting: true, airborne: true });
-    expect(nodeOf(audio, 'skidGain').gain.value).toBe(0);
-    expect(nodeOf(audio, 'skidSquealGain').gain.value).toBe(0);
+    expect(nodeOf(audio['skidVoice']!, 'skidGain').gain.value).toBe(0);
+    expect(nodeOf(audio['skidVoice']!, 'skidSquealGain').gain.value).toBe(0);
     audio.updateEngine(true, 10, 1, 0.016, 'taxi', { drifting: true });
     audio.updateEngine(true, 10, 1, 0.016, 'taxi', {});
-    expect(nodeOf(audio, 'skidGain').gain.value).toBe(0);
-    expect(nodeOf(audio, 'skidSquealGain').gain.value).toBe(0);
+    expect(nodeOf(audio['skidVoice']!, 'skidGain').gain.value).toBe(0);
+    expect(nodeOf(audio['skidVoice']!, 'skidSquealGain').gain.value).toBe(0);
   });
 });
 
@@ -415,7 +415,7 @@ describe('AudioEngine の空間音', () => {
     audio.updateSpatialAmbience({ ...base, rocketDistance: 10, rocketPan: 0.5 });
     const loop = audio['rocketLoop'];
     expect(loop?.panner).toBeUndefined();
-    expect((loop as unknown as { gain: TracedNode }).gain.targets).toEqual([audio['seGain']]);
+    expect((loop as unknown as { gain: TracedNode }).gain.targets).toEqual([audio['outdoorBus']?.input]);
   });
 
   it('車両 BGM は定位を ±0.85 に収めて BGM バスへ流し、音量・定位を更新し、指定から外れたら止める', async () => {
