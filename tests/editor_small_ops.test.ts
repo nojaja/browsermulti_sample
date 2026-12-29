@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { MapProject } from '../src/domain/schema/mapSchema';
 import { deleteEditorOpfsMap, loadEditorOpfsMap, saveEditorOpfsMap } from '../src/editor/EditorOpfsController';
 import {
   computeEditorOrbitDelta,
@@ -320,6 +321,47 @@ describe('編集の履歴', () => {
     store.getProject().spec.name = 'Z';
     expect([store.redo(), name()]).toEqual([true, 'D']);
     expect([store.undo(), name()]).toEqual([true, 'A']);
+  });
+
+  it('ドラッグの記録は、変えていない地形セルを複製せずに共有する', () => {
+    const { store } = openStore();
+    const { terrainCells } = store.getProject();
+    store.beginDragTransaction();
+    store.applyTransient((p) => ({ ...p, spec: { ...p.spec, name: 'B' } }));
+    store.commitDragTransaction();
+    store.undo();
+    expect(store.getProject().terrainCells).toBe(terrainCells);
+    store.redo();
+    expect(store.getProject().terrainCells).toBe(terrainCells);
+  });
+
+  it('同じ内容に作り直しただけのドラッグは変更とみなさず、要素の増減と値の違いは変更とみなす', () => {
+    const { store } = openStore();
+    /**
+     * 地形セルを差し替えるドラッグを 1 回行う
+     * @param edit 差し替え後の地形セルを作る関数
+     * @returns 履歴に積んだ場合は true
+     */
+    const drag = (edit: (cells: MapProject['terrainCells']) => MapProject['terrainCells']): boolean => {
+      store.beginDragTransaction();
+      store.applyTransient((p) => ({ ...p, terrainCells: edit(p.terrainCells) }));
+      return store.commitDragTransaction();
+    };
+    expect(drag((cells) => cells.map((c) => ({ ...c })))).toBe(false);
+    expect(drag((cells) => cells.map((c, i) => (i === cells.length - 1 ? { ...c, z: c.z + 1 } : c)))).toBe(true);
+    expect(drag((cells) => cells.slice(1))).toBe(true);
+    expect(drag((cells) => [...cells, cells[0]])).toBe(true);
+  });
+
+  it('ドラッグ中に項目を足す・消す変更も履歴に残す', () => {
+    const { store } = openStore();
+    store.applyTransient(({ tileRoles: _tileRoles, ...rest }) => rest);
+    store.beginDragTransaction();
+    store.applyTransient((p) => ({ ...p, tileRoles: { '0,0': 'park' } }));
+    expect(store.commitDragTransaction()).toBe(true);
+    store.beginDragTransaction();
+    store.applyTransient(({ tileRoles: _tileRoles, ...rest }) => rest);
+    expect(store.commitDragTransaction()).toBe(true);
   });
 
   it('ドラッグしていない・何も変わっていないときは、履歴に残さない', () => {
