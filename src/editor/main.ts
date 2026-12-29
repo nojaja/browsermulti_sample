@@ -474,19 +474,19 @@ async function bootEditor(): Promise<void> {
 
   const btnElevFillMode = document.getElementById('btn-elev-fill-mode') as HTMLButtonElement;
   btnElevFillMode.addEventListener('click', () => {
-    const next: ElevationBrushFillMode = layerCtrl.getElevationBrushFillMode() === 'gradient' ? 'flat' : 'gradient';
-    layerCtrl.setElevationBrushFillMode(next);
+    const next: ElevationBrushFillMode = layerCtrl.elevationBrush.getFillMode() === 'gradient' ? 'flat' : 'gradient';
+    layerCtrl.elevationBrush.setFillMode(next);
     btnElevFillMode.dataset.fillMode = next;
     btnElevFillMode.textContent = next === 'gradient' ? 'グラデーション' : '一括';
   });
   /** 標高ブラシの大きさ表示（矩形はセル数、楕円は半径）を更新する */
   const updateElevSizeLabel = () => {
     const el = document.getElementById('elev-radius-label')!;
-    if (layerCtrl.getElevationBrushShape() === 'rect') {
-      const cells = layerCtrl.getElevationBrushGridCells();
+    if (layerCtrl.elevationBrush.getShape() === 'rect') {
+      const cells = layerCtrl.elevationBrush.getGridCells();
       el.textContent = `範囲: ${cells}×${cells}セル (${cells * TERRAIN_CELL_METERS}m)`;
     } else {
-      el.textContent = `半径: ${layerCtrl.getElevationBrushRadiusMeters()}m`;
+      el.textContent = `半径: ${layerCtrl.elevationBrush.getRadiusMeters()}m`;
     }
   };
   let elevPolarity: ElevationPolarity = 'left';
@@ -700,7 +700,7 @@ async function bootEditor(): Promise<void> {
   });
 
   bindExclusiveButtons('data-elev-shape', (v) => {
-    layerCtrl.setElevationBrushShape(v as ElevationBrushShape);
+    layerCtrl.elevationBrush.setShape(v as ElevationBrushShape);
     updateElevSizeLabel();
     render2D();
   });

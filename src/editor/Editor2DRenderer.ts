@@ -763,11 +763,11 @@ function drawElevationBrush(dc: DrawContext): void {
   ctx.strokeStyle = SELECTED_COLOR;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  if (layerCtrl.getElevationBrushShape() === 'ellipse') {
+  if (layerCtrl.elevationBrush.getShape() === 'ellipse') {
     const [hx, hy] = dc.toScreen(dc.hoverWx, dc.hoverWy);
-    ctx.arc(hx, hy, layerCtrl.getElevationBrushRadiusMeters() * zoom, 0, Math.PI * 2);
+    ctx.arc(hx, hy, layerCtrl.elevationBrush.getRadiusMeters() * zoom, 0, Math.PI * 2);
   } else {
-    const bounds = layerCtrl.getElevationRectGridBounds(dc.hoverWx, dc.hoverWy);
+    const bounds = layerCtrl.elevationBrush.getRectGridBounds(dc.hoverWx, dc.hoverWy);
     const [rx0, ry0] = dc.toScreen(bounds.minRx * TERRAIN_CELL_METERS, bounds.minRy * TERRAIN_CELL_METERS);
     const wPx = (bounds.maxRx - bounds.minRx + 1) * TERRAIN_CELL_METERS * zoom;
     const hPx = (bounds.maxRy - bounds.minRy + 1) * TERRAIN_CELL_METERS * zoom;

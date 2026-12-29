@@ -407,7 +407,7 @@ class Editor2DInput {
     if (active !== 'chunk' && active !== 'tile' && active !== 'elevation') return;
     if (active === 'chunk') layerCtrl.adjustChunkBrushRadius(dir);
     else if (active === 'tile') layerCtrl.adjustTileBrushRadius(dir);
-    else layerCtrl.adjustElevationBrushSize(dir);
+    else layerCtrl.elevationBrush.adjustSize(dir);
     this.hooks.showBrushSize(active);
   }
 }

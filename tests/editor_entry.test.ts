@@ -479,21 +479,21 @@ describe('標高ブラシと大きさの表示', () => {
     press('#layer-elevation');
     const ctrl = drawn().layerCtrl;
     press('[data-elev-shape="rect"]');
-    const cells = ctrl.getElevationBrushGridCells();
-    expect(ctrl.getElevationBrushShape()).toBe('rect');
+    const cells = ctrl.elevationBrush.getGridCells();
+    expect(ctrl.elevationBrush.getShape()).toBe('rect');
     expect(el(IDS.elevLabel).textContent).toBe(`範囲: ${cells}×${cells}セル (${cells * 25}m)`);
     press('[data-elev-shape="ellipse"]');
-    expect(el(IDS.elevLabel).textContent).toBe(`半径: ${ctrl.getElevationBrushRadiusMeters()}m`);
+    expect(el(IDS.elevLabel).textContent).toBe(`半径: ${ctrl.elevationBrush.getRadiusMeters()}m`);
 
     const fill = el('btn-elev-fill-mode');
     fill.click();
-    expect([ctrl.getElevationBrushFillMode(), fill.dataset.fillMode, fill.textContent]).toEqual([
+    expect([ctrl.elevationBrush.getFillMode(), fill.dataset.fillMode, fill.textContent]).toEqual([
       'flat',
       'flat',
       '一括',
     ]);
     fill.click();
-    expect([ctrl.getElevationBrushFillMode(), fill.dataset.fillMode, fill.textContent]).toEqual([
+    expect([ctrl.elevationBrush.getFillMode(), fill.dataset.fillMode, fill.textContent]).toEqual([
       'gradient',
       'gradient',
       'グラデーション',
@@ -522,9 +522,9 @@ describe('標高ブラシと大きさの表示', () => {
       expect(el(label).textContent).toBe(text);
     }
     press('#layer-elevation');
-    const before = drawn().layerCtrl.getElevationBrushRadiusMeters();
+    const before = drawn().layerCtrl.elevationBrush.getRadiusMeters();
     enlargeBrush(canvas);
-    const after = drawn().layerCtrl.getElevationBrushRadiusMeters();
+    const after = drawn().layerCtrl.elevationBrush.getRadiusMeters();
     expect(after).toBeGreaterThan(before);
     expect(el(IDS.elevLabel).textContent).toBe(`半径: ${after}m`);
   });

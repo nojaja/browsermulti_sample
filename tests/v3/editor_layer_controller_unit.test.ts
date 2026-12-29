@@ -109,8 +109,8 @@ describe('コントローラの初期値と設定', () => {
       override: ctrl.getDefaultNodeOverride(),
       tile: [ctrl.getTileBrushRadius(), ctrl.getTileBrushMode(), ctrl.getTileRole()],
       chunk: [ctrl.getChunkBrushRadius(), ctrl.getChunkBrushMode(), ctrl.getActiveBiomeId()],
-      elevation: [ctrl.getElevationBrushShape(), ctrl.getElevationBrushFillMode()],
-      size: [ctrl.getElevationBrushRadiusMeters(), ctrl.getElevationBrushGridCells()],
+      elevation: [ctrl.elevationBrush.getShape(), ctrl.elevationBrush.getFillMode()],
+      size: [ctrl.elevationBrush.getRadiusMeters(), ctrl.elevationBrush.getGridCells()],
       object: ctrl.getObjectKind(),
       selected: ctrl.getSelectedItem(),
     }).toEqual({
@@ -137,8 +137,8 @@ describe('コントローラの初期値と設定', () => {
     ctrl.setTileRole('office');
     ctrl.setChunkBrushMode('circle');
     ctrl.setActiveBiomeId(BIOME_B);
-    ctrl.setElevationBrushShape('rect');
-    ctrl.setElevationBrushFillMode('flat');
+    ctrl.elevationBrush.setShape('rect');
+    ctrl.elevationBrush.setFillMode('flat');
     ctrl.setObjectKind('vending');
     expect([
       ctrl.getGraphEdgeKind(),
@@ -148,8 +148,8 @@ describe('コントローラの初期値と設定', () => {
       ctrl.getTileRole(),
       ctrl.getChunkBrushMode(),
       ctrl.getActiveBiomeId(),
-      ctrl.getElevationBrushShape(),
-      ctrl.getElevationBrushFillMode(),
+      ctrl.elevationBrush.getShape(),
+      ctrl.elevationBrush.getFillMode(),
       ctrl.getObjectKind(),
     ]).toEqual(['railway', 'spline', 'roundabout', 'rect', 'office', 'circle', BIOME_B, 'rect', 'flat', 'vending']);
   });
@@ -170,19 +170,19 @@ describe('コントローラの初期値と設定', () => {
     ctrl.adjustChunkBrushRadius(-9);
     expect(ctrl.getChunkBrushRadius()).toBe(1);
 
-    ctrl.setElevationBrushGridCells(4.6);
-    expect(ctrl.getElevationBrushGridCells()).toBe(5);
-    ctrl.setElevationBrushGridCells(40);
-    expect(ctrl.getElevationBrushGridCells()).toBe(12);
-    ctrl.setElevationBrushGridCells(-3);
-    expect(ctrl.getElevationBrushGridCells()).toBe(1);
+    ctrl.elevationBrush.setGridCells(4.6);
+    expect(ctrl.elevationBrush.getGridCells()).toBe(5);
+    ctrl.elevationBrush.setGridCells(40);
+    expect(ctrl.elevationBrush.getGridCells()).toBe(12);
+    ctrl.elevationBrush.setGridCells(-3);
+    expect(ctrl.elevationBrush.getGridCells()).toBe(1);
 
-    ctrl.adjustElevationBrushSize(3);
-    expect([ctrl.getElevationBrushRadiusMeters(), ctrl.getElevationBrushGridCells()]).toEqual([80, 1]);
-    ctrl.setElevationBrushRadiusMeters(999);
-    expect(ctrl.getElevationBrushRadiusMeters()).toBe(300);
-    ctrl.adjustElevationBrushRadiusMeters(-999);
-    expect(ctrl.getElevationBrushRadiusMeters()).toBe(25);
+    ctrl.elevationBrush.adjustSize(3);
+    expect([ctrl.elevationBrush.getRadiusMeters(), ctrl.elevationBrush.getGridCells()]).toEqual([80, 1]);
+    ctrl.elevationBrush.setRadiusMeters(999);
+    expect(ctrl.elevationBrush.getRadiusMeters()).toBe(300);
+    ctrl.elevationBrush.adjustRadiusMeters(-999);
+    expect(ctrl.elevationBrush.getRadiusMeters()).toBe(25);
   });
 
   it('タイル・バイオームの塗りが無いマップには空の塗りを補い、あるものは残す', () => {
@@ -473,7 +473,7 @@ describe('標高層', () => {
    */
   function brushRow(setup: (ctrl: EditorLayerController) => void, ry = 4, button: 'left' | 'right' = 'left'): number[] {
     const { store, ctrl } = open('elevation');
-    ctrl.setElevationPeakDelta(8);
+    ctrl.elevationBrush.setPeakDelta(8);
     setup(ctrl);
     expect(ctrl.applyElevationBrush(C, C, button)).toBe(true);
     return [3, 4, 5, 6, 7, 8].map((rx) => zAt(store, rx, ry));
@@ -485,7 +485,7 @@ describe('標高層', () => {
      * @param ctrl コントローラ
      */
     function ellipse(ctrl: EditorLayerController): void {
-      ctrl.setElevationBrushRadiusMeters(60);
+      ctrl.elevationBrush.setRadiusMeters(60);
     }
     expect(brushRow(ellipse)).toEqual([4.67, 8, 4.67, 1.33, 0, 0]);
     // 斜め隣は 35.36m
@@ -495,8 +495,8 @@ describe('標高層', () => {
 
   it('楕円ブラシの一括は、半径ちょうどのマスまで同じ高さだけ上げる', () => {
     const row = brushRow((ctrl) => {
-      ctrl.setElevationBrushFillMode('flat');
-      ctrl.setElevationBrushRadiusMeters(50);
+      ctrl.elevationBrush.setFillMode('flat');
+      ctrl.elevationBrush.setRadiusMeters(50);
     });
     expect(row).toEqual([8, 8, 8, 8, 0, 0]);
   });
@@ -509,36 +509,36 @@ describe('標高層', () => {
     [2, 'flat', [0, 8, 8, 0, 0, 0]],
   ] as const)('矩形ブラシ %i マス（%s）', (cells, mode, expected) => {
     const row = brushRow((ctrl) => {
-      ctrl.setElevationBrushShape('rect');
-      ctrl.setElevationBrushGridCells(cells);
-      ctrl.setElevationBrushFillMode(mode);
+      ctrl.elevationBrush.setShape('rect');
+      ctrl.elevationBrush.setGridCells(cells);
+      ctrl.elevationBrush.setFillMode(mode);
     });
     expect(row).toEqual(expected);
   });
 
   it('矩形ブラシは縦にも同じ範囲だけ塗り、端でも 15% は上げる', () => {
     const { store, ctrl } = open('elevation');
-    ctrl.setElevationPeakDelta(8);
-    ctrl.setElevationBrushShape('rect');
-    ctrl.setElevationBrushGridCells(4);
+    ctrl.elevationBrush.setPeakDelta(8);
+    ctrl.elevationBrush.setShape('rect');
+    ctrl.elevationBrush.setGridCells(4);
     ctrl.applyElevationBrush(C, C, 'left');
     expect([2, 3, 4, 5, 6, 7].map((ry) => zAt(store, 4, ry))).toEqual([0, 2, 6, 6, 2, 0]);
-    ctrl.setElevationBrushGridCells(12);
+    ctrl.elevationBrush.setGridCells(12);
     ctrl.applyElevationBrush(412.5, 212.5, 'left');
     expect([zAt(store, 11, 8), zAt(store, 22, 8)]).toEqual([1.2, 1.2]);
   });
 
   it('矩形ブラシの範囲は、偶数なら右下へ 1 マス広い', () => {
     const { ctrl } = open('elevation');
-    ctrl.setElevationBrushGridCells(3);
-    expect(ctrl.getElevationRectGridBounds(C, 60)).toEqual({ minRx: 3, maxRx: 5, minRy: 1, maxRy: 3 });
-    ctrl.setElevationBrushGridCells(4);
-    expect(ctrl.getElevationRectGridBounds(C, 60)).toEqual({ minRx: 3, maxRx: 6, minRy: 1, maxRy: 4 });
+    ctrl.elevationBrush.setGridCells(3);
+    expect(ctrl.elevationBrush.getRectGridBounds(C, 60)).toEqual({ minRx: 3, maxRx: 5, minRy: 1, maxRy: 3 });
+    ctrl.elevationBrush.setGridCells(4);
+    expect(ctrl.elevationBrush.getRectGridBounds(C, 60)).toEqual({ minRx: 3, maxRx: 6, minRy: 1, maxRy: 4 });
   });
 
   it('ブラシ内の高さをまとめて同じ量だけ動かす', () => {
     const { store, ctrl } = open('elevation');
-    ctrl.setElevationBrushRadiusMeters(30);
+    ctrl.elevationBrush.setRadiusMeters(30);
     expect(ctrl.adjustElevationInBrush(C, C, -2.345)).toBe(true);
     expect([zAt(store, 4, 4), zAt(store, 5, 4), zAt(store, 5, 5)]).toEqual([-2.35, -2.35, 0]);
     store.undo();

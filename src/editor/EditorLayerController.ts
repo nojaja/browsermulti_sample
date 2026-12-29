@@ -40,6 +40,7 @@ import {
   edgeHandles,
 } from './GraphEditOps';
 import { replaceFieldsCommand, replaceGraphCommand, updateByIdCommand } from './layers/EditCommands';
+import { ElevationBrush } from './layers/ElevationBrush';
 import {
   acceptingNodeIds,
   edgeDetail,
@@ -64,8 +65,6 @@ import {
   type DeckProfileChoice,
   type EdgeKind,
   type EditorLayer,
-  type ElevationBrushFillMode,
-  type ElevationBrushShape,
   type GridRange,
   MAX_ELEVATION_METERS,
   type RoadClassChoice,
@@ -190,11 +189,8 @@ export class EditorLayerController {
   private chunkBrushRadius = 1;
   private chunkBrushMode: TileBrushMode = 'pen';
   private activeBiomeId = 'shibuya_neon';
-  private elevationBrushShape: ElevationBrushShape = 'ellipse';
-  private elevationBrushFillMode: ElevationBrushFillMode = 'gradient';
-  private elevationBrushRadiusMeters = 50;
-  private elevationBrushGridCells = 2;
-  private elevationPeakDelta = 6;
+  /** 標高ブラシの設定 */
+  readonly elevationBrush = new ElevationBrush();
   private activeObjectKind: MapObjectKind = 'pickup_weapon';
   private defaultNodeOverride: MapNode['override'] = undefined;
   private selectedItem: SelectedItemDetail | null = null;
@@ -1143,17 +1139,12 @@ export class EditorLayerController {
     const cx = Math.floor(wx / cellMeters);
     const cy = Math.floor(wy / cellMeters);
     const range = clampGridRange(cx - r, cy - r, cx + r, cy + r, cols, rows);
-    const prev = { ...(this.store.getProject()[field] ?? {}) };
-    const next = { ...prev };
-    for (let y = range.minY; y <= range.maxY; y++) {
-      for (let x = range.minX; x <= range.maxX; x++) {
-        if (Math.hypot((x + 0.5) * cellMeters - wx, (y + 0.5) * cellMeters - wy) <= radiusMeters) {
-          next[`${x},${y}`] = value;
-        }
-      }
-    }
-    this.applyOrTransient(replaceFieldsCommand({ [field]: prev }, { [field]: next }));
-    return true;
+    return this.paintGridRange(
+      field,
+      range,
+      value,
+      (x, y) => Math.hypot((x + 0.5) * cellMeters - wx, (y + 0.5) * cellMeters - wy) <= radiusMeters,
+    );
   }
 
   /**
@@ -1161,14 +1152,20 @@ export class EditorLayerController {
    * @param field 対象フィールド
    * @param range 塗る範囲（グリッド内にクランプ済み）
    * @param value 塗る値
+   * @param includes 範囲内のマスを塗るかの判定（省略時はすべて塗る）
    * @returns 常に true
    */
-  private paintGridRange(field: 'tileRoles' | 'chunkBiomes', range: GridRange, value: string): boolean {
+  private paintGridRange(
+    field: 'tileRoles' | 'chunkBiomes',
+    range: GridRange,
+    value: string,
+    includes: (x: number, y: number) => boolean = () => true,
+  ): boolean {
     const prev: Record<string, string> = this.store.getProject()[field] ?? {};
     const painted: Record<string, string> = {};
     for (let y = range.minY; y <= range.maxY; y++) {
       for (let x = range.minX; x <= range.maxX; x++) {
-        painted[`${x},${y}`] = value;
+        if (includes(x, y)) painted[`${x},${y}`] = value;
       }
     }
     // 塗りのドラッグでは同じマスの上を何度も通るので、変わらないときは全マスの表を作り直さない
@@ -1216,109 +1213,6 @@ export class EditorLayerController {
     const count = floodFillGrid(nextBiomes, [cx, cy], [chunksX, chunksY], this.activeBiomeId, this.getDefaultBiomeId());
     this.applyOrTransient(replaceFieldsCommand({ chunkBiomes: prevBiomes }, { chunkBiomes: nextBiomes }));
     return count;
-  }
-
-  /**
-   * 標高ブラシの形状
-   * @returns 形状
-   */
-  getElevationBrushShape(): ElevationBrushShape {
-    return this.elevationBrushShape;
-  }
-
-  /**
-   * 標高ブラシの形状を設定する
-   * @param shape 形状
-   */
-  setElevationBrushShape(shape: ElevationBrushShape): void {
-    this.elevationBrushShape = shape;
-  }
-
-  /**
-   * 標高ブラシの塗り方
-   * @returns 塗り方
-   */
-  getElevationBrushFillMode(): ElevationBrushFillMode {
-    return this.elevationBrushFillMode;
-  }
-
-  /**
-   * 標高ブラシの塗り方を設定する
-   * @param fillMode 塗り方
-   */
-  setElevationBrushFillMode(fillMode: ElevationBrushFillMode): void {
-    this.elevationBrushFillMode = fillMode;
-  }
-
-  /**
-   * 矩形標高ブラシの一辺のセル数
-   * @returns セル数
-   */
-  getElevationBrushGridCells(): number {
-    return this.elevationBrushGridCells;
-  }
-
-  /**
-   * 矩形標高ブラシの一辺のセル数を 1〜12 に収めて設定する
-   * @param cells セル数
-   */
-  setElevationBrushGridCells(cells: number): void {
-    this.elevationBrushGridCells = Math.max(1, Math.min(12, Math.round(cells)));
-  }
-
-  /**
-   * 楕円標高ブラシの半径
-   * @returns 半径 (m)
-   */
-  getElevationBrushRadiusMeters(): number {
-    return this.elevationBrushRadiusMeters;
-  }
-
-  /**
-   * 楕円標高ブラシの半径を地形セル幅〜300m に収めて設定する
-   * @param radius 半径 (m)
-   */
-  setElevationBrushRadiusMeters(radius: number): void {
-    this.elevationBrushRadiusMeters = Math.max(TERRAIN_CELL_METERS, Math.min(300, radius));
-  }
-
-  /**
-   * 楕円標高ブラシの半径を増減する
-   * @param delta 増減量 (m)
-   */
-  adjustElevationBrushRadiusMeters(delta: number): void {
-    this.setElevationBrushRadiusMeters(this.elevationBrushRadiusMeters + delta);
-  }
-
-  /**
-   * 現在の形状に応じて標高ブラシの大きさを増減する（矩形はセル数、楕円は 10m 単位）
-   * @param stepDelta 増減ステップ
-   */
-  adjustElevationBrushSize(stepDelta: number): void {
-    if (this.elevationBrushShape === 'rect') {
-      this.setElevationBrushGridCells(this.elevationBrushGridCells + stepDelta);
-    } else {
-      this.adjustElevationBrushRadiusMeters(stepDelta * 10);
-    }
-  }
-
-  /**
-   * 矩形標高ブラシが覆う地形セル範囲
-   * @param wx ブラシ中心 X
-   * @param wy ブラシ中心 Y
-   * @returns 地形セルの範囲（両端を含む）
-   */
-  getElevationRectGridBounds(wx: number, wy: number): { minRx: number; maxRx: number; minRy: number; maxRy: number } {
-    const cx = Math.floor(wx / TERRAIN_CELL_METERS);
-    const cy = Math.floor(wy / TERRAIN_CELL_METERS);
-    const halfLow = Math.floor((this.elevationBrushGridCells - 1) / 2);
-    const halfHigh = this.elevationBrushGridCells - 1 - halfLow;
-    return {
-      minRx: cx - halfLow,
-      maxRx: cx + halfHigh,
-      minRy: cy - halfLow,
-      maxRy: cy + halfHigh,
-    };
   }
 
   /**
@@ -1495,10 +1389,10 @@ export class EditorLayerController {
     const range = selectedCellRange(sel);
     const proj = this.store.getProject();
     const cols = proj.spec.chunksX * TERRAIN_CELLS_PER_CHUNK;
-    const prevCells = proj.terrainCells.map((c) => ({ ...c }));
+    const prevCells = proj.terrainCells;
     const clampedZ =
       patch.z !== undefined ? Math.max(-MAX_ELEVATION_METERS, Math.min(MAX_ELEVATION_METERS, patch.z)) : undefined;
-    const nextCells = proj.terrainCells.map((c, idx) =>
+    const nextCells = prevCells.map((c, idx) =>
       inGridRange(range, idx % cols, Math.floor(idx / cols)) ? patchTerrainCell(c, clampedZ, patch) : c,
     );
     this.store.applyCommand(replaceFieldsCommand({ terrainCells: prevCells }, { terrainCells: nextCells }));
@@ -1880,49 +1774,6 @@ export class EditorLayerController {
   }
 
   /**
-   * 標高ブラシ 1 回あたりの最大変化量を設定する
-   * @param delta 変化量 (m)
-   */
-  setElevationPeakDelta(delta: number): void {
-    this.elevationPeakDelta = delta;
-  }
-
-  /**
-   * 処理名: 標高ブラシの影響度
-   *
-   * 処理概要:
-   * 地形セル中心がブラシ内なら、平坦塗りは 1、グラデーションは中心からの距離に応じた 0〜1 を返す
-   *
-   * 実装理由:
-   * 矩形・楕円の両ブラシで、セルごとの標高変化量を同じ式で求めるため
-   * @param cellCenterX セル中心 X
-   * @param cellCenterY セル中心 Y
-   * @param wx ブラシ中心 X
-   * @param wy ブラシ中心 Y
-   * @returns 影響度（ブラシ外は 0）
-   */
-  private computeBrushFactor(cellCenterX: number, cellCenterY: number, wx: number, wy: number): number {
-    if (this.elevationBrushShape === 'rect') {
-      const bounds = this.getElevationRectGridBounds(wx, wy);
-      const rx = Math.floor(cellCenterX / TERRAIN_CELL_METERS);
-      const ry = Math.floor(cellCenterY / TERRAIN_CELL_METERS);
-      if (rx < bounds.minRx || rx > bounds.maxRx || ry < bounds.minRy || ry > bounds.maxRy) return 0;
-      if (this.elevationBrushFillMode === 'flat') return 1.0;
-      const centerRx = (bounds.minRx + bounds.maxRx) * 0.5;
-      const centerRy = (bounds.minRy + bounds.maxRy) * 0.5;
-      const halfSpan = Math.max(0.5, this.elevationBrushGridCells * 0.5);
-      const normDist = Math.max(Math.abs(rx - centerRx), Math.abs(ry - centerRy)) / halfSpan;
-      return Math.max(0.15, Math.min(1.0, 1.0 - normDist));
-    }
-    const r = this.elevationBrushRadiusMeters;
-    const dx = Math.abs(cellCenterX - wx);
-    const dy = Math.abs(cellCenterY - wy);
-    const normDist = Math.hypot(dx, dy) / r;
-    if (normDist > 1.0) return 0;
-    return this.elevationBrushFillMode === 'flat' ? 1.0 : 1.0 - normDist;
-  }
-
-  /**
    * 標高層: ブラシ範囲の標高を上げる（左ボタン）・下げる（右ボタン）
    * @param wx ブラシ中心 X
    * @param wy ブラシ中心 Y
@@ -1932,7 +1783,7 @@ export class EditorLayerController {
   applyElevationBrush(wx: number, wy: number, button: 'left' | 'right'): boolean {
     if (this.activeLayer !== 'elevation') return false;
     const sign = button === 'left' ? 1 : -1;
-    return this.applyElevationBrushCells(wx, wy, (z, factor) => z + sign * this.elevationPeakDelta * factor);
+    return this.applyElevationBrushCells(wx, wy, (z, factor) => z + sign * this.elevationBrush.getPeakDelta() * factor);
   }
 
   /**
@@ -1957,16 +1808,8 @@ export class EditorLayerController {
   private applyElevationBrushCells(wx: number, wy: number, nextZ: (z: number, factor: number) => number): boolean {
     const proj = this.store.getProject();
     const cols = proj.spec.chunksX * TERRAIN_CELLS_PER_CHUNK;
-    const prevCells = proj.terrainCells.map((c) => ({ ...c }));
-    const nextCells = proj.terrainCells.map((c, idx) => {
-      const rx = idx % cols;
-      const ry = Math.floor(idx / cols);
-      const cx = (rx + 0.5) * TERRAIN_CELL_METERS;
-      const cy = (ry + 0.5) * TERRAIN_CELL_METERS;
-      const factor = this.computeBrushFactor(cx, cy, wx, wy);
-      if (factor <= 0) return c;
-      return { ...c, z: Number(nextZ(c.z, factor).toFixed(2)) };
-    });
+    const prevCells = proj.terrainCells;
+    const nextCells = this.elevationBrush.paint(prevCells, cols, wx, wy, nextZ);
     this.applyOrTransient(replaceFieldsCommand({ terrainCells: prevCells }, { terrainCells: nextCells }));
     return true;
   }

@@ -59,10 +59,11 @@ beforeEach(() => {
     'beginDrag commitDrag updateSelectDrag applyElevationBrush placeObject dragCreateEdge ' +
     'selectAtWorld selectChunkRange selectTileRange selectElevationRange ' +
     'floodFillChunk paintChunkCell paintChunkRect paintChunkCircle adjustChunkBrushRadius ' +
-    'floodFillTile paintTileCell paintTileRect paintTileCircle adjustTileBrushRadius adjustElevationBrushSize'
+    'floodFillTile paintTileCell paintTileRect paintTileCircle adjustTileBrushRadius'
   ).split(' ');
   const ctrl = {
     ...Object.fromEntries(edits.map((name) => [name, logged(name)])),
+    elevationBrush: { adjustSize: logged('elevationBrush.adjustSize') },
     getActiveLayer: vi.fn(() => values.layer),
     getChunkBrushMode: vi.fn(() => (values.layer === 'chunk' ? values.brush : 'none')),
     getTileBrushMode: vi.fn(() => (values.layer === 'tile' ? values.brush : 'none')),
@@ -181,7 +182,7 @@ describe('視点の移動と拡大', () => {
   it.each([
     ['chunk', ['adjustChunkBrushRadius(1)', 'showBrushSize(chunk)', RENDER]],
     ['tile', ['adjustTileBrushRadius(1)', 'showBrushSize(tile)', RENDER]],
-    ['elevation', ['adjustElevationBrushSize(1)', 'showBrushSize(elevation)', RENDER]],
+    ['elevation', ['elevationBrush.adjustSize(1)', 'showBrushSize(elevation)', RENDER]],
     ['graph', [RENDER]],
   ])('Ctrl を押したホイールでは、%s のブラシの大きさを変える', (layer, expected) => {
     values.layer = layer;

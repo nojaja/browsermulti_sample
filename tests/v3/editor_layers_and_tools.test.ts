@@ -149,9 +149,9 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
     ctrl.setActiveLayer('elevation');
-    ctrl.setElevationBrushShape('ellipse');
-    ctrl.setElevationBrushRadiusMeters(60);
-    ctrl.setElevationPeakDelta(10);
+    ctrl.elevationBrush.setShape('ellipse');
+    ctrl.elevationBrush.setRadiusMeters(60);
+    ctrl.elevationBrush.setPeakDelta(10);
 
     // 左クリック：中心から縁へ下がる山型グラデーション
     expect(ctrl.applyElevationBrush(CHUNK_METERS, CHUNK_METERS, 'left')).toBe(true);
@@ -166,13 +166,13 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     expect(pitCenterZ).toBeLessThan(pitRimZ);
 
     // 矩形ブラシ：グリッド(25m)単位でのサイズ変更と一括モード
-    ctrl.setElevationBrushShape('rect');
-    ctrl.setElevationBrushGridCells(2); // 2x2 = 50m
-    expect(ctrl.getElevationBrushGridCells()).toBe(2);
-    ctrl.adjustElevationBrushSize(1);
-    expect(ctrl.getElevationBrushGridCells()).toBe(3); // 3x3 = 75m
-    ctrl.setElevationBrushFillMode('flat');
-    ctrl.setElevationBrushGridCells(2);
+    ctrl.elevationBrush.setShape('rect');
+    ctrl.elevationBrush.setGridCells(2); // 2x2 = 50m
+    expect(ctrl.elevationBrush.getGridCells()).toBe(2);
+    ctrl.elevationBrush.adjustSize(1);
+    expect(ctrl.elevationBrush.getGridCells()).toBe(3); // 3x3 = 75m
+    ctrl.elevationBrush.setFillMode('flat');
+    ctrl.elevationBrush.setGridCells(2);
     const zBefore = ctrl.getTerrainCellZAtWorld(12, 12);
     ctrl.applyElevationBrush(12, 12, 'left');
     expect(ctrl.getTerrainCellZAtWorld(12, 12)).toBeCloseTo(zBefore + 10, 1);
@@ -425,9 +425,9 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
 
     // 標高範囲選択：zが異なるとき commonZ === null、slopeEast は共通 true
     ctrl.setActiveLayer('elevation');
-    ctrl.setElevationBrushShape('rect');
-    ctrl.setElevationBrushGridCells(1);
-    ctrl.setElevationPeakDelta(10);
+    ctrl.elevationBrush.setShape('rect');
+    ctrl.elevationBrush.setGridCells(1);
+    ctrl.elevationBrush.setPeakDelta(10);
     ctrl.applyElevationBrush(12, 12, 'left'); // (0,0) だけ z=10
     const elevRange = ctrl.selectElevationRange(5, 5, 35, 15);
     expect(elevRange).toMatchObject({
