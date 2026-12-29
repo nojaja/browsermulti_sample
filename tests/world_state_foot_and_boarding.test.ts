@@ -129,8 +129,8 @@ describe('後進ボタンの徒歩移動', () => {
     tickPlayer(world, { moveX: 1, actions: InputAction.BACK_PEDAL | InputAction.TANK_MODE });
     const angle = 4.2 * TEST_DT;
     expect(p.angle).toBeCloseTo(angle, 6);
-    expect(p.vx).toBeCloseTo(-Math.cos(angle) * BACK_SPEED, 6);
-    expect(p.vy).toBeCloseTo(-Math.sin(angle) * BACK_SPEED, 6);
+    expect(p.vx).toBeCloseTo(-Math.cos(angle) * PLAYER_CONFIG.walkSpeed, 6);
+    expect(p.vy).toBeCloseTo(-Math.sin(angle) * PLAYER_CONFIG.walkSpeed, 6);
   });
 
   it('落下中のタンク操作は、前後の入力が無ければ水平の速さを保つ', () => {

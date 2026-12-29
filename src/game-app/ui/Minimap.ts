@@ -51,10 +51,11 @@ const EDGE_COLORS = {
   station: '#e879f9',
   river: '#1d4ed8',
   sidewalk: '#64748b',
+  guardrail: '#f8fafc',
 } as const;
 
 /** 描く順（後のものが上に重なる） */
-const DRAW_ORDER: readonly MapEdge['kind'][] = ['river', 'sidewalk', 'road', 'rail', 'station'];
+const DRAW_ORDER: readonly MapEdge['kind'][] = ['river', 'sidewalk', 'road', 'guardrail', 'rail', 'station'];
 
 /** ミニマップに描くグラフ */
 export type MinimapGraph = Pick<MapProject, 'nodes' | 'edges' | 'spec'>;

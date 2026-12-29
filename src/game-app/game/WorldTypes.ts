@@ -410,6 +410,8 @@ export interface IWorldState {
   getBiomeAtWorld(wx: number, wy: number): BiomeId;
   getGroundElevationAt(wx: number, wy: number, actorZ?: number): number;
   isPointBlocked(wx: number, wy: number, radius: number, currentZ?: number): boolean;
+  isGuardrailBlocked?(wx: number, wy: number, radius: number, currentZ: number): boolean;
+  readonly tutorial?: { isEnabled(): boolean } | null;
   vehicleMissions?: {
     onPlayerEnterVehicle(player: PlayerEntity, vehicle: VehicleActor): void;
     onPlayerExitVehicle(player: PlayerEntity, vehicle: VehicleActor): void;

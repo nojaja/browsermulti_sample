@@ -23,6 +23,12 @@ import type { EditorLayerController, SelectedItemDetail, TileRole } from './Edit
 import { CONNECTOR_LABELS, type ConnectorType } from './GraphEditOps';
 import { type DeckProfileChoice, type EdgeKind, type RoadClassChoice, toSchemaEdgeKind } from './layers/LayerTypes';
 import { OBJECT_KIND_META } from './objectKindMeta';
+import {
+  bindTutorialStartDetail,
+  bindTutorialStepDetail,
+  tutorialStartDetailHtml,
+  tutorialStepDetailHtml,
+} from './TutorialDetailPanel';
 import { bindZoneDetail, zoneDetailHtml } from './ZoneDetailPanel';
 
 type ChunkSel = Extract<SelectedItemDetail, { kind: 'chunk_cell' | 'chunk_range' }>;
@@ -84,6 +90,8 @@ const VEHICLE_OPTIONS: SelectOptions = [
   ['crossover_suv', 'クロスオーバーSUV (crossover_suv)'],
   ['hatchback', 'コンパクトハッチバック (hatchback)'],
 ];
+
+const NODE_OVERRIDE_NONE_ONLY_OPTIONS: SelectOptions = [['none', 'なし (接続・分岐点)']];
 
 const NODE_OVERRIDE_OPTIONS: SelectOptions = [
   ['', '通常交差点 (デフォルト)'],
@@ -197,6 +205,12 @@ export function renderSelectionDetail(
   } else if (sel.kind === 'zone') {
     panel.innerHTML = zoneDetailHtml(sel) + DELETE_BTN_HTML;
     bindZoneDetail(binder);
+  } else if (sel.kind === 'tutorial_start') {
+    panel.innerHTML = tutorialStartDetailHtml(sel);
+    bindTutorialStartDetail(binder);
+  } else if (sel.kind === 'tutorial_step') {
+    panel.innerHTML = tutorialStepDetailHtml(sel) + DELETE_BTN_HTML;
+    bindTutorialStepDetail(binder, sel);
   } else {
     panel.innerHTML = edgeDetailHtml(sel) + DELETE_BTN_HTML;
     bindEdgeDetail(binder);
@@ -210,10 +224,12 @@ export function renderSelectionDetail(
  * @returns 座標と交差点バリエーションの HTML
  */
 function nodeDetailHtml(sel: NodeSel): string {
+  const options = sel.overrideLockedNone ? NODE_OVERRIDE_NONE_ONLY_OPTIONS : NODE_OVERRIDE_OPTIONS;
+  const selectedVal = sel.overrideLockedNone ? 'none' : (sel.override ?? '');
   return (
     `<b>種別:</b> 交差点ノード<br/><b>ID:</b> ${sel.id}<br/><b>座標:</b> (${sel.x}m, ${sel.y}m, z=${sel.z}m)<br/>` +
     `<b>交差点バリエーション:</b><br/>` +
-    selectHtml('detail-node-override', NODE_OVERRIDE_OPTIONS, sel.override ?? '') +
+    selectHtml('detail-node-override', options, selectedVal) +
     mergeHtml(sel.merge)
   );
 }
@@ -491,6 +507,8 @@ function edgeDetailHtml(sel: EdgeSel): string {
     selectHtml('detail-edge-geometry', Object.entries(CONNECTOR_LABELS), sel.geometryType) +
     `<br/>`;
   if (sel.edgeKind === 'barrier') return `${headHtml}柵で囲った内側へは、人も車も入れません。`;
+  if (sel.edgeKind === 'guardrail')
+    return `${headHtml}白いガードレールを設置します。車や徒歩は通れず、ジャンプで飛び越えられます。`;
   if (sel.riverWidthMeters !== undefined) {
     return `${headHtml}<b>川幅 (m):</b> <input id="detail-edge-river-width" type="number" min="6" max="80" value="${sel.riverWidthMeters}" style="${INPUT_STYLE}" />`;
   }

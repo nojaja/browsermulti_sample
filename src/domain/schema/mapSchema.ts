@@ -1,3 +1,22 @@
+import type { TutorialConfig } from './tutorialSchema';
+
+export {
+  createDefaultTutorialConfig,
+  createDefaultTutorialStep,
+  extractGlyphTokens,
+  GLYPH_ACTION_IDS,
+  type GlyphActionId,
+  TUTORIAL_OBJECTIVE_TYPES,
+  TUTORIAL_SUCCESS_EFFECTS,
+  type TutorialConfig,
+  type TutorialEnemyNpcSpawn,
+  type TutorialObjectiveType,
+  type TutorialStep,
+  type TutorialSuccessEffect,
+  type TutorialTargetZone,
+  type TutorialVehicleSpawn,
+} from './tutorialSchema';
+
 export const CHUNK_METERS = 200;
 export const REGION_CHUNKS = 4;
 export const REGION_METERS = CHUNK_METERS * REGION_CHUNKS;
@@ -111,9 +130,10 @@ export interface MapEdge {
   id: string;
   /**
    * `station` は線路の一種で、線の全長が駅になる（rail_station §2）。
-   * `barrier` は立入禁止の柵で、囲った内側へ入れなくする（map_architecture_and_editor の「立入禁止の柵」）
+   * `barrier` は立入禁止の柵で、囲った内側へ入れなくする（map_architecture_and_editor の「立入禁止の柵」）。
+   * `guardrail` は任意の場所に置く白いガードレール（車・徒歩は通れずジャンプで飛び越えられる）。
    */
-  kind: 'road' | 'rail' | 'station' | 'sidewalk' | 'river' | 'barrier';
+  kind: 'road' | 'rail' | 'station' | 'sidewalk' | 'river' | 'barrier' | 'guardrail';
   from: string;
   to: string;
   geometryType: EdgeGeometryKind;
@@ -300,6 +320,8 @@ export interface MapProject {
   chunkBiomes?: Record<string, string>;
   tileRoles?: Record<string, string>;
   precomputed?: MapPrecomputedData;
+  /** チュートリアル進行設定（チュートリアルマップで使用） */
+  tutorial?: TutorialConfig;
 }
 
 /** 崖・急段差・護岸・道路ギャップの擁壁記述子 */

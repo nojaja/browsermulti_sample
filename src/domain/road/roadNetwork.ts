@@ -56,7 +56,7 @@ import { emitRiverBridgesAndBanks } from './network/RiverBridges';
 import { buildEdgeRibbons, pushEdgeWarnings } from './network/RoadRibbons';
 import { type GroundKindAt, buildRoadside } from './network/Roadside';
 import { emitStationSupports } from './network/StationSupports';
-import { planWallGuardrails, wallGuardrailBarriers } from './network/WallGuardrails';
+import { planEdgeGuardrails, planWallGuardrails, wallGuardrailBarriers } from './network/WallGuardrails';
 import { ROAD_WIDTH_METERS, SIDEWALK_WIDTH_METERS } from './profiles';
 import { collectGroundCorridors } from './roadCorridor';
 import {
@@ -162,22 +162,27 @@ function markGroundSurfaces(sinks: Sinks, terrain: TerrainRef, isGround: boolean
 
 /**
  * 地上の道路の外縁に沿って、斜面・擁壁・ガードレールを作る（すべての路面を積んだ後に呼ぶ）
+ * @param nodes ノード配列
+ * @param edges エッジ配列
  * @param sinks メッシュ出力先（擁壁を足す）
  * @param terrain 地形
  * @param kindAt 地面の種別（省略時は区別しない）
  * @returns 斜面とガードレール
  */
 function emitRoadside(
+  nodes: readonly MapNode[],
+  edges: readonly MapEdge[],
   sinks: Sinks,
   terrain: TerrainRef,
   kindAt: GroundKindAt = () => undefined,
 ): Pick<ProceduralRoadMeshData, 'roadsideSlopeVertices' | 'wallGuardrails' | 'guardrailBarriers'> {
   const { surface } = terrain;
   if (!surface) {
+    const edgeRails = planEdgeGuardrails(nodes, edges, () => 0);
     return {
       roadsideSlopeVertices: new Float32Array(0),
-      wallGuardrails: [],
-      guardrailBarriers: [],
+      wallGuardrails: edgeRails,
+      guardrailBarriers: wallGuardrailBarriers(edgeRails),
     };
   }
   const roads = createGroundFootprint(
@@ -199,7 +204,8 @@ function emitRoadside(
     kindAt,
   });
   for (const wall of side.walls) sinks.retainingWalls.push(wall);
-  const wallGuardrails = planWallGuardrails(side.wallTops);
+  const edgeRails = planEdgeGuardrails(nodes, edges, (x, y) => roads.heightAt(x, y) ?? surface.meshHeightAt(x, y));
+  const wallGuardrails = [...planWallGuardrails(side.wallTops), ...edgeRails];
   return {
     roadsideSlopeVertices: Float32Array.from(side.slopes.data),
     wallGuardrails,
@@ -417,7 +423,7 @@ export function buildRoadNetworkGeometry(
 
   const fittings = emitDeckFittings(fittedDecks, fittedRims, sinks);
   const riverBankWalls = emitRiverBridgesAndBanks(edges, layout, edgeCenterlines, river, terrain.surface, sinks);
-  const roadside = emitRoadside(sinks, terrain, kindAt);
+  const roadside = emitRoadside(nodes, edges, sinks, terrain, kindAt);
   const pillarCapVerts = buildPillarCapVertices(sinks.viaductPillars);
 
   return {

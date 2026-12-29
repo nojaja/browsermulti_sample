@@ -1,7 +1,8 @@
 import { DEFAULT_START_TIME } from '../../domain/vfx/dayCycle';
 import { loadV3MapProject } from '../../map/MapData';
-import { getCatalogMapHash, loadMapCatalog } from '../../map/MapSpecs';
+import { getCatalogMapHash, loadMapCatalog, type MapId } from '../../map/MapSpecs';
 import { getCachedV3MapProject, releaseOtherLoadedMaps } from '../../map/V3RuntimeBridge';
+import { resolveGlyphInputDevice } from '../../shared/ControllerGlyphs';
 import type { MatchConfig } from '../game/rules/GameRules';
 import { WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
@@ -36,6 +37,7 @@ import { NotificationStack } from '../ui/NotificationStack';
 import { detectTouchDevice } from '../ui/orientation';
 import { ScoreHudManager } from '../ui/ScoreHudController';
 import { PlayerPointerOverlay } from '../ui/ScreenPointer';
+import { TutorialHud } from '../ui/TutorialHud';
 import { BackgroundFrames } from './BackgroundFrames';
 import { buildSeedReproUrl, resolveMatchSeed } from './DebugSeed';
 import { GameReplayControls } from './GameReplayControls';
@@ -226,6 +228,7 @@ export class GameApp extends GameReplayControls {
   private globalEventCleanups: Array<() => void> = [];
 
   private fpsOverlay: FpsGraphOverlay | null = null;
+  private tutorialHud: TutorialHud | null = null;
 
   /** 試合開始の拍手をまだ鳴らしていないか */
   private startApplausePending = false;
@@ -398,6 +401,9 @@ export class GameApp extends GameReplayControls {
     // 廃止したプリセット（type2 / wasd_direct）は読み替え、タッチ端末の案E/案Fはカジュアルを適用する（shadow_sfx_and_casual_controls_spec §3.1）
     this.input.setPreset(this.resolveControlPreset(settings.controlPreset, settings.touchControlMode));
     this.touchOverlay.setControlMode(normalizeTouchControlMode(settings.touchControlMode));
+    if (typeof settings.gamepadJumpButton === 'number') {
+      this.input.setGamepadJumpButton(settings.gamepadJumpButton);
+    }
     this.audio.setVolume(settings.masterVolume);
     this.audio.setBgmVolume(settings.bgmVolume);
     this.audio.setSeVolume(settings.seVolume);
@@ -589,7 +595,8 @@ export class GameApp extends GameReplayControls {
         <input id="inp-name" type="text" maxlength="16" value="${profile.name}" />
       </div>
       <div class="btn-stack">
-        <button id="btn-solo" class="btn btn-primary">🚗 すぐ遊ぶ（1人 / Bot対戦）</button>
+        <button id="btn-tutorial" class="btn btn-primary">🎓 チュートリアル（基本操作を学ぶ）</button>
+        <button id="btn-solo" class="btn">🚗 すぐ遊ぶ（1人 / Bot対戦）</button>
         <button id="btn-host" class="btn">📡 ルームを作る（ホスト）</button>
         <button id="btn-join" class="btn">🔗 ルームに参加（ゲスト）</button>
         <button id="btn-settings" class="btn">⚙️ 画質・音量・操作設定</button>
@@ -607,6 +614,12 @@ export class GameApp extends GameReplayControls {
       this.storage.saveProfile({ ...profile, name });
     };
 
+    ov.querySelector('#btn-tutorial')?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playUiClick();
+      saveName();
+      void this.startTutorialMatch();
+    });
     ov.querySelector('#btn-solo')?.addEventListener('click', () => {
       this.audio.unlock();
       this.audio.playUiClick();
@@ -1098,8 +1111,31 @@ export class GameApp extends GameReplayControls {
       </div>
     `;
     this.minimap = new Minimap((this.world && getCachedV3MapProject(this.world.map.id)) ?? null);
+    this.minimap.canvas.id = 'hud-minimap';
     hud.prepend(this.minimap.canvas);
     this.container.appendChild(hud);
+    this.tutorialHud?.dispose(this.hudLayer);
+    this.tutorialHud = null;
+    if (this.world?.tutorial?.isEnabled()) {
+      this.tutorialHud = new TutorialHud(hud, {
+        /**
+         * ラップアップ後に次のステージ（マップ）へ遷移する
+         * @param nextMapId 遷移先マップ ID
+         */
+        onNextStage: (nextMapId) => {
+          this.audio.playUiClick();
+          this.world?.tutorial?.confirmCurrentStep(this.world.players.get(this.localPlayerId));
+          void this.startTutorialNextStage(nextMapId);
+        },
+        /**
+         * タイトル画面へ戻る
+         */
+        onReturnToTitle: () => {
+          this.audio.playUiClick();
+          this.leaveAndReturnToTitle();
+        },
+      });
+    }
     this.container.appendChild(this.touchOverlay.root);
     this.pointerOverlay?.dispose();
     this.pointerOverlay = new PlayerPointerOverlay(this.container);
@@ -1417,7 +1453,98 @@ export class GameApp extends GameReplayControls {
     );
     this.touchOverlay.setGamepadInUse(this.input.isGamepadInUse());
     this.noticeStack.setWasted(!local.alive);
+    this.updateTutorialPresentation();
     this.updateCameraAndSeeThrough(local, veh, rawDt, lastSampledInput);
+  }
+
+  /**
+   * チュートリアル進行 HUD の同期と、操作方式の自動設定・成功エフェクト・効果音の再生を行う
+   */
+  private updateTutorialPresentation(): void {
+    const tutorial = this.world?.tutorial;
+    if (!tutorial?.isEnabled() || !this.tutorialHud) return;
+    const step = tutorial.getCurrentStep();
+    this.input.setTutorialMultiMoveMode(Boolean(step?.detectControlMode));
+    this.input.setTutorialMoveOnlyMode(Boolean(step?.lockActionsExceptMove));
+    this.input.setTutorialGamepadJumpCapture(Boolean(step?.bindGamepadJump));
+
+    const capturedJump = this.input.consumeCapturedGamepadJumpButton();
+    if (capturedJump !== null) {
+      const settings = this.storage.loadSettings();
+      this.storage.saveSettings({ ...settings, gamepadJumpButton: capturedJump });
+      this.noticeStack.pushCenterNotice(`ジャンプボタンを設定しました (Button ${capturedJump + 1})`, 'pickup', 2.5);
+    }
+
+    const device = resolveGlyphInputDevice(this.input.getPreset(), detectTouchDevice(), this.input.isGamepadInUse());
+    this.tutorialHud.update(tutorial, device, this.hudLayer);
+    while (tutorial.recentStepClears.length > 0) {
+      const ev = tutorial.recentStepClears.shift();
+      if (!ev) break;
+      const clearedStep = tutorial.config.steps[ev.stepIndex];
+      if (clearedStep?.detectControlMode) {
+        this.applyDetectedTutorialControlMode();
+      }
+      this.tutorialHud.playSuccessEffect(ev);
+      this.audio.playMissionComplete();
+    }
+  }
+
+  /**
+   * チュートリアル 1 ステップ目で検出された移動方式を操作設定へ反映・保存する
+   */
+  private applyDetectedTutorialControlMode(): void {
+    const source = this.input.getLastTutorialMoveSource();
+    if (source === 'type1' || source === 'casual') {
+      this.input.setPreset(source);
+      if (this.world) this.world.controlPreset = source;
+      const settings = this.storage.loadSettings();
+      this.storage.saveSettings({ ...settings, controlPreset: source });
+      const label = source === 'type1' ? '矢印タンク' : 'カジュアル';
+      this.noticeStack.pushCenterNotice(`操作設定を「${label}」に設定しました`, 'pickup', 3.0);
+    } else if (source === 'gamepad') {
+      this.noticeStack.pushCenterNotice('コントローラ操作を検出しました', 'pickup', 3.0);
+    }
+  }
+
+  /**
+   * チュートリアルモード（専用マップ・Bot 0・警察無効）を開始する
+   */
+  private async startTutorialMatch(): Promise<void> {
+    this.clearOverlay();
+    await this.startMatchAsHost(
+      {
+        mode: 'points',
+        mapId: 'tutorial',
+        targetValue: 0,
+        timeLimitSec: 0,
+        copsEnabled: false,
+        maxWantedLevel: 0,
+      },
+      0,
+      false,
+      false,
+    );
+  }
+
+  /**
+   * チュートリアル完了後に次のステージ（指定マップのソロ＋Bot戦）へ移動する
+   * @param nextMapId 遷移先マップ ID
+   */
+  private async startTutorialNextStage(nextMapId: string): Promise<void> {
+    this.stopGameLoop();
+    await this.startMatchAsHost(
+      {
+        mode: 'points',
+        mapId: (nextMapId || 'shibuya') as MapId,
+        targetValue: 5000,
+        timeLimitSec: 300,
+        copsEnabled: true,
+        maxWantedLevel: 3,
+      },
+      3,
+      false,
+      false,
+    );
   }
 
   /**
@@ -1631,6 +1758,11 @@ export class GameApp extends GameReplayControls {
     }
     this.freeCamera.reset();
     this.audio.stopAllGameLoops();
+    this.input.setTutorialMultiMoveMode(false);
+    this.input.setTutorialMoveOnlyMode(false);
+    this.input.setTutorialGamepadJumpCapture(false);
+    this.tutorialHud?.dispose(this.hudLayer);
+    this.tutorialHud = null;
     this.hudLayer?.remove();
     this.hudLayer = null;
     this.minimap = null;

@@ -74,6 +74,7 @@ function splitProjectToV4(project, id, updatedAt) {
     zoningAreas: project.zoningAreas ?? [],
     chunkBiomes: project.chunkBiomes,
     precomputed: project.precomputed,
+    ...(project.tutorial ? { tutorial: project.tutorial } : {}),
   };
   const hasher = createHash('sha256');
   hasher.update(JSON.stringify(metaBody));

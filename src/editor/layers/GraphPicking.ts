@@ -6,6 +6,7 @@ import { networkKind } from '../../domain/rail/railEdge';
 import { edgeStationSpans } from '../../domain/rail/railStations';
 import { canHaveDeckLights, canHaveSoundWall } from '../../domain/road/deckFittings';
 import { findMergePair } from '../../domain/road/edgeMerge';
+import { isGuardrailEdge } from '../../domain/road/network/WallGuardrails';
 import type { MapEdge, MapNode, MapProject } from '../../domain/schema/mapSchema';
 import { isRiverEdge, riverWidthOf } from '../../domain/water/riverNetwork';
 import type { GraphHoverTarget } from '../GraphEditOps';
@@ -198,7 +199,17 @@ export function nodeDetail(edges: readonly MapEdge[], node: MapNode): SelectedIt
   const { id, x, y, z, override } = node;
   const pair = findMergePair(edges, id);
   const merge = pair && { ...(pair.block && { block: pair.block }), differs: pair.differs };
-  return { kind: 'node', id, x, y, z, override, ...(merge && { merge }) };
+  const overrideLockedNone = edges.some((e) => isGuardrailEdge(e) && (e.from === id || e.to === id));
+  return {
+    kind: 'node',
+    id,
+    x,
+    y,
+    z,
+    override: overrideLockedNone ? 'none' : override,
+    ...(overrideLockedNone && { overrideLockedNone: true }),
+    ...(merge && { merge }),
+  };
 }
 
 /**

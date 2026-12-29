@@ -93,6 +93,15 @@ describe('組み込みマップ一覧', () => {
         seed: 505,
         hasCircularTrain: true,
       },
+      {
+        id: 'tutorial',
+        name: 'チュートリアル（基本操作コース）',
+        description: '一本道で移動・ジャンプ・車・目的地・武器・回復を順に学ぶチュートリアル',
+        width: 250,
+        height: 100,
+        seed: 707,
+        hasCircularTrain: false,
+      },
     ]);
   });
 });

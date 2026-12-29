@@ -11,6 +11,7 @@ import { isRailEdge } from '../domain/rail/railEdge';
 import { DEFAULT_STATION_NAME } from '../domain/rail/railStations';
 import { mergeEdgesAtNode } from '../domain/road/edgeMerge';
 import { splitEdgeAtPoint } from '../domain/road/graphNormalize';
+import { isGuardrailEdge } from '../domain/road/network/WallGuardrails';
 import {
   CHUNK_METERS,
   type EdgeElevationMode,
@@ -76,6 +77,7 @@ import {
   newExpresswayFields,
   toSchemaEdgeKind,
 } from './layers/LayerTypes';
+import { TutorialEditor } from './layers/TutorialEditing';
 import { ZoneEditor } from './layers/ZoneEditing';
 import type { EditorCommand, MapEditorStore } from './MapEditorStore';
 
@@ -198,6 +200,7 @@ export class EditorLayerController {
   private selectedItem: SelectedItemDetail | null = null;
   /** 区画レイヤーの編集 */
   readonly zones: ZoneEditor;
+  readonly tutorial: TutorialEditor;
 
   /**
    * ストアを受け取り、タイルロール・チャンクバイオーム未定義のプロジェクトには空の表を用意する
@@ -205,6 +208,7 @@ export class EditorLayerController {
    */
   constructor(private readonly store: MapEditorStore) {
     this.zones = new ZoneEditor(store);
+    this.tutorial = new TutorialEditor(store);
     const p = store.getProject();
     if (!p.tileRoles || !p.chunkBiomes) {
       this.store.applyTransient((proj) => ({
@@ -456,8 +460,10 @@ export class EditorLayerController {
     const prevNode = proj.nodes.find((n) => n.id === nodeId);
     if (!prevNode) return false;
     const snapshot = structuredClone(prevNode);
-    const hasRailEdge = proj.edges.some((e) => isRailEdge(e) && (e.from === nodeId || e.to === nodeId));
-    const effectiveOverride = hasRailEdge ? 'none' : patch.override;
+    const lockNone = proj.edges.some(
+      (e) => (isRailEdge(e) || isGuardrailEdge(e)) && (e.from === nodeId || e.to === nodeId),
+    );
+    const effectiveOverride = lockNone ? 'none' : patch.override;
     const nextNode: MapNode = { ...prevNode };
     if (effectiveOverride) {
       nextNode.override = effectiveOverride;
@@ -560,7 +566,8 @@ export class EditorLayerController {
     const proj = this.store.getProject();
     const kind = toSchemaEdgeKind(this.graphEdgeKind);
     const place = this.graphEdgeKind;
-    const nodeOverride = isRailEdge({ kind }) || isDeckKind(place) ? 'none' : this.defaultNodeOverride;
+    const nodeOverride =
+      isRailEdge({ kind }) || isGuardrailEdge({ kind }) || isDeckKind(place) ? 'none' : this.defaultNodeOverride;
     const start = resolveEndpoint(proj, startX, startY, hitRadius, `n_${stamp}_a`, place, nodeOverride);
     const end = resolveEndpoint(start, endX, endY, hitRadius, `n_${stamp}_b`, place, nodeOverride);
     if (start.nodeId === end.nodeId) return null;
@@ -1505,6 +1512,7 @@ export class EditorLayerController {
    */
   getSelectedItem(): SelectedItemDetail | null {
     if (this.activeLayer === 'zone') return this.zones.getDetail();
+    if (this.activeLayer === 'tutorial') return this.tutorial.getDetail();
     return this.selectedItem;
   }
 
@@ -1650,6 +1658,7 @@ export class EditorLayerController {
    */
   deleteSelected(): boolean {
     if (this.activeLayer === 'zone') return this.zones.remove();
+    if (this.activeLayer === 'tutorial') return this.tutorial.remove();
     const sel = this.selectedItem;
     if (!sel) return false;
     const proj = this.store.getProject();
@@ -1713,6 +1722,9 @@ export class EditorLayerController {
     if (this.activeLayer === 'zone') {
       this.zones.selectAt(wx, wy);
       return this.zones.getDetail();
+    }
+    if (this.activeLayer === 'tutorial') {
+      return this.tutorial.selectAt(wx, wy, hitRadius);
     }
     if (this.activeLayer === 'chunk') {
       selected = this.findChunkCellAt(p, wx, wy);
@@ -1834,6 +1846,7 @@ export class EditorLayerController {
    * @returns 移動した場合は true
    */
   moveSelectedTo(wx: number, wy: number): boolean {
+    if (this.activeLayer === 'tutorial') return this.tutorial.moveSelectedTo(wx, wy);
     const sel = this.selectedItem;
     if (!sel) return false;
     const nx = Math.round(wx);

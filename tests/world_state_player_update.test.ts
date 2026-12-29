@@ -15,12 +15,12 @@ const setup = setupPlayerWorld;
 const tick = tickPlayer;
 
 describe('WorldState 徒歩タンク操作の速度', () => {
-  it('接地中の後退は歩行速度の 0.65 倍で、向きと逆方向へ進む', () => {
+  it('接地中の後退は前進と同じ歩行速度で、向きと逆方向へ進む', () => {
     const { world, p } = setup();
     p.angle = 0.5;
     tick(world, { moveY: 1, actions: InputAction.TANK_MODE });
-    expect(p.vx).toBeCloseTo(-Math.cos(0.5) * PLAYER_CONFIG.walkSpeed * 0.65, 6);
-    expect(p.vy).toBeCloseTo(-Math.sin(0.5) * PLAYER_CONFIG.walkSpeed * 0.65, 6);
+    expect(p.vx).toBeCloseTo(-Math.cos(0.5) * PLAYER_CONFIG.walkSpeed, 6);
+    expect(p.vy).toBeCloseTo(-Math.sin(0.5) * PLAYER_CONFIG.walkSpeed, 6);
   });
 
   it('接地中の前進は全速で、前後入力を離すとその場で止まる', () => {
@@ -54,7 +54,7 @@ describe('WorldState 徒歩タンク操作の速度', () => {
     p.vx = 0;
     p.vy = 9;
     tick(world, { moveY: 1, actions: InputAction.TANK_MODE });
-    expect(p.vx).toBeCloseTo(-PLAYER_CONFIG.walkSpeed * 0.65, 6);
+    expect(p.vx).toBeCloseTo(-PLAYER_CONFIG.walkSpeed, 6);
     expect(p.vy).toBeCloseTo(0, 6);
   });
 });

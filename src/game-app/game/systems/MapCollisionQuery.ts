@@ -1155,6 +1155,18 @@ export class MapCollisionQuery {
   }
 
   /**
+   * 指定位置・高度がガードレールに遮られているか判定する
+   * @param wx 中心 X
+   * @param wy 中心 Y
+   * @param radius 衝突半径
+   * @param currentZ 現在 Z 高度
+   * @returns ガードレールに衝突する場合 true
+   */
+  isGuardrailBlocked(wx: number, wy: number, radius: number, currentZ: number): boolean {
+    return Boolean(this.options.walkSurface?.isGuardrailBlocked?.(wx, wy, currentZ, radius));
+  }
+
+  /**
    * 最寄りプレイヤー距離算出。
    * 指定座標から除外対象を除く全プレイヤーまでの最短水平距離を返す。
    * 可視範囲外判定や安全スポーン地点の評価に利用するため。
