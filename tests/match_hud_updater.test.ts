@@ -5,7 +5,7 @@ import { MatchHudUpdater } from '../src/game-app/app/MatchHudUpdater';
 import { AudioEngine } from '../src/game-app/engine/audio/AudioEngine';
 import { PLAYER_CONFIG } from '../src/game-app/game/constants';
 import type { GameMode } from '../src/game-app/game/rules/GameRules';
-import type { VehicleMissionState } from '../src/game-app/game/systems/VehicleMissionSystem';
+import type { VehicleMissionState } from '../src/game-app/game/systems/MissionTypes';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { MatchTimerHud } from '../src/game-app/ui/MatchTimerHud';
 import { NotificationStack } from '../src/game-app/ui/NotificationStack';

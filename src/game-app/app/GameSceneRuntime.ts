@@ -74,7 +74,7 @@ import { PigeonFlockRenderer } from '../engine/world/PigeonFlockRenderer';
 import { type ExplosionClass, PLAYER_COLORS } from '../game/constants';
 import { KnockablePropSystem } from '../game/KnockablePropSystem';
 import { type MissionMarkerView, missionMarkersOf } from '../game/systems/MissionMarkerFrame';
-import type { VehicleMissionState } from '../game/systems/VehicleMissionSystem';
+import type { VehicleMissionState } from '../game/systems/MissionTypes';
 import { type VehicleActor, WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
 import { InputAction, type PlayerInputState } from '../input/InputManager';

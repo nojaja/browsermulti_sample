@@ -2,11 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BusStopPlacement } from '../src/domain/road/busStops';
 import type { PlayableWorldBounds } from '../src/domain/schema/mapSchema';
 import type { MissionMarkerFrame } from '../src/game-app/game/systems/MissionMarkerFrame';
-import {
-  type BusPickupStop,
-  type VehicleMissionState,
-  VehicleMissionSystem,
-} from '../src/game-app/game/systems/VehicleMissionSystem';
+import type { BusPickupStop, VehicleMissionState } from '../src/game-app/game/systems/MissionTypes';
+import { VehicleMissionSystem } from '../src/game-app/game/systems/VehicleMissionSystem';
 import { createVehicleActor, type VehicleActor } from '../src/game-app/game/VehicleActor';
 import type { NpcPedestrian } from '../src/game-app/game/WorldTypes';
 import { board, makeCivilian, makeMissionPort, makePlayer, type MissionContext } from './helpers/missionPortFixture';
@@ -23,10 +20,21 @@ interface Dest extends Point {
   kind: string;
 }
 
-/** テストから直接呼ぶ非公開の処理 */
-interface Internals {
+/** テストから直接呼ぶ停留所の探索 */
+interface BusStopInternals {
   getBusStops(): BusStopPlacement[];
   busStopKey(stop: BusStopPlacement): string;
+  isBusStopAhead(stop: BusPickupStop, v: VehicleActor): boolean;
+  findPickupBusStop(v: VehicleActor): BusStopPlacement | null;
+  findNearestOtherBusStop(v: VehicleActor, exclude: string | undefined): BusStopPlacement | null;
+  isSameDirectionBusStop(stop: BusStopPlacement, dirX: number, dirY: number): boolean;
+  isSameLaneForwardBusStop(stop: BusStopPlacement, v: VehicleActor, dirX: number, dirY: number): boolean;
+  pickNextBusStop(v: VehicleActor, exclude: string | undefined, recent: string[] | undefined): BusStopPlacement | null;
+}
+
+/** テストから直接呼ぶ非公開の処理 */
+interface Internals {
+  readonly busStops: BusStopInternals;
   letPassengerAlight(v: VehicleActor, npc: NpcPedestrian, sideOffset: number, delaySec?: number): void;
   reconcileTaxiPassengers(m: VehicleMissionState, v: VehicleActor): boolean;
   resolveWaitingPosition(v: VehicleActor, dest: Dest): Point;
@@ -39,16 +47,10 @@ interface Internals {
   beginBusBoarding(m: VehicleMissionState, v: VehicleActor): void;
   stepBusAlighting(m: VehicleMissionState, v: VehicleActor, dt: number): void;
   refreshBusPickupStop(m: VehicleMissionState, v: VehicleActor, dt: number): void;
-  isBusStopAhead(stop: BusPickupStop, v: VehicleActor): boolean;
-  findPickupBusStop(v: VehicleActor): BusStopPlacement | null;
   pointBusToPickupStop(m: VehicleMissionState, v: VehicleActor): void;
   setMissionDestination(...args: unknown[]): void;
   ensureBusDropoff(m: VehicleMissionState, v: VehicleActor, dt: number): void;
   pickPassengerDestination(v: VehicleActor): Dest | null;
-  findNearestOtherBusStop(v: VehicleActor, exclude: string | undefined): BusStopPlacement | null;
-  isSameDirectionBusStop(stop: BusStopPlacement, dirX: number, dirY: number): boolean;
-  isSameLaneForwardBusStop(stop: BusStopPlacement, v: VehicleActor, dirX: number, dirY: number): boolean;
-  pickNextBusStop(v: VehicleActor, exclude: string | undefined, recent: string[] | undefined): BusStopPlacement | null;
   boardNpc(npc: NpcPedestrian, v: VehicleActor, m: VehicleMissionState, dt: number, asPassenger: boolean): boolean;
   resolveMissionEntry(id: string): [string, VehicleMissionState] | null;
 }
@@ -119,7 +121,7 @@ function setup(
 ): Scene {
   const ctx = board(makeMissionPort({ bounds, randoms: [0.999] }), category, BUS_X, BUS_Y, angle);
   const inner = ctx.sys as unknown as Internals;
-  vi.spyOn(inner, 'getBusStops').mockReturnValue(stops);
+  vi.spyOn(inner.busStops, 'getBusStops').mockReturnValue(stops);
   const mission = ctx.sys.activeMissions.get(ctx.car.id);
   if (!mission) throw new Error('ミッションが始まっていない');
   return { ...ctx, inner, mission };
@@ -141,18 +143,18 @@ describe('停留所の向きと位置の判定', () => {
     const left = offsetFrom(car, SLANT, 5, -12);
     const behind = offsetFrom(car, SLANT, -5, 12);
     for (const diff of [-0.9, 0, 0.9]) {
-      expect(inner.isBusStopAhead(makePickup(ahead, SLANT + diff), car)).toBe(true);
-      expect(inner.isBusStopAhead(makePickup(left, SLANT + diff), car)).toBe(true);
-      expect(inner.isBusStopAhead(makePickup(behind, SLANT + diff), car)).toBe(false);
+      expect(inner.busStops.isBusStopAhead(makePickup(ahead, SLANT + diff), car)).toBe(true);
+      expect(inner.busStops.isBusStopAhead(makePickup(left, SLANT + diff), car)).toBe(true);
+      expect(inner.busStops.isBusStopAhead(makePickup(behind, SLANT + diff), car)).toBe(false);
     }
     for (const diff of [-1.2, 1.2, Math.PI]) {
-      expect(inner.isBusStopAhead(makePickup(ahead, SLANT + diff), car)).toBe(false);
+      expect(inner.busStops.isBusStopAhead(makePickup(ahead, SLANT + diff), car)).toBe(false);
     }
   });
 
   it('真横の停留所はまだ前方とみなす', () => {
     const { inner, car } = setup('bus');
-    expect(inner.isBusStopAhead(makePickup({ x: car.x, y: car.y + 9 }, 0), car)).toBe(true);
+    expect(inner.busStops.isBusStopAhead(makePickup({ x: car.x, y: car.y + 9 }, 0), car)).toBe(true);
   });
 
   it('同じ進行方向の停留所だけを選び、同じ車線は横ずれ 6.5m までとする', () => {
@@ -160,10 +162,10 @@ describe('停留所の向きと位置の判定', () => {
     const dirX = Math.cos(SLANT);
     const dirY = Math.sin(SLANT);
     for (const diff of [-0.9, 0.9]) {
-      expect(inner.isSameDirectionBusStop(makeStop('s', 0, 0, SLANT + diff), dirX, dirY)).toBe(true);
+      expect(inner.busStops.isSameDirectionBusStop(makeStop('s', 0, 0, SLANT + diff), dirX, dirY)).toBe(true);
     }
     for (const diff of [-1.2, 1.2]) {
-      expect(inner.isSameDirectionBusStop(makeStop('s', 0, 0, SLANT + diff), dirX, dirY)).toBe(false);
+      expect(inner.busStops.isSameDirectionBusStop(makeStop('s', 0, 0, SLANT + diff), dirX, dirY)).toBe(false);
     }
     const cases: Array<[number, number, boolean]> = [
       [50, 6, true],
@@ -177,7 +179,7 @@ describe('停留所の向きと位置の判定', () => {
     ];
     for (const [along, across, expected] of cases) {
       const p = offsetFrom(car, SLANT, along, across);
-      expect(inner.isSameLaneForwardBusStop(makeStop('s', p.x, p.y), car, dirX, dirY)).toBe(expected);
+      expect(inner.busStops.isSameLaneForwardBusStop(makeStop('s', p.x, p.y), car, dirX, dirY)).toBe(expected);
     }
   });
 });
@@ -189,32 +191,32 @@ describe('降車する停留所の選び方', () => {
     const north = makeStop('north', BUS_X, BUS_Y + 60);
     const east = makeStop('east', BUS_X + 70, BUS_Y);
     const { inner, car } = setup('bus', [near, current, east, north]);
-    expect(inner.findNearestOtherBusStop(car, inner.busStopKey(current))).toBe(north);
+    expect(inner.busStops.findNearestOtherBusStop(car, inner.busStops.busStopKey(current))).toBe(north);
   });
 
   it('同じ距離の停留所は先にあるほうを選ぶ', () => {
     const first = makeStop('first', BUS_X + 60, BUS_Y);
     const second = makeStop('second', BUS_X - 60, BUS_Y);
     const { inner, car } = setup('bus', [first, second]);
-    expect(inner.findNearestOtherBusStop(car, undefined)).toBe(first);
+    expect(inner.busStops.findNearestOtherBusStop(car, undefined)).toBe(first);
   });
 
   it('外周に壁がある範囲では、境界ぎわの停留所を選ばない', () => {
     const edge = makeStop('edge', BUS_X + 100, BUS_Y);
     const area = { minX: 0, maxX: BUS_X + 102, minY: 0, maxY: 500 };
     const walled = setup('bus', [edge], 0, { ...area, hasBorder: true });
-    expect(walled.inner.findNearestOtherBusStop(walled.car, undefined)).toBeNull();
+    expect(walled.inner.busStops.findNearestOtherBusStop(walled.car, undefined)).toBeNull();
     const open = setup('bus', [edge], 0, { ...area, hasBorder: false });
-    expect(open.inner.findNearestOtherBusStop(open.car, undefined)).toBe(edge);
+    expect(open.inner.busStops.findNearestOtherBusStop(open.car, undefined)).toBe(edge);
   });
 
   it('次の停留所は、巡回済みかどうかに関わらず今の停留所を選ばない', () => {
     const current = makeStop('current', BUS_X + 60, BUS_Y);
     const next = makeStop('next', BUS_X + 100, BUS_Y);
     const { inner, car } = setup('bus', [current, next]);
-    const currentKey = inner.busStopKey(current);
-    expect(inner.pickNextBusStop(car, currentKey, [])).toBe(next);
-    expect(inner.pickNextBusStop(car, currentKey, [currentKey, inner.busStopKey(next)])).toBe(next);
+    const currentKey = inner.busStops.busStopKey(current);
+    expect(inner.busStops.pickNextBusStop(car, currentKey, [])).toBe(next);
+    expect(inner.busStops.pickNextBusStop(car, currentKey, [currentKey, inner.busStops.busStopKey(next)])).toBe(next);
   });
 
   it('降車地点が決まっている間は変えず、見つからないときは 1 秒待って探し直す', () => {
@@ -241,7 +243,7 @@ describe('降車する停留所の選び方', () => {
 describe('乗車マーカーの停留所の更新', () => {
   it('停留所に居る間は探し直さない', () => {
     const { inner, car, mission } = setup('bus');
-    const find = vi.spyOn(inner, 'findPickupBusStop').mockReturnValue(null);
+    const find = vi.spyOn(inner.busStops, 'findPickupBusStop').mockReturnValue(null);
     const current = makePickup(car, 0);
     Object.assign(mission, { pickupStop: current, pickupSearchSec: 0 });
     inner.refreshBusPickupStop(mission, car, 0.1);
@@ -252,8 +254,8 @@ describe('乗車マーカーの停留所の更新', () => {
   it('前方の停留所へ向かう間は 0.5 秒おきに探し直し、同じ停留所なら入れ替えない', () => {
     const stop = makeStop('ahead', BUS_X + 80, BUS_Y);
     const { inner, car, mission } = setup('bus', [stop]);
-    const find = vi.spyOn(inner, 'findPickupBusStop');
-    const current = makePickup({ x: BUS_X + 80, y: BUS_Y }, 0, inner.busStopKey(stop));
+    const find = vi.spyOn(inner.busStops, 'findPickupBusStop');
+    const current = makePickup({ x: BUS_X + 80, y: BUS_Y }, 0, inner.busStops.busStopKey(stop));
     Object.assign(mission, { pickupStop: current, pickupSearchSec: 0.5 });
     inner.refreshBusPickupStop(mission, car, 0.25);
     expect(mission.pickupSearchSec).toBe(0.25);
@@ -361,7 +363,7 @@ describe('バスの乗り降り', () => {
   it('乗客を乗せたバスに乗ると、次の停留所へ運ぶよう知らせる', () => {
     const fx = makeMissionPort();
     const sys = new VehicleMissionSystem(fx.port);
-    vi.spyOn(sys as unknown as Internals, 'getBusStops').mockReturnValue([makeStop('next', BUS_X + 100, BUS_Y)]);
+    vi.spyOn((sys as unknown as Internals).busStops, 'getBusStops').mockReturnValue([makeStop('next', BUS_X + 100, BUS_Y)]);
     const bus = createVehicleActor('bus', 'car1', undefined, BUS_X, BUS_Y, 0);
     seat(bus, 1);
     const player = makePlayer('p1', BUS_X, BUS_Y);

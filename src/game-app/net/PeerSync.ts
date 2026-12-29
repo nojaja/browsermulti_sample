@@ -11,7 +11,7 @@ import {
   type WeaponId,
 } from '../game/constants';
 import type { NpcPedRole } from '../game/npc/NpcTypes';
-import type { VehicleMissionState } from '../game/systems/VehicleMissionSystem';
+import type { VehicleMissionState } from '../game/systems/MissionTypes';
 import { getVehicleClassKey, type VehicleActor } from '../game/VehicleActor';
 import type {
   BloodSparkEvent,

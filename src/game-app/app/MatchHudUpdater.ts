@@ -4,7 +4,7 @@ import { isVehicleRadioAllowed } from '../engine/audio/VehicleMusic';
 import { DESTINATION_MARKER_COLORS } from '../engine/vfx/DestinationMarkerVfx';
 import { PLAYER_CONFIG, VEHICLES } from '../game/constants';
 import { type MissionMarkerView, missionArrowTargetOf } from '../game/systems/MissionMarkerFrame';
-import type { VehicleMissionState } from '../game/systems/VehicleMissionSystem';
+import type { VehicleMissionState } from '../game/systems/MissionTypes';
 import type { VehicleActor, WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
 import type { TouchControlMode } from '../input/TouchOverlay';
