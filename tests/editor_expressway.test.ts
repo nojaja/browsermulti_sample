@@ -7,6 +7,7 @@ import { EditorLayerController, type EdgeKind } from '../src/editor/EditorLayerC
 import { EDGE_KIND_COLORS, edgePlaceKind, editorEdgeKind } from '../src/editor/layers/LayerTypes';
 import { MapEditorStore } from '../src/editor/MapEditorStore';
 import { renderSelectionDetail } from '../src/editor/SelectionDetailPanel';
+import { bindDuringTest } from './helpers/documentListeners';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 import { createTestMapProject } from './helpers/testMapProject';
 
@@ -49,7 +50,7 @@ describe('高速道路のコネクタ', () => {
     const place = page.querySelector('[data-place-kind="road"]') as HTMLElement;
     document.body.append(place, menu);
     const chosen = vi.fn();
-    bindPlaceMenu('data-place-kind', menu, 'data-connector', chosen);
+    bindDuringTest(() => bindPlaceMenu('data-place-kind', menu, 'data-connector', chosen));
     place.click();
     const buttons = [...menu.querySelectorAll<HTMLButtonElement>('[data-only-for="road"]')];
     expect(buttons.every((b) => b.style.display !== 'none')).toBe(true);

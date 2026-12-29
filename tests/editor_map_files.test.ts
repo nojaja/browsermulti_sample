@@ -9,6 +9,7 @@ import { createInitialSampleProject } from '../src/editor/EditorSampleProject';
 import { MapEditorStore } from '../src/editor/MapEditorStore';
 import { InMemoryMapFsAdapter, resetV4MapStorageAdapter, setV4MapStorageAdapter } from '../src/map/opfsMapStorage';
 import { packV4MapTarGz } from '../src/map/v4TarGz';
+import { bindDuringTest } from './helpers/documentListeners';
 import { createTestMapProject } from './helpers/testMapProject';
 
 /** 編集画面（editor.html）の本体 */
@@ -271,13 +272,15 @@ describe('ボタンの部品', () => {
   it('配置ボタンの下に描画方式のメニューを開き、選ぶと配置対象と一緒に伝えて閉じる', () => {
     const chosen: string[] = [];
     const menu = q('#connector-menu');
-    const close = bindPlaceMenu(
-      'data-place-kind',
-      menu,
-      'data-connector',
-      vi.fn((place: string, item: string) => chosen.push(`${place} ${item}`)),
-    );
+    const onChoose = vi.fn((place: string, item: string) => chosen.push(`${place} ${item}`));
+    const close = bindDuringTest(() => bindPlaceMenu('data-place-kind', menu, 'data-connector', onChoose));
     const [road, , railway] = document.querySelectorAll<HTMLElement>('[data-place-kind]');
+    /**
+     * メニューの項目（同じワーカーで先に動いたテストのメニューを拾わないよう、このメニューの中だけを探す）
+     * @param selector セレクタ
+     * @returns 項目
+     */
+    const item = (selector: string) => menu.querySelector(selector) as HTMLElement;
     /**
      * メニューが開いているか
      * @returns 開いていれば true
@@ -290,10 +293,10 @@ describe('ボタンの部品', () => {
     railway.click();
     expect(isOpen()).toBe(false);
     railway.click();
-    q('[data-connector=spline]').click();
+    item('[data-connector=spline]').click();
     expect([isOpen(), chosen]).toEqual([false, ['railway spline']]);
     // 駅は鉄道配置のときだけ選べる
-    const station = q('[data-place-as=station][data-connector=line]');
+    const station = item('[data-place-as=station][data-connector=line]');
     road.click();
     expect(station.style.display).toBe('none');
     railway.click();
