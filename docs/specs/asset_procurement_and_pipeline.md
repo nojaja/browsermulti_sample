@@ -326,6 +326,7 @@ npm スクリプト:
 
 * `npm run assets:generate` が `assets_manifest.csv`（ルート直下）と `public/assets/credits.json` を出力する。使用ライブラリは手動管理の `assets/assets_manifest.csv` に登録し、`credits.json` へ合流させる。
 * ゲーム内の「ライセンス・クレジット」画面は `credits.json` を読み、BGM・効果音・ライブラリ・その他の順に表示する（出典・作者・ライセンスが同じ項目は 1 件にまとめる）。読み込めないときは画面内に理由を表示する。
+* 作者が `Project Team` の AI 生成リソース（`Project Team (Gemini generated)`・`Project Team (ChatGPT generated)` など）は、すべて `license_type` を `Apache-2.0`（リポジトリの `LICENSE` と同じ）、`attribution_required` を `true` とする。
 * `AUDIO_ASSET_PATHS` に登録した配置済みの音声は、すべて `credits.json` に載っていなければならない。
 
 ```csv

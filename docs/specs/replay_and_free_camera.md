@@ -41,7 +41,7 @@
 | イベント（JSON 文字列） | `world_sync`・`VFX_EVENTS`・`SCORE_POPUP`・`PLAYER_KILL_SFX`・`HUD_NOTICE`（全員宛の `kill` のみ）・`PLAYER_LEFT`・`player_joined`・`match_end` | ゲストへ全員宛てに送る時（ゲストが 0 人でも記録する） |
 | 状態（バイナリ） | AOI で絞らない全エンティティのスナップショット（3 ティックごと）・レーダー座標（12 ティックごと） | 同上 |
 
-* 特定のゲストだけに送るもの（`HUD_NOTICE` の `pickup` / `vehicle`、ロビー関連、入力パケット）は記録しない。
+* 特定のゲストだけに送るもの（`HUD_NOTICE` の `pickup` / `vehicle`、`MISSION_COMPLETE_SFX`、ロビー関連、入力パケット）は記録しない。
 * 時刻はホストのシミュレーション時刻（ティック数 × 1/60 秒、ミリ秒）とする。ソロ扱いのポーズ中にシミュレーションが止まった時間は記録に含めない。
 * 記録はメモリ上に蓄える（`src/game-app/net/ReplayRecorder.ts`）。状態パケットの合計が上限（既定 256 MiB）を超えたら以後の記録をやめ、途中までのリプレイとして扱う（`truncated: true`）。
 

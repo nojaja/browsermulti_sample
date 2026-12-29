@@ -549,6 +549,9 @@ export class MatchNetBridge {
           this.ctx.audio.playPlayerDeathLaugh();
         }
         break;
+      case 'MISSION_COMPLETE_SFX':
+        this.ctx.audio.playMissionComplete();
+        break;
       case 'PLAYER_LEFT':
         if (typeof msg.peerId === 'string') {
           this.ctx.getWorld()?.removePlayer(msg.peerId);
@@ -606,6 +609,20 @@ export class MatchNetBridge {
       this.sendToOpenGuests({ type: 'VFX_EVENTS', payload: vfxPayload });
     }
     this.broadcastHostHudNotices(world, localPlayerId);
+    this.deliverMissionCompleteSfx(world, localPlayerId);
+  }
+
+  /**
+   * 目的地ミッションを成功させた本人にだけ効果音を鳴らす（ホスト自身はその場で再生し、ゲストへは通知を送る）
+   * @param world ワールド状態
+   * @param localPlayerId ローカルプレイヤーID
+   */
+  private deliverMissionCompleteSfx(world: WorldState, localPlayerId: string): void {
+    for (const ev of world.vehicleMissions.recentEvents) {
+      if (ev.type !== 'completed') continue;
+      if (ev.ownerId === localPlayerId) this.ctx.audio.playMissionComplete();
+      else this.sendToGuest(ev.ownerId, { type: 'MISSION_COMPLETE_SFX' });
+    }
   }
 
   /**
@@ -634,7 +651,16 @@ export class MatchNetBridge {
       this.sendToOpenGuests(payload);
       return;
     }
-    const target = this.ctx.getHostSessions().find((hs) => hs.peerId === playerId);
+    this.sendToGuest(playerId, payload);
+  }
+
+  /**
+   * 特定のゲスト 1 人へのJSON送信（未接続なら何もしない。リプレイには記録しない）
+   * @param peerId 送信先ピアID
+   * @param payload JSON化する送信オブジェクト
+   */
+  private sendToGuest(peerId: string, payload: Record<string, unknown>): void {
+    const target = this.ctx.getHostSessions().find((hs) => hs.peerId === peerId);
     if (target && target.session.eventChannel.readyState === 'open') {
       target.session.eventChannel.send(JSON.stringify(payload));
     }

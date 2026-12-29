@@ -63,6 +63,8 @@
 | `universfield-man-pain-scream-567203.mp3` | `assets/sfx/player_blown_scream.wav` | 爆発で吹き飛んだプレイヤーの悲鳴 |
 | `pwlpl-applause-sound-effect-521104.mp3` | `assets/sfx/match_start_applause.wav` | 試合開始の拍手 |
 
+* 目的地ミッション成功音は、`assets_src/audio/register_fast_triplet.wav` を `assets/sfx/mission_complete.wav` へ変換せずにコピーする（48kHz・ステレオ。高い金属音を残すため）。
+
 ### 2.2 再生
 
 | 効果音 | 再生条件 | 音量 |
@@ -70,6 +72,7 @@
 | ロケット飛行音 | 飛行中のロケット弾（`weaponId === 'rocket'`）のうち最も近いものの距離 $d$ でループ再生。ロケットが無くなる・80m 以上離れると止める | $0.32 \cdot (1 - d / 80)$、左右定位あり（`computeRocketLoopGain`） |
 | 吹き飛び悲鳴 | プレイヤーが爆発で吹き飛んだ瞬間（`pendingExplosionKill` が付いた、またはゲストでは「ダウン中かつ地面から 1.2m 以上」になった瞬間）に 1 回。地面はプレイヤーがいる段（高架の上なら床版）で測る | $0.5 \cdot (1 - d / 60)$（60m 以上は鳴らさない） |
 | 試合開始の拍手 | 開始時の広域表示からの 2 段の寄りが終わり、操作を始められるところで 1 回（寄りの無い観戦では最初のフレーム）。ロード中・寄りの途中・リスポーンの寄りでは鳴らさない | 0.4 |
+| 目的地ミッション成功 | 報酬を受け取った瞬間（配送の完了、タクシー・バスの降車完了、宣伝トラックの地点通過）に 1 回。達成した本人にだけ鳴らす。ゲストへはホストが本人宛てに `MISSION_COMPLETE_SFX` を送る | 0.6 |
 | 他の車両のエンジン音 | 自分が運転していない車両のうち、運転者がいて 70m 以内にあるものを、それぞれループ再生（`mixOtherVehicleEngines`） | $0.26 \cdot a^2 \cdot l$（$a$: 距離による減衰、$l$: 停車中 0.5〜12m/s 以上で 1）、左右定位あり |
 
 * 駅の接近チャイム・発車メロディの音量は $0.28 \cdot (1 - d / 75)^2$ とし、75m 以上では聞こえない（`computeTrainChimeGain`）。
