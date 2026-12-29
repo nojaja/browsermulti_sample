@@ -482,8 +482,9 @@ class GridTerrainSurface implements TerrainSurface {
     const fx = fx0 - sx;
     const fy = fy0 - sy;
     if (sx < 0 || sy < 0 || sx >= this.subCols || sy >= this.subRows) {
-      const [nw, ne, sw, se] = this.outOfBoundsSubCorners(sx, sy);
-      return fy <= fx ? nw + (ne - nw) * fx + (se - ne) * fy : nw + (sw - nw) * fy + (se - sw) * fx;
+      // 端の高さを外へ延ばすので、外側の向きには傾かず、2 三角形は必ず同じ平面になる
+      const [nw, ne, sw] = this.outOfBoundsSubCorners(sx, sy);
+      return nw + (ne - nw) * fx + (sw - nw) * fy;
     }
     const rx = Math.floor(sx / TERRAIN_SUBDIVISIONS);
     const ry = Math.floor(sy / TERRAIN_SUBDIVISIONS);

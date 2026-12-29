@@ -380,6 +380,19 @@ describe('地形メッシュの高さ', () => {
 });
 
 describe('平面の判定', () => {
+  it('傾いた端の外でも、端に沿った傾きのまま延ばす', () => {
+    // 東へ 1 セル 2m、南へ 1 セル 5m ずつ上がる
+    const s = surfaceOf((rx, ry) => ({ z: rx * 2 + ry * 5 }));
+    for (const along of [101, 104, 118.75]) {
+      const cells = along / 25;
+      expect(s.meshHeightAt(along, -9)).toBeCloseTo(cells * 2, 5);
+      expect(s.meshHeightAt(-9, along)).toBeCloseTo(cells * 5, 5);
+      // 南・東の端では、最後のセルの高さ（7 セル分）まで
+      expect(s.meshHeightAt(along, 209)).toBeCloseTo(cells * 2 + 35, 5);
+      expect(s.meshHeightAt(209, along)).toBeCloseTo(cells * 5 + 14, 5);
+    }
+  });
+
   it('ねじれが無く、スロープ化した区画を含まないセルを平面とみなす', () => {
     /**
      * 地形のセル
