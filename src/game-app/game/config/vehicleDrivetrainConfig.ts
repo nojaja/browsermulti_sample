@@ -63,6 +63,9 @@ export const ENGINE_SOUND_PROFILES: Readonly<Record<VehicleEngineSound, EngineSo
 export const AT_SHIFT_UP_RATIO = 0.91;
 /** AT シフトダウン判定の回転比しきい値（drift-33.html 準拠。オーバーレブ防止の上限 0.99 より低いので、別に上限は調べない） */
 export const AT_SHIFT_DOWN_RATIO = 0.76;
+/** 街中をゆっくり走る車両の、変速の回転比しきい値（全開加速と違い、低い回転で早めに変速する） */
+const CRUISE_SHIFT_UP_RATIO = 0.36;
+const CRUISE_SHIFT_DOWN_RATIO = 0.26;
 /** AT シフトアップ直後にトルク抜けを適用する最大窓時間 [s]（現行の加速時間バランス維持用） */
 const AT_TORQUE_DIP_WINDOW_SEC = 0.11;
 /** AT シフトアップ直後のトルク抜け倍率 */
@@ -159,24 +162,54 @@ function clampGear(gear: number, maxGear: number): EngineGear {
  * @param gear 現在ギア
  * @param normSpeed 速度比
  * @param profile エンジン音プロファイル仕様
+ * @param upRatio シフトアップする回転比
+ * @param downRatio 1 段下のギアでこの回転比を下回ればシフトダウンする
  * @returns 遷移後のギア・シフトタイマー・シフト方向
  */
 function resolveAtGearTransition(
   gear: EngineGear,
   normSpeed: number,
   profile: EngineSoundProfileSpec,
+  upRatio = AT_SHIFT_UP_RATIO,
+  downRatio = AT_SHIFT_DOWN_RATIO,
 ): AutoTransmissionState {
   const maxGear = profile.ratios.length - 1;
-  if (gear < maxGear && normSpeed * profile.ratios[gear] > AT_SHIFT_UP_RATIO) {
+  if (gear < maxGear && normSpeed * profile.ratios[gear] > upRatio) {
     return { gear: (gear + 1) as EngineGear, shiftTimer: profile.shiftSec, shiftDown: false };
   }
   if (gear > 1) {
     const lowerRatio = normSpeed * profile.ratios[gear - 1];
-    if (lowerRatio < AT_SHIFT_DOWN_RATIO) {
+    if (lowerRatio < downRatio) {
       return { gear: (gear - 1) as EngineGear, shiftTimer: profile.shiftSec * 0.6, shiftDown: true };
     }
   }
   return { gear, shiftTimer: 0, shiftDown: false };
+}
+
+/**
+ * 街中をゆっくり走る車両のギアを速さから求める
+ * 変速を計算しない車両（NPC、通信でギアが届かない車両）の音が、1 速のまま回転の上限まで上がらないようにするため。
+ * @param gear 前回のギア（変速の境目で行き来しないために使う）
+ * @param speedMetersPerSec 速さ [m/s]
+ * @param maxSpeedMetersPerSec 最高速度 [m/s]
+ * @param engineSound エンジン音プロファイル
+ * @returns ギア
+ */
+export function resolveCruiseGear(
+  gear: EngineGear,
+  speedMetersPerSec: number,
+  maxSpeedMetersPerSec: number,
+  engineSound: VehicleEngineSound,
+): EngineGear {
+  const profile = ENGINE_SOUND_PROFILES[engineSound];
+  const normSpeed = speedMetersPerSec / Math.max(1, maxSpeedMetersPerSec);
+  let current = gear;
+  for (let i = 1; i < profile.ratios.length; i++) {
+    const next = resolveAtGearTransition(current, normSpeed, profile, CRUISE_SHIFT_UP_RATIO, CRUISE_SHIFT_DOWN_RATIO);
+    if (next.gear === current) break;
+    current = next.gear;
+  }
+  return current;
 }
 
 /**

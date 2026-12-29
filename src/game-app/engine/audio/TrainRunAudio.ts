@@ -6,6 +6,7 @@
 import { playAirExhaust } from './AirBrakeAudio';
 import { GatedLink } from './GatedLink';
 import { createSeamlessRadioStaticBuffer } from './ProceduralBuffers';
+import { type RailOutput, VIADUCT_SWELL_REST } from './RailRoadNoise';
 import {
   createTunnelImpulse,
   createViaductImpulse,
@@ -13,14 +14,10 @@ import {
   TrainEnvironmentBus,
 } from './TrainEnvironmentBus';
 import {
-  type AxleClack,
-  computeAxleClacks,
   computeE231Vvvf,
   computeTractionLevels,
   computeTrainRunGain,
   computeTrainRunLevels,
-  computeViaductSwells,
-  RailJointCounter,
   TractionSoundTracker,
   type TractionState,
   TRAIN_RUN_MAX_DISTANCE,
@@ -32,8 +29,6 @@ import type { VvvfPwmParams } from './VvvfPwmCore';
 
 /** 値を滑らかに変える時定数 [s] */
 const GLIDE_SEC = 0.05;
-/** exponentialRampToValueAtTime に渡す最小の音量 */
-const MIN_GAIN = 0.0001;
 /** ラジオ用のピンクノイズを、転動音の基準の大きさに合わせる倍率 */
 const ROLLING_NOISE_LEVEL = 0.82;
 /** モーターが鳴る間（惰行以外）の転動音の倍率と、切り替わる時定数 [s] */
@@ -41,14 +36,6 @@ const ROLLING_DUCK_GAIN = 0.4;
 const ROLLING_DUCK_SEC = 0.25;
 /** モーター音の倍率（ゲームでは発車の直後から高速の転動音が重なるため、音の元より上げる） */
 const MOTOR_LEVEL = 2;
-/** 高架橋の響きの強弱: 台車が継ぎ目を通った瞬間と、その合間 */
-const VIADUCT_SWELL_PEAK = 1.5;
-const VIADUCT_SWELL_REST = 0.45;
-/** 高架橋の響きが高まる時定数と、高まり続ける時間 [s] */
-const VIADUCT_SWELL_ATTACK_SEC = 0.012;
-const VIADUCT_SWELL_HOLD_SEC = 0.05;
-/** 継ぎ目の音を予約してから鳴らすまでの時間 [s] */
-const JOINT_LEAD_SEC = 0.008;
 /** 電車のエア排気の音量 */
 const AIR_VOLUME = 0.8;
 
@@ -133,13 +120,6 @@ function createRollingNoise(ctx: AudioContext): AudioBuffer {
   return buffer;
 }
 
-/** 減衰する 1 音の形 */
-interface HitShape {
-  peak: number;
-  attackSec: number;
-  decaySec: number;
-}
-
 /**
  * 最も近い電車 1 編成の走行音を鳴らすシンセ
  */
@@ -151,7 +131,6 @@ export class TrainRunSynth {
   private lastMotorParams: VvvfPwmParams | null = null;
   private pinkNoise: AudioBuffer | null = null;
   private readonly impulses: EnvironmentImpulses = {};
-  private readonly joints = new RailJointCounter();
   private readonly traction = new TractionSoundTracker();
   private trainId: string | null = null;
   private lastDrive: TrainDrive = 'coast';
@@ -172,11 +151,12 @@ export class TrainRunSynth {
   /**
    * 電車の状態を音へ反映する（聞こえない距離なら止める）
    * @param train 最も近い電車（無ければ null）
+   * @returns 同じ編成の線路音に使える空間音響の入力先
    */
-  update(train: TrainRunPlayback | null): void {
+  update(train: TrainRunPlayback | null): RailOutput | null {
     if (!train || train.distance >= TRAIN_RUN_MAX_DISTANCE) {
       this.stop();
-      return;
+      return null;
     }
     const graph = (this.graph ??= this.createGraph());
     const kmh = train.speed * 3.6;
@@ -188,7 +168,12 @@ export class TrainRunSynth {
     const traction = this.traction.advance(train);
     this.applyTraction(graph, traction, now);
     this.updateMotor(graph, traction);
-    this.playEvents(graph, train, kmh);
+    this.playAirBrake(graph, train);
+    return {
+      input: graph.bus.input,
+      viaduct: train.structure.viaduct,
+      swell: train.structure.viaduct ? graph.viaduct.swell.gain : undefined,
+    };
   }
 
   /**
@@ -252,107 +237,20 @@ export class TrainRunSynth {
   }
 
   /**
-   * 継ぎ目・エア排気など、1 回ずつ鳴らす音を鳴らす
+   * 停車・発車時のエア排気を鳴らす
    * @param graph 音声グラフ
    * @param train 電車の状態
-   * @param kmh 速度 [km/h]
    */
-  private playEvents(graph: TrainRunGraph, train: TrainRunPlayback, kmh: number): void {
+  private playAirBrake(graph: TrainRunGraph, train: TrainRunPlayback): void {
     const isNewTrain = this.trainId !== train.id;
     const last = isNewTrain ? train.drive : this.lastDrive;
     this.trainId = train.id;
     this.lastDrive = train.drive;
-    if (isNewTrain) this.joints.reset();
 
     const air = { ctx: this.ctx, noise: this.noise, destination: graph.bus.input };
     const wasHeld = last === 'brake' || last === 'stopped';
     if (last !== 'stopped' && train.drive === 'stopped') playAirExhaust(air, 'stop', AIR_VOLUME);
     if (wasHeld && (train.drive === 'power' || train.drive === 'coast')) playAirExhaust(air, 'release', AIR_VOLUME);
-
-    if (!this.joints.advance(kmh, train.dtSec)) return;
-    for (const clack of computeAxleClacks(kmh)) this.playClack(graph.bus.input, clack, train.structure.viaduct);
-    this.swellViaduct(graph.viaduct.swell.gain, kmh);
-  }
-
-  /**
-   * 高架橋の響きを、継ぎ目の音（ガタン・ゴトン）と同じ時刻に高める
-   * @param param 響きの強弱
-   * @param kmh 速度 [km/h]
-   */
-  private swellViaduct(param: AudioParam, kmh: number): void {
-    for (const { delaySec, decaySec } of computeViaductSwells(kmh)) {
-      const at = this.ctx.currentTime + JOINT_LEAD_SEC + delaySec;
-      param.setTargetAtTime(VIADUCT_SWELL_PEAK, at, VIADUCT_SWELL_ATTACK_SEC);
-      param.setTargetAtTime(VIADUCT_SWELL_REST, at + VIADUCT_SWELL_HOLD_SEC, decaySec);
-    }
-  }
-
-  /**
-   * 車軸 1 本が継ぎ目を通る音を予約する
-   * @param dest 出力先
-   * @param clack 音の強さ・高さ・時刻
-   * @param isViaduct 高架橋の上か（床の空洞の響きを足す）
-   */
-  private playClack(dest: AudioNode, clack: AxleClack, isViaduct: boolean): void {
-    const { intensity: vol, pitch } = clack;
-    const at = this.ctx.currentTime + JOINT_LEAD_SEC + clack.delaySec;
-    this.hitTone(dest, at, [165 * pitch, 44 * pitch, 0.075], { peak: vol * 0.85, attackSec: 0.003, decaySec: 0.105 });
-    const gapHz = (860 + Math.random() * 280) * pitch;
-    this.hitNoise(dest, at, gapHz, 1.6, { peak: vol * 0.72, attackSec: 0.002, decaySec: 0.072 });
-    const clickHz = (2150 + Math.random() * 450) * pitch;
-    this.hitNoise(dest, at, clickHz, 2, { peak: vol * 0.42, attackSec: 0.0015, decaySec: 0.032 });
-    if (!isViaduct) return;
-    this.hitTone(dest, at, [108 * pitch, 56 * pitch, 0.16], { peak: vol * 0.78, attackSec: 0.005, decaySec: 0.21 });
-    this.hitTone(dest, at, [235 * pitch, 135 * pitch, 0.11], { peak: vol * 0.42, attackSec: 0.004, decaySec: 0.13 });
-  }
-
-  /**
-   * 立ち上がって減衰する音量を作る
-   * @param dest 出力先
-   * @param at 開始時刻 [s]
-   * @param shape 音の形
-   * @returns 音量のノード
-   */
-  private hitEnvelope(dest: AudioNode, at: number, shape: HitShape): GainNode {
-    const env = this.ctx.createGain();
-    env.gain.setValueAtTime(MIN_GAIN, at);
-    env.gain.linearRampToValueAtTime(shape.peak, at + shape.attackSec);
-    env.gain.exponentialRampToValueAtTime(MIN_GAIN, at + shape.decaySec);
-    env.connect(dest);
-    return env;
-  }
-
-  /**
-   * 音程が下がる打音を予約する
-   * @param dest 出力先
-   * @param at 開始時刻 [s]
-   * @param sweep 最初と最後の周波数 [Hz]、下がるまでの時間 [s]
-   * @param shape 音の形
-   */
-  private hitTone(dest: AudioNode, at: number, sweep: readonly [number, number, number], shape: HitShape): void {
-    const osc = this.ctx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(sweep[0], at);
-    osc.frequency.exponentialRampToValueAtTime(sweep[1], at + sweep[2]);
-    osc.connect(this.hitEnvelope(dest, at, shape));
-    osc.start(at);
-    osc.stop(at + shape.decaySec + 0.01);
-  }
-
-  /**
-   * 帯域を絞ったノイズの打音を予約する
-   * @param dest 出力先
-   * @param at 開始時刻 [s]
-   * @param hz 中心の周波数 [Hz]
-   * @param q 帯域の鋭さ
-   * @param shape 音の形
-   */
-  private hitNoise(dest: AudioNode, at: number, hz: number, q: number, shape: HitShape): void {
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.noise;
-    src.connect(this.createFilter('bandpass', hz, q)).connect(this.hitEnvelope(dest, at, shape));
-    src.start(at, Math.random() * 1.5);
-    src.stop(at + shape.decaySec + 0.01);
   }
 
   /**

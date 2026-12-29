@@ -60,7 +60,19 @@ describe('列車の走行', () => {
     expect(train.elevationZ).toBe(5);
   });
 
-  it('巡航中は毎秒 12 ずつ最高速まで上げ、進入中は毎秒 14 ずつ 4 まで落とす', () => {
+  it('発車直後はゆっくり動き、加速が強まってから最高速で巡航する', () => {
+    const { train, ctrl } = railway({ points: LONG }, { x: 100, y: 100, speed: 0, stationPhase: 'exit' });
+    const speeds = Array.from({ length: 8 }, () => {
+      ctrl.updateTrain(0.5);
+      return train.speed;
+    });
+    expect(speeds).toEqual([0.75, 3, 6.75, 12, 18, 24, MAX, MAX].map((v) => expect.closeTo(v, 8)));
+    const fine = railway({ points: LONG }, { x: 100, y: 100, speed: 0, stationPhase: 'exit' });
+    for (let i = 0; i < 75; i++) fine.ctrl.updateTrain(1 / 30);
+    expect(fine.train.speed).toBeCloseTo(speeds[4], 8);
+  });
+
+  it('停止からの加速は駅の出口と巡航で共通、進入中は毎秒 14 ずつ 4 まで落とす', () => {
     /**
      * 0.1 秒進めた後の速さ
      * @param stationPhase 段階
@@ -72,10 +84,10 @@ describe('列車の走行', () => {
       ctrl.updateTrain(0.1);
       return train.speed;
     };
-    expect(next('cruise', 2)).toBeCloseTo(3.2, 9);
+    expect(next('cruise', 2)).toBeCloseTo(3 * (Math.sqrt(2 / 3) + 0.1) ** 2, 9);
     expect(next('cruise', MAX - 0.5)).toBe(MAX);
-    expect(next('cruise', 0)).toBe(MAX);
-    expect(next('exit', 0)).toBeCloseTo(1.2, 9);
+    expect(next('cruise', 0)).toBeCloseTo(0.03, 9);
+    expect(next('exit', 0)).toBeCloseTo(0.03, 9);
     expect(next('entry', 10)).toBeCloseTo(8.6, 9);
     expect(next('entry', 4.5)).toBe(4);
   });

@@ -10,6 +10,26 @@ import { VEHICLES } from '../../constants';
 import type { RailVehicle } from '../../VehicleActor';
 import type { IWorldState as WorldState } from '../../WorldTypes';
 
+/** 発車後 2 秒で加速度を 0 から 12m/s² に上げる。 */
+const LAUNCH_SEC = 2;
+const ACCEL = 12;
+
+/**
+ * 発車時は速度を時間の二乗に比例させ、その後は一定加速度で最高速まで上げる。
+ * 現在速度から経過時間を逆算し、駅の出口を通っても加速を滑らかに続ける。
+ * @param speed 現在速度 [m/s]
+ * @param dt 経過時間 [s]
+ * @returns 加速後の速度 [m/s]
+ */
+export function advanceTrainSpeed(speed: number, dt: number): number {
+  const limit = VEHICLES.train.maxSpeed;
+  const cutoff = (ACCEL * LAUNCH_SEC) / 2;
+  if (speed >= cutoff) return Math.min(limit, speed + ACCEL * dt);
+  const t = LAUNCH_SEC * Math.sqrt(speed / cutoff) + dt;
+  if (t < LAUNCH_SEC) return cutoff * (t / LAUNCH_SEC) ** 2;
+  return Math.min(limit, cutoff + ACCEL * (t - LAUNCH_SEC));
+}
+
 /** 駅・終点での停車時間（秒） */
 const STATION_STOP_SEC = 3.0;
 /** 開放線のセーフエリア内終点へ接近した際に ATOS チャイムを鳴らす手前距離（m） */
@@ -94,8 +114,6 @@ export class TrainRailController {
     const track = findRailTrackById(this.world.map.railTracks, this.world.map.trainLoopWaypoints, train.trackId);
     if (!track) return;
 
-    const maxSpeed = VEHICLES.train.maxSpeed;
-    if (train.speed === 0 && train.stationPhase === 'cruise') train.speed = maxSpeed;
     this.updateTrainStationPhase(train);
 
     if (train.stationPhase === 'platform') {
@@ -103,8 +121,9 @@ export class TrainRailController {
       return;
     }
 
-    train.speed =
-      train.stationPhase === 'entry' ? Math.max(4, train.speed - 14 * dt) : Math.min(maxSpeed, train.speed + 12 * dt);
+    if (train.stationPhase !== 'entry') train.speed = advanceTrainSpeed(train.speed, dt);
+    else if (train.speed >= 4) train.speed = Math.max(4, train.speed - 14 * dt);
+    else train.speed = Math.min(4, advanceTrainSpeed(train.speed, dt));
     this.stepTrainAlongSegment(train, track, dt);
   }
 

@@ -267,6 +267,18 @@ export function computeEnginePitchAndCutoff(
   return { pitchHz, cutoffHz, playbackRate };
 }
 
+/** ブレーキ・スキッド音の音量・フィルタ周波数・Q 値・LFO 周波数 */
+export interface BrakeSkidParams {
+  targetGain: number;
+  squealGain: number;
+  filterHz: number;
+  squealHz: number;
+  formantBHz: number;
+  formantAQ: number;
+  formantBQ: number;
+  lfoHz: number;
+}
+
 const SKID_SIZE_PITCH = {
   small: 1.19,
   medium: 1.0,
@@ -328,16 +340,7 @@ export function computeBrakeSkidParams(
   speedMetersPerSec: number,
   extras?: EngineUpdateExtras,
   category?: VehicleCategory,
-): {
-  targetGain: number;
-  squealGain: number;
-  filterHz: number;
-  squealHz: number;
-  formantBHz: number;
-  formantAQ: number;
-  formantBQ: number;
-  lfoHz: number;
-} {
+): BrakeSkidParams {
   const spec = category ? VEHICLES[category] : undefined;
   const { pitch, level, isTank } = computeVehicleTireAudioScale(category);
   const lat = extras?.latSpeed ?? 0;

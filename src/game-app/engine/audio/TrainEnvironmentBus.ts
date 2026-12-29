@@ -32,7 +32,7 @@ type ChannelWriter = (data: Float32Array, channel: number, rate: number) => void
  * @param write チャンネルごとの書き込み
  * @returns インパルス応答
  */
-function createImpulse(ctx: BaseAudioContext, durationSec: number, write: ChannelWriter): AudioBuffer {
+export function createImpulse(ctx: BaseAudioContext, durationSec: number, write: ChannelWriter): AudioBuffer {
   const buffer = ctx.createBuffer(2, Math.floor(ctx.sampleRate * durationSec), ctx.sampleRate);
   for (const channel of [0, 1]) write(buffer.getChannelData(channel), channel, ctx.sampleRate);
   return buffer;

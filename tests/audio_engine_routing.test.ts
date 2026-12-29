@@ -78,8 +78,8 @@ describe('素材の読み込みと再生ノードの管理', () => {
     await flushPromises();
     audio.updateEngine(true, 14, 2, 0.016, 'taxi', { drifting: true, latSpeed: 4 });
     const engine = audio['engineBufSource'];
-    const skid = audio['skidNoiseSource'];
-    const lfo = audio['skidLfo'];
+    const skid = audio['skidVoice']?.skidNoiseSource;
+    const lfo = audio['skidVoice']?.skidLfo;
     expect(engine).toBeTruthy();
     expect(skid).toBeTruthy();
     expect(lfo).toBeTruthy();
@@ -89,13 +89,13 @@ describe('素材の読み込みと再生ノードの管理', () => {
       audio['engineFilter'],
       skid,
       lfo,
-      audio['skidLfoGain'],
-      audio['skidBandFilter'],
-      audio['skidFormantA'],
-      audio['skidFormantB'],
-      audio['skidDampingFilter'],
-      audio['skidGain'],
-      audio['skidSquealGain'],
+      audio['skidVoice']?.skidLfoGain,
+      audio['skidVoice']?.skidBandFilter,
+      audio['skidVoice']?.skidFormantA,
+      audio['skidVoice']?.skidFormantB,
+      audio['skidVoice']?.skidDampingFilter,
+      audio['skidVoice']?.skidGain,
+      audio['skidVoice']?.skidSquealGain,
     ];
     const disconnects = nodes.map((node) => vi.spyOn(node!, 'disconnect'));
     const stopLfo = vi.spyOn(lfo!, 'stop');

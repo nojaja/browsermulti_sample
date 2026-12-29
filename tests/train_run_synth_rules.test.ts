@@ -1,12 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mulberry32 } from '../src/domain/math/prng';
 import { createSeamlessRadioStaticBuffer } from '../src/game-app/engine/audio/ProceduralBuffers';
+import { RailJointCounter } from '../src/game-app/engine/audio/RailJointModel';
+import { RailJointNoise } from '../src/game-app/engine/audio/RailRoadNoise';
 import { TrainRunSynth } from '../src/game-app/engine/audio/TrainRunAudio';
 import {
-  computeAxleClacks,
   computeTractionLevels,
   computeTrainRunGain,
   computeTrainRunLevels,
-  computeViaductSwells,
   TractionSoundTracker,
   TRAIN_RUN_MAX_DISTANCE,
   type TrainRunPlayback,
@@ -53,6 +54,7 @@ function setup() {
   const audio = createRecordingAudioContext(RATE, NOW);
   const noise = audio.ctx.createBuffer(1, RATE * 2, RATE);
   const synth = new TrainRunSynth(audio.ctx, audio.destination, noise);
+  const joints = new RailJointNoise(audio.ctx, noise);
   return {
     audio,
     noise,
@@ -75,7 +77,8 @@ function setup() {
      */
     step(patch: Partial<TrainRunPlayback>): RecordedNode[] {
       const before = audio.nodes.length;
-      synth.update({ ...TRAIN, ...patch });
+      const train = { ...TRAIN, ...patch };
+      joints.update(train, synth.update(train)!);
       return audio.nodes.slice(before);
     },
   };
@@ -298,13 +301,9 @@ describe('継ぎ目の打音', () => {
   ] as const;
   /** 帯域ノイズ: 中心 [Hz]、鋭さ、強さ、立ち上がり [s]、減衰 [s] */
   const NOISES = [
-    [860 + 0.25 * 280, 1.6, 0.72, 0.002, 0.072],
-    [2150 + 0.25 * 450, 2, 0.42, 0.0015, 0.032],
+    [860, 280, 1.6, 0.72, 0.002, 0.072],
+    [2150, 450, 2, 0.42, 0.0015, 0.032],
   ] as const;
-
-  beforeEach(() => {
-    vi.spyOn(Math, 'random').mockReturnValue(0.25);
-  });
 
   /**
    * 立ち上がって減衰する音量の予約
@@ -328,13 +327,13 @@ describe('継ぎ目の打音', () => {
   ] as const)('%sでは、車軸ごとに決まった高さと強さの音を予約する', (_label, structure, toneCount) => {
     const { step, noise, audio } = setup();
     step({ structure });
-    const clacks = computeAxleClacks(72);
-    const hits = step({ structure, dtSec: 1.3 });
+    const clacks = new RailJointCounter().advance(72, 1.25);
+    const hits = step({ structure, dtSec: 1.25 });
     const [compressor] = audio.ofKind('compressor');
     const input = audio.nodes.find((n) => n.targets.includes(compressor));
 
     const tones = hits.filter((n) => n.kind === 'oscillator');
-    expect(tones).toHaveLength(4 * toneCount);
+    expect(tones).toHaveLength(16 * toneCount);
     for (const [i, node] of tones.entries()) {
       const { pitch, intensity, delaySec } = clacks[Math.floor(i / toneCount)];
       const [from, to, sweep, peak, attack, decay] = TONES[i % toneCount];
@@ -354,10 +353,13 @@ describe('継ぎ目の打音', () => {
     }
 
     const noises = hits.filter((n) => n.kind === 'source');
-    expect(noises).toHaveLength(8);
+    expect(noises).toHaveLength(32);
+    const random = mulberry32(1501);
     for (const [i, node] of noises.entries()) {
       const { pitch, intensity, delaySec } = clacks[Math.floor(i / 2)];
-      const [hz, q, peak, attack, decay] = NOISES[i % 2];
+      const [base, range, q, peak, attack, decay] = NOISES[i % 2];
+      const hz = base + random() * range;
+      random(); // 波形の開始位置
       const at = NOW + 0.008 + delaySec;
       const filter = target(node);
       expect(node.buffer).toBe(noise);
@@ -374,11 +376,14 @@ describe('継ぎ目の打音', () => {
   it('高架橋の響きは、打音で高まり、50ms 後から収まる', () => {
     const { step, band } = setup();
     step({ structure: VIADUCT });
-    step({ structure: VIADUCT, dtSec: 1.3 });
-    const expected = computeViaductSwells(72).flatMap(({ delaySec }) => [
-      { method: 'setTargetAtTime', value: 1.5, time: expect.closeTo(NOW + 0.008 + delaySec, 9) },
-      { method: 'setTargetAtTime', value: 0.45, time: expect.closeTo(NOW + 0.058 + delaySec, 9) },
-    ]);
+    step({ structure: VIADUCT, dtSec: 1.25 });
+    const expected = new RailJointCounter()
+      .advance(72, 1.25)
+      .filter((c) => c.bogieStart)
+      .flatMap(({ delaySec }) => [
+        { method: 'setTargetAtTime', value: 1.5, time: expect.closeTo(NOW + 0.008 + delaySec, 9) },
+        { method: 'setTargetAtTime', value: 0.45, time: expect.closeTo(NOW + 0.058 + delaySec, 9) },
+      ]);
     expect(target(target(band('viaductLow'))).gain.calls).toEqual(expected);
   });
 
@@ -388,11 +393,11 @@ describe('継ぎ目の打音', () => {
      * @param id 電車
      * @returns 打音が鳴ったか
      */
-    const hitsAfter20m = (id: string) =>
-      step({ id, dtSec: 1 }).some((n) => n.kind === 'oscillator' && n.stopTime !== null);
-    expect(hitsAfter20m('train-1')).toBe(false);
-    expect(hitsAfter20m('train-2')).toBe(false);
-    expect(hitsAfter20m('train-2')).toBe(true);
+    const hitsAfterStep = (id: string) =>
+      step({ id, dtSec: 0.06 }).some((n) => n.kind === 'oscillator' && n.stopTime !== null);
+    expect(hitsAfterStep('train-1')).toBe(false);
+    expect(hitsAfterStep('train-2')).toBe(false);
+    expect(hitsAfterStep('train-2')).toBe(true);
   });
 
   it.each(['power', 'coast'] as const)('減速から%sへ変わると、ブレーキを緩める排気を鳴らす', (drive) => {

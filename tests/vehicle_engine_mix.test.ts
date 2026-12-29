@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { AudioEngine } from '../src/game-app/engine/audio/AudioEngine';
+import { computeDopplerRatio } from '../src/game-app/engine/audio/Doppler';
 import {
+  CruiseEngines,
   MAX_OTHER_ENGINES,
   mixOtherVehicleEngines,
   OTHER_ENGINE_MAX_DISTANCE,
@@ -108,6 +110,60 @@ describe('自車以外のエンジン音', () => {
     const mix = mixOtherVehicleEngines(jam, LISTENER, null);
     expect(mix.map((e) => e.vehicleId)).toEqual(jam.slice(0, MAX_OTHER_ENGINES).map((v) => v.id));
     expect(Math.hypot(...mix.map((e) => e.gain))).toBeCloseTo(0.42, 9);
+  });
+
+  /**
+   * 街中を走る車両の回転（再生速度）を、速さごとに求める（ドップラー効果が掛からない真横を通す）
+   * @param speeds 速さの列 [m/s]
+   * @param patch 上書き
+   * @returns 再生速度の列
+   */
+  function ratesAt(speeds: number[], patch: Partial<VehicleEngineSource>): number[] {
+    const cruise = new CruiseEngines();
+    const v = car('a', { isNpc: true, ...patch });
+    return speeds.map((vy) => mixOtherVehicleEngines([Object.assign(v, { vy })], LISTENER, null, cruise)[0].playbackRate);
+  }
+
+  it.each([
+    ['NPC の車両', { isNpc: true }],
+    ['変速が通信で届かないゲスト側の車両', { isNpc: false, driverId: null, lightsOccupied: true }],
+  ])('%sは早めに変速し、街中の速さで回転が上がりきらない', (_label, patch) => {
+    const speeds = Array.from({ length: 121 }, (_, i) => i / 10);
+    const rates = ratesAt(speeds, patch);
+    expect(rates[0]).toBeLessThan(0.4);
+    expect(Math.max(...rates)).toBeLessThan(1.3);
+    expect(rates.at(-1)).toBeGreaterThan(0.5);
+  });
+
+  it('変速の境目の速さで揺れても、ギアが行き来しない', () => {
+    const rates = ratesAt([...Array.from({ length: 80 }, (_, i) => i / 10), 8, 7.8, 8, 7.8, 8, 7.8], {});
+    const tail = rates.slice(-6);
+    expect(Math.max(...tail) / Math.min(...tail)).toBeLessThan(1.05);
+  });
+
+  it('NPC が急に走り出しても、回転は遅れて滑らかに上がり、ドップラー効果は遅れない', () => {
+    const cruise = new CruiseEngines();
+    cruise.beginFrame(1 / 60);
+    const v = car('a', { isNpc: true });
+    /** @returns 今の再生速度 */
+    const rate = () => mixOtherVehicleEngines([v], LISTENER, null, cruise)[0].playbackRate;
+    const idle = rate();
+    v.vy = 4;
+    const [settled] = mixOtherVehicleEngines([{ ...v }], LISTENER, null);
+    const first = rate();
+    expect(first - idle).toBeCloseTo((settled.playbackRate - idle) * (1 - Math.exp(-1 / 60 / 0.35)), 9);
+    for (let i = 0; i < 120; i++) rate();
+    expect(rate()).toBeCloseTo(settled.playbackRate, 2);
+    const still = rate();
+    Object.assign(v, { vx: -4, vy: 0 });
+    expect(rate() / still).toBeCloseTo(computeDopplerRatio(v, LISTENER), 3);
+  });
+
+  it('変速を計算している車両（プレイヤー・Bot）は、そのギアの回転で鳴らす', () => {
+    const [first, third] = [1, 3].map(
+      (gear) => mixOtherVehicleEngines([car('p', { gear: gear as 1 | 3, vy: 8 })], LISTENER, null)[0].playbackRate,
+    );
+    expect(first).toBeGreaterThan(third * 1.5);
   });
 
   it('車両ごとにループを始め、続く間は音量と回転だけを変え、一覧から外れたら止める', async () => {

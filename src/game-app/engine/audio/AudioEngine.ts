@@ -11,6 +11,8 @@ import {
   RADIO_STATIONS,
   type RadioStation,
 } from './audioConfig';
+import { BuildingEchoBus, isOutdoorOneShot } from './BuildingEcho';
+import { OtherVehicleSkidPlayer, type VehicleSkidPlayback } from './OtherVehicleSkids';
 import {
   computePedestrianSignalGain,
   Koito1015SynthEngine,
@@ -22,6 +24,9 @@ import {
   createSeamlessRadioStaticBuffer,
   createWhiteNoiseBuffer,
 } from './ProceduralBuffers';
+import { RailNoisePlayer, type RailWheelPosition } from './RailRoadNoise';
+import type { RoadNoisePlayback } from './RoadNoiseMix';
+import { RoadNoisePlayer } from './RoadNoisePlayer';
 import {
   computeBrakeSkidParams,
   computeEnginePitchAndCutoff,
@@ -35,6 +40,7 @@ import {
   isSilentEngineProfile,
   type SampledEngineProfile,
 } from './SoundModel';
+import { TireSkidVoice } from './TireSkidVoice';
 import {
   computeTrainChimeGain,
   TRAIN_CHIME_START_DISTANCE,
@@ -97,6 +103,8 @@ export interface VehicleMusicPlayback {
   pan: number;
   /** true のとき再生開始時に曲中のランダムな位置から再生する */
   randomStart?: boolean;
+  /** ドップラー効果による高さの倍率（省略時は 1） */
+  doppler?: number;
 }
 
 interface VehicleRadioState {
@@ -114,6 +122,8 @@ export class AudioEngine {
   private masterGain: GainNode | null = null;
   private bgmGain: GainNode | null = null;
   private seGain: GainNode | null = null;
+  /** 街中で鳴る音のバス（ビルの多い場所では反響を足して seGain へ流す） */
+  private outdoorBus: BuildingEchoBus | null = null;
   private bgmVolume = 0.5;
   private seVolume = 0.8;
   private buffers = new Map<string, AudioBuffer>();
@@ -144,15 +154,11 @@ export class AudioEngine {
   private prevThrottleActive = false;
 
   // ブレーキ・スキッド音ノード
-  private skidNoiseSource: AudioBufferSourceNode | null = null;
-  private skidBandFilter: BiquadFilterNode | null = null;
-  private skidFormantA: BiquadFilterNode | null = null;
-  private skidFormantB: BiquadFilterNode | null = null;
-  private skidDampingFilter: BiquadFilterNode | null = null;
-  private skidLfo: OscillatorNode | null = null;
-  private skidLfoGain: GainNode | null = null;
-  private skidSquealGain: GainNode | null = null;
-  private skidGain: GainNode | null = null;
+  private skidVoice: TireSkidVoice | null = null;
+  /** 自車以外のブレーキ・スキッド音 */
+  private otherSkids: OtherVehicleSkidPlayer | null = null;
+  private roadNoise: RoadNoisePlayer | null = null;
+  private railNoise: RailNoisePlayer | null = null;
 
   // ループチャンネル群
   private radioLoop: LoopHandle | null = null;
@@ -254,6 +260,7 @@ export class AudioEngine {
     this.seGain = this.ctx.createGain();
     this.seGain.gain.value = this.seVolume;
     this.seGain.connect(this.masterGain);
+    this.outdoorBus = new BuildingEchoBus(this.ctx, this.seGain);
     this.noiseBuffer = createWhiteNoiseBuffer(this.ctx, 2.0);
   }
 
@@ -1206,81 +1213,11 @@ export class AudioEngine {
     const isExtremeSlip = lat >= 5.5 && speedMetersPerSec > 6.0;
     const activeSkid = !extras?.airborne && (isDrifting || isHardBraking || isExtremeSlip);
     if (!activeSkid) {
-      this.skidGain?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
-      this.skidSquealGain?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+      this.skidVoice?.silence();
       return;
     }
-    this.ensureBrakeSkidNodes();
-    const { targetGain, squealGain, filterHz, squealHz, formantBHz, formantAQ, formantBQ, lfoHz } =
-      computeBrakeSkidParams(speedMetersPerSec, extras, category);
-    const t = this.ctx.currentTime;
-    this.skidBandFilter?.frequency.setTargetAtTime(filterHz, t, 0.04);
-    this.skidFormantA?.frequency.setTargetAtTime(squealHz, t, 0.04);
-    this.skidFormantB?.frequency.setTargetAtTime(formantBHz, t, 0.04);
-    this.skidFormantA?.Q.setTargetAtTime(formantAQ, t, 0.04);
-    this.skidFormantB?.Q.setTargetAtTime(formantBQ, t, 0.04);
-    this.skidLfo?.frequency.setTargetAtTime(lfoHz, t, 0.04);
-    this.skidGain?.gain.setTargetAtTime(targetGain, t, 0.04);
-    this.skidSquealGain?.gain.setTargetAtTime(squealGain, t, 0.04);
-  }
-
-  /**
-   * ブレーキ・タイヤスキッド音用の Web Audio ノードを構築する
-   * 純粋オシレータ直接出力を排し、路面擦過バンドパス + 動的Qデュアルフォルマント + スティックスリップ LFO + ゴム質感ローパスダンピングで構成する
-   */
-  private ensureBrakeSkidNodes(): void {
-    if (!this.ctx || !this.masterGain || this.skidGain) return;
-    const dest = this.seGain ?? this.masterGain;
-    this.skidDampingFilter = this.ctx.createBiquadFilter();
-    this.skidDampingFilter.type = 'lowpass';
-    this.skidDampingFilter.frequency.value = 3400;
-    this.skidDampingFilter.connect(dest);
-
-    this.skidGain = this.ctx.createGain();
-    this.skidGain.gain.value = 0;
-    this.skidGain.connect(this.skidDampingFilter);
-
-    this.skidSquealGain = this.ctx.createGain();
-    this.skidSquealGain.gain.value = 0;
-    this.skidSquealGain.connect(this.skidDampingFilter);
-
-    if (this.noiseBuffer) {
-      this.skidBandFilter = this.ctx.createBiquadFilter();
-      this.skidBandFilter.type = 'bandpass';
-      this.skidBandFilter.frequency.value = 480;
-      this.skidBandFilter.Q.value = 2.0;
-      this.skidBandFilter.connect(this.skidGain);
-
-      this.skidFormantA = this.ctx.createBiquadFilter();
-      this.skidFormantA.type = 'bandpass';
-      this.skidFormantA.frequency.value = 880;
-      this.skidFormantA.Q.value = 6.5;
-      this.skidFormantA.connect(this.skidSquealGain);
-
-      this.skidFormantB = this.ctx.createBiquadFilter();
-      this.skidFormantB.type = 'bandpass';
-      this.skidFormantB.frequency.value = 1690;
-      this.skidFormantB.Q.value = 8.5;
-      this.skidFormantB.connect(this.skidSquealGain);
-
-      this.skidNoiseSource = this.ctx.createBufferSource();
-      this.skidNoiseSource.buffer = this.noiseBuffer;
-      this.skidNoiseSource.loop = true;
-      this.skidNoiseSource.connect(this.skidBandFilter);
-      this.skidNoiseSource.connect(this.skidFormantA);
-      this.skidNoiseSource.connect(this.skidFormantB);
-      this.skidNoiseSource.start();
-    }
-
-    this.skidLfo = this.ctx.createOscillator();
-    this.skidLfo.type = 'sine';
-    this.skidLfo.frequency.value = 16;
-    this.skidLfoGain = this.ctx.createGain();
-    this.skidLfoGain.gain.value = 42;
-    this.skidLfo.connect(this.skidLfoGain);
-    if (this.skidFormantA) this.skidLfoGain.connect(this.skidFormantA.frequency);
-    if (this.skidFormantB) this.skidLfoGain.connect(this.skidFormantB.frequency);
-    this.skidLfo.start();
+    this.skidVoice ??= new TireSkidVoice(this.ctx, this.noiseBuffer, this.outdoorBus?.input ?? this.masterGain);
+    this.skidVoice.apply(computeBrakeSkidParams(speedMetersPerSec, extras, category));
   }
 
   /**
@@ -1298,7 +1235,7 @@ export class AudioEngine {
     this.engineFilter.type = 'lowpass';
     this.engineGain = this.ctx.createGain();
     this.engineGain.gain.value = engineBuf ? 0.16 : 0.06;
-    this.engineFilter.connect(this.engineGain).connect(this.seGain ?? this.masterGain);
+    this.engineFilter.connect(this.engineGain).connect(this.outdoorBus?.input ?? this.masterGain);
 
     if (engineBuf) {
       this.engineBufSource = this.ctx.createBufferSource();
@@ -1329,8 +1266,14 @@ export class AudioEngine {
    * @param params.hornDistance クラクション音源距離（メートル）
    * @param params.hornPan クラクションステレオパン（-1..1）
    * @param params.train 最も近い電車（無ければ null）
+   * @param params.railNoise 線路上の最寄りの編成
+   * @param params.roadNoise 周囲の車両の接地音
    * @param params.vehicleMusic 周囲の車両 BGM（曲ごとに最も大きく聞こえる車両の音量・ステレオパン）
    * @param params.otherEngines 自車以外の車両のエンジン音
+   * @param params.sirenDoppler サイレンのドップラー効果（高さの倍率）
+   * @param params.hornDoppler クラクションのドップラー効果（高さの倍率）
+   * @param params.otherSkids 自車以外の車両のドリフト・急ブレーキの音
+   * @param params.buildingEcho 周りのビルによる反響の強さ（0〜1）
    * @param params.rocketDistance 最寄り飛行中ロケット弾距離（メートル）
    * @param params.rocketPan 最寄り飛行中ロケット弾ステレオパン（-1..1）
    * @param params.pedSignal 最寄り歩行者用音響信号の状態
@@ -1345,8 +1288,14 @@ export class AudioEngine {
     hornDistance?: number;
     hornPan?: number;
     train?: TrainRunPlayback | null;
+    railNoise?: (TrainRunPlayback & RailWheelPosition) | null;
+    roadNoise?: readonly RoadNoisePlayback[];
     vehicleMusic?: ReadonlyArray<VehicleMusicPlayback>;
     otherEngines?: ReadonlyArray<VehicleEnginePlayback>;
+    otherSkids?: ReadonlyArray<VehicleSkidPlayback>;
+    sirenDoppler?: number;
+    hornDoppler?: number;
+    buildingEcho?: number;
     rocketDistance?: number;
     rocketPan?: number;
     pedSignal?: PedestrianSignalAudioInput;
@@ -1357,17 +1306,21 @@ export class AudioEngine {
       return;
     }
 
+    this.outdoorBus?.setAmount(params.buildingEcho ?? 0);
     this.updateCityAmbienceLoop(params.inVehicle);
-    this.updateSirenLoop(params.sirenType, params.sirenDistance);
-    this.updateTrainRun(params.train ?? null);
+    this.updateSirenLoop(params.sirenType, params.sirenDistance, params.sirenDoppler);
+    this.updateTrainRun(params.train ?? null, params.railNoise ?? null);
+    this.updateRoadNoise(params.roadNoise ?? []);
     this.updateHornLoop(
       params.hornActive ?? false,
       params.hornProfile ?? 'car',
       params.hornDistance ?? Infinity,
       params.hornPan ?? 0,
+      params.hornDoppler,
     );
     this.updateVehicleMusicLoops(params.vehicleMusic ?? []);
     this.updateOtherEngineLoops(params.otherEngines ?? []);
+    this.updateOtherSkids(params.otherSkids ?? []);
     this.updateRocketLoop(params.rocketDistance ?? Number.POSITIVE_INFINITY, params.rocketPan ?? 0);
     if (params.pedSignal) {
       this.updatePedestrianSignalAudio(
@@ -1513,10 +1466,21 @@ export class AudioEngine {
       this.syncLoopHandle(handle, key, buf, e.gain, 0.08, e.pan);
     } else {
       const offsetSec = ((index * 0.37) % 1) * buf.duration;
-      handle = this.startSimpleLoop(key, buf, e.gain, e.pan, undefined, offsetSec);
+      handle = this.startSimpleLoop(key, buf, e.gain, e.pan, this.outdoorBus?.input, offsetSec);
       this.otherEngineLoops.set(e.vehicleId, handle);
     }
-    handle.source.playbackRate.setTargetAtTime(e.playbackRate, this.ctx.currentTime, 0.08);
+    this.followPlaybackRate(handle, e.playbackRate);
+  }
+
+  /**
+   * 自車以外の車両のドリフト・急ブレーキの音を更新する
+   * @param list 車両ごとの再生指定
+   */
+  private updateOtherSkids(list: ReadonlyArray<VehicleSkidPlayback>): void {
+    if (list.length > 0 && this.ctx && this.noiseBuffer && this.outdoorBus) {
+      this.otherSkids ??= new OtherVehicleSkidPlayer(this.ctx, this.noiseBuffer, this.outdoorBus.input);
+    }
+    this.otherSkids?.update(list);
   }
 
   /**
@@ -1530,6 +1494,7 @@ export class AudioEngine {
     const pan = Math.max(-0.85, Math.min(0.85, m.pan));
     const handle = this.vehicleMusicLoops.get(m.track);
     if (handle) {
+      this.followPlaybackRate(handle, m.doppler);
       handle.gain.gain.setTargetAtTime(m.gain, this.ctx.currentTime, 0.1);
       handle.panner?.pan.setTargetAtTime(pan, this.ctx.currentTime, 0.1);
       return;
@@ -1575,9 +1540,10 @@ export class AudioEngine {
    * 近接サイレン音ループ更新
    * @param sirenType サイレン種別
    * @param sirenDistance 音源までの距離（m）
+   * @param doppler ドップラー効果による高さの倍率
    * @remarks 距離減衰を適用してパトカー・救急車のサイレン音を更新または停止する。
    */
-  private updateSirenLoop(sirenType: 'none' | 'police' | 'ambulance', sirenDistance: number): void {
+  private updateSirenLoop(sirenType: 'none' | 'police' | 'ambulance', sirenDistance: number, doppler?: number): void {
     if (sirenType === 'none' || sirenDistance >= 65) {
       this.sirenLoop = this.clearLoopHandle(this.sirenLoop);
       return;
@@ -1587,18 +1553,32 @@ export class AudioEngine {
     if (!buf) return;
     const gainVal = Math.max(0, 1 - sirenDistance / 65) * 0.22;
     this.sirenLoop = this.syncLoopHandle(this.sirenLoop, key, buf, gainVal, 0.08);
+    this.followPlaybackRate(this.sirenLoop, doppler);
   }
 
   /**
    * 電車の走行音・加速音・ブレーキ音の更新
    * @param train 最も近い電車（無ければ null）
+   * @param rail 最も近い線路上の編成
    */
-  private updateTrainRun(train: TrainRunPlayback | null): void {
+  private updateTrainRun(train: TrainRunPlayback | null, rail: (TrainRunPlayback & RailWheelPosition) | null): void {
     if (train && !this.trainRunSynth && this.ctx && this.masterGain && this.noiseBuffer) {
       this.trainRunSynth = new TrainRunSynth(this.ctx, this.seGain ?? this.masterGain, this.noiseBuffer);
     }
     if (train) this.prepareTrainSounds();
-    this.trainRunSynth?.update(train);
+    const output = this.trainRunSynth?.update(train);
+    if (rail && !this.railNoise && this.ctx && this.noiseBuffer && this.masterGain) {
+      this.railNoise = new RailNoisePlayer(this.ctx, this.noiseBuffer, this.seGain ?? this.masterGain);
+    }
+    this.railNoise?.update(rail, rail?.id === train?.id ? (output ?? null) : null);
+  }
+
+  /** @param list 周囲の車両のロードノイズ */
+  private updateRoadNoise(list: readonly RoadNoisePlayback[]): void {
+    if (list.length && !this.roadNoise && this.ctx && this.noiseBuffer && this.outdoorBus) {
+      this.roadNoise = new RoadNoisePlayer(this.ctx, this.noiseBuffer, this.outdoorBus.input);
+    }
+    this.roadNoise?.update(list);
   }
 
   /**
@@ -1622,7 +1602,7 @@ export class AudioEngine {
   playVehicleAirBrake(kind: AirExhaustKind, distance: number, pan: number): void {
     const volume = computeAirBrakeGain(distance);
     if (!this.ctx || !this.masterGain || !this.noiseBuffer || volume <= 0) return;
-    const output = this.seGain ?? this.masterGain;
+    const output = this.outdoorBus?.input ?? this.masterGain;
     let destination: AudioNode = output;
     if (typeof this.ctx.createStereoPanner === 'function') {
       const panner = this.ctx.createStereoPanner();
@@ -1639,9 +1619,16 @@ export class AudioEngine {
    * @param profile クラクション種別
    * @param distance 音源までの距離（m）
    * @param pan ステレオパン値
+   * @param doppler ドップラー効果による高さの倍率
    * @remarks 距離減衰とステレオパンニングを適用してクラクション音を更新または停止する。
    */
-  private updateHornLoop(active: boolean, profile: 'car' | 'truck', distance: number, pan: number): void {
+  private updateHornLoop(
+    active: boolean,
+    profile: 'car' | 'truck',
+    distance: number,
+    pan: number,
+    doppler?: number,
+  ): void {
     if (!this.ctx || !active || distance >= 55) {
       this.hornLoop = this.clearLoopHandle(this.hornLoop);
       return;
@@ -1651,6 +1638,16 @@ export class AudioEngine {
     const gainVal = Math.max(0, 1 - distance / 55) * 0.28;
     const panVal = Math.max(-0.85, Math.min(0.85, pan));
     this.hornLoop = this.syncLoopHandle(this.hornLoop, key, buf, gainVal, 0.04, panVal);
+    this.followPlaybackRate(this.hornLoop, doppler);
+  }
+
+  /**
+   * ループの再生速度を、なめらかに追従させる
+   * @param handle ループ
+   * @param rate 再生速度の倍率
+   */
+  private followPlaybackRate(handle: LoopHandle, rate = 1): void {
+    if (this.ctx) handle.source.playbackRate.setTargetAtTime(rate, this.ctx.currentTime, 0.08);
   }
 
   /**
@@ -1684,11 +1681,11 @@ export class AudioEngine {
     panVal?: number,
   ): LoopHandle {
     if (!this.ctx) {
-      return this.startSimpleLoop(key, buf, gainVal, panVal);
+      return this.startSimpleLoop(key, buf, gainVal, panVal, this.outdoorBus?.input);
     }
     if (!handle || handle.key !== key) {
       this.stopLoopHandle(handle);
-      return this.startSimpleLoop(key, buf, gainVal, panVal);
+      return this.startSimpleLoop(key, buf, gainVal, panVal, this.outdoorBus?.input);
     }
     handle.gain.gain.setTargetAtTime(gainVal, this.ctx.currentTime, timeConstant);
     if (panVal !== undefined && handle.panner) {
@@ -1897,7 +1894,8 @@ export class AudioEngine {
       src.playbackRate.value = playbackRate;
       const g = this.ctx.createGain();
       g.gain.value = gainValue;
-      src.connect(g).connect(this.seGain ?? this.masterGain);
+      const bus = isOutdoorOneShot(key) ? this.outdoorBus?.input : this.seGain;
+      src.connect(g).connect(bus ?? this.masterGain);
       src.start();
     } else {
       fallback();
@@ -2042,30 +2040,8 @@ export class AudioEngine {
    * ブレーキ・スキッド音ノードを停止・解放する
    */
   private stopBrakeSkidNodes(): void {
-    try {
-      this.skidNoiseSource?.stop();
-      this.skidNoiseSource?.disconnect();
-      this.skidBandFilter?.disconnect();
-      this.skidFormantA?.disconnect();
-      this.skidFormantB?.disconnect();
-      this.skidDampingFilter?.disconnect();
-      this.skidLfo?.stop();
-      this.skidLfo?.disconnect();
-      this.skidLfoGain?.disconnect();
-      this.skidSquealGain?.disconnect();
-      this.skidGain?.disconnect();
-    } catch {
-      // ignore
-    }
-    this.skidNoiseSource = null;
-    this.skidBandFilter = null;
-    this.skidFormantA = null;
-    this.skidFormantB = null;
-    this.skidDampingFilter = null;
-    this.skidLfo = null;
-    this.skidLfoGain = null;
-    this.skidSquealGain = null;
-    this.skidGain = null;
+    this.skidVoice?.stop();
+    this.skidVoice = null;
   }
 
   /**
@@ -2110,6 +2086,10 @@ export class AudioEngine {
     for (const handle of this.vehicleMusicLoops.values()) this.stopLoopHandle(handle);
     this.vehicleMusicLoops.clear();
     this.stopUnusedLoops(this.otherEngineLoops, new Set());
+    this.otherSkids?.stop();
+    this.roadNoise?.stop();
+    this.railNoise?.stop();
+    this.outdoorBus?.setAmount(0);
     this.pedSignalScheduler?.reset();
   }
 }

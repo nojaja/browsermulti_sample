@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { JRE_IKST_010_01_MML, parseDepartureMml } from '../src/game-app/engine/audio/DepartureMml';
 import {
   ATOS_CHIME_NOTES,
   computeTrainChimeGain,
   TRAIN_CHIME_MAX_DISTANCE,
   TRAIN_CHIME_MAX_GAIN,
+  type TrainChimePlayback,
   TrainChimeSynth,
 } from '../src/game-app/engine/audio/TrainChimeAudio';
 import {
@@ -37,6 +38,34 @@ function setup(sampleRate = 48000, currentTime = 1, mml?: string): RecordingAudi
       ? new TrainChimeSynth(audio.ctx, audio.destination)
       : new TrainChimeSynth(audio.ctx, audio.destination, mml);
   return { ...audio, synth };
+}
+
+/**
+ * 記録付きの音声の時刻を進める
+ * @param audio 記録
+ * @param sec 時刻 [s]
+ */
+function setClock(audio: RecordingAudio, sec: number): void {
+  Object.assign(audio.ctx, { currentTime: sec });
+}
+
+/**
+ * 再生中の音を、鳴り終わるまで 0.1 秒ずつ進める
+ * @param audio 記録
+ * @param playback 再生中の音
+ * @param distance 聞く位置までの距離 [m]
+ * @param onStep 1 回進めるたびの処理（今の時刻を渡す）
+ */
+function playToEnd(
+  audio: RecordingAudio,
+  playback: TrainChimePlayback,
+  distance: number,
+  onStep: (now: number) => void = () => {},
+): void {
+  while (playback.setDistance(distance)) {
+    onStep(audio.ctx.currentTime);
+    setClock(audio, audio.ctx.currentTime + 0.1);
+  }
 }
 
 /**
@@ -303,26 +332,16 @@ describe('TrainChimeSynth 再生中の音量', () => {
       playback.setDistance(1000);
       expect(bus.calls.at(-1)!.value).toBe(0);
       // 最後の音が止まってから、残響が消えるまでは続く（音符は少しずつ予約する）
-      for (let i = 0; i < 30; i++) playback.setDistance(1000);
+      playToEnd(audio, playback, 0);
       const lastStop = Math.max(...audio.nodes.map((n) => n.stopTime ?? 0));
-      const clock = audio.ctx as unknown as { currentTime: number };
-      clock.currentTime = lastStop;
-      expect(playback.setDistance(0)).toBe(true);
-      clock.currentTime = lastStop + 2;
+      expect(audio.ctx.currentTime).toBeGreaterThan(lastStop);
+      expect(audio.ctx.currentTime).toBeLessThan(lastStop + 2.1);
       expect(playback.setDistance(0)).toBe(false);
     },
   );
 });
 
 describe('TrainChimeSynth の負荷の分散', () => {
-  /**
-   * 記録付きの音声の時刻を進める
-   * @param audio 記録
-   * @param sec 時刻 [s]
-   * @returns 記録の AudioContext
-   */
-  const setClock = (audio: RecordingAudio, sec: number) => Object.assign(audio.ctx, { currentTime: sec });
-
   it.each(['playApproachChime', 'playDepartureMelody'] as const)(
     '%s: 鳴り終わった残響のバスを切り離して次の再生で使い、鳴っている間は別のバスを使う',
     (play) => {
@@ -360,8 +379,100 @@ describe('TrainChimeSynth の負荷の分散', () => {
     const before = audio.nodes.length;
     for (let i = 0; i < 30; i++) playback.setDistance(0);
     const late = audio.nodes.slice(before);
-    expect(late.length).toBeGreaterThan(100);
+    expect(late.length).toBeGreaterThan(20);
     expect(late.every((n) => n.startTime === null || n.startTime >= 4)).toBe(true);
+  });
+
+  it('発車メロディは直近 1 秒分だけを予約し、鳴り終わった音符は出力から切り離す（音声スレッドの処理落ちで音が途切れないように）', () => {
+    const audio = setup();
+    const playback = audio.synth.playDepartureMelody(0.5, 0)!;
+    const input = audio.nodes[1];
+    let maxConnected = 0;
+    playToEnd(audio, playback, 0, (now) => {
+      const starts = audio.nodes.map((n) => n.startTime ?? 0);
+      expect(Math.max(...starts)).toBeLessThanOrEqual(now + 1 + 1e-9);
+      const connected = audio.ofKind('panner').filter((n) => !n.disconnected && n.targets.includes(input));
+      maxConnected = Math.max(maxConnected, connected.length);
+    });
+    const notes = audio.ofKind('panner');
+    // 余韻が長く、同時に鳴る音符は元々多い
+    expect(maxConnected).toBeLessThan(notes.length * 0.6);
+    expect(notes.every((n) => n.disconnected)).toBe(true);
+    // 鳴っている途中の音符は切り離さない
+    const early = setup();
+    const ringing = early.synth.playDepartureMelody(0.5, 0)!;
+    const firstStop = Math.min(...early.ofKind('oscillator').map((n) => n.stopTime ?? Infinity));
+    setClock(early, firstStop);
+    ringing.setDistance(0);
+    expect(early.ofKind('panner')[0].disconnected).toBe(false);
+  });
+
+  it('聞こえない距離では発車メロディの音符を作らず、近づいたら途中から鳴らす', () => {
+    const audio = setup();
+    const playback = audio.synth.playDepartureMelody(0, 0)!;
+    for (let i = 0; i < 30; i++) playback.setDistance(TRAIN_CHIME_MAX_DISTANCE);
+    expect(audio.ofKind('panner')).toHaveLength(0);
+    setClock(audio, 4);
+    playback.setDistance(10);
+    const starts = audio.nodes.flatMap((n) => n.startTime ?? []);
+    expect(starts.length).toBeGreaterThan(0);
+    expect(Math.min(...starts)).toBeGreaterThanOrEqual(4);
+    expect(Math.min(...starts)).toBeLessThan(5);
+  });
+});
+
+describe('TrainChimeSynth 発車メロディの書き出し', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /**
+   * 書き出し用の OfflineAudioContext を差し替えて、準備をすべて済ませる
+   * @param result 書き出しの結果
+   * @returns 記録・書き出しに使った記録・書き出しの長さ
+   */
+  async function prepare(result: Promise<AudioBuffer>) {
+    const offline = createRecordingAudioContext(48000, 0);
+    const lengths: number[] = [];
+    vi.stubGlobal(
+      'OfflineAudioContext',
+      vi.fn(function (_channels: number, length: number) {
+        lengths.push(length);
+        return Object.assign(offline.ctx, {
+          destination: offline.destination,
+          /** @returns 書き出しの結果 */
+          startRendering: () => result,
+        });
+      }),
+    );
+    const audio = setup();
+    for (const step of audio.synth.prepareSteps()) step();
+    await result.catch(() => undefined);
+    await Promise.resolve();
+    return { audio, offline, lengths };
+  }
+
+  it('全音符を先に 1 本の波形へ書き出し、鳴らすときはその波形だけを再生する', async () => {
+    const wave = { duration: 9 } as AudioBuffer;
+    const { audio, offline, lengths } = await prepare(Promise.resolve(wave));
+    expect(offline.ofKind('panner')).toHaveLength(parseDepartureMml(JRE_IKST_010_01_MML).events.length);
+    expect(Math.min(...offline.nodes.flatMap((n) => n.startTime ?? []))).toBe(0.02);
+    // 最後の音符が止まるまでの長さがある
+    const lastStop = Math.max(...offline.nodes.map((n) => n.stopTime ?? 0));
+    expect(lengths[0]).toBeGreaterThanOrEqual(lastStop * 48000);
+
+    const before = audio.nodes.length;
+    const playback = audio.synth.playDepartureMelody(0, 0)!;
+    playback.setDistance(0);
+    const added = audio.nodes.slice(before);
+    expect(added.map((n) => [n.kind, n.buffer, n.startTime])).toEqual([['source', wave, 1]]);
+    expect((added[0].targets[0] as RecordedNode).kind).toBe('gain');
+    playToEnd(audio, playback, 0);
+    expect(playback.setDistance(0)).toBe(false);
+  });
+
+  it('書き出しに失敗したら、音符ごとの合成で鳴らす', async () => {
+    const { audio } = await prepare(Promise.reject(new Error('render failed')));
+    audio.synth.playDepartureMelody(0.5, 0);
+    expect(audio.ofKind('panner').length).toBeGreaterThan(0);
   });
 });
 
@@ -611,11 +722,11 @@ describe('TrainChimeSynth ATOS 接近チャイムの合成', () => {
 describe('TrainChimeSynth 発車メロディの予約', () => {
   it('既定の MML の全イベントを、トラックごとの定位でテンポどおりの時刻に予約する', () => {
     const audio = setup(48000, 2);
-    const playback = audio.synth.playDepartureMelody(0.5, 0);
+    const playback = audio.synth.playDepartureMelody(0.5, 0)!;
     const parsed = parseDepartureMml(JRE_IKST_010_01_MML);
     const pans = [-0.12, 0.16, 0.28, -0.24, -0.08, 0.1];
     const stepSec = 60 / parsed.bpm / 4;
-    for (let i = 0; i < 30; i++) playback?.setDistance(0);
+    playToEnd(audio, playback, 0);
     const panners = audio.ofKind('panner');
     expect(panners).toHaveLength(parsed.events.length);
     for (const [i, ev] of [...parsed.events].sort((a, b) => a.startStep - b.startStep).entries()) {

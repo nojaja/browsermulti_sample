@@ -421,6 +421,7 @@ export function buildRoadNetworkGeometry(
   const pillarCapVerts = buildPillarCapVertices(sinks.viaductPillars);
 
   return {
+    railBedRanges: sinks.railBedRanges,
     layer1RoadVertices: new Float32Array(sinks.road.data),
     layer1SidewalkVertices: new Float32Array(sinks.sidewalk.data),
     layer1RoadOnGround: Uint8Array.from(sinks.road.onGround),

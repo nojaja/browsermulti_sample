@@ -360,7 +360,7 @@ describe('AudioEngine のループ音の一括停止', () => {
 
   it('stopAllGameLoops でエンジン・スキッド・ラジオ・環境音のループをすべて停止・切断する', async () => {
     const playing = await startEverything();
-    const lfo = nodeOf(audio, 'skidLfo');
+    const lfo = nodeOf(audio['skidVoice']!, 'skidLfo');
     audio.stopAllGameLoops();
     for (const s of playing) {
       expect(s).toMatchObject({ stopped: true, disconnected: true });
@@ -462,7 +462,8 @@ describe('AudioEngine のエンジン音ノード', () => {
     expect(src).toMatchObject({ loop: true, started: true, targets: [filter] });
     expect(filter.type).toBe('lowpass');
     expect(filter.targets).toEqual([gain]);
-    expect(gain.targets).toEqual([audio['seGain']]);
+    expect(gain.targets).toEqual([audio['outdoorBus']?.input]);
+    expect(nodeOf(audio['outdoorBus']!, 'input').targets).toEqual([audio['seGain']]);
     expect(gain.gain.assigned[0]).toBeCloseTo(0.16);
 
     audio.updateEngine(false, 0);

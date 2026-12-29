@@ -249,7 +249,7 @@ describe('docs/spec 準拠の8項目修正 (TDD)', () => {
         latSpeed: 8,
         maxSpeed: 48,
       });
-      const internals = audio as unknown as {
+      const internals = (audio['skidVoice'] ?? {}) as unknown as {
         skidGain: { gain: { value: number } } | null;
         skidSquealGain: { gain: { value: number } } | null;
       };
@@ -535,7 +535,7 @@ describe('docs/spec 準拠の8項目修正 (TDD)', () => {
         latSpeed: 0.1,
         maxSpeed: 48,
       });
-      const internals = audio as unknown as {
+      const internals = (audio['skidVoice'] ?? {}) as unknown as {
         skidSquealGain: { gain: { value: number } } | null;
       };
       expect(internals.skidSquealGain?.gain.value ?? 0).toBe(0);
@@ -890,7 +890,6 @@ describe('docs/spec 準拠の8項目修正 (TDD)', () => {
         buffers: Map<string, AudioBuffer>;
         engineBufSource: AudioBufferSourceNode | null;
         engineOsc: OscillatorNode | null;
-        skidSquealGain: { gain: { value: number } } | null;
       };
       // sfx/engine_sedan のみロードされた状態を模擬
       internals.buffers.set('sfx/engine_sedan', { duration: 1.0 } as AudioBuffer);
@@ -905,7 +904,7 @@ describe('docs/spec 準拠の8項目修正 (TDD)', () => {
       });
       expect(internals.engineBufSource).not.toBeNull();
       expect(internals.engineOsc).toBeNull();
-      expect(internals.skidSquealGain?.gain.value ?? 0).toBe(0);
+      expect(audio['skidVoice']?.skidSquealGain.gain.value ?? 0).toBe(0);
     } finally {
       fake.restore();
     }
@@ -924,7 +923,7 @@ describe('docs/spec 準拠の8項目修正 (TDD)', () => {
         latSpeed: 2.8,
         maxSpeed: 40,
       });
-      const internals = audio as unknown as {
+      const internals = (audio['skidVoice'] ?? {}) as unknown as {
         skidGain: { gain: { value: number } } | null;
         skidSquealGain: { gain: { value: number } } | null;
       };
@@ -950,7 +949,7 @@ describe('docs/spec 準拠の8項目修正 (TDD)', () => {
         latSpeed: 4.5,
         maxSpeed: 48,
       } as Parameters<AudioEngine['updateEngine']>[5]);
-      const internals = audio as unknown as {
+      const internals = (audio['skidVoice'] ?? {}) as unknown as {
         skidGain: { gain: { value: number } } | null;
         skidSquealGain: { gain: { value: number } } | null;
         skidFormantA: { Q: { value: number } } | null;
@@ -979,7 +978,7 @@ describe('docs/spec 準拠の8項目修正 (TDD)', () => {
         latSpeed: 0.5,
         maxSpeed: 40,
       });
-      const internals = audio as unknown as {
+      const internals = (audio['skidVoice'] ?? {}) as unknown as {
         skidDampingFilter: { type: string; frequency: { value: number } } | null;
         skidFormantA: { Q: { value: number } } | null;
         skidCoreGain: { gain: { value: number } } | null;
@@ -995,7 +994,7 @@ describe('docs/spec 準拠の8項目修正 (TDD)', () => {
         latSpeed: 8.5,
         maxSpeed: 48,
       });
-      const highSlipQ = internals.skidFormantA?.Q.value ?? 0;
+      const highSlipQ = audio['skidVoice']?.skidFormantA?.Q.value ?? 0;
 
       // 電子音オシレータの直接出力を行わない
       expect(internals.skidSquealOsc).toBeUndefined();

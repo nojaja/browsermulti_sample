@@ -1023,11 +1023,13 @@ describe('BGM/SE 音量ゲインルーティング分離', () => {
       expect(deathGain.connectedTo).toContain(seGain);
       expect(deathGain.connectedTo).not.toContain(bgmGain);
 
-      // 2. 銃声SE -> seGain
+      // 2. 銃声SE -> 街中の音のバス -> seGain
+      const outdoorGain = createdGains[3];
+      expect(outdoorGain.connectedTo).toContain(seGain);
       const beforeShotIdx = createdGains.length;
       audio.playShot('pistol');
       const shotGain = createdGains[beforeShotIdx];
-      expect(shotGain.connectedTo).toContain(seGain);
+      expect(shotGain.connectedTo).toContain(outdoorGain);
       expect(shotGain.connectedTo).not.toContain(bgmGain);
 
       // 3. タイトルBGM -> bgmGain
