@@ -59,6 +59,7 @@ cp -r public/assets <作業フォルダ>/public/assets   # .cache と game/data/
 
 1. 完了したグループの `.mutator/report/<name>/mutation.json` を集計し、Timeout の件数、Survived の件数の順に、悪いファイルから直す。スコア 90% 以下を優先する。
 2. 実行中のグループの対象外から着手する。テストの期待値は仕様や手計算から決め、対象コードの出力を写さない。変異の除外やタイムアウト延長で数字を整えない。
+   自分で集計するときは、mutator の定義どおり `Killed`・`Timeout`・`RuntimeError`（再実行で確認済みの読み込み時の例外）を検出、`CompileError`・`Ignored` を対象外とする。
 3. 直した変異は `--focus-file`（必要なら `--only <ID>`）で確かめる。全体の実行と同じグループを同時に動かさない。
 4. 待ち時間には下のリファクタリングを進める。
 
