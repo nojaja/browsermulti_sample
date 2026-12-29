@@ -153,6 +153,13 @@ describe('エディタの操作', () => {
     expect(ctrl.getSelectedItem()).toMatchObject({ kind: 'edge', id: 'cd', from: 'B', to: 'D' });
   });
 
+  it('線の終点側の端も、自分の始点へはつなげない', () => {
+    const { ctrl } = open(LINES);
+    expect(ctrl.beginSelectDrag(450, 100)).toBe('node');
+    ctrl.updateSelectDrag(305, 100);
+    expect(ctrl.getDragConnectTarget()).toBeNull();
+  });
+
   it('2 本の線がつながる接続点は、別の末端へ重ねてもつながない', () => {
     const edges = [...LINES.edges, gedge('bd', 'B', 'D')];
     const { ctrl } = open({ ...LINES, edges });

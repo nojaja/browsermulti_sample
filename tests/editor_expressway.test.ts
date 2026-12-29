@@ -138,6 +138,10 @@ describe('高速道路の編集', () => {
     expect(edge('deck')?.deckProfile).toBeUndefined();
     ctrl.updateSelectedEdge({ deckProfile: 'smooth', interchangeName: '試験' });
     expect(edge('deck')).toMatchObject({ deckProfile: 'smooth', interchangeName: '試験', roadClass: 'expressway' });
+    ctrl.updateSelectedEdge({ interchangeName: ' 飯倉 ' });
+    expect(edge('deck')?.interchangeName).toBe('飯倉');
+    ctrl.updateSelectedEdge({ interchangeName: '  ' });
+    expect(edge('deck')?.interchangeName).toBeUndefined();
     ctrl.updateSelectedEdge({ roadClass: 'street' });
     expect(edge('deck')?.roadClass).toBeUndefined();
     store.undo();
@@ -205,5 +209,6 @@ describe('高速道路の編集', () => {
     expect(store.getProject().edges.find((e) => e.id === 'deck')?.soundWall).toBe(true);
     ctrl.updateSelectedEdge({ elevationMode: 'ramp' });
     expect(fields('deck').map((f) => f !== null)).toEqual([false, true]);
+    expect(choose(1, 'off')?.deckLights).toBeUndefined();
   });
 });

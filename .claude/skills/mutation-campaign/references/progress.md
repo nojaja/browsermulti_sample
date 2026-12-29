@@ -2,10 +2,11 @@
 
 ## ミューテーションの結果
 
-- 2026-12-29 16:47 に開始した `npm run test:mutation -- --max-workers 3` は、17:08 に `test:mutation:app` の途中（各シャード約 300 / 2900 件）で停止した。**完了したレポートはまだ無い**。スコア改善には未着手。
-- 判定済みの分は `.mutator/scopes/*.resume.sqlite` にあり、同じコマンドで続きから再開できる（その後 `app` の対象ソースやテストが変わった分は再実行になる）。
-- 開始直後は、止めきれていなかった 1 回目の実行（16:53 に停止）や別作業の監査と重なり、高負荷だった。`app` の Timeout は偽陽性の可能性があるため、対象 ID を再検証してから直す。
-- 参考: `undetected.json`（2026-12-24 コミット）は前回の集計。当時 90% 以下だったのは `app/V3PreviewRunner.ts`（0%、NoCoverage 133）だけで（実行対象の変異が無いファイルを除く）、その後 `tests/v3_preview_runner.test.ts` が追加されている。`src/domain`・`src/editor`・`src/shared` と、その後に追加されたチュートリアル関連は載っていない。
+- 2026-12-29 17:47 から、グループごとに順に実行中（`shared` → `editor` → `domain` → `map:*` → `game:root` → `game:systems:root` → 全体）。
+- `shared`: 完了。全ファイル 90% 超。`ControllerGlyphs.ts` 13.3 → 91.5%、`BaseCameraController.ts` 97.4 → 99.5%（`--focus-file` で再測定）。
+- `editor`: 実行中（1 シャード約 4,100 件）。途中の判定から `Editor2DRenderer.ts`・`EditorLayerController.ts` の Survived にテストを追加済み。再測定はまだ。
+- 高負荷（load 15 前後）のときの Timeout は、色の文字列を空にするだけの変異でも出る。偽陽性が多いので、負荷の低いときに `--focus-file` と `--only` で確かめ直してから判断する。
+- 実行中の判定は `.mutator/report/<name>/shard-*.log` に 1 件ずつ出るため、完了を待たずに弱い箇所を拾える。
 
 ## 分割（`test50` へ取り込み済み）
 

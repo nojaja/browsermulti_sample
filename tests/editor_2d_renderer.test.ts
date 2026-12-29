@@ -422,3 +422,44 @@ describe('ハサミの印', () => {
     expect(draw(small(), {}, { subTool: 'cut' })).toEqual(draw(small()));
   });
 });
+
+describe('選択と目印の見え方', () => {
+  it('選んだ標高のセルだけ、枠を太くする', () => {
+    const lines = draw(small(), { layer: 'elevation', sel: { kind: 'elevation_cell', rx: 2, ry: 5 } });
+    const borders = lines.filter((l) => l.includes('strokeRect(') && l.endsWith(',50,50)'));
+    expect(borders.filter((l) => l.includes('lineWidth=2.5'))).toEqual(
+      borders.filter((l) => l.includes(`strokeStyle=${YELLOW}`)),
+    );
+    expect(borders.filter((l) => l.includes('lineWidth=0.5')).length).toBe(borders.length - 1);
+  });
+
+  it('ハサミの印は、白い 2 本の線を交差させる', () => {
+    const hoverTarget = { kind: 'edge' as const, id: 'e', x: 90, y: 70 };
+    const [mark] = draw(small(), {}, { hoverTarget, subTool: 'cut' }).filter((l) => l.includes('moveTo(312,'));
+    expect(mark).toContain('strokeStyle=#ffffff');
+    expect(mark.slice(mark.indexOf('beginPath'))).toBe(
+      'beginPath() moveTo(312,232) lineTo(328,248) moveTo(312,248) lineTo(328,232) stroke()',
+    );
+  });
+
+  it('駅名は白い太字で書く', () => {
+    const edge = gedge('AB', 'A', 'B', { kind: 'station', stationName: '東' });
+    const [name] = drawn(small([gnode('A', 0, 100), gnode('B', 200, 100)], [edge])).filter((l) => l.includes('東駅'));
+    expect(name).toContain('fillStyle=#ffffff');
+    expect(name).toMatch(/font=bold \d+px/);
+  });
+
+  it.each([
+    ['add', '#f8fafc'],
+    ['remove', '#ef4444'],
+  ])('区画のドラッグ中（%s）は、覆うタイルを %s の枠で囲む', (tool, color) => {
+    const zones = { tileRect: vi.fn(() => ({ x0: 2, y0: 3, x1: 4, y1: 3 })), getTool: vi.fn(() => tool) };
+    const layerCtrl = { ...layers({}), zones } as unknown as EditorLayerController;
+    const frame = { layerCtrl, dragMode: 'zone_rect' as const };
+    const lines = draw(small(), {}, frame).filter((l) => l.includes('strokeRect(180,160,60,20)'));
+    // 10m のタイルが横 3 枚・縦 1 枚。1m = 2px
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain(`strokeStyle=${color}`);
+    expect(zones.tileRect).toHaveBeenCalledWith(40, 80, 20, 95);
+  });
+});

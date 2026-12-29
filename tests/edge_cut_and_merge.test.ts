@@ -215,6 +215,7 @@ describe('エディタのハサミと結合', () => {
     expect(ctrl.findCutTarget(80, 105)).toEqual({ kind: 'edge', id: 'rail', x: 80, y: 100 });
     expect(ctrl.cutEdgeAt(80, 105)).toBe(true);
     const node = ctrl.getSelectedItem();
+    expect(store.getProject().nodes.filter((n) => n.id === '')).toEqual([]);
     expect(node).toMatchObject({ kind: 'node', x: 80, y: 100, override: 'none', merge: { differs: false } });
     expect(store.getProject().edges.map((e) => [e.kind, e.roadProfile])).toEqual([
       ['rail', 'R2_4L'],
@@ -243,6 +244,21 @@ describe('エディタのハサミと結合', () => {
     ctrl.selectAtWorld(0, 100);
     expect(ctrl.getSelectedItem()).not.toHaveProperty('merge');
     expect(ctrl.mergeAtSelectedNode()).toBe(false);
+  });
+
+  it('線路の区間に重ねて駅を描くと、描く向きによらず、その区間だけが駅になる', () => {
+    const { store, ctrl } = open();
+    ctrl.cutEdgeAt(80, 100);
+    const [left, right] = store.getProject().edges;
+    ctrl.setGraphEdgeKind('station');
+    // 右の区間は、線路と逆向きに描く
+    expect(ctrl.dragCreateEdge(200, 100, 80, 100)).toMatchObject({ id: right.id, from: right.from, to: right.to });
+    expect(store.getProject().edges.map((e) => [e.id, e.kind])).toEqual([
+      [left.id, 'rail'],
+      [right.id, 'station'],
+    ]);
+    expect(ctrl.dragCreateEdge(0, 100, 80, 100)).toMatchObject({ id: left.id });
+    expect(store.getProject().edges.map((e) => e.kind)).toEqual(['station', 'station']);
   });
 
   it('切り分けた区間だけを駅にできる', () => {
