@@ -149,7 +149,7 @@ function makeCtx(overrides: Partial<MatchNetContext> = {}) {
   const interpolator = { pushSnapshot: vi.fn() };
   const ctx = {
     storage: { loadProfile: vi.fn(() => ({ name: 'Me', colorIndex: 3 })) },
-    audio: { playPlayerDeathLaugh: vi.fn() },
+    audio: { playPlayerDeathLaugh: vi.fn(), playMissionComplete: vi.fn() },
     getWorld: vi.fn(() => null),
     getLocalPlayerId: vi.fn(() => 'p1'),
     getHostSessions: vi.fn(() => []),
@@ -803,6 +803,12 @@ describe('setupGuestReceivers（ゲスト）', () => {
     expect(ctx.audio.playPlayerDeathLaugh).toHaveBeenCalledTimes(1);
   });
 
+  it('MISSION_COMPLETE_SFX でミッション成功の効果音を鳴らす', () => {
+    const { deliver, ctx } = setup();
+    deliver({ type: 'MISSION_COMPLETE_SFX' });
+    expect(ctx.audio.playMissionComplete).toHaveBeenCalledTimes(1);
+  });
+
   it('PLAYER_LEFT は peerId が文字列のときだけ削除する', () => {
     const world = makeWorld();
     world.addPlayer('g2', 'B', false);
@@ -886,6 +892,34 @@ describe('broadcastHostCombatEvents（ホスト）', () => {
     const { ctx } = makeCtx({ getWorld: vi.fn(() => world), getHostSessions: vi.fn(() => [g]) });
     new MatchNetBridge(ctx).broadcastHostCombatEvents();
     expect(g.session.eventChannel.sent).toEqual([]);
+  });
+
+  it.each([
+    { ownerId: 'p1', type: 'completed', local: 1, g1: 0 },
+    { ownerId: 'g1', type: 'completed', local: 0, g1: 1 },
+    { ownerId: 'bot', type: 'completed', local: 0, g1: 0 },
+    { ownerId: 'p1', type: 'started', local: 0, g1: 0 },
+    { ownerId: 'p1', type: 'failed', local: 0, g1: 0 },
+    { ownerId: 'g1', type: 'cancelled', local: 0, g1: 0 },
+  ] as const)('ミッション成功音は達成した本人だけに鳴らす ($ownerId / $type)', ({ ownerId, type, local, g1 }) => {
+    const world = makeWorld();
+    const guest = hostSession('g1');
+    const other = hostSession('g2');
+    const { ctx } = makeCtx({ getWorld: vi.fn(() => world), getHostSessions: vi.fn(() => [guest, other]) });
+    world.vehicleMissions.recentEvents.push({
+      ownerId,
+      type,
+      vehicleId: 'v1',
+      missionId: 'm1',
+      x: 0,
+      y: 0,
+      z: 0,
+      yaw: 0,
+    });
+    new MatchNetBridge(ctx).broadcastHostCombatEvents();
+    expect(ctx.audio.playMissionComplete).toHaveBeenCalledTimes(local);
+    expect(sentJson(guest.session.eventChannel)).toEqual(g1 ? [{ type: 'MISSION_COMPLETE_SFX' }] : []);
+    expect(other.session.eventChannel.sent).toEqual([]);
   });
 
   it('HUD 通知: kill は全員、それ以外は対象者だけ（ローカルは自分宛てのみ表示）', () => {

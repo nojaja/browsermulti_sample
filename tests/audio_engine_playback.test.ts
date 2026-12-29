@@ -110,6 +110,18 @@ describe('AudioEngine の再生と停止', () => {
     expect(fake.gains.at(-1)?.value).toBeCloseTo(0.28);
   });
 
+  it('ミッション成功時にレジスターの効果音を 1 回再生する', async () => {
+    audio.unlock();
+    await flushPromises();
+    audio.playMissionComplete();
+    expect(fake.sources.at(-1)).toMatchObject({
+      started: true,
+      loop: false,
+      buffer: { url: 'assets/sfx/mission_complete.wav' },
+    });
+    expect(fake.gains.at(-1)?.value).toBeCloseTo(0.6);
+  });
+
   it.each([
     { play: 'playCollision', url: 'collision.wav', args: [11], cooldown: 85, gain: 0.19, rate: 0.975 },
     {

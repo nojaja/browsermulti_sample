@@ -80,6 +80,19 @@ export const EXTERNAL_SE_ASSETS = [
     modificationAllowed: 'true',
     notes: 'Match start applause (Normalized -12 LUFS, 22050Hz Mono WAV)',
   },
+  // shadow_sfx_and_casual_controls_spec §2.1。高い金属音を残すため、48kHz の原音のままコピーする
+  {
+    relPath: 'assets/sfx/mission_complete.wav',
+    srcFile: 'register_fast_triplet.wav',
+    mode: 'copy',
+    sourceName: 'ChatGPT (Register Fast Triplet)',
+    sourceUrl: '-',
+    author: 'Project Team (ChatGPT generated)',
+    licenseType: 'Apache-2.0',
+    attributionRequired: 'true',
+    modificationAllowed: 'true',
+    notes: 'Destination mission complete SFX (48000Hz Stereo WAV, unmodified)',
+  },
 ];
 
 /**
@@ -117,8 +130,8 @@ function buildGeminiBgmRows(outAssetsDir) {
     source_name: sourceName,
     source_url: '-',
     author: 'Project Team (Gemini generated)',
-    license_type: 'AI Generated',
-    attribution_required: 'false',
+    license_type: 'Apache-2.0',
+    attribution_required: 'true',
     modification_allowed: 'true',
     notes,
   }));
