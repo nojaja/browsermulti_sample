@@ -502,10 +502,10 @@ export const HEADLIGHT_POOL_LENGTH = 16;
 export const HEADLIGHT_POOL_HALF_WIDTH = 12;
 export const TAIL_POOL_LENGTH = 5;
 export const TAIL_POOL_HALF_WIDTH = 3.5;
-/** 色（線形 RGB）と強さ（参考デモの夜の値） */
+/** 色（線形 RGB）と強さ（参考デモの夜の値。ヘッドライトの強さだけは、左右 2 灯の重なりで明るすぎるため 1.35 から下げた） */
 export const HEAD_LIGHT_RGB: readonly [number, number, number] = [1, 0.96, 0.85];
 export const TAIL_LIGHT_RGB: readonly [number, number, number] = [1, 0.12, 0.1];
-export const HEAD_LIGHT_GAIN = 1.35;
+export const HEAD_LIGHT_GAIN = 0.95;
 export const TAIL_LIGHT_GAIN = 1.25;
 /** 板の縁で 0 にするため、縁からこの割合の幅で滑らかに落とす */
 const POOL_EDGE_FADE = 0.25;

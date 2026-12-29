@@ -373,8 +373,9 @@ export class PedestrianSpatialDodge {
     sinA = Math.sin(baseAngle),
   ): number | null {
     const checkDist = Math.min(goalDist, 1.35);
-    const frontBlocked = this.world.isPointBlocked(ped.x + cosA * checkDist, ped.y + sinA * checkDist, 0.55, ped.z);
-    if (!frontBlocked) return null;
+    const fx = ped.x + cosA * checkDist;
+    const fy = ped.y + sinA * checkDist;
+    if (!this.world.isPointBlocked(fx, fy, 0.55, ped.z) || this.tryJumpLowObstacle(ped, fx, fy)) return null;
 
     const pref: 1 | -1 = (ped.avoidTimer ?? 0) > 0 && ped.avoidSide ? ped.avoidSide : 1;
     const offsets = pref > 0 ? DODGE_OFFSETS_POS : DODGE_OFFSETS_NEG;
@@ -393,6 +394,19 @@ export class PedestrianSpatialDodge {
       }
     }
     return null;
+  }
+
+  /**
+   * 前方の障害物がガードレールならジャンプを開始する
+   * @param ped 歩行 NPC
+   * @param fx 前方検査 X
+   * @param fy 前方検査 Y
+   * @returns ガードレールだった場合は true
+   */
+  private tryJumpLowObstacle(ped: NpcPedestrian, fx: number, fy: number): boolean {
+    if (!this.world.isGuardrailBlocked?.(fx, fy, 0.55, ped.z)) return false;
+    if (ped.vz === 0) ped.jump();
+    return true;
   }
 
   /**

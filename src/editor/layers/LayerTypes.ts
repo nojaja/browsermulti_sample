@@ -15,12 +15,13 @@ import type {
   SidewalkPatternId,
 } from '../../domain/schema/mapSchema';
 import type { ConnectorType } from '../GraphEditOps';
+import type { TutorialSelectionDetail } from './TutorialEditing';
 import type { ZoneDetail } from './ZoneEditing';
 
-export type EditorLayer = 'graph' | 'chunk' | 'tile' | 'zone' | 'elevation' | 'object';
+export type EditorLayer = 'graph' | 'chunk' | 'tile' | 'zone' | 'elevation' | 'object' | 'tutorial';
 
 /** 編集レイヤーの並び（画面のボタンと同じ順） */
-export const EDITOR_LAYERS = ['graph', 'chunk', 'tile', 'zone', 'elevation', 'object'] as const;
+export const EDITOR_LAYERS = ['graph', 'chunk', 'tile', 'zone', 'elevation', 'object', 'tutorial'] as const;
 
 /** 線の種類（高速道路の上段・下段と出入口は、スキーマでは道路の設定で表す） */
 export type EdgeKind =
@@ -32,7 +33,8 @@ export type EdgeKind =
   | 'railway'
   | 'station'
   | 'river'
-  | 'barrier';
+  | 'barrier'
+  | 'guardrail';
 
 /** 道路の種類の選択（`street` = 一般道 = スキーマでは省略） */
 export type RoadClassChoice = 'street' | 'expressway';
@@ -71,6 +73,7 @@ export const EDGE_KIND_COLORS: Record<EdgeKind, string> = {
   station: '#f97316',
   river: '#3b82f6',
   barrier: '#f43f5e',
+  guardrail: '#f8fafc',
 };
 
 export const TILE_ROLE_COLORS: Record<TileRole, string> = {
@@ -172,6 +175,7 @@ export function newExpresswayFields(kind: EdgeKind): Partial<MapEdge> {
 
 export type SelectedItemDetail =
   | ZoneDetail
+  | TutorialSelectionDetail
   | {
       kind: 'node';
       id: string;
@@ -179,6 +183,8 @@ export type SelectedItemDetail =
       y: number;
       z: number;
       override?: MapNode['override'];
+      /** ガードレール接続ノード等で交差点バリエーションを「なし」のみに制限する場合 true */
+      overrideLockedNone?: boolean;
       /** つながる線がちょうど 2 本のときの、結合できない理由と設定の違い */
       merge?: { block?: MergeBlock; differs: boolean };
     }

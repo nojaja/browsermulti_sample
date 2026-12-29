@@ -3,7 +3,7 @@ import type { AudioEngine } from '../engine/audio/AudioEngine';
 import { isVehicleRadioAllowed } from '../engine/audio/VehicleMusic';
 import { DESTINATION_MARKER_COLORS } from '../engine/vfx/DestinationMarkerVfx';
 import { PLAYER_CONFIG, VEHICLES } from '../game/constants';
-import { missionArrowTargetOf } from '../game/systems/MissionMarkerFrame';
+import { type MissionMarkerView, missionArrowTargetOf } from '../game/systems/MissionMarkerFrame';
 import type { VehicleMissionState } from '../game/systems/VehicleMissionSystem';
 import type { VehicleActor, WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
@@ -284,6 +284,7 @@ export class MatchHudUpdater {
    * @param camera アクティブカメラ
    * @param w コンテナ幅 [px]
    * @param h コンテナ高さ [px]
+   * @param tutorialMarker チュートリアルの目標マーカー（無ければ null）
    * @returns 画面外（公転矢印で描画すべき場合）の矢印情報、不要なら null
    */
   updateDestinationPointer(
@@ -293,8 +294,18 @@ export class MatchHudUpdater {
     camera: THREE.Camera | undefined,
     w: number,
     h: number,
+    tutorialMarker: MissionMarkerView | null = null,
   ): OrbitArrowPosition | null {
-    const target = mission && missionArrowTargetOf(mission);
+    const target =
+      (mission && missionArrowTargetOf(mission)) ||
+      (tutorialMarker
+        ? {
+            x: tutorialMarker.frame.x,
+            y: tutorialMarker.frame.y,
+            z: tutorialMarker.z,
+            kind: tutorialMarker.kind,
+          }
+        : null);
     if (!target) {
       overlay?.end();
       return null;
@@ -305,7 +316,7 @@ export class MatchHudUpdater {
     const dist = Math.hypot(dx, dy);
     const colorHex = DESTINATION_MARKER_COLORS[target.kind].primary;
     const ind: RadarIndicator = {
-      id: mission.id,
+      id: mission?.id ?? tutorialMarker?.key ?? 'destination',
       angleRad,
       distanceMeters: dist,
       colorHex,

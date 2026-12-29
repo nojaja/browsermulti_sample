@@ -22,6 +22,8 @@ export interface GameSettings {
   quality: QualityPreset;
   joystickSensitivity: number;
   controlPreset?: ControlPreset;
+  /** ゲームパッドのジャンプに割り当てるフェイスボタン番号（0〜3。既定 0） */
+  gamepadJumpButton?: number;
   touchControlMode?: TouchControlMode;
   cameraMode?: CameraMode;
   /** 隠しモードのスマホ表示で使う基礎ズーム倍率。 */

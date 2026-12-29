@@ -231,6 +231,7 @@ const BIOME_RESOLVERS: Record<MapId, (nx: number, ny: number) => BiomeElevation>
   tokyo: determineTokyoBiome,
   test_layers: determineTestLayersBiome,
   yamanote_full: determineYamanoteBiome,
+  tutorial: determineTestLayersBiome,
 };
 
 /**

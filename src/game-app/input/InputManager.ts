@@ -25,6 +25,9 @@ export enum InputAction {
 /** 操作プリセット: type1 = 矢印タンク、casual = キーボード＋マウス（shadow_sfx_and_casual_controls_spec §3） */
 export type ControlPreset = 'type1' | 'casual';
 
+/** チュートリアル 1 ステップ目で検出する移動入力方式 */
+export type TutorialMoveSource = 'gamepad' | 'type1' | 'casual';
+
 /** 廃止したプリセット ID の読み替え（保存済み設定の互換） */
 const LEGACY_PRESETS: Record<string, ControlPreset> = { type2: 'type1', wasd_direct: 'casual' };
 
@@ -74,16 +77,43 @@ export function isTextInputElement(target: EventTarget | null): boolean {
 /** ゲームパッドの右スティックの遊び（指を添えただけで向きが変わらないようにする） */
 const GAMEPAD_AIM_DEADZONE = 0.3;
 
-/** ゲームパッド（標準配置）のボタンの割り当て（multiplayer_and_ui_controls） */
-const GAMEPAD_BUTTON_ACTIONS: ReadonlyArray<readonly [button: number, actions: number]> = [
-  [0, InputAction.JUMP_HANDBRAKE], // A
-  [1, InputAction.BACK_PEDAL | InputAction.TOUCH_DIRECT_STEER | InputAction.TOUCH_REVERSE], // B（後進。X は割り当てなし）
-  [3, InputAction.ENTER_EXIT], // Y
+/** ゲームパッドの固定割り当て（フェイスボタン 0/1/2/3 はジャンプ設定に応じて動的に解決する） */
+const GAMEPAD_FIXED_BUTTON_ACTIONS: ReadonlyArray<readonly [button: number, actions: number]> = [
   [4, InputAction.PREV_WEAPON], // LB
   [5, InputAction.NEXT_WEAPON], // RB
   [6, InputAction.SPECIAL], // LT
   [7, InputAction.FIRE], // RT
 ];
+
+/** ゲームパッド後進ボタンのアクションビット */
+const GAMEPAD_REVERSE_ACTION = InputAction.BACK_PEDAL | InputAction.TOUCH_DIRECT_STEER | InputAction.TOUCH_REVERSE;
+
+/** チュートリアル 1 ステップ目の「移動のみ許可」モードで残すアクションビット */
+const MOVE_ONLY_ALLOWED_ACTIONS =
+  InputAction.TANK_MODE |
+  InputAction.MOUSE_AIM |
+  InputAction.SPRINT |
+  InputAction.TOUCH_DIRECT_STEER |
+  InputAction.TOUCH_REVERSE |
+  InputAction.BACK_PEDAL;
+
+/**
+ * ジャンプボタン番号（0〜3）に応じたゲームパッドボタン割り当てテーブルを返す
+ * A/B が逆のコントローラに対応するため、ジャンプに選んだボタンと後進・乗降が衝突しないよう自動配置する
+ * @param jumpBtn ジャンプに割り当てるフェイスボタン番号（0〜3）
+ * @returns ボタン番号とアクションの組配列
+ */
+function buildGamepadButtonActions(jumpBtn: number): ReadonlyArray<readonly [button: number, actions: number]> {
+  const safeJump = Number.isInteger(jumpBtn) && jumpBtn >= 0 && jumpBtn <= 3 ? jumpBtn : 0;
+  const reverseBtn = safeJump === 1 ? 0 : 1;
+  const enterExitBtn = safeJump === 3 ? 2 : 3;
+  return [
+    [safeJump, InputAction.JUMP_HANDBRAKE],
+    [reverseBtn, GAMEPAD_REVERSE_ACTION],
+    [enterExitBtn, InputAction.ENTER_EXIT],
+    ...GAMEPAD_FIXED_BUTTON_ACTIONS,
+  ];
+}
 
 /** ポーズメニューを開閉するボタン（標準配置の START） */
 const GAMEPAD_MENU_BUTTON = 9;
@@ -213,6 +243,20 @@ export class InputManager {
   private seq = 0;
   private mouseActions = 0;
   private oneShotWeaponSlot = 0;
+  /** チュートリアル 1 ステップ目: 矢印タンク・WASD カジュアル・コントローラを同時受付するか */
+  private tutorialMultiMoveMode = false;
+  /** チュートリアル 1 ステップ目: 移動以外の操作（ジャンプ・攻撃・乗降等）を無効化するか */
+  private tutorialMoveOnlyMode = false;
+  /** チュートリアル 1 ステップ目で直近に使用された移動入力方式 */
+  private lastTutorialMoveSource: TutorialMoveSource | null = null;
+  /** ゲームパッドのジャンプボタン番号（0〜3。既定 0） */
+  private gamepadJumpButton = 0;
+  /** チュートリアル 2 ステップ目: 押されたフェイスボタンをジャンプへ割り当てるモード */
+  private tutorialGamepadJumpCapture = false;
+  /** チュートリアル 2 ステップ目で新しく割り当てられたボタン番号 */
+  private capturedGamepadJumpButton: number | null = null;
+  /** 前フレームのゲームパッドフェイスボタン (0〜3) 押下状態 */
+  private prevFaceButtonsHeld = [false, false, false, false];
 
   /**
    * 処理名: 操作プリセット設定
@@ -234,6 +278,80 @@ export class InputManager {
    */
   getPreset(): ControlPreset {
     return this.preset;
+  }
+
+  /**
+   * チュートリアル 1 ステップ目の 3 方式同時移動モードを切り替える
+   * @param enabled 有効にする場合は true
+   */
+  setTutorialMultiMoveMode(enabled: boolean): void {
+    if (this.tutorialMultiMoveMode === enabled) return;
+    this.tutorialMultiMoveMode = enabled;
+    if (enabled) {
+      this.lastTutorialMoveSource = null;
+    }
+  }
+
+  /**
+   * チュートリアル 1 ステップ目の 3 方式同時移動モードが有効かどうかを返す
+   * @returns 有効なら true
+   */
+  isTutorialMultiMoveMode(): boolean {
+    return this.tutorialMultiMoveMode;
+  }
+
+  /**
+   * チュートリアルの「移動以外の操作を制限」モードを切り替える
+   * @param enabled 移動のみ許可する場合は true
+   */
+  setTutorialMoveOnlyMode(enabled: boolean): void {
+    this.tutorialMoveOnlyMode = enabled;
+  }
+
+  /**
+   * チュートリアル 1 ステップ目で最後に使われた移動入力方式を返す
+   * @returns 検出された移動方式（未入力なら null）
+   */
+  getLastTutorialMoveSource(): TutorialMoveSource | null {
+    return this.lastTutorialMoveSource;
+  }
+
+  /**
+   * ゲームパッドのジャンプボタン番号（0〜3）を設定する
+   * @param buttonIndex フェイスボタン番号（0〜3）
+   */
+  setGamepadJumpButton(buttonIndex: number): void {
+    if (!Number.isInteger(buttonIndex) || buttonIndex < 0 || buttonIndex > 3) return;
+    this.gamepadJumpButton = buttonIndex;
+  }
+
+  /**
+   * 現在のゲームパッドジャンプボタン番号（0〜3）を返す
+   * @returns フェイスボタン番号
+   */
+  getGamepadJumpButton(): number {
+    return this.gamepadJumpButton;
+  }
+
+  /**
+   * チュートリアル 2 ステップ目のゲームパッドジャンプボタン学習モードを切り替える
+   * @param enabled 有効にする場合は true
+   */
+  setTutorialGamepadJumpCapture(enabled: boolean): void {
+    this.tutorialGamepadJumpCapture = enabled;
+    if (!enabled) {
+      this.capturedGamepadJumpButton = null;
+    }
+  }
+
+  /**
+   * チュートリアル 2 ステップ目で学習されたゲームパッドジャンプボタン番号を消費して返す
+   * @returns 学習されたボタン番号（未学習なら null）
+   */
+  consumeCapturedGamepadJumpButton(): number | null {
+    const captured = this.capturedGamepadJumpButton;
+    this.capturedGamepadJumpButton = null;
+    return captured;
   }
 
   /**
@@ -273,7 +391,7 @@ export class InputManager {
    * @param angleRad ワールド空間の照準角度（ラジアン）
    */
   setMouseAim(angleRad: number): void {
-    if (!PRESETS[this.preset].mouse || !Number.isFinite(angleRad)) return;
+    if ((!PRESETS[this.preset].mouse && !this.tutorialMultiMoveMode) || !Number.isFinite(angleRad)) return;
     this.mouseAimAngle = angleRad;
     this.hasExplicitAim = true;
   }
@@ -330,7 +448,15 @@ export class InputManager {
    */
   getAimPreview(): { active: boolean; angleRad: number | null } {
     if (this.gamepadAimAngle !== null) return { active: true, angleRad: this.gamepadAimAngle };
-    return this.getTouchAimPreview();
+    const touch = this.getTouchAimPreview();
+    if (touch.active) return touch;
+    if (
+      (PRESETS[this.preset].mouse || (this.tutorialMultiMoveMode && this.lastTutorialMoveSource === 'casual')) &&
+      this.hasExplicitAim
+    ) {
+      return { active: true, angleRad: this.mouseAimAngle };
+    }
+    return { active: false, angleRad: null };
   }
 
   /**
@@ -492,11 +618,11 @@ export class InputManager {
    */
   sampleState(): PlayerInputState {
     const map = PRESETS[this.preset];
-    const [kx, ky] = this.sampleKeyboardMove(map);
     const pad = this.pollGamepad();
     const { gx, gy, gActions } = pad;
     this.gamepadAimAngle = pad.aimAngle;
 
+    const { kx, ky, multiTankOverride } = this.sampleMoveWithTutorialOverride(map, gx !== 0 || gy !== 0);
     const usingTouch = this.touchMoveX !== 0 || this.touchMoveY !== 0;
     // スティックは画面の方向へ直接動かす（矢印タンク操作のプリセットでも同じ）
     const usingStick = usingTouch || gx !== 0 || gy !== 0;
@@ -515,15 +641,19 @@ export class InputManager {
     const isAttacking = (actions & ~gActions & (InputAction.FIRE | InputAction.SPECIAL)) !== 0;
     if (this.pressedKeys.has('KeyZ')) actions |= InputAction.TURRET_LEFT;
     if (this.pressedKeys.has('KeyX')) actions |= InputAction.TURRET_RIGHT;
-    const isTankMove = map.isTank && !usingStick;
+    const effectiveIsTank = multiTankOverride ?? map.isTank;
+    const isTankMove = effectiveIsTank && !usingStick;
     const isReverse = usingTouch ? this.touchReverse : (gActions & InputAction.TOUCH_REVERSE) !== 0;
     this.updateMoveAimAngle(isTankMove, isReverse, moveX, moveY);
     if (isTankMove && pad.aimAngle === null) actions |= InputAction.TANK_MODE;
-    const explicitAim = this.resolveExplicitAim(pad.aimAngle, map.mouse && isAttacking);
+    const explicitAim = this.resolveExplicitAim(pad.aimAngle, this.shouldUseMouseAim(map, isAttacking));
     if (explicitAim !== null) actions |= InputAction.MOUSE_AIM;
-    const weaponSlot = this.oneShotWeaponSlot || this.sampleWeaponSlotKey();
+    const weaponSlot = this.tutorialMoveOnlyMode ? 0 : this.oneShotWeaponSlot || this.sampleWeaponSlotKey();
     this.oneShotWeaponSlot = 0;
     actions |= this.collectDirectSteerActions(map, usingTouch, usingStick);
+    if (this.tutorialMoveOnlyMode) {
+      actions &= MOVE_ONLY_ALLOWED_ACTIONS;
+    }
 
     this.oneShotActions = 0;
     this.hasOneShotTouchAim = false;
@@ -537,6 +667,77 @@ export class InputManager {
       actions,
       weaponSlot,
     };
+  }
+
+  /**
+   * 通常またはチュートリアル 3 方式同時移動モードのキーボード移動をサンプリングする
+   * @param map 現在のプリセットキーマップ
+   * @param gamepadMoving ゲームパッド左スティックが倒されているか
+   * @returns キーボード移動量と、チュートリアル 3 方式モード時のタンク操作上書き値
+   */
+  private sampleMoveWithTutorialOverride(
+    map: KeyBindingMap,
+    gamepadMoving: boolean,
+  ): { kx: number; ky: number; multiTankOverride: boolean | null } {
+    if (!this.tutorialMultiMoveMode) {
+      const [kx, ky] = this.sampleKeyboardMove(map);
+      return { kx, ky, multiTankOverride: null };
+    }
+    if (gamepadMoving) {
+      this.lastTutorialMoveSource = 'gamepad';
+      return { kx: 0, ky: 0, multiTankOverride: false };
+    }
+    const [ax, ay] = this.sampleAxisPair(['ArrowLeft'], ['ArrowRight'], ['ArrowUp'], ['ArrowDown'], false);
+    if (ax !== 0 || ay !== 0) {
+      this.lastTutorialMoveSource = 'type1';
+      return { kx: ax, ky: ay, multiTankOverride: true };
+    }
+    const [wx, wy] = this.sampleAxisPair(['KeyA'], ['KeyD'], ['KeyW'], ['KeyS'], true);
+    if (wx !== 0 || wy !== 0) {
+      this.lastTutorialMoveSource = 'casual';
+      return { kx: wx, ky: wy, multiTankOverride: false };
+    }
+    return { kx: 0, ky: 0, multiTankOverride: this.lastTutorialMoveSource === 'type1' };
+  }
+
+  /**
+   * 指定された上下左右キー集合から移動ベクトルを算出する
+   * @param left 左キー群
+   * @param right 右キー群
+   * @param up 上キー群
+   * @param down 下キー群
+   * @param normalizeDiagonal 斜め入力を正規化するか
+   * @returns [kx, ky]
+   */
+  private sampleAxisPair(
+    left: string[],
+    right: string[],
+    up: string[],
+    down: string[],
+    normalizeDiagonal: boolean,
+  ): [number, number] {
+    let kx = 0;
+    let ky = 0;
+    if (this.anyPressed(left)) kx -= 1;
+    if (this.anyPressed(right)) kx += 1;
+    if (this.anyPressed(up)) ky -= 1;
+    if (this.anyPressed(down)) ky += 1;
+    if (normalizeDiagonal && kx !== 0 && ky !== 0) {
+      kx *= Math.SQRT1_2;
+      ky *= Math.SQRT1_2;
+    }
+    return [kx, ky];
+  }
+
+  /**
+   * マウス照準を採用すべきか判定する（カジュアル攻撃中またはチュートリアル 1 ステップ目のカジュアル移動中）
+   * @param map 現在のキーマップ定義
+   * @param isAttacking マウス・キーボードで攻撃中か
+   * @returns マウス照準を採用するなら true
+   */
+  private shouldUseMouseAim(map: KeyBindingMap, isAttacking: boolean): boolean {
+    if (map.mouse && isAttacking) return true;
+    return this.tutorialMultiMoveMode && this.lastTutorialMoveSource === 'casual';
   }
 
   /**
@@ -662,12 +863,32 @@ export class InputManager {
     const rx = pad.axes[2] ?? 0;
     const ry = pad.axes[3] ?? 0;
     const aiming = Math.hypot(rx, ry) > GAMEPAD_AIM_DEADZONE;
-    let gActions = 0;
-    for (const [button, action] of GAMEPAD_BUTTON_ACTIONS) {
+    const capturedJump = this.detectTutorialGamepadJumpCapture(pad);
+    let gActions = capturedJump ? InputAction.JUMP_HANDBRAKE : 0;
+    for (const [button, action] of buildGamepadButtonActions(this.gamepadJumpButton)) {
       if (pad.buttons[button]?.pressed) gActions |= action;
     }
     if (moving || aiming || pad.buttons.some((b) => b.pressed)) this.gamepadInUse = true;
     return { gx: moving ? ax : 0, gy: moving ? ay : 0, aimAngle: aiming ? Math.atan2(ry, rx) : null, gActions };
+  }
+
+  /**
+   * チュートリアル 2 ステップ目のジャンプボタン学習時、押されたフェイスボタン (0〜3) をジャンプへ割り当てる
+   * @param pad 接続中のゲームパッド
+   * @returns このフレームで新しくボタンを学習したら true
+   */
+  private detectTutorialGamepadJumpCapture(pad: Gamepad): boolean {
+    let captured = false;
+    for (let i = 0; i < 4; i++) {
+      const held = Boolean(pad.buttons[i]?.pressed);
+      if (this.tutorialGamepadJumpCapture && held && !this.prevFaceButtonsHeld[i] && !captured) {
+        this.gamepadJumpButton = i;
+        this.capturedGamepadJumpButton = i;
+        captured = true;
+      }
+      this.prevFaceButtonsHeld[i] = held;
+    }
+    return captured;
   }
 
   /**

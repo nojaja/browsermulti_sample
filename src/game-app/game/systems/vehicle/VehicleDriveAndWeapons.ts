@@ -248,7 +248,9 @@ export class VehicleDriveController {
       kind: 'vehicle',
       text: VEHICLES[best.category].name.toUpperCase(),
     });
-    this.world.vehicleMissions?.onPlayerEnterVehicle(p, best);
+    if (!this.world.tutorial?.isEnabled()) {
+      this.world.vehicleMissions?.onPlayerEnterVehicle(p, best);
+    }
   }
 
   /**
@@ -305,6 +307,17 @@ export class VehicleDriveController {
     p.vehicleId = null;
     p.pendingExit = false;
     if (v) {
+      this.notifyMissionExitIfEnabled(p, v);
+    }
+  }
+
+  /**
+   * 通常試合中のみ車両ミッションシステムへ降車を通知する（チュートリアル中は抑止）
+   * @param p 降車したプレイヤー
+   * @param v 降車元車両
+   */
+  private notifyMissionExitIfEnabled(p: PlayerEntity, v: VehicleActor): void {
+    if (!this.world.tutorial?.isEnabled()) {
       this.world.vehicleMissions?.onPlayerExitVehicle(p, v);
     }
   }

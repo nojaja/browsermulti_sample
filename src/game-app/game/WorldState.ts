@@ -7,12 +7,23 @@ import { getConstructionSites, type LaneClosure } from '../../domain/road/constr
 import { type ExpresswayLanes, getProjectExpresswayLanes } from '../../domain/road/expresswayLanes';
 import { getProjectLaneNetwork, type LaneNetwork } from '../../domain/road/laneNetwork';
 import { getProjectRoadSurfaces, getProjectWalkSurface, type RoadSurfaceQuery } from '../../domain/road/walkSurface';
-import { type MapProject, projectPlayableBounds } from '../../domain/schema/mapSchema';
+import {
+  type MapProject,
+  projectPlayableBounds,
+  type TutorialEnemyNpcSpawn,
+  type TutorialVehicleSpawn,
+} from '../../domain/schema/mapSchema';
 import { getProjectGroundSurface } from '../../domain/water/riverSurface';
 import { BIOME_NAMES, type BiomeId, type CityMapData, generateCityMap, TileType } from '../../map/MapData';
 import { compileV3ProjectToCityMap, getCachedV3MapProject } from '../../map/V3RuntimeBridge';
 import { InputAction, type PlayerInputState } from '../input/InputManager';
-import { type CharacterActor, moveWithSliding, PlayerActor, type WeaponSlot } from './CharacterActor';
+import {
+  type CharacterActor,
+  moveWithSliding,
+  NpcPedestrianActor,
+  PlayerActor,
+  type WeaponSlot,
+} from './CharacterActor';
 import { ACTOR_COLLISION_RADIUS } from './config/actorConfig';
 import { DESPAWN_DISTANCE } from './config/npcConfig';
 import {
@@ -35,6 +46,7 @@ import { KillCause, type MatchConfig, MatchRulesEngine } from './rules/GameRules
 import { BotAiController } from './systems/BotAiController';
 import { CombatSystem, PLAYER_CORPSE_DURATION_SEC } from './systems/CombatSystem';
 import { MapCollisionQuery } from './systems/MapCollisionQuery';
+import { TutorialSystem } from './systems/TutorialSystem';
 import { attachTrailerPair, computeInitialTrailerPose, detachTrailerPair } from './systems/vehicle/TrailerArticulation';
 import { isOffFloor, isOtherLevel } from './systems/vehicle/VehicleLevels';
 import { VehicleMissionSystem } from './systems/VehicleMissionSystem';
@@ -226,6 +238,8 @@ export class WorldState implements IWorldState {
   readonly combat: CombatSystem;
   readonly npcManager: NpcVehicleManager;
   readonly vehicleMissions: VehicleMissionSystem;
+  /** チュートリアル進行管理（チュートリアルマップ以外では null） */
+  readonly tutorial: TutorialSystem | null;
   /** 店の入口（日除けの下の扉。歩行者 NPC が出てくる。Phase 7 フィードバック） */
   readonly streetEntrances: readonly EntrancePlacement[];
 
@@ -387,6 +401,210 @@ export class WorldState implements IWorldState {
     this.initTrainAtBorder();
     this.initPlacedVehicles();
     this.initParkedVehiclesInLots(v3Project, options.seed ?? DEFAULT_WORLD_SEED);
+    this.tutorial = this.initTutorialSystem(v3Project);
+  }
+
+  /**
+   * マップにチュートリアル設定が有効であれば進行システムを構築して返す
+   * @param v3Project v3 マッププロジェクト
+   * @returns 有効なら TutorialSystem、無効なら null
+   */
+  private initTutorialSystem(v3Project: MapProject | undefined): TutorialSystem | null {
+    if (!v3Project?.tutorial?.enabled) return null;
+    return this.createTutorialSystem(v3Project.tutorial);
+  }
+
+  /**
+   * チュートリアル進行システムを構築する
+   * @param tutorialConfig マップのチュートリアル設定
+   * @returns TutorialSystem インスタンス
+   */
+  private createTutorialSystem(tutorialConfig: NonNullable<MapProject['tutorial']>): TutorialSystem {
+    return new TutorialSystem(tutorialConfig, {
+      /**
+       * 指定座標の接地面標高を取得する
+       * @param x X座標
+       * @param y Y座標
+       * @param refZ 参照Z座標
+       * @returns 標高 [m]
+       */
+      getGroundElevationAt: (x, y, refZ) => this.getGroundElevationAt(x, y, refZ),
+      /**
+       * プレイヤーへポイントを加算する
+       * @param playerId プレイヤーID
+       * @param points 付与ポイント
+       */
+      addPoints: (playerId, points) => {
+        this.rules.addActionPoints(playerId, points);
+      },
+      /**
+       * フローティングスコア演出を追加する
+       * @param ev スコアポップアップイベント
+       */
+      pushScorePopup: (ev) => {
+        this.recentScorePopups.push(ev);
+      },
+      /**
+       * 殴ってくるチュートリアル敵 NPC をスポーンする
+       * @param spawn スポーン設定
+       * @param targetPlayerId 攻撃対象プレイヤーID
+       * @returns 生成した NPC ID 配列
+       */
+      spawnMeleeEnemyNpc: (spawn, targetPlayerId) => this.spawnTutorialMeleeNpcs(spawn, targetPlayerId),
+      /**
+       * 指定 NPC が生存中か判定する
+       * @param npcId NPC ID
+       * @returns 生存していれば true
+       */
+      isNpcAlive: (npcId) => this.npcManager.pedestrians.some((ped) => ped.id === npcId && ped.alive),
+      /**
+       * プレイヤーの現在スコアを返す
+       * @param playerId プレイヤーID
+       * @returns 現在スコア
+       */
+      getPlayerScore: (playerId) => this.players.get(playerId)?.score ?? 0,
+      /**
+       * 指定車両をワールドから消滅させる（再スポーン対象スロットからも外す）
+       * @param vehicleId 車両 ID
+       */
+      despawnVehicle: (vehicleId) => {
+        this.despawnTutorialVehicle(vehicleId);
+      },
+      /**
+       * チュートリアル用に新しい車両をスポーンさせる
+       * @param spawn 車両スポーン設定
+       * @returns 生成した車両 ID
+       */
+      spawnVehicle: (spawn) => this.spawnTutorialVehicle(spawn),
+      /**
+       * 指定 NPC 群をワールドから除去する
+       * @param npcIds 除去対象の NPC ID 一覧
+       */
+      removeNpcs: (npcIds) => {
+        const idSet = new Set(npcIds);
+        for (let i = this.npcManager.pedestrians.length - 1; i >= 0; i--) {
+          if (idSet.has(this.npcManager.pedestrians[i].id)) {
+            this.npcManager.pedestrians.splice(i, 1);
+          }
+        }
+      },
+      /**
+       * プレイヤーをチュートリアルのリスタート位置へ復活させ、周辺アイテムも即時復活させる
+       * @param player 対象プレイヤー
+       * @param x 復活 X 座標
+       * @param y 復活 Y 座標
+       * @param angleRad 初期向き [rad]
+       * @param resetWeapons 武器を素手へ戻すか
+       */
+      revivePlayerAt: (player, x, y, angleRad, resetWeapons) => {
+        this.reviveTutorialPlayerAt(player, x, y, angleRad, resetWeapons);
+      },
+    });
+  }
+
+  /**
+   * チュートリアルで降りた車両を消滅させ、配置スロットからの自動再スポーンも停止する
+   * @param vehicleId 消滅させる車両 ID
+   */
+  private despawnTutorialVehicle(vehicleId: string): void {
+    this.vehicles.delete(vehicleId);
+    for (let i = this.placedVehicleSlots.length - 1; i >= 0; i--) {
+      if (this.placedVehicleSlots[i].currentVehicleId === vehicleId) {
+        this.placedVehicleSlots.splice(i, 1);
+      }
+    }
+  }
+
+  /**
+   * チュートリアル用の新規車両を指定座標へスポーンする
+   * @param spawn スポーン設定
+   * @returns 生成した車両 ID
+   */
+  private spawnTutorialVehicle(spawn: TutorialVehicleSpawn): string {
+    const category: VehicleCategory = spawn.category in VEHICLES ? (spawn.category as VehicleCategory) : 'taxi';
+    const v = this.spawnVehicle(category, spawn.x, spawn.y, spawn.angleRad ?? 0, false, false);
+    return v.id;
+  }
+
+  /**
+   * チュートリアルで死亡したプレイヤーを 1 つ前のステップ手前へ復活させ、アイテムを即時復活させる
+   * @param player 対象プレイヤー
+   * @param x 復活 X 座標
+   * @param y 復活 Y 座標
+   * @param angleRad 初期向き [rad]
+   * @param resetWeapons 武器を素手へ戻すか
+   */
+  private reviveTutorialPlayerAt(
+    player: PlayerEntity,
+    x: number,
+    y: number,
+    angleRad: number,
+    resetWeapons: boolean,
+  ): void {
+    player.alive = true;
+    player.hp = PLAYER_CONFIG.maxHp;
+    player.respawnTimer = 0;
+    player.stunTimer = 0;
+    player.downed = false;
+    player.vehicleId = null;
+    player.boarding = null;
+    player.x = x;
+    player.y = y;
+    player.z = this.getGroundElevationAt(x, y);
+    player.vx = 0;
+    player.vy = 0;
+    player.vz = 0;
+    player.angle = angleRad;
+    if (resetWeapons) {
+      player.weapons = [{ id: 'fist', ammo: Infinity }];
+      player.activeWeaponIndex = 0;
+    }
+    for (const pk of this.pickups) {
+      pk.respawnTimer = 0;
+    }
+    this.recentHudNotices.push({
+      playerId: player.id,
+      kind: 'pickup',
+      text: '1つ前のステップからやり直します',
+    });
+  }
+
+  /**
+   * チュートリアル用の近接攻撃敵 NPC（殴ってくる NPC）をスポーンする
+   * @param spawn スポーン設定
+   * @param targetPlayerId 標的プレイヤー ID
+   * @returns 生成した NPC ID 一覧
+   */
+  private spawnTutorialMeleeNpcs(spawn: TutorialEnemyNpcSpawn, targetPlayerId: string): string[] {
+    const count = Math.max(1, spawn.count ?? 1);
+    const hp = Math.max(10, spawn.hp ?? 40);
+    const ids: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const offset = (i - (count - 1) * 0.5) * 2.2;
+      const sx = spawn.x;
+      const sy = spawn.y + offset;
+      const id = this.allocateEntityId('tutorial_npc');
+      const ped = new NpcPedestrianActor({
+        id,
+        numericId: pedNumericIdOf(this.npcManager.allocateSeq()),
+        role: 'hansya_member',
+        x: sx,
+        y: sy,
+        z: this.getGroundElevationAt(sx, sy),
+        angle: Math.PI,
+        hp,
+        maxHp: hp,
+        alive: true,
+        state: 'retaliate',
+        weaponId: 'fist',
+        targetId: targetPlayerId,
+        targetX: sx,
+        targetY: sy,
+      });
+      this.npcManager.pedestrians.push(ped);
+      ids.push(id);
+    }
+    return ids;
   }
 
   /**
@@ -550,7 +768,10 @@ export class WorldState implements IWorldState {
    */
   addPlayer(id: string, name: string, isBot: boolean, colorIndex?: number): PlayerEntity {
     const idx = this.players.size;
-    const sp = this.mapQuery.selectSafeSpawnPoint();
+    const useTutorialStart = Boolean(this.tutorial?.isEnabled() && !isBot && idx === 0);
+    const sp = useTutorialStart
+      ? { x: this.tutorial!.config.startX, y: this.tutorial!.config.startY }
+      : this.mapQuery.selectSafeSpawnPoint();
     const paletteSize = PLAYER_COLORS.length;
     const usedColors = new Set(Array.from(this.players.values(), (pl) => pl.colorIndex % paletteSize));
     let resolvedColor = (((colorIndex ?? idx) % paletteSize) + paletteSize) % paletteSize;
@@ -571,6 +792,7 @@ export class WorldState implements IWorldState {
       x: sp.x,
       y: sp.y,
       z: this.getGroundElevationAt(sp.x, sp.y),
+      angle: useTutorialStart ? (this.tutorial?.config.startAngleRad ?? 0) : 0,
     });
     p.isTagTarget = this.rules.config.mode === 'tag' && idx === 0;
     this.players.set(id, p);
@@ -839,7 +1061,9 @@ export class WorldState implements IWorldState {
 
     this.vehiclePhysics.resolveVehicleCollisions();
     this.npcManager.step(dt);
-    this.vehicleMissions.step(dt);
+    if (!this.tutorial?.isEnabled()) {
+      this.vehicleMissions.step(dt);
+    }
     this.npcManager.updatePoliceAndMilitary(dt);
     this.combat.updateGuards(dt);
     this.resolveActorCollisions();
@@ -853,6 +1077,11 @@ export class WorldState implements IWorldState {
     this.clearExpiredShockProgress();
 
     this.combat.updateBurningEntities(dt);
+
+    if (this.tutorial?.isEnabled()) {
+      const localHuman = Array.from(this.players.values()).find((p) => !p.isBot);
+      this.tutorial.step(dt, localHuman);
+    }
 
     this.rules.tick(dt);
   }
@@ -974,6 +1203,11 @@ export class WorldState implements IWorldState {
     }
 
     this.vehiclePhysics.driveVehicle(p, v, input, dt);
+    const eastLimit = this.tutorial?.isEnabled() && !p.isBot ? this.tutorial.getEastBarrierX() : null;
+    if (eastLimit !== null && v.x > eastLimit) {
+      v.x = eastLimit;
+      if (v.vx > 0) v.vx = 0;
+    }
     // 乗車中の自機は車両と同じ位置・高さに置く（高さを合わせないと、坂を上った車内で自機が地面に埋まり、
     // X-Ray シルエットや See-Through の遮蔽判定が地面に反応する）
     p.x = v.x;
@@ -1009,10 +1243,9 @@ export class WorldState implements IWorldState {
   ): void {
     p.angle += input.moveX * 4.2 * dt;
     const forwardInput = -input.moveY; // ArrowUp (-1) -> +1
-    const directionalSpeed = forwardInput >= 0 ? baseSpeed : baseSpeed * FOOT_BACK_SPEED_RATIO;
     // 接地中、または空中でも前後入力がある場合は入力どおりの速度。空中で入力が無ければ現在の水平速さを保って向きだけ変える
     const keepAirSpeed = !isGrounded && forwardInput === 0;
-    const speed = keepAirSpeed ? Math.hypot(p.vx, p.vy) : forwardInput * directionalSpeed;
+    const speed = keepAirSpeed ? Math.hypot(p.vx, p.vy) : forwardInput * baseSpeed;
     this.setHeadingVelocity(p, speed);
   }
 
@@ -1208,6 +1441,10 @@ export class WorldState implements IWorldState {
   private clampActorToPlayableBounds(actor: CharacterActor): void {
     const push = this.map.barriers?.pushOut(actor.x, actor.y, actor.radius);
     if (push) [actor.x, actor.y] = [push.x, push.y];
+    const eastLimit = this.tutorial?.isEnabled() ? this.tutorial.getEastBarrierX() : null;
+    if (eastLimit !== null && actor instanceof PlayerActor && !actor.isBot && actor.x > eastLimit) {
+      actor.x = eastLimit;
+    }
     const pb = this.map.playableBounds;
     if (!pb?.hasBorder) return;
     actor.x = Math.max(pb.minX + actor.radius, Math.min(pb.maxX - actor.radius, actor.x));
@@ -1264,7 +1501,11 @@ export class WorldState implements IWorldState {
     }
     p.respawnTimer -= dt;
     if (p.respawnTimer <= 0) {
-      this.combat.respawnPlayer(p);
+      if (this.tutorial?.isEnabled() && !p.isBot) {
+        this.tutorial.restartFromPreviousStep(p);
+      } else {
+        this.combat.respawnPlayer(p);
+      }
     }
   }
 
@@ -1368,7 +1609,47 @@ export class WorldState implements IWorldState {
    * @returns いずれかの軸で移動できた場合は true
    */
   moveActorOnFoot(actor: CharacterActor, dx: number, dy: number, resolveVehicles = true): boolean {
-    return actor.moveWithCollision(dx, dy, this.pointBlockedFn, resolveVehicles ? this.vehicleBlockingFn : undefined);
+    const moved = actor.moveWithCollision(
+      dx,
+      dy,
+      this.pointBlockedFn,
+      resolveVehicles ? this.vehicleBlockingFn : undefined,
+    );
+    if (!moved && actor instanceof NpcPedestrianActor) {
+      this.tryNpcJumpOverLowBarrier(actor, dx, dy);
+    }
+    return moved;
+  }
+
+  /**
+   * 指定位置・高度がガードレールに遮られているか判定する
+   * @param wx 中心 X
+   * @param wy 中心 Y
+   * @param radius 衝突半径
+   * @param currentZ 現在 Z 高度
+   * @returns ガードレールに衝突する場合 true
+   */
+  isGuardrailBlocked(wx: number, wy: number, radius: number, currentZ: number): boolean {
+    return this.mapQuery.isGuardrailBlocked(wx, wy, radius, currentZ);
+  }
+
+  /**
+   * NPC 歩行者がガードレールで遮られたとき、接地中ならジャンプさせる
+   * @param ped 対象 NPC 歩行者
+   * @param dx 試行した X 移動量
+   * @param dy 試行した Y 移動量
+   */
+  private tryNpcJumpOverLowBarrier(ped: NpcPedestrianActor, dx: number, dy: number): void {
+    if (ped.vz !== 0) return;
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-4) return;
+    const groundZ = this.getGroundElevationAt(ped.x, ped.y, ped.z);
+    if (ped.z > groundZ + 0.15) return;
+    const nx = ped.x + (dx / len) * 1.1;
+    const ny = ped.y + (dy / len) * 1.1;
+    if (this.isGuardrailBlocked(nx, ny, ped.radius, ped.z)) {
+      ped.jump();
+    }
   }
 
   /**

@@ -199,6 +199,42 @@
         display: flex;
         justify-content: space-between;
       }
+      .ctrl-glyph {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        vertical-align: middle;
+        margin: 0 2px;
+      }
+      .ctrl-glyph-svg {
+        display: inline-block;
+        vertical-align: middle;
+        flex-shrink: 0;
+      }
+      .ctrl-glyph-sep {
+        font-size: 10px;
+        color: #94a3b8;
+        font-weight: 700;
+      }
+      .ctrl-glyph-sub {
+        font-size: 11px;
+        color: #e2e8f0;
+        font-weight: 700;
+      }
+      .ctrl-glyph-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        background: #0f172a;
+        border: 1px solid #38bdf8;
+        border-radius: 6px;
+        padding: 2px 6px;
+      }
+      .ctrl-glyph-chip-label {
+        font-size: 10px;
+        font-weight: 700;
+        color: #38bdf8;
+      }
     </style>
   </head>
   <body>
@@ -222,6 +258,7 @@
         <option value="tokyo">tokyo (東京・皇居)</option>
         <option value="yamanote_full">yamanote_full (山手線全域)</option>
         <option value="test_layers">test_layers (テスト区画)</option>
+        <option value="tutorial">tutorial (チュートリアル)</option>
       </select>
       <input id="file-import" type="file" accept=".json" style="display:none" />
       <button id="btn-open-preview" class="primary" style="margin-left:auto;">実ゲームプレビューを開く (別タブ)</button>
@@ -254,6 +291,7 @@
           <button id="layer-zone">Zone (区画・目印の建物)</button>
           <button id="layer-elevation">Elevation (地形標高)</button>
           <button id="layer-object">Object (配置物)</button>
+          <button id="layer-tutorial">Tutorial (チュートリアル)</button>
           <span style="color:#475569;">|</span>
           <button id="tool-select-move" class="active">選択・移動</button>
           <button id="tool-draw" style="display:none;">描画 / 配置</button>
@@ -264,6 +302,7 @@
             <span class="graph-place"><button data-place-kind="railway" style="border-color:#f59e0b;">鉄道配置</button></span>
             <span class="graph-place"><button data-place-kind="river" style="border-color:#3b82f6;">河川配置</button></span>
             <span class="graph-place"><button data-place-kind="barrier" title="囲った内側へ入れなくする柵。始点まで戻して囲う" style="border-color:#f43f5e;">立入禁止柵配置</button></span>
+            <span class="graph-place"><button data-place-kind="guardrail" title="任意の場所に置く白いガードレール（当たり判定あり・ジャンプで越えられる）" style="border-color:#f8fafc;">ガードレール配置</button></span>
             <span id="graph-place-label" style="color:#94a3b8;"></span>
           </span>
           <div id="connector-menu" class="connector-menu">
@@ -354,6 +393,7 @@
               <h2>一括操作</h2>
               <button id="btn-bulk-place-objects" style="width:100%;">道路沿い一括配置</button>
             </div>
+            <div id="left-panel-tutorial" style="display:none;"></div>
           </aside>
 
           <div id="viewport" class="viewport">

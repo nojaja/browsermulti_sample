@@ -15,12 +15,12 @@ export function networkKind(kind: MapEdge['kind']): Exclude<MapEdge['kind'], 'st
 }
 
 /**
- * 路面や線路を作る線か（川と立入禁止の柵は、交差点・道路帯・路面を作らない）
+ * 路面や線路を作る線か（川・立入禁止の柵・ガードレールは、交差点・道路帯・路面を作らない）
  * @param edge 線
  * @returns 道路・歩道・線路・駅なら true
  */
 export function isPavedEdge(edge: Pick<MapEdge, 'kind'>): boolean {
-  return edge.kind !== 'river' && edge.kind !== 'barrier';
+  return edge.kind !== 'river' && edge.kind !== 'barrier' && edge.kind !== 'guardrail';
 }
 
 /**

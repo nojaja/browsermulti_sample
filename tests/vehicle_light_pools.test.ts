@@ -87,7 +87,7 @@ describe('ヘッドライト・テールランプの路面照射（visual_update
     r.dispose();
   });
 
-  it('色と強さは参考デモの夜の値 × 灯りの強さ（ヘッドライト 1.35・テール 1.25）。不透明度は 1', () => {
+  it('色と強さは参考デモの夜の値 × 灯りの強さ（ヘッドライト 0.95・テール 1.25）。不透明度は 1', () => {
     const r = new VehicleLightPoolRenderer(4);
     r.update([car(0, 0)], 0.8, 0, 0, NIGHT, 0);
     const head = r.headMesh.material as THREE.MeshBasicMaterial;
@@ -97,7 +97,7 @@ describe('ヘッドライト・テールランプの路面照射（visual_update
     expect(tail.color.r).toBeCloseTo(TAIL_LIGHT_RGB[0] * TAIL_LIGHT_GAIN * 0.8, 6);
     expect(tail.color.g).toBeCloseTo(TAIL_LIGHT_RGB[1] * TAIL_LIGHT_GAIN * 0.8, 6);
     expect(head.opacity).toBe(1);
-    expect(HEAD_LIGHT_GAIN).toBeCloseTo(1.35, 12);
+    expect(HEAD_LIGHT_GAIN).toBeCloseTo(0.95, 12);
     expect(TAIL_LIGHT_GAIN).toBeCloseTo(1.25, 12);
     r.dispose();
   });
