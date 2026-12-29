@@ -153,7 +153,7 @@
     ],
     "file": "akihabara.tar.gz",
     "hash": "5ee8514fc1f775c4",
-    "updatedAt": 1798549436780
+    "updatedAt": 1798560717630
   },
   {
     "id": "roppongi",
@@ -309,7 +309,7 @@
     ],
     "file": "roppongi.tar.gz",
     "hash": "568b97aba6cedb01",
-    "updatedAt": 1798549436784
+    "updatedAt": 1798560717634
   },
   {
     "id": "shibuya",
@@ -464,7 +464,7 @@
     ],
     "file": "shibuya.tar.gz",
     "hash": "7fd02cc95d6ffc67",
-    "updatedAt": 1798549436787
+    "updatedAt": 1798560717637
   },
   {
     "id": "shibuya_1",
@@ -620,7 +620,7 @@
     ],
     "file": "shibuya_1.tar.gz",
     "hash": "1ae69f83e82c2e6b",
-    "updatedAt": 1798549436788
+    "updatedAt": 1798560717638
   },
   {
     "id": "shinjuku",
@@ -776,7 +776,7 @@
     ],
     "file": "shinjuku.tar.gz",
     "hash": "3a40a045abac4504",
-    "updatedAt": 1798549436789
+    "updatedAt": 1798560717639
   },
   {
     "id": "test_layers",
@@ -932,7 +932,7 @@
     ],
     "file": "test_layers.tar.gz",
     "hash": "fc4ed2eb9436fe88",
-    "updatedAt": 1798549436790
+    "updatedAt": 1798560717639
   },
   {
     "id": "tokyo",
@@ -1088,7 +1088,38 @@
     ],
     "file": "tokyo.tar.gz",
     "hash": "01a3090b23f5c3f2",
-    "updatedAt": 1798549436790
+    "updatedAt": 1798560717640
+  },
+  {
+    "id": "tutorial",
+    "name": "チュートリアル（基本操作コース）",
+    "description": "一本道で移動・ジャンプ・車・目的地・武器・回復を順に学ぶチュートリアル",
+    "chunksX": 5,
+    "chunksY": 2,
+    "seed": 707,
+    "hasCircularTrain": false,
+    "biomes": [
+      {
+        "id": "tutorial_course",
+        "name": "チュートリアル特設コース",
+        "color": "#38bdf8",
+        "carDensity": 0,
+        "carMultiplier": 0,
+        "goodCarCount": 0,
+        "badCarCount": 0,
+        "policeCarCount": 0,
+        "hansyaCarCount": 0,
+        "civilianCount": 0,
+        "policePedCount": 0,
+        "carthiefCount": 0,
+        "muggerCount": 0,
+        "sideBySideWalkerCount": 0,
+        "hansyaCharCount": 0
+      }
+    ],
+    "file": "tutorial.tar.gz",
+    "hash": "206f5a58e130c2d3",
+    "updatedAt": 1798560717640
   },
   {
     "id": "yama_sample",
@@ -1150,7 +1181,7 @@
     ],
     "file": "yama_sample.tar.gz",
     "hash": "d60c093f183c9c7c",
-    "updatedAt": 1798549436791
+    "updatedAt": 1798560717641
   },
   {
     "id": "yamanote_full",
@@ -1306,6 +1337,6 @@
     ],
     "file": "yamanote_full.tar.gz",
     "hash": "0be73282487fe049",
-    "updatedAt": 1798549436793
+    "updatedAt": 1798560717642
   }
 ]

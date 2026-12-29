@@ -1077,6 +1077,35 @@
     "file": "tokyo.json"
   },
   {
+    "id": "tutorial",
+    "name": "チュートリアル（基本操作コース）",
+    "description": "一本道で移動・ジャンプ・車・目的地・武器・回復を順に学ぶチュートリアル",
+    "chunksX": 5,
+    "chunksY": 2,
+    "seed": 707,
+    "hasCircularTrain": false,
+    "biomes": [
+      {
+        "id": "tutorial_course",
+        "name": "チュートリアル特設コース",
+        "color": "#38bdf8",
+        "carDensity": 0,
+        "carMultiplier": 0,
+        "goodCarCount": 0,
+        "badCarCount": 0,
+        "policeCarCount": 0,
+        "hansyaCarCount": 0,
+        "civilianCount": 0,
+        "policePedCount": 0,
+        "carthiefCount": 0,
+        "muggerCount": 0,
+        "sideBySideWalkerCount": 0,
+        "hansyaCharCount": 0
+      }
+    ],
+    "file": "tutorial.json"
+  },
+  {
     "id": "yama_sample",
     "name": "山サンプル",
     "description": "エディタ初期サンプルプロジェクト",
