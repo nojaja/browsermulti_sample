@@ -100,13 +100,15 @@ export class RailJointNoise {
 
   /**
    * @param source 予約した音源
+   * @param envelope 音源の音量のノード（鳴り終わったら出力から切り離す）
    * @param end 終了時刻
    */
-  private track(source: AudioScheduledSourceNode, end: number): void {
+  private track(source: AudioScheduledSourceNode, envelope: GainNode, end: number): void {
     this.scheduled.add(source);
     /** 再生を終えた音源は停止対象から外す。 */
     source.onended = () => {
       this.scheduled.delete(source);
+      envelope.disconnect();
     };
     source.stop(end);
   }
@@ -172,9 +174,10 @@ export class RailJointNoise {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(sweep[0], at);
     osc.frequency.exponentialRampToValueAtTime(sweep[1], at + sweep[2]);
-    osc.connect(this.hitEnvelope(dest, at, shape));
+    const envelope = this.hitEnvelope(dest, at, shape);
+    osc.connect(envelope);
     osc.start(at);
-    this.track(osc, at + shape.decaySec + 0.01);
+    this.track(osc, envelope, at + shape.decaySec + 0.01);
   }
 
   /**
@@ -192,9 +195,10 @@ export class RailJointNoise {
     filter.type = 'bandpass';
     filter.frequency.value = hz;
     filter.Q.value = q;
-    src.connect(filter).connect(this.hitEnvelope(dest, at, shape));
+    const envelope = this.hitEnvelope(dest, at, shape);
+    src.connect(filter).connect(envelope);
     src.start(at, this.random() * 1.5);
-    this.track(src, at + shape.decaySec + 0.01);
+    this.track(src, envelope, at + shape.decaySec + 0.01);
   }
 }
 

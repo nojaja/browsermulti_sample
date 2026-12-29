@@ -95,10 +95,19 @@ class RoadVoice {
     this.volume.gain.setTargetAtTime(0, now, 0.012);
     this.source.stop(end);
     this.tread.stop(end);
-    if (immediate) {
-      this.volume.disconnect();
-      this.pan?.disconnect();
+    if (immediate) this.release();
+    else {
+      /** 音量が下がりきって音源が止まってから切り離す */
+      this.source.onended = () => {
+        this.release();
+      };
     }
+  }
+
+  /** 出力から切り離す（切り離さないと、鳴り終わった車両の分まで音声スレッドの計算が増え続ける） */
+  private release(): void {
+    this.volume.disconnect();
+    this.pan?.disconnect();
   }
 }
 

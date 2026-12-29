@@ -187,6 +187,32 @@ describe('定点で聞くロードノイズ', () => {
     expect(noise.stopTime).toBe(0);
   });
 
+  it('通り過ぎた車両の音と打音は、鳴り終わったら出力から切り離す', () => {
+    const { world, listen } = roadside();
+    world.spawnVehicle('taxi', 105, 100, 0).vx = 25;
+    const sound = { ...listen()![0], surface: 'rail' as const, dtSec: 1 };
+    const { audio, graph, quiet } = recordAmbience();
+    /** 止める予約のある音源を鳴り終わらせる */
+    const finish = () => {
+      for (const n of graph.nodes) if (n.stopTime !== null) (n as { onended?: () => void }).onended?.();
+    };
+    audio.updateSpatialAmbience({ ...quiet, roadNoise: [sound] });
+    const before = graph.nodes.length;
+    audio.updateSpatialAmbience({ ...quiet, roadNoise: [sound] });
+    const envelopes = graph.nodes.slice(before).filter((n) => n.kind === 'gain');
+    expect(envelopes.length).toBeGreaterThan(0);
+    finish();
+    expect(envelopes.every((n) => n.disconnected)).toBe(true);
+
+    const [pan] = graph.ofKind('panner');
+    expect(pan.disconnected).toBe(false);
+    audio.updateSpatialAmbience({ ...quiet, roadNoise: [] });
+    // 余韻が消えるまでは切らない
+    expect(pan.disconnected).toBe(false);
+    finish();
+    expect(pan.disconnected).toBe(true);
+  });
+
   it('モーター音がなくても線路の打音は独立して鳴り、90mで止まる', () => {
     const { audio, graph, quiet } = recordAmbience();
     const railNoise = {
