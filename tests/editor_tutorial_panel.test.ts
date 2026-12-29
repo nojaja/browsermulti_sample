@@ -175,6 +175,20 @@ describe('左パネル', () => {
     expect(panel.querySelector('.active')?.textContent).toBe('4. ステップ 4');
   });
 
+  it('見出しと欄の名前だけを、順に文字として出す', () => {
+    show();
+    expect(panel.querySelector('h2')?.textContent).toBe('チュートリアル設定');
+    setup([step('<<a>>&&""', 100), step('b')]);
+    show();
+    expect(panel.textContent?.replaceAll(/\s+/g, ' ').trim()).toBe(
+      'チュートリアル全体設定 有効化 (enabled)次ステージ マップID:🚩 開始地点 (80, 200)' +
+        'ステップ一覧 (2件)1. <<a>>&&""↑↓2. b↑↓+ ステップ追加',
+    );
+    // 1 ステップを 1 行にまとめる
+    expect(panel.querySelectorAll('#tut-step-list > div > button')).toHaveLength(6);
+    expect(panel.querySelector('#tut-step-list')?.children).toHaveLength(2);
+  });
+
   it('描いた後に並べ替えられなくなったら、変更を知らせない', () => {
     setup([step('a'), step('b')]);
     show();
@@ -270,6 +284,40 @@ describe('詳細パネル', () => {
     );
     expect(checked).toEqual(['move', 'detail-tut-marker']);
     expect(panel.querySelector('#detail-tut-ex')).toBeNull();
+  });
+
+  it('欄の名前とプレビューを、順に文字として出す', () => {
+    open({ glyphActions: [], enemyNpc: { x: 1, y: 2 } });
+    for (const extra of panel.querySelectorAll('select, textarea, svg')) extra.remove();
+    const text = panel.textContent?.replaceAll(/\s+/g, '') ?? '';
+    expect(text.slice(0, text.indexOf('移動'))).toBe(
+      '種別:チュートリアルステップ2見出し:説明文({glyph:move}等でグリフ埋込可):強調コントローラグリフ:',
+    );
+    expect(text.slice(text.indexOf('グリフ表示プレビュー'))).toBe(
+      'グリフ表示プレビュー:mainmainの説明達成条件:成功エフェクト:成功メッセージ:報酬ポイント($):' +
+        '目的地マーカー表示ミニマップ強調3方式移動で操作設定を自動保存移動以外の操作を制限' +
+        'パッド押下ボタンをジャンプへ割当達成時に降りた車を消滅目標座標(X,Y,半径m):' +
+        '開始時HP上限(空欄で変更なし):未クリア時の東側進行上限X(空欄で制限なし):' +
+        '殴ってくる敵NPCを出現させる削除(Delete)',
+    );
+    // 座標の 3 つの欄は、それぞれ 1 行に並べる
+    for (const id of [TARGET_X, 'detail-tut-ex']) {
+      expect(el(`#${id}`).parentElement?.style.display).toBe('grid');
+      expect(el(`#${id}`).parentElement?.children).toHaveLength(3);
+    }
+  });
+
+  it('達成条件と演出の選択肢には、値と読み仮名の両方を出す', () => {
+    open({ successEffect: undefined });
+    for (const [id, count] of [
+      ['obj', 10],
+      ['effect', 4],
+    ] as const) {
+      const options = Array.from(panel.querySelectorAll<HTMLOptionElement>(`#detail-tut-${id} option`));
+      expect(options).toHaveLength(count);
+      for (const { value, textContent } of options) expect(textContent).toMatch(new RegExp(`^\\S.*\\(${value}\\)$`));
+    }
+    expect(panel.querySelector('#detail-tut-effect option[selected]')).not.toBeNull();
   });
 
   it('設定済みの項目は、その値で出す', () => {
