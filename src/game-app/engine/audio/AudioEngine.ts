@@ -79,6 +79,8 @@ const SFX_RADIO_STATIC = 'sfx/radio_static';
 const SHOT_PISTOL_KEY = 'sfx/shot_pistol';
 /** 試合開始の拍手の音量 */
 const APPLAUSE_GAIN = 0.4;
+/** 目的地ミッション成功音の音量 */
+const MISSION_COMPLETE_GAIN = 0.6;
 
 /** カーラジオ背景ホワイトノイズのゲイン */
 const RADIO_NOISE_GAIN = 0.012;
@@ -1416,6 +1418,13 @@ export class AudioEngine {
    */
   playMatchStartApplause(): void {
     this.playBufferOrFallback('sfx/match_start_applause', APPLAUSE_GAIN, () => {});
+  }
+
+  /**
+   * 目的地ミッション成功のレジスター音を 1 回鳴らす
+   */
+  playMissionComplete(): void {
+    this.playBufferOrFallback('sfx/mission_complete', MISSION_COMPLETE_GAIN, () => {});
   }
 
   /**

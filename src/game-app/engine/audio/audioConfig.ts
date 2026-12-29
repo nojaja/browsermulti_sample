@@ -123,6 +123,8 @@ export const AUDIO_ASSET_PATHS: Record<string, string | string[]> = {
   'sfx/rocket_loop': 'assets/sfx/rocket_loop.wav',
   'sfx/player_blown_scream': 'assets/sfx/player_blown_scream.wav',
   'sfx/match_start_applause': 'assets/sfx/match_start_applause.wav',
+  // 目的地ミッション成功のレジスター音
+  'sfx/mission_complete': 'assets/sfx/mission_complete.wav',
   'bgm/radio_kirakira': ['assets/bgm/radio_kirakira.ogg', 'assets/bgm/radio_kirakira.mp3'],
   'bgm/radio_summertime_accel': ['assets/bgm/radio_summertime_accel.ogg', 'assets/bgm/radio_summertime_accel.mp3'],
   'bgm/radio_curiosity': ['assets/bgm/radio_curiosity.ogg', 'assets/bgm/radio_curiosity.mp3'],

@@ -247,17 +247,18 @@ assets/sfx/vehicle_run_over.mp3,se,Pixabay (Wet Splat Impact),https://pixabay.co
 assets/sfx/rocket_loop.wav,se,Pixabay (Rocket Loop),https://pixabay.com/ja/sound-effects/%E6%98%A0%E7%94%BB%E3%81%A8%E7%89%B9%E6%AE%8A%E5%8A%B9%E6%9E%9C-rocket-loop-99748/,freesound_community,Pixabay Content License,false,true,Rocket launcher projectile in-flight loop (Normalized -12 LUFS, 22050Hz Mono WAV)
 assets/sfx/player_blown_scream.wav,se,Pixabay (Man Pain Scream),https://pixabay.com/ja/sound-effects/%E4%BA%BA-man-pain-scream-567203/,Universfield,Pixabay Content License,false,true,Player blown up by explosion scream (Normalized -12 LUFS, 22050Hz Mono WAV)
 assets/sfx/match_start_applause.wav,se,Pixabay (Applause Sound Effect),https://pixabay.com/ja/sound-effects/%E6%98%A0%E7%94%BB%E3%81%A8%E7%89%B9%E6%AE%8A%E5%8A%B9%E6%9E%9C-applause-sound-effect-521104/,pwlpl,Pixabay Content License,false,true,Match start applause (Normalized -12 LUFS, 22050Hz Mono WAV)
+assets/sfx/mission_complete.wav,se,ChatGPT (Register Fast Triplet),-,Project Team (ChatGPT generated),Apache-2.0,true,true,Destination mission complete SFX (48000Hz Stereo WAV, unmodified)
 assets/bgm/radio_kirakira.ogg,bgm,MusMus,https://musmus.main.jp/music/ogg/MusMus-BGM-189.ogg,watson,MusMus Free License,true,true,Radio CH1: キラキラ (Pop / MusMus)
 assets/bgm/radio_summertime_accel.ogg,bgm,MusMus,https://musmus.main.jp/music/ogg/MusMus-BGM-192.ogg,watson,MusMus Free License,true,true,Radio CH2: サマータイム・アクセル (Fusion / MusMus)
 assets/bgm/radio_curiosity.ogg,bgm,MusMus,https://musmus.main.jp/music/ogg/MusMus-BGM-132.ogg,watson,MusMus Free License,true,true,Radio CH3: キュリオシティ (Organic Jazz / MusMus)
 assets/bgm/title_theme.ogg,bgm,MusMus,https://musmus.main.jp/music/ogg/MusMus-BGM-191.ogg,watson,MusMus Free License,true,true,Title BGM "Obsidian Case File" (MusMus)
-assets/bgm/full_throttle.ogg,bgm,Gemini (Full Throttle),-,Project Team (Gemini generated),AI Generated,false,true,Radio CH4: Full Throttle
-assets/bgm/keys_to_an_empty_hallway.ogg,bgm,Gemini (Keys to an Empty Hallway),-,Project Team (Gemini generated),AI Generated,false,true,Radio CH5: Keys to an Empty Hallway
-assets/bgm/midnight_velocity.ogg,bgm,Gemini (Midnight Velocity),-,Project Team (Gemini generated),AI Generated,false,true,Radio CH6: Midnight Velocity
-assets/bgm/no_return_on_this_flight.ogg,bgm,Gemini (No Return On This Flight),-,Project Team (Gemini generated),AI Generated,false,true,Radio CH7: No Return On This Flight
-assets/bgm/warehouse_pressure.ogg,bgm,Gemini (Warehouse Pressure),-,Project Team (Gemini generated),AI Generated,false,true,Radio CH8: Warehouse Pressure
-assets/bgm/catch_the_fire.ogg,bgm,Gemini (Catch The Fire),-,Project Team (Gemini generated),AI Generated,false,true,Radio CH9: Catch The Fire
-assets/bgm/甘露で決まり！夢の高収入ライフ.ogg,bgm,Gemini (甘露で決まり！夢の高収入ライフ),-,Project Team (Gemini generated),AI Generated,false,true,宣伝トラック: 甘露で決まり！夢の高収入ライフ
+assets/bgm/full_throttle.ogg,bgm,Gemini (Full Throttle),-,Project Team (Gemini generated),Apache-2.0,true,true,Radio CH4: Full Throttle
+assets/bgm/keys_to_an_empty_hallway.ogg,bgm,Gemini (Keys to an Empty Hallway),-,Project Team (Gemini generated),Apache-2.0,true,true,Radio CH5: Keys to an Empty Hallway
+assets/bgm/midnight_velocity.ogg,bgm,Gemini (Midnight Velocity),-,Project Team (Gemini generated),Apache-2.0,true,true,Radio CH6: Midnight Velocity
+assets/bgm/no_return_on_this_flight.ogg,bgm,Gemini (No Return On This Flight),-,Project Team (Gemini generated),Apache-2.0,true,true,Radio CH7: No Return On This Flight
+assets/bgm/warehouse_pressure.ogg,bgm,Gemini (Warehouse Pressure),-,Project Team (Gemini generated),Apache-2.0,true,true,Radio CH8: Warehouse Pressure
+assets/bgm/catch_the_fire.ogg,bgm,Gemini (Catch The Fire),-,Project Team (Gemini generated),Apache-2.0,true,true,Radio CH9: Catch The Fire
+assets/bgm/甘露で決まり！夢の高収入ライフ.ogg,bgm,Gemini (甘露で決まり！夢の高収入ライフ),-,Project Team (Gemini generated),Apache-2.0,true,true,宣伝トラック: 甘露で決まり！夢の高収入ライフ
 assets/terrain/ground_base.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 sidewalk & base ground tile
 assets/terrain/plaza_pavement.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 station plaza tiled stone pavement
 assets/terrain/road_asphalt.png,terrain,Self-made (Procedural Terrain/Road Texture),-,Project Team,Original,false,true,64x64 asphalt road surface tile
