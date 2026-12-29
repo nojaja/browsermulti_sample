@@ -10,6 +10,7 @@ import { buildProceduralEnvironment } from '../src/domain/placement/proceduralSt
 import { IN_SHADOW_BRIGHTNESS, type ShadowField } from '../src/domain/placement/projectedShadow';
 import type { MapProject } from '../src/domain/schema/mapSchema';
 import { buildParkTreeMesh, createTreeGeometry, TREE_CANOPY_LAYERS } from '../src/map/ParkTreeMesh';
+import { splitEnvByChunk } from '../src/map/scene/ChunkEnvironment';
 import { detectCameraOcclusion } from '../src/map/SeeThroughShader';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 import { buildParkTileRoles, createTestMapProject } from './helpers/testMapProject';
@@ -113,6 +114,26 @@ describe('森の縁と内側', () => {
     const holed = splitForestRim(block.filter((c) => c.x !== 35 || c.y !== 5));
     expect(holed.inner.map((c) => [c.x, c.y])).toEqual([[15, 15]]);
     expect(splitForestRim([])).toEqual({ rim: [], inner: [] });
+  });
+
+  it('チャンクへは木を漏らさず振り分け、縁はチャンクの中の木だけで決める', () => {
+    // チャンクの境（x = 200）をまたぐ 6×3 タイルに 1 本ずつ
+    const crowns = [5, 15, 25].flatMap((y) =>
+      [175, 185, 195, 205, 215, 225].map((x): ForestCrown => ({ ...crownsInTile()[0], x, y })),
+    );
+    const env = {
+      ...buildProceduralEnvironment(createTestMapProject({ chunksX: 2, chunksY: 1 })),
+      forestCrowns: crowns,
+    };
+    const buckets = splitEnvByChunk(env);
+    const split = ['0,0', '1,0'].map((key) => {
+      const { forestRim, forestInner } = buckets.get(key)!;
+      return { rim: forestRim.length, inner: forestInner.map((c) => [c.x, c.y]) };
+    });
+    expect(split).toEqual([
+      { rim: 8, inner: [[185, 15]] },
+      { rim: 8, inner: [[215, 15]] },
+    ]);
   });
 
   it('内側の木は幹を省き、樹冠の形は変えない', () => {
