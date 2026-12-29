@@ -209,6 +209,15 @@ describe('複数の矩形からなる建物の看板の位置', () => {
     expectAnchor({ parts: [{ x: 0, y: 0, w: 10, d: 8 }], roads: [road], facing: 0.1 }, x, y, angle);
   });
 
+  it.each<[string, RoadSegmentRef, number, number, number]>([
+    ['東', EAST_ROAD, 1.5 + OUT, 0.3, 0],
+    ['西', { ...EAST_ROAD, x0: -20, x1: -20 }, -1.5 - OUT, -0.3, Math.PI],
+    ['北', NORTH_ROAD, -0.3, 1.5 + OUT, Math.PI / 2],
+    ['南', { ...NORTH_ROAD, y0: -20, y1: -20 }, 0.3, -1.5 - OUT, -Math.PI / 2],
+  ])('幅 3m の%sの壁では、端から 1.2m までずらす', (_label, road, x, y, angle) => {
+    expectAnchor({ parts: [{ x: 0, y: 0, w: 3, d: 3 }], roads: [road], hash: FAR }, x, y, angle);
+  });
+
   it('奥行の方向でも、寄せた壁に付ける', () => {
     const layers = [layer('lower', 4, 6, 1)];
     expectAnchor({ layers, parts: [{ x: 0, y: 0, w: 10, d: 8 }], roads: [NORTH_ROAD] }, 0, 3 + OUT, Math.PI / 2);

@@ -53,6 +53,8 @@ interface Internals {
   buildEnterVehicleInput(bot: PlayerEntity, car: VehicleActor, dt: number): PlayerInputState;
   updateStuckRecovery(...args: unknown[]): number | null;
   resolvePathWaypoint(...args: unknown[]): { x: number; y: number };
+  computeForwardThrottle(speed: number, speedLimit: number): number;
+  hasJumpableObstacleAhead(bot: PlayerEntity, moveAngle: number): boolean;
 }
 
 type H = BotHarness<Internals>;
@@ -463,5 +465,43 @@ describe('BotAiController 交戦: buildArmedMoveInput', () => {
     expect(input.aimAngle).toBe(0.7);
     h.internals.buildArmedMoveInput(bot, 10, 0, 0.2, 0.2, 0.7, false, 0.1);
     expect(recovery).toHaveBeenLastCalledWith(bot, 0.1, true, Math.PI / 2);
+  });
+});
+
+describe('BotAiController 車速の上限に合わせたアクセル操作（§18-1）', () => {
+  it('上限以下なら加速し、上限を超えたらアクセルを離し、1.5m/s を超えて上回ったらブレーキをかける', () => {
+    const h = harness();
+    const throttles = [19.9, 20, 20.1, 21.4, 21.6].map((speed) => h.internals.computeForwardThrottle(speed, 20));
+    expect(throttles).toEqual([-1, -1, 0, 0, 1]);
+    expect(h.internals.computeForwardThrottle(60, Infinity)).toBe(-1);
+  });
+});
+
+describe('BotAiController 跳び越えられる段差の判定', () => {
+  /**
+   * 進む向きの 1 地点にだけ、足元から指定の高さまでの障害物を置いて判定する
+   * @param along 障害物までの距離 [m]
+   * @param height 障害物の高さ [m]
+   * @returns 跳び越えられると判定したら true
+   */
+  function jumpable(along: number, height: number): boolean {
+    const h = harness();
+    const bot = addPlayer(h, 'bot', 40, 60, { z: 5 } as Partial<PlayerEntity>);
+    const angle = 0.6;
+    const spot = polar(40, 60, angle, along);
+    vi.spyOn(h.world, 'isPointBlocked').mockImplementation(
+      (x, y, _r, z = 0) => near(x, spot.x) && near(y, spot.y) && z >= 5 && z < 5 + height,
+    );
+    return h.internals.hasJumpableObstacleAhead(bot, angle);
+  }
+
+  it('進む向きの 0.85m 先か 1.5m 先のどちらかに低い障害物があれば跳ぶ', () => {
+    expect(jumpable(0.85, 1)).toBe(true);
+    expect(jumpable(1.5, 1)).toBe(true);
+    expect(jumpable(3, 1)).toBe(false);
+  });
+
+  it('跳んでも届かない高さの障害物には跳ばない', () => {
+    expect(jumpable(0.85, 4)).toBe(false);
   });
 });

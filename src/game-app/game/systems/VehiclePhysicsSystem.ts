@@ -3,7 +3,9 @@ import { VEHICLE_BURN_FUSE_SEC, VEHICLE_SMOKE_HP_RATIO, vehicleHpRatio } from '.
 import { TileType } from '../../../map/MapData';
 import type { PlayerInputState } from '../../input/InputManager';
 import { ACTOR_COLLISION_RADIUS } from '../config/actorConfig';
+import { computeVehicleInertia, resolveVehicleDriveType } from '../config/vehicleDrivetrainConfig';
 import { type ExplosionClass, VEHICLES } from '../constants';
+import type { VehicleSpec } from '../GameTypes';
 import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../WorldTypes';
 import { followHullWithTurret } from './vehicle/TankTurret';
 import { detachTrailerPair, stepAttachedTrailer } from './vehicle/TrailerArticulation';
@@ -23,6 +25,7 @@ import {
   type VehicleDamageStage,
   type VehicleObbContact,
   type VehicleObbObbCollision,
+  vehicleTopAt,
 } from './vehicle/VehicleObbGeometry';
 import { VehicleCombatAndPairResolver } from './vehicle/VehiclePairCollisionAndExplosion';
 
@@ -49,6 +52,8 @@ export class VehiclePhysicsSystem {
   private readonly driveController: VehicleDriveController;
   private readonly pairAndExplosionResolver: VehicleCombatAndPairResolver;
   private readonly trainController: TrainRailController;
+  /** 上面を調べている位置と、見つかった最も高い上面（全車両をたどるたびに入れ物を作らないよう使い回す） */
+  private readonly topProbe = { x: 0, y: 0, radius: 0, top: -Infinity };
 
   /**
    * 車両物理システムの初期化。
@@ -64,6 +69,15 @@ export class VehiclePhysicsSystem {
   }
 
   /**
+   * 車両 1 台の上面を、調べている位置の最も高い上面へ反映する。
+   * @param v 車両
+   */
+  private readonly probeVehicleTop = (v: VehicleActor): void => {
+    const probe = this.topProbe;
+    probe.top = Math.max(probe.top, vehicleTopAt(probe.x, probe.y, probe.radius, v));
+  };
+
+  /**
    * 車両上面高度取得。
    * 指定座標・半径に重なる車両のうち、最も高い屋根のZ座標を返す。
    * プレイヤーやNPCの車両屋根上への跳躍・着地判定に利用するため。
@@ -73,7 +87,13 @@ export class VehiclePhysicsSystem {
    * @returns 車両上面のZ高度（重なる車両がない場合は null）
    */
   getVehicleTopAtPoint(x: number, y: number, radius = ACTOR_COLLISION_RADIUS): number | null {
-    return findVehicleTopInList(x, y, radius, this.world.vehicles.values());
+    const probe = this.topProbe;
+    probe.x = x;
+    probe.y = y;
+    probe.radius = radius;
+    probe.top = -Infinity;
+    this.world.vehicles.forEach(this.probeVehicleTop);
+    return probe.top === -Infinity ? null : probe.top;
   }
 
   /**
@@ -344,31 +364,120 @@ export class VehiclePhysicsSystem {
   }
 
   /**
-   * ドリフト残時間に基づく横方向・前後方向の減衰係数を算出する
+   * 車両状態・駆動方式・重量慣性から横方向減衰係数を算出する。
+   * resolveMotionDamping の認知的複雑度を 10 以下に抑えるため切り出している。
    * @param v 対象車両
-   * @param handbrakeSlide ハンドブレーキ滑り係数
-   * @param rearEndStability リア安定性係数
+   * @param spec 車両スペック
+   * @param isDrifting ドリフト状態か
+   * @returns 横方向減衰係数
+   */
+  private computeLateralDamping(v: VehicleActor, spec: VehicleSpec, isDrifting: boolean): number {
+    const inertiaScale = Math.pow(computeVehicleInertia(spec), 0.35);
+    const ffThrottle = resolveVehicleDriveType(spec) === 'FF' && v.throttleActive;
+    if (v.handbraking) {
+      return Math.max(0.45, ((1.0 - spec.handbrakeSlide) * 2.2) / inertiaScale);
+    }
+    if (isDrifting) {
+      const ffRecover = ffThrottle ? 0.45 : 0;
+      return Math.max(2.0, ((1.0 - spec.handbrakeSlide * 0.5) * 4.5 + ffRecover) / inertiaScale);
+    }
+    const base = Math.max(4.5, spec.rearEndStability * 2.2);
+    // 中高速フットブレーキ＋操舵時の前方荷重移動によりリア横グリップが軽く抜けてタックインしやすくなる
+    const brakingTransfer = v.braking && Math.abs(v.leanSteerInput) > 0.15 && vectorLength(v.vx, v.vy) > 5.0;
+    return brakingTransfer ? Math.max(2.8, (base * 0.78) / inertiaScale) : base;
+  }
+
+  /**
+   * ドリフト残時間・駆動方式・重量慣性に基づく横方向・前後方向の減衰係数を算出する
+   * @param v 対象車両
+   * @param spec 車両スペック
    * @param dt 経過秒
    * @returns ドリフト状態・横減衰係数・前後減衰係数
    */
   private resolveMotionDamping(
     v: VehicleActor,
-    handbrakeSlide: number,
-    rearEndStability: number,
+    spec: VehicleSpec,
     dt: number,
   ): { isDrifting: boolean; kLat: number; kFwd: number } {
     const driftRemaining = this.driveController.stepDriftTimer(v.id, dt);
     const isDrifting = driftRemaining > 0;
-
-    let kLat = Math.max(4.5, rearEndStability * 2.2);
-    if (v.handbraking) kLat = Math.max(0.45, (1.0 - handbrakeSlide) * 2.2);
-    else if (isDrifting) kLat = Math.max(2.4, (1.0 - handbrakeSlide * 0.5) * 4.5);
+    const kLat = this.computeLateralDamping(v, spec, isDrifting);
 
     let kFwd = 2.5;
     if (isDrifting && !v.handbraking && v.driverId && !v.exploded) kFwd = 0.45;
     else if (v.driverId || v.exploded) kFwd = 0.55;
 
     return { isDrifting, kLat, kFwd };
+  }
+
+  /**
+   * 現在のスリップ状態から目標スリップ強度（0..1）を算出する（drift-33.html 準拠）
+   * @param v 対象車両
+   * @param spec 車両スペック
+   * @param curSpeed 現在車速 [m/s]
+   * @param latVel 横方向速度 [m/s]
+   * @param isDrifting ドリフト状態か
+   * @param grounded 接地中か
+   * @returns 目標スリップ強度（0..1）
+   */
+  private computeTargetSkidIntensity(
+    v: VehicleActor,
+    spec: VehicleSpec,
+    curSpeed: number,
+    latVel: number,
+    isDrifting: boolean,
+    grounded: boolean,
+  ): number {
+    if (!grounded || curSpeed <= 0.5) return 0;
+    const absLat = Math.abs(latVel);
+    const isActive = isDrifting || v.handbraking || (v.braking && curSpeed > 4.0) || (absLat >= 5.5 && curSpeed > 6.0);
+    if (!isActive) return 0;
+
+    const slipAngleApprox = Math.min(1.5, absLat / Math.max(4, curSpeed));
+    const stress =
+      slipAngleApprox * curSpeed * 0.105 +
+      (v.handbraking ? 1.1 : 0) +
+      (isDrifting && !v.handbraking ? 0.65 : 0) +
+      (v.braking && !v.handbraking ? 0.42 : 0);
+    const raw = Math.max(0, Math.min(1, (stress - spec.skidThreshold * 0.42) * 0.92));
+    return raw * Math.min(1, curSpeed / 5);
+  }
+
+  /**
+   * ドリフト・スキッド・スリップ強度フラグを更新する。
+   * updateVehicleMotionAndTireCoat の認知的複雑度を 10 以下に抑えるため切り出している。
+   * @param v 対象車両
+   * @param spec 車両スペック
+   * @param vehGroundZ 路面高さ
+   * @param curSpeed 現在車速 [m/s]
+   * @param latVel 横方向速度 [m/s]
+   * @param isDrifting ドリフト中か
+   * @param dt 経過秒
+   */
+  private updateVehicleSkidState(
+    v: VehicleActor,
+    spec: VehicleSpec,
+    vehGroundZ: number,
+    curSpeed: number,
+    latVel: number,
+    isDrifting: boolean,
+    dt: number,
+  ): void {
+    const grounded = !v.exploded && v.z <= vehGroundZ + 0.1;
+    const wheelSpin = !v.exploded && v.throttleActive && curSpeed < 6.0 && spec.skidThreshold < 0.7;
+    const isSkidCondition =
+      Math.abs(latVel) > spec.skidThreshold * 2.2 ||
+      (isDrifting && curSpeed > 4.0) ||
+      (v.handbraking && curSpeed > 4.0) ||
+      (v.braking && curSpeed > 6.0) ||
+      wheelSpin;
+    v.drifting = grounded && (isDrifting || v.handbraking);
+    v.skidding = grounded && isSkidCondition;
+
+    const targetSkid = this.computeTargetSkidIntensity(v, spec, curSpeed, latVel, isDrifting, grounded);
+    const skidRate = targetSkid > v.skidIntensity ? 14 : 6;
+    v.skidIntensity += (targetSkid - v.skidIntensity) * (1 - Math.exp(-dt * skidRate));
+    if (v.skidIntensity < 1e-3 && targetSkid === 0) v.skidIntensity = 0;
   }
 
   /**
@@ -388,7 +497,7 @@ export class VehiclePhysicsSystem {
     const fwdVel = v.vx * fwdX + v.vy * fwdY;
     const latVel = v.vx * rightX + v.vy * rightY;
 
-    const { isDrifting, kLat, kFwd } = this.resolveMotionDamping(v, spec.handbrakeSlide, spec.rearEndStability, dt);
+    const { isDrifting, kLat, kFwd } = this.resolveMotionDamping(v, spec, dt);
     const rawDampedLat = latVel * Math.exp(-kLat * dt);
     const dampedLat =
       isDrifting && !v.handbraking ? Math.sign(rawDampedLat) * Math.min(Math.abs(rawDampedLat), 9.5) : rawDampedLat;
@@ -398,17 +507,7 @@ export class VehiclePhysicsSystem {
     v.vy = fwdY * dampedFwd + rightY * dampedLat;
 
     this.integrateVehicleAngularMotion(v, dt);
-
-    const curSpeed = vectorLength(v.vx, v.vy);
-    const wheelSpin = !v.exploded && v.throttleActive && curSpeed < 6.0 && spec.skidThreshold < 0.7;
-    const isSkidCondition =
-      Math.abs(latVel) > spec.skidThreshold * 2.2 ||
-      (isDrifting && curSpeed > 4.0) ||
-      (v.handbraking && curSpeed > 4.0) ||
-      (v.braking && curSpeed > 6.0) ||
-      wheelSpin;
-    v.drifting = !v.exploded && v.z <= vehGroundZ + 0.1 && (isDrifting || v.handbraking);
-    v.skidding = !v.exploded && v.z <= vehGroundZ + 0.1 && isSkidCondition;
+    this.updateVehicleSkidState(v, spec, vehGroundZ, vectorLength(v.vx, v.vy), latVel, isDrifting, dt);
 
     if (!v.driverId || v.exploded) {
       v.handbraking = false;

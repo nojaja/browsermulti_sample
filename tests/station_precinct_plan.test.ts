@@ -217,6 +217,58 @@ describe('駅ビルの形', () => {
   });
 });
 
+describe('東西の線路の駅', () => {
+  /**
+   * マップの縦と横を入れ替える
+   * @param project マップ
+   * @returns 入れ替えたマップ
+   */
+  function transpose(project: MapProject): MapProject {
+    const roles = Object.entries(project.tileRoles ?? {});
+    return {
+      ...project,
+      nodes: project.nodes.map((n) => ({ ...n, x: n.y, y: n.x })),
+      tileRoles: Object.fromEntries(roles.map(([key, role]) => [key.split(',').reverse().join(), role])),
+    };
+  }
+
+  it('南北の駅の縦と横を入れ替えた形の棟と看板にする', () => {
+    const plan = planOf(transpose(stationMap()));
+    const [concourse, tower] = buildingsOf(plan);
+    expect(concourse).toMatchObject({ underDeck: true, bx: 5, by: 9, x: 280, y: 300, w: 60, d: 20 });
+    expect(tower).toMatchObject({
+      bx: 5,
+      by: 7,
+      x: 280,
+      y: 300,
+      w: 60,
+      d: 60,
+      collisionParts: [
+        { x: 280, y: 280, w: 60, d: 20 },
+        { x: 280, y: 320, w: 60, d: 20 },
+      ],
+    });
+    const gates = gatesOf(plan).sort((p, q) => p[3] - q[3]);
+    expect(gates).toEqual([
+      [280, 269.7, 5.6, -90, 12],
+      [310.3, 280, 5.6, 0, 12],
+      [280, 330.3, 5.6, 90, 12],
+      [249.7, 280, 5.6, 180, 12],
+    ]);
+  });
+
+  it('区画を塗らなければ、線の端より先を含めず、ホームの下だけを使う', () => {
+    const map = stationMap({}, { tileRoles: paint('plaza', [0, 39], [0, 39]) });
+    /**
+     * ブロックの列と行を入れ替える
+     * @param cells ブロック
+     * @returns 入れ替えて並べ直したブロック
+     */
+    const swapped = (cells: string[]) => cells.map((key) => key.split(',').reverse().join()).sort();
+    expect(cellsOf(planOf(transpose(map)))).toEqual(swapped(cellsOf(planOf(map))));
+  });
+});
+
 describe('線路の高さと駅ビル', () => {
   const towers = [
     [280, 280, 20, 60],

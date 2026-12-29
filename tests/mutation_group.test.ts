@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseGroupArgs, resolveMutationGroupScripts } from '../scripts/mutation_group.mjs';
@@ -41,10 +41,13 @@ describe('mutation_group', () => {
     expect(topTargets).toEqual([
       'test:mutation:app',
       'test:mutation:engine',
+      'test:mutation:domain',
+      'test:mutation:editor',
       SCRIPT_MUTATION_GAME,
       'test:mutation:input',
       SCRIPT_MUTATION_MAP,
       'test:mutation:net',
+      'test:mutation:shared',
       'test:mutation:ui',
     ]);
 
@@ -59,6 +62,19 @@ describe('mutation_group', () => {
 
     expect(expanded).toHaveLength(uniqueExpanded.size);
     expect(uniqueExpanded).toEqual(new Set(allParallelScripts));
+  });
+
+  it('src のソースはすべて、いずれか 1 つの対象にだけ入る', () => {
+    const commands = Object.values(loadPackageScripts()).filter((c) => c.includes('scripts/mutation_parallel.mjs'));
+    const covered = commands
+      .flatMap((command) => [...command.matchAll(/--include "([^"]+)"/g)].map(([, pattern]) => pattern))
+      .flatMap((pattern) => globSync(pattern))
+      .map((file) => file.replaceAll('\\', '/'));
+    const sources = globSync('src/**/*.ts')
+      .map((file) => file.replaceAll('\\', '/'))
+      .filter((file) => !/\.(d|test|spec)\.ts$/.test(file));
+    expect(sources.length).toBeGreaterThan(400);
+    expect(covered.filter((file) => !/\.(d|test|spec)\.ts$/.test(file)).sort()).toEqual(sources.sort());
   });
 
   it('parseGroupArgs はグループ名・dry-run・パススルー引数を正しく解析する', () => {

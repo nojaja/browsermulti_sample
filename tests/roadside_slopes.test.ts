@@ -9,11 +9,14 @@ import {
   wallGuardrailBarriers,
 } from '../src/domain/road/network/WallGuardrails';
 import { ROAD_WIDTH_METERS, SIDEWALK_WIDTH_METERS } from '../src/domain/road/profiles';
+import { buildProjectRoadGeometry } from '../src/domain/road/projectRoads';
 import { buildProjectTerrainSurface } from '../src/domain/road/roadCorridor';
 import { type ProceduralRoadMeshData, buildRoadNetworkGeometry } from '../src/domain/road/roadNetwork';
 import { getProjectWalkSurface, isBarrierAtHeight, standingHeight } from '../src/domain/road/walkSurface';
+import type { MapProject } from '../src/domain/schema/mapSchema';
 import type { TerrainSurface } from '../src/domain/terrain/terrainSurface';
 import { CROSS_EDGES, CROSS_NODES, ROAD_Y, crossSlopeCells } from './helpers/crossSlope';
+import { buildParkTileRoles, createTestMapProject } from './helpers/testMapProject';
 
 /** 道路の中心から歩道の外縁まで [m] */
 const HALF = ROAD_WIDTH_METERS.R1_2L / 2 + SIDEWALK_WIDTH_METERS.S1_STANDARD;
@@ -94,6 +97,39 @@ describe('道路脇の斜面と擁壁', () => {
         expect(p.ny).toBeCloseTo(1, 6);
       }
     }
+  });
+
+  it('マップの地面の種別に合わせ、水面のブロックの前だけ斜面を作らない', () => {
+    // 道路がかかるブロックは水面にならないので、歩道の縁をブロックの境目のすぐ南に置く
+    const roadY = ROAD_Y + HALF + 0.2;
+    const nodes = CROSS_NODES.map((n) => ({ ...n, y: roadY }));
+    const tileRoles = buildParkTileRoles(1, 1);
+    // 道路の北側（低い側）の西半分だけを水面にする
+    for (const key of Object.keys(tileRoles)) {
+      const [bx, by] = key.split(',').map(Number);
+      if (bx < 10 && by < 10) tileRoles[key] = 'water';
+    }
+    const project: MapProject = {
+      ...createTestMapProject({ chunksX: 1, chunksY: 1, nodes, edges: CROSS_EDGES, tileRoles }),
+      terrainCells: crossSlopeCells(0.3 / HALF),
+    };
+    const road = buildProjectRoadGeometry(project, buildProjectTerrainSurface(project));
+    const points = pointsOf(road.roadsideSlopeVertices);
+    /**
+     * 指定の側にある斜面の、X の範囲
+     * @param sign 北は -1、南は 1
+     * @returns 西端と東端
+     */
+    const rangeOf = (sign: number): number[] => {
+      const xs = points.filter(([, , y]) => Math.sign(y - roadY) === sign).map(([x]) => x);
+      return [Math.min(...xs), Math.max(...xs)];
+    };
+    const [northWest, northEast] = rangeOf(-1);
+    const [southWest, southEast] = rangeOf(1);
+    // 道路の区切りの刻みがあるので、1 ブロック（10m）までのずれは許す
+    expect(Math.abs(northWest - 100)).toBeLessThan(10);
+    expect(southWest).toBeLessThan(40);
+    expect([northEast, southEast].every((x) => x > 160)).toBe(true);
   });
 
   it('45cm から 65cm の間は、斜面を低くしながら擁壁を少しずつ立ち上げる', () => {
@@ -187,6 +223,44 @@ describe('地面の切り下げ', () => {
     const none = createGroundFootprint([{ vertices: plate, onGround: Uint8Array.from([0, 0]) }]);
     expect(none.cut(ground(3), true)).toEqual(ground(3));
     expect([none.heightAt(2, 2), footprint.heightAt(2, 2), footprint.heightAt(5, 2)]).toEqual([null, 1, null]);
+  });
+
+  /**
+   * x = 0 から東を覆う、水平な三角形
+   * @param z 高さ
+   * @returns 覆う範囲
+   */
+  const eastOf0 = (z: number) =>
+    createGroundFootprint([{ vertices: Float32Array.from([0, z, -40, 0, z, 40, 40, z, 0]) }]);
+
+  it('標高が負の所でも、路面より上に出た地面だけを切り取る', () => {
+    const ground = [5, -4.9, -5, 10, -4.9, 0, 5, -4.9, 5];
+    expect(eastOf0(-5).cut(ground, false)).toEqual([]);
+    expect(eastOf0(-4.8).cut(ground, false)).toEqual(ground);
+  });
+
+  it('切り残しは、0.0003m² より小さいときだけ捨てる', () => {
+    /**
+     * 西へ w だけはみ出した直角二等辺三角形を切った残りの頂点数（はみ出しの面積は w²）
+     * @param w はみ出し
+     * @returns 頂点数
+     */
+    const leftover = (w: number): number => eastOf0(0).cut([-w, 1, 0, 10, 1, -10 - w, 10, 1, 10 + w], false).length / 3;
+    expect(leftover(0.015)).toBe(0);
+    expect(leftover(0.02)).toBe(3);
+  });
+
+  it('つぶれた三角形は覆う範囲に入れず、同じ道路の形状には同じ範囲を返す', () => {
+    const line = createGroundFootprint([{ vertices: Float32Array.from([0, 1, 0, 5, 1, 5, 10, 1, 10]) }]);
+    expect(line.heightAt(5, 5)).toBeNull();
+    const empty = new Float32Array();
+    const road = {
+      layer1RoadVertices: empty,
+      layer1SidewalkVertices: empty,
+      roadsideSlopeVertices: empty,
+    } as ProceduralRoadMeshData;
+    expect(getRoadFootprint(road)).toBe(getRoadFootprint(road));
+    expect(getRoadFootprint({ ...road })).not.toBe(getRoadFootprint(road));
   });
 });
 

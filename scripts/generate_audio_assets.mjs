@@ -141,30 +141,206 @@ export function convertMp3ToNormalizedWav(srcPath, outPath) {
   fs.rmSync(path.dirname(tmp), { recursive: true, force: true });
 }
 
-function synthEngineLoop(baseHz, durationSec, harmonicProfile, seed) {
-  const len = Math.floor(SAMPLE_RATE * durationSec);
-  const buf = new Float32Array(len);
-  const rng = createRng(seed);
-  // 整数サイクルに丸めてシームレスループ保証
-  const cycles = Math.max(1, Math.round(baseHz * durationSec));
-  const exactHz = cycles / durationSec;
+/**
+ * drift-33.html 準拠のエンジン音プロファイル定義（スーパーチャージャー・ターボ・バックファイヤーなし）
+ * - tone は各プロファイルの代表車両スケール（bodyFactor）込みの排気共鳴スケール
+ * - refRpm は排気管共鳴との単音化（死点）を避け、1.5 秒で豊かな倍音・鼓動感が出る基準回転数
+ *   ゲーム中は playbackRate = rpm / refRpm で連続変調する。
+ */
+const ENGINE_WAV_PROFILES = [
+  { key: 'kei', cyl: 3, refRpm: 3000, tone: 1.27 * 1.07, rough: 0.13, seed: 101, notes: 'Kei 660cc 3-cyl seamless engine loop' },
+  { key: 'sedan', cyl: 4, refRpm: 2200, tone: 0.96 * 0.98, rough: 0.09, seed: 102, notes: 'Sedan/Compact 4-cyl seamless engine loop' },
+  { key: 'sports', cyl: 4, refRpm: 2800, tone: 1.16 * 1.02, rough: 0.115, seed: 103, notes: 'Sports 4-cyl seamless engine loop' },
+  { key: 'supercar', cyl: 8, refRpm: 3600, tone: 1.23 * 0.99, rough: 0.13, seed: 104, notes: 'Supercar V8 seamless engine loop' },
+  { key: 'emergency', cyl: 6, refRpm: 2700, tone: 0.86 * 0.92, rough: 0.12, seed: 105, notes: 'Emergency 6-cyl seamless engine loop' },
+  { key: 'truck', cyl: 6, refRpm: 1000, tone: 0.62 * 0.87, rough: 0.24, seed: 106, notes: 'Heavy diesel 6-cyl seamless engine loop' },
+  { key: 'bike', cyl: 4, refRpm: 4800, tone: 1.7 * 1.15, rough: 0.085, seed: 107, notes: 'High-rev 4-cyl motorcycle seamless engine loop' },
+  { key: 'ev', cyl: 0, refRpm: 4800, tone: 1.0, rough: 0, seed: 108, notes: 'Electric motor seamless whine loop' },
+];
 
-  for (let i = 0; i < len; i++) {
-    const t = i / SAMPLE_RATE;
-    const phase = 2 * Math.PI * exactHz * t;
-    let v = 0;
-    for (let h = 0; h < harmonicProfile.length; h++) {
-      v += harmonicProfile[h] * Math.sin(phase * (h + 1));
+const CYLINDER_POWER = [1, 0.84, 0.96, 0.78, 0.89, 0.99, 0.75, 0.91];
+/** drift-33.html 原典の内部 DSP サンプルレート（2:1 で SAMPLE_RATE へデシメーションする） */
+const SYNTH_INTERNAL_RATE = SAMPLE_RATE * 2;
+
+function createBandpass(freq, q, fs) {
+  const tau = 2 * Math.PI;
+  const clampedFreq = Math.min(freq, fs * 0.45);
+  const r = Math.exp((-Math.PI * clampedFreq) / (q * fs));
+  const a = 2 * r * Math.cos((tau * clampedFreq) / fs);
+  const b = r * r;
+  const gain = (1 - r) * Math.sin((tau * clampedFreq) / fs);
+  let y = 0;
+  let z = 0;
+  return (x) => {
+    const p = a * y - b * z + x * gain;
+    z = y;
+    y = p;
+    return p;
+  };
+}
+
+function createResonancePipe(delaySec, feedback, fs) {
+  const buf = new Float32Array(Math.max(2, Math.round(fs * delaySec)));
+  let i = 0;
+  let y = 0;
+  return (x) => {
+    y += 0.52 * (buf[i] - y);
+    buf[i] = x - feedback * y;
+    i = (i + 1) % buf.length;
+    return y;
+  };
+}
+
+/**
+ * 波形先頭と最も位相・形状が一致するループ長を探索する（クロスフェード時の位相打ち消しとリズム崩れを防止）。
+ * @param {Float32Array} samples 探索対象波形
+ * @param {number} targetLen 基準ループ長 [サンプル]
+ * @param {number} fadeSamples クロスフェード長 [サンプル]
+ * @param {number} searchHalf 探索範囲の片側幅 [サンプル]
+ * @returns {number} 最適なループ長 [サンプル]
+ */
+function findBestLoopLength(samples, targetLen, fadeSamples, searchHalf) {
+  const minLen = Math.max(fadeSamples * 2, targetLen - searchHalf);
+  const maxLen = Math.min(samples.length - fadeSamples, targetLen + searchHalf);
+  let bestLen = targetLen;
+  let bestErr = Number.POSITIVE_INFINITY;
+  // 2 サンプル刻みで粗探索したあと近傍を 1 サンプル精度で詰める
+  for (let cand = minLen; cand <= maxLen; cand += 2) {
+    let err = 0;
+    for (let i = 0; i < fadeSamples; i += 2) {
+      const d = samples[i] - samples[cand + i];
+      err += d * d;
     }
-    // わずかな燃焼ノイズ
-    v += rng() * 0.04;
-    buf[i] = v;
+    if (err < bestErr) {
+      bestErr = err;
+      bestLen = cand;
+    }
   }
-  return makeSeamlessLoop(buf, 256);
+  const refineLo = Math.max(minLen, bestLen - 2);
+  const refineHi = Math.min(maxLen, bestLen + 2);
+  bestErr = Number.POSITIVE_INFINITY;
+  for (let cand = refineLo; cand <= refineHi; cand++) {
+    let err = 0;
+    for (let i = 0; i < fadeSamples; i++) {
+      const d = samples[i] - samples[cand + i];
+      err += d * d;
+    }
+    if (err < bestErr) {
+      bestErr = err;
+      bestLen = cand;
+    }
+  }
+  return bestLen;
+}
+
+/**
+ * drift-33.html のプロシージャルエンジン合成ロジックでシームレスループ WAV を生成する
+ * （スーパーチャージャー・ターボ・バックファイヤーは除外。44100Hz で原典係数のまま合成し 22050Hz へデシメーション）
+ * @param {typeof ENGINE_WAV_PROFILES[number]} profile プロファイル定義
+ * @param {number} durationSec ループ秒数
+ * @returns {Float32Array}
+ */
+function synthEngineLoop(profile, durationSec = 1.5) {
+  const outRate = SAMPLE_RATE;
+  const tau = 2 * Math.PI;
+  const targetLen = Math.floor(outRate * durationSec);
+
+  if (profile.cyl === 0) {
+    // 電動モーター (EV): 厳密な整数周期で出力するためサンプル末尾と先頭が数学的に完全連続となる
+    const buf = new Float32Array(targetLen);
+    const cycles = Math.max(1, Math.round((profile.refRpm / 60) * (targetLen / outRate)));
+    const f = 5;
+    for (let i = 0; i < targetLen; i++) {
+      const rotor = (tau * cycles * i) / targetLen;
+      buf[i] =
+        Math.sin(f * rotor) * 0.47 +
+        0.18 * Math.sin(2 * f * rotor) +
+        0.25 * Math.sin(rotor * 2) +
+        0.15 * Math.sin(f * 3 * rotor);
+    }
+    return buf;
+  }
+
+  const fs = SYNTH_INTERNAL_RATE;
+  const { key: type, cyl: count, refRpm: rpm, tone, rough, seed } = profile;
+  const rng = createRng(seed);
+  const decay = (t) => Math.exp(-1 / (fs * t));
+  const tail = createResonancePipe(0.0043 / tone, 0.73, fs);
+  const manifold = createResonancePipe(0.00156 / tone, 0.6, fs);
+  const bass = createBandpass(107 * tone, 2, fs);
+  const body = createBandpass(345 * tone, 3, fs);
+  const intake = createBandpass(620 * tone, 2, fs);
+  const rasp = createBandpass(1540 * tone, 2.3, fs);
+  const fall = decay(0.0015 / tone);
+  const fast = decay(0.00032 / tone);
+  const wander = 1 - decay(0.007);
+  const gas = 0.85;
+
+  let phase = 0.98;
+  let fire = 0;
+  let edge = 0;
+  let cyl = 0;
+  let noise = 0;
+  let dc = 0;
+  let prev = 0;
+
+  // ウォームアップ 0.5 秒 + 位相整合探索とオーバーラップ用の余剰区間を生成
+  const fadeSamples = 1024;
+  const searchHalf = 1024;
+  const rawOutLen = targetLen + searchHalf + fadeSamples;
+  const warmup = Math.floor(fs * 0.5);
+  const hiLen = rawOutLen * 2;
+  const hi = new Float32Array(hiLen);
+  for (let i = 0; i < warmup + hiLen; i++) {
+    const n = rng();
+    noise += wander * (n - noise);
+    phase += ((rpm * count) / (120 * fs)) * (1 + noise * 0.13);
+    if (phase >= 1) {
+      phase -= 1;
+      cyl = (cyl + 1) % count;
+      const power = CYLINDER_POWER[cyl] * (1 + n * rough);
+      fire += power;
+      edge += power;
+    }
+    fire *= fall;
+    edge *= fast;
+    const flow = fire - edge;
+    const pulse = flow * (1 + n * (rough + 0.23 * gas));
+    dc += 0.004 * (pulse - dc);
+    const x = pulse - dc;
+    const m = manifold(x);
+    const t = tail(x + 0.56 * m);
+    const ex =
+      0.62 * x +
+      0.65 * t +
+      0.35 * m +
+      (type === 'kei' ? 1.5 : 2.6) * bass(t) +
+      1.8 * body(x) +
+      gas * (1.8 * intake(m) + 1.65 * rasp(pulse));
+    prev += (0.19 + 0.25 * gas) * (ex - prev);
+    const sample = (0.34 + 0.66 * gas) * Math.tanh(prev * 1.85);
+    if (i >= warmup) {
+      hi[i - warmup] = sample;
+    }
+  }
+
+  // 4 タップ対称 FIR ローパスで折り返しを抑えつつ 22050Hz へ 2:1 ダウンサンプリング
+  const raw = new Float32Array(rawOutLen);
+  for (let i = 0; i < rawOutLen; i++) {
+    const idx = i * 2;
+    const a = hi[Math.max(0, idx - 1)];
+    const b = hi[idx];
+    const c = hi[Math.min(hiLen - 1, idx + 1)];
+    const d = hi[Math.min(hiLen - 1, idx + 2)];
+    raw[i] = 0.15 * a + 0.35 * b + 0.35 * c + 0.15 * d;
+  }
+  const bestLen = findBestLoopLength(raw, targetLen, fadeSamples, searchHalf);
+  return makeSeamlessLoop(raw.subarray(0, bestLen + fadeSamples), fadeSamples);
 }
 
 function synthPoliceSirenJp(durationSec = 2.4) {
-  const len = Math.floor(SAMPLE_RATE * durationSec);
+  const fade = 256;
+  const len = Math.floor(SAMPLE_RATE * durationSec) + fade;
   const buf = new Float32Array(len);
   let phase = 0;
   for (let i = 0; i < len; i++) {
@@ -175,15 +351,16 @@ function synthPoliceSirenJp(durationSec = 2.4) {
     phase += (2 * Math.PI * freq) / SAMPLE_RATE;
     buf[i] = Math.sin(phase) * 0.75 + Math.sin(phase * 2) * 0.18 + Math.sin(phase * 3) * 0.07;
   }
-  return makeSeamlessLoop(buf, 256);
+  return makeSeamlessLoop(buf, fade);
 }
 
 function synthAmbulanceSirenJp(durationSec = 1.3) {
-  const len = Math.floor(SAMPLE_RATE * durationSec);
+  const fade = 128;
+  const len = Math.floor(SAMPLE_RATE * durationSec) + fade;
   const buf = new Float32Array(len);
   let phase = 0;
   for (let i = 0; i < len; i++) {
-    const t = i / SAMPLE_RATE;
+    const t = (i / SAMPLE_RATE) % durationSec;
     // ピー (960Hz) -> ポー (770Hz)
     const freq = t < durationSec * 0.5 ? 960 : 770;
     phase += (2 * Math.PI * freq) / SAMPLE_RATE;
@@ -192,7 +369,7 @@ function synthAmbulanceSirenJp(durationSec = 1.3) {
     const env = Math.min(1, localT * 25) * Math.min(1, (1 - localT) * 25);
     buf[i] = (Math.sin(phase) * 0.8 + Math.sin(phase * 2) * 0.15) * env;
   }
-  return makeSeamlessLoop(buf, 128);
+  return makeSeamlessLoop(buf, fade);
 }
 
 function synthVehicleHorn(kind = 'car', durationSec = 0.6) {
@@ -200,22 +377,22 @@ function synthVehicleHorn(kind = 'car', durationSec = 0.6) {
   const buf = new Float32Array(len);
   const baseA = kind === 'truck' ? 185 : 415;
   const baseB = kind === 'truck' ? 233 : 523;
-  // 整数サイクルに丸めてシームレスループ保証
-  const freqA = Math.max(1, Math.round(baseA * durationSec)) / durationSec;
-  const freqB = Math.max(1, Math.round(baseB * durationSec)) / durationSec;
+  // 厳密な整数サイクルで出力するためループ境界が数学的に完全連続となる
+  const cyclesA = Math.max(1, Math.round(baseA * (len / SAMPLE_RATE)));
+  const cyclesB = Math.max(1, Math.round(baseB * (len / SAMPLE_RATE)));
   for (let i = 0; i < len; i++) {
-    const t = i / SAMPLE_RATE;
-    const pA = 2 * Math.PI * freqA * t;
-    const pB = 2 * Math.PI * freqB * t;
+    const pA = (2 * Math.PI * cyclesA * i) / len;
+    const pB = (2 * Math.PI * cyclesB * i) / len;
     const toneA = Math.sin(pA) * 0.55 + Math.sin(pA * 2) * 0.25 + Math.sin(pA * 3) * 0.12;
     const toneB = Math.sin(pB) * 0.5 + Math.sin(pB * 2) * 0.22 + Math.sin(pB * 3) * 0.1;
     buf[i] = (toneA + toneB) * 0.55;
   }
-  return makeSeamlessLoop(buf, 256);
+  return buf;
 }
 
 function synthCityAmbience(durationSec = 4.0) {
-  const len = Math.floor(SAMPLE_RATE * durationSec);
+  const fade = 512;
+  const len = Math.floor(SAMPLE_RATE * durationSec) + fade;
   const buf = new Float32Array(len);
   const rng = createRng(909);
   let b0 = 0;
@@ -230,7 +407,7 @@ function synthCityAmbience(durationSec = 4.0) {
     const swell = 0.75 + 0.25 * Math.sin((2 * Math.PI * t) / durationSec);
     buf[i] = (b0 + b1 + b2) * swell;
   }
-  return makeSeamlessLoop(buf, 512);
+  return makeSeamlessLoop(buf, fade);
 }
 
 function synthShot(type) {
@@ -413,10 +590,14 @@ export async function generateAllAudioAssets(outAssetsDir) {
   };
 
   // --- 効果音 (SE) ---
-  emitSe('assets/sfx/engine_sedan.wav', synthEngineLoop(58, 1.5, [0.55, 0.3, 0.18, 0.1, 0.05], 11), 'Self-made (Procedural Engine Synth)', 'Sedan/Compact seamless engine loop');
-  emitSe('assets/sfx/engine_sports.wav', synthEngineLoop(82, 1.5, [0.45, 0.35, 0.25, 0.18, 0.12, 0.08], 12), 'Self-made (Procedural Engine Synth)', 'Sports car seamless engine loop');
-  emitSe('assets/sfx/engine_truck.wav', synthEngineLoop(40, 1.5, [0.65, 0.32, 0.22, 0.15, 0.09], 13), 'Self-made (Procedural Engine Synth)', 'Truck/Heavy vehicle seamless engine loop');
-  emitSe('assets/sfx/engine_emergency.wav', synthEngineLoop(64, 1.5, [0.5, 0.32, 0.2, 0.12, 0.06], 14), 'Self-made (Procedural Engine Synth)', 'Emergency vehicle seamless engine loop');
+  for (const profile of ENGINE_WAV_PROFILES) {
+    emitSe(
+      `assets/sfx/engine_${profile.key}.wav`,
+      synthEngineLoop(profile, 1.5),
+      'Self-made (Procedural Engine Synth)',
+      profile.notes,
+    );
+  }
 
   emitSe('assets/sfx/siren_police_jp.wav', synthPoliceSirenJp(2.4), 'Self-made (JP Police Siren Synth)', 'Japanese police car wail siren loop');
   emitSe('assets/sfx/siren_ambulance_jp.wav', synthAmbulanceSirenJp(1.3), 'Self-made (JP Ambulance Siren Synth)', 'Japanese ambulance hi-lo siren loop');

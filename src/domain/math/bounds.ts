@@ -16,11 +16,12 @@ export function pointsBounds(points: ReadonlyArray<readonly [number, number]>): 
   let maxX = -Infinity;
   let minY = Infinity;
   let maxY = -Infinity;
-  for (const [x, y] of points) {
-    minX = Math.min(minX, x);
-    maxX = Math.max(maxX, x);
-    minY = Math.min(minY, y);
-    maxY = Math.max(maxY, y);
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    minX = Math.min(minX, p[0]);
+    maxX = Math.max(maxX, p[0]);
+    minY = Math.min(minY, p[1]);
+    maxY = Math.max(maxY, p[1]);
   }
   return { minX, maxX, minY, maxY };
 }
@@ -53,6 +54,18 @@ export function boundsInteriorOverlap(a: Bounds, b: Bounds): boolean {
  */
 export function pointBounds(x: number, y: number): Bounds {
   return { minX: x, maxX: x, minY: y, maxY: y };
+}
+
+/**
+ * 点が、外接矩形を margin だけ広げた範囲の中か（縁の上も中とする）
+ * @param b 外接矩形
+ * @param x X 座標
+ * @param y Y 座標
+ * @param margin 広げる距離
+ * @returns 中なら true
+ */
+export function isWithinBounds(b: Bounds, x: number, y: number, margin: number): boolean {
+  return x >= b.minX - margin && x <= b.maxX + margin && y >= b.minY - margin && y <= b.maxY + margin;
 }
 
 /**
@@ -101,9 +114,9 @@ export function isOutsidePackedBounds(b: Float64Array, o: number, x: number, y: 
 export function signedArea(points: ReadonlyArray<readonly [number, number]>): number {
   let twice = 0;
   for (let i = 0; i < points.length; i++) {
-    const [x0, y0] = points[i];
-    const [x1, y1] = points[(i + 1) % points.length];
-    twice += x0 * y1 - x1 * y0;
+    const p = points[i];
+    const q = points[(i + 1) % points.length];
+    twice += p[0] * q[1] - q[0] * p[1];
   }
   return twice / 2;
 }

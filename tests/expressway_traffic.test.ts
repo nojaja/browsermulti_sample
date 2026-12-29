@@ -307,6 +307,19 @@ describe('高速道路を走る一般車', () => {
     expect(ped.z).toBeLessThan(1);
   });
 
+  it('床版の上の前方に人がいれば止まり、暴走中の車は止まらない', () => {
+    const braked = [false, true].map((aggression) => {
+      const car = putOnDeck(world, 'main1>M#0', 60);
+      if (car.aiDriver) car.aiDriver.aggression = aggression;
+      const walker = world.addPlayer(`walker_${aggression}`, 'Walker', false);
+      Object.assign(walker, { x: car.x + Math.cos(car.angle) * 6, y: car.y + Math.sin(car.angle) * 6, z: car.z });
+      world.step(1 / 60);
+      world.vehicles.delete(car.id);
+      return car.braking;
+    });
+    expect(braked).toEqual([true, false]);
+  });
+
   it('乗客を拾うために高架の上で止まらない', () => {
     const taxi = putOnDeck(world, 'main0>D#1', 5, 'taxi');
     if (taxi.aiDriver) taxi.aiDriver.laneRouteEdgeId = 'main1';
@@ -348,6 +361,15 @@ describe('高速道路の一般車の補充', () => {
     );
     return { world, spawner };
   }
+
+  it('斜めの車線でも、車線の向きへ流れに乗った速さで走り出す', () => {
+    const { world } = setup();
+    const laneId = [...lanesOf(world).deck.paths.values()][0].id;
+    const at = { x: 400, y: MAIN_Y, z: DECK, angle: 0.6, laneId };
+    const car = world.npcManager.trafficManager.spawnExpresswayVehicle('compact', at);
+    expect(Math.atan2(car.vy, car.vx)).toBeCloseTo(0.6, 9);
+    expect(Math.hypot(car.vx, car.vy)).toBeGreaterThan(5);
+  });
 
   it('周りの高架の車線の上へ、上限まで出す', () => {
     const { world, spawner } = setup();

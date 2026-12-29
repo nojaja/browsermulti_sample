@@ -39,9 +39,11 @@ describe('1 つだけ選べるボタン群', () => {
 describe('配置ボタンとサブメニュー', () => {
   const onChoose = vi.fn<(place: string, item: string) => void>();
   let close: () => void;
+  let listeners: Array<[string, EventListener]> = [];
 
   beforeEach(() => {
     onChoose.mockClear();
+    const added = vi.spyOn(document, 'addEventListener');
     document.body.innerHTML = `
       <div id="road-box"><button id="road" data-place="road"></button></div>
       <div id="rail-box"><button id="rail" data-place="rail"></button></div>
@@ -51,6 +53,13 @@ describe('配置ボタンとサブメニュー', () => {
         <button id="station" data-draw="line" data-only-for="rail" data-place-as="station"></button>
       </div>`;
     close = bindPlaceMenu('data-place', el('menu'), 'data-draw', onChoose);
+    listeners = added.mock.calls.map(([type, listener]) => [type, listener as EventListener]);
+    added.mockRestore();
+  });
+
+  afterEach(() => {
+    // 画面全体に付けた処理が、次のテストのボタンに反応しないように外す
+    for (const [type, listener] of listeners) document.removeEventListener(type, listener);
   });
 
   /** @returns サブメニューが開いているか */
@@ -66,6 +75,15 @@ describe('配置ボタンとサブメニュー', () => {
     expect(isOpen()).toBe(false);
     el('rail').click();
     expect(isOpen()).toBe(true);
+  });
+
+  it('後から作り直した配置ボタンでも、サブメニューを開いて対象を知らせる', () => {
+    el('road').click();
+    el('rail-box').innerHTML = '<button id="tram" data-place="tram"><span id="icon"></span></button>';
+    el('icon').click();
+    expect([isOpen(), el('menu').parentElement?.id]).toEqual([true, 'rail-box']);
+    el('line').click();
+    expect(onChoose.mock.calls).toEqual([['tram', 'line']]);
   });
 
   it('配置対象の決まった項目は、その対象のときだけ見せる', () => {

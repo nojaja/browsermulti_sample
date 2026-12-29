@@ -24,7 +24,7 @@
     "specialAction": "none",
     "classKey": "standard",
     "skidSize": "huge",
-    "engineSound": "truck",
+    "engineSound": "silent",
     "hornSound": "truck",
     "trafficBucket": "none",
     "syncOrder": 25,

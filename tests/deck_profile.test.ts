@@ -4,6 +4,7 @@ import { findMergePair } from '../src/domain/road/edgeMerge';
 import { createDeckProfile } from '../src/domain/road/network/DeckProfile';
 import { edgeSurfaceZ, junctionSurfaceZ } from '../src/domain/road/network/EdgeElevation';
 import type { TerrainRef } from '../src/domain/road/network/NetworkTypes';
+import { ROAD_WIDTH_METERS } from '../src/domain/road/profiles';
 import { resolveRoadLayout } from '../src/domain/road/roadLayout';
 import { buildRoadNetworkGeometry } from '../src/domain/road/roadNetwork';
 import type { MapEdge, MapNode } from '../src/domain/schema/mapSchema';
@@ -146,6 +147,121 @@ describe('高架の縦断をならす', () => {
     }
     expect(range.size).toBeGreaterThan(200);
     expect(Math.max(...[...range.values()].map(([lo, hi]) => hi - lo))).toBeLessThan(0.1);
+  });
+});
+
+describe('ならした地面の高さ', () => {
+  /**
+   * 東西の高架の地面（中心線から離れるほど高い）を作る
+   * @param relief X 方向の谷と尾根の大きさ（0 なら無い）
+   * @returns 位置 → 高さ
+   */
+  const valleyOf =
+    (relief: number) =>
+    (x: number, y: number): number =>
+      relief * hills(x) + 0.2 * Math.abs(y - 200);
+
+  /**
+   * 仕様どおりに、点をすべて調べて求めた高さ（6m 以下で等分した点、片側 60m の範囲、周り 15m の混ぜ合わせ）
+   * @param points 点の X と横断面の最も高い地面
+   * @returns 位置 → 高さ
+   */
+  function reference(points: Array<{ x: number; ground: number }>): (p: Vec2) => number {
+    /**
+     * 重みつきの平均
+     * @param x 起点の X
+     * @param values 点ごとの値
+     * @returns 平均
+     */
+    const average = (x: number, values: number[]): number => {
+      const weights = points.map((q) => (Math.abs(q.x - x) <= 60 ? 1 - Math.abs(q.x - x) / 66 : 0));
+      return weights.reduce((s, w, i) => s + w * values[i], 0) / weights.reduce((s, w) => s + w, 0);
+    };
+    const grounds = points.map((q) => q.ground);
+    const crests = points.map((q) => Math.max(...points.filter((r) => Math.abs(r.x - q.x) <= 60).map((r) => r.ground)));
+    const heights = points.map((q) => Math.max(average(q.x, grounds), average(q.x, crests) - 1.5));
+    return (p) => {
+      const distances = points.map((q) => Math.hypot(q.x - p[0], 200 - p[1]));
+      const radius = Math.min(...distances) + 15;
+      const weights = distances.map((d) => (d < radius ? (1 - (d / radius) ** 2) ** 2 : 0));
+      return weights.reduce((s, w, i) => s + w * heights[i], 0) / weights.reduce((s, w) => s + w, 0);
+    };
+  }
+
+  it.each([
+    ['R1_2L', 'R4_6L_MED', 1],
+    ['R4_6L_MED', 'R1_2L', 1],
+    ['R1_2L', 'R4_6L_MED', 0],
+    ['R4_6L_MED', 'R1_2L', 0],
+  ] as const)(
+    '幅の違う高架 %s と %s がつながる所も含め、素朴に求めた高さと一致する（起伏 %s）',
+    (first, second, relief) => {
+      const valley = valleyOf(relief);
+      const nodes = [gnode('a', 0, 200), gnode('b', 290, 200), gnode('c', 580, 200)];
+      const edges = [
+        gedge('ab', 'a', 'b', { ...SMOOTH, roadProfile: first }),
+        gedge('bc', 'b', 'c', { ...SMOOTH, roadProfile: second }),
+      ];
+      const layout = resolveRoadLayout(nodes, edges);
+      const deck = createDeckProfile(edges, layout, { surface: surfaceOf(valley) })!;
+      const halves = [first, second].map((profile) => ROAD_WIDTH_METERS[profile] / 2);
+      const points = Array.from({ length: 99 }, (_, i) => {
+        // 290m を 6m 以下に等分する（49 等分）
+        const x = (i * 290) / 49;
+        // つなぎ目の点は、広い方の横断面で決まる
+        const half = i === 49 ? Math.max(...halves) : halves[i < 49 ? 0 : 1];
+        return { x, ground: valley(x, 200 + half) };
+      });
+      const expected = reference(points);
+      for (const y of [200, 203, 176, 230, 250, 275, 120, 700]) {
+        for (let x = -30; x <= 640; x += 13) {
+          expect(deck.groundAt([x, y])).toBeCloseTo(expected([x, y]), 6);
+        }
+      }
+    },
+  );
+
+  it.each([1, -1])('斜めの高架は、進む向きに直角の両端で最も高い地面に合わせる（高い側 %s）', (side) => {
+    // 向き (0.6, 0.8) の高架。片側だけが、中心線からの距離に応じて高くなる
+    const edges = [gedge('d', 'p', 'q', { ...SMOOTH, roadProfile: 'R2_4L' })];
+    const layout = resolveRoadLayout([gnode('p', 100, 100), gnode('q', 280, 340)], edges);
+    /**
+     * 高架の片側だけが高い地面
+     * @param x X
+     * @param y Y
+     * @returns 高さ
+     */
+    const bank = (x: number, y: number): number => Math.max(0, side * (0.6 * (y - 100) - 0.8 * (x - 100))) * 0.1;
+    const deck = createDeckProfile(edges, layout, { surface: surfaceOf(bank) })!;
+    for (const t of [0, 50, 150, 300]) {
+      expect(deck.groundAt([100 + 0.6 * t, 100 + 0.8 * t])).toBeCloseTo(ROAD_WIDTH_METERS.R2_4L * 0.05, 6);
+    }
+  });
+
+  it('座標の原点をまたぐ高架でも、離れた場所へ平行移動した高架と同じ高さになる', () => {
+    /**
+     * 原点を通る斜めの高架を、ずらして作る
+     * @param shift ずらす量 [m]
+     * @returns ずらす前の位置 → 高さ
+     */
+    const heightsOf = (shift: number): ((x: number, y: number) => number) => {
+      const edges = [gedge('d', 'p', 'q', SMOOTH)];
+      const at = shift + 0.01;
+      const layout = resolveRoadLayout([gnode('p', at - 150, at - 200), gnode('q', at + 150, at + 200)], edges);
+      const deck = createDeckProfile(edges, layout, { surface: surfaceOf((x) => hills(x - shift)) })!;
+      return (x, y) => deck.groundAt([x + shift, y + shift]);
+    };
+    const [here, there] = [heightsOf(0), heightsOf(1020)];
+    for (const [x, y] of [
+      [0.02, 0.03],
+      [0.03, -0.02],
+      [-0.02, 0.03],
+      [-6, -8],
+      [6, 8],
+      [39, 41],
+    ]) {
+      expect(here(x, y)).toBeCloseTo(there(x, y), 6);
+    }
   });
 });
 

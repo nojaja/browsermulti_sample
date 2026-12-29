@@ -171,6 +171,33 @@ export function closestPointOnSegment(
 }
 
 /**
+ * 点 (px, py) が線分 (ax, ay)-(bx, by) から指定の距離以内にあるか（最も近い点を作らずに判定する）
+ * @param px 点 X
+ * @param py 点 Y
+ * @param ax 始点 X
+ * @param ay 始点 Y
+ * @param bx 終点 X
+ * @param by 終点 Y
+ * @param limit 距離
+ * @returns 距離以内なら true（ちょうども含む）
+ */
+export function isWithinSegment(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  limit: number,
+): boolean {
+  const t = segmentProjectionT(px, py, ax, ay, bx, by);
+  const dx = Math.abs(px - (ax + (bx - ax) * t));
+  const dy = Math.abs(py - (ay + (by - ay) * t));
+  // 片方の成分だけで遠いと分かる点では、距離を求めない
+  return dx <= limit && dy <= limit && Math.hypot(dx, dy) <= limit;
+}
+
+/**
  * 点と折れ線の最短距離
  * @param p 点
  * @param pts 折れ線

@@ -84,10 +84,10 @@ describe('リソース作成チーム提供の新車種 (宣伝トラック・�
     expect(spec.heightMeters).toBeCloseTo(meta.sliceCount / 10, 6);
   });
 
-  it('エンジン音・クラクションはベース車種と同じ系統', () => {
+  it('エンジン音・クラクションは車種仕様の系統に一致する', () => {
     expect(getEngineSoundProfile('adtruck')).toBe('truck');
     expect(getHornSoundProfile('adtruck')).toBe('truck');
-    expect(getEngineSoundProfile('kei_truck')).toBe('sedan');
+    expect(getEngineSoundProfile('kei_truck')).toBe('kei');
     expect(getHornSoundProfile('kei_truck')).toBe('car');
     expect(getEngineSoundProfile('postvan')).toBe('sedan');
     expect(getHornSoundProfile('postvan')).toBe('car');
@@ -145,7 +145,7 @@ describe('車両の破損・黒焦げ差分テクスチャは atlas メタから
   it('追加3車種 (ae86・ev_delivery_truck・luxury_minivan) は音響と交通スポーン区分が正しく分類される', () => {
     expect(getEngineSoundProfile('ae86')).toBe('sports');
     expect(getHornSoundProfile('ae86')).toBe('car');
-    expect(getEngineSoundProfile('ev_delivery_truck')).toBe('sedan');
+    expect(getEngineSoundProfile('ev_delivery_truck')).toBe('ev');
     expect(getHornSoundProfile('ev_delivery_truck')).toBe('car');
     expect(getEngineSoundProfile('luxury_minivan')).toBe('sedan');
     expect(getHornSoundProfile('luxury_minivan')).toBe('car');
@@ -188,7 +188,7 @@ describe('車両の破損・黒焦げ差分テクスチャは atlas メタから
     expect(assets['vehicles/hatchback']?.paletteColumns).toBe(5);
     expect(getEngineSoundProfile('retro_coupe')).toBe('sports');
     expect(getHornSoundProfile('retro_coupe')).toBe('car');
-    expect(getEngineSoundProfile('proto_bike')).toBe('sports');
+    expect(getEngineSoundProfile('proto_bike')).toBe('bike');
     expect(getHornSoundProfile('proto_bike')).toBe('car');
     expect(getEngineSoundProfile('van')).toBe('sedan');
     expect(getHornSoundProfile('van')).toBe('car');

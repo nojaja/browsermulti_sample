@@ -231,6 +231,18 @@ const STATION_PA_CONFIGS: Readonly<Record<ChimeKind, StationPaConfig>> = {
 
 /** 発車メロディの音符を 1 フレームに予約する数（一度に千個を超えるノードを作ると、画面が止まる） */
 const NOTES_PER_FRAME = 12;
+/**
+ * 発車メロディの音符を予約しておく時間 [s]
+ * 予約した音は、鳴る前から音声スレッドが計算を続ける。全曲を先に予約すると処理が間に合わず、ゲーム中のすべての音が途切れる。
+ */
+const NOTE_LOOKAHEAD_SEC = 1;
+/**
+ * 発車メロディを鳴らすと決めてから、最初の音符までの時間 [s]
+ * 書き出した波形にも同じ時間を含める（128 サンプルの処理単位に対する音符の位置が変わると、発振器の位相がずれて音色が変わる）。
+ */
+const DEPARTURE_LEAD_SEC = 0.02;
+/** 発車メロディの音符の長さに足す、余韻が消えて音源が止まるまでの時間 [s]（最長は低音ピアノの 1.54） */
+const NOTE_RELEASE_SEC = 1.6;
 
 /**
  * 駅ホーム PA EQ＋tanh 飽和＋プロシージャル残響の共通バスを構築する。
@@ -312,6 +324,8 @@ export class TrainChimeSynth {
   private readonly impulses: Partial<Record<ChimeKind, AudioBuffer>> = {};
   /** 鳴り終わって、次に使い回せる PA バス（残響の準備が重いため） */
   private readonly idleBuses: Record<ChimeKind, ChimePaBus[]> = { approach: [], departure: [] };
+  /** 先に書き出した発車メロディの波形（書き出せるまでは、音符ごとに合成する） */
+  private departureWave: AudioBuffer | null = null;
   private lastApproachAtMs = -Infinity;
   private lastDepartureAtMs = -Infinity;
 
@@ -321,9 +335,9 @@ export class TrainChimeSynth {
    * @param departureMml 発車メロディの MML（最大 6 トラック。既定は JRE-IKST-010-01）
    */
   constructor(
-    private readonly ctx: AudioContext,
+    private readonly ctx: BaseAudioContext,
     private readonly destination: AudioNode,
-    departureMml: string = JRE_IKST_010_01_MML,
+    private readonly departureMml: string = JRE_IKST_010_01_MML,
   ) {
     this.noiseBuf = generateNoiseBuffer(ctx, 0.08, 918273);
     this.parsedDeparture = parseDepartureMml(departureMml);
@@ -335,10 +349,45 @@ export class TrainChimeSynth {
    * @returns 1 つずつ呼び出す処理
    */
   prepareSteps(): Array<() => void> {
-    return (['approach', 'departure'] as const).flatMap((kind) => [
+    const buses = (['approach', 'departure'] as const).flatMap((kind) => [
       () => void this.getImpulse(kind),
       () => void this.idleBuses[kind].push(this.createChimePaBus(kind)),
     ]);
+    return [...buses, ...this.renderDepartureSteps()];
+  }
+
+  /**
+   * 発車メロディを 1 本の波形へ書き出す（音声スレッドとは別に計算されるので、鳴らしても他の音を途切れさせない）
+   * @returns 1 つずつ呼び出す処理（書き出せない環境では空）
+   */
+  private renderDepartureSteps(): Array<() => void> {
+    if (typeof OfflineAudioContext === 'undefined') return [];
+    const { sampleRate } = this.ctx;
+    const { bpm, totalSteps } = this.parsedDeparture;
+    const stepSec = 60 / bpm / 4;
+    const lengthSec = DEPARTURE_LEAD_SEC + totalSteps * stepSec + NOTE_RELEASE_SEC;
+    const offline = new OfflineAudioContext(2, Math.ceil(lengthSec * sampleRate), sampleRate);
+    const synth = new TrainChimeSynth(offline, offline.destination, this.departureMml);
+    const steps: Array<() => void> = [];
+    for (let from = 0; from < this.departureNotes.length; from += NOTES_PER_FRAME) {
+      const batch = this.departureNotes.slice(from, from + NOTES_PER_FRAME);
+      steps.push(() => {
+        for (const ev of batch) {
+          const startTime = DEPARTURE_LEAD_SEC + ev.startStep * stepSec;
+          synth.scheduleDepartureNote(ev, stepSec, startTime, offline.destination);
+        }
+      });
+    }
+    /** 書き出しを始める（失敗したら、音符ごとの合成を続ける） */
+    const render = (): void => {
+      offline.startRendering().then(
+        (wave) => {
+          this.departureWave = wave;
+        },
+        () => undefined,
+      );
+    };
+    return [...steps, render];
   }
 
   /**
@@ -380,14 +429,14 @@ export class TrainChimeSynth {
    * @param kind 駅の音の種類
    * @param bus PA バス
    * @param endSec 残響まで消える時刻 [s]
-   * @param scheduleMore 残りの音符を 1 フレーム分予約する処理
+   * @param scheduleMore 今の音量で、次に鳴る音符を 1 フレーム分予約する処理
    * @returns 再生中の音
    */
   private createPlayback(
     kind: ChimeKind,
     bus: ChimePaBus,
     endSec: number,
-    scheduleMore?: () => void,
+    scheduleMore?: (gain: number) => void,
   ): TrainChimePlayback {
     const { busGain } = bus;
     let current = busGain.gain.value;
@@ -406,8 +455,8 @@ export class TrainChimeSynth {
           isOpen = false;
           return false;
         }
-        scheduleMore?.();
         const gain = computeTrainChimeGain(distanceMeters);
+        scheduleMore?.(gain);
         if (gain !== current) {
           current = gain;
           busGain.gain.setTargetAtTime(gain, this.ctx.currentTime, DISTANCE_GAIN_SMOOTH_SEC);
@@ -435,7 +484,8 @@ export class TrainChimeSynth {
   }
 
   /**
-   * JRE-IKST-010-01 発車メロディを再生する。音符は、戻り値の setDistance を呼ぶたびに少しずつ先に予約する。
+   * JRE-IKST-010-01 発車メロディを再生する。書き出した波形があればそれを鳴らす。
+   * 無ければ、戻り値の setDistance を呼ぶたびに直近の音符だけを予約する（聞こえない間は作らず、近づいたら続きから鳴らす）。
    * @param gain 再生ゲイン (0..1)
    * @param nowMs 重複抑止用の現在時刻 [ms]
    * @returns 再生中の音（重複のため鳴らさない場合は null）
@@ -445,23 +495,60 @@ export class TrainChimeSynth {
     if (gain > INAUDIBLE_GAIN) this.lastDepartureAtMs = nowMs;
     const bus = this.openBus('departure', gain);
     const stepSec = 60 / this.parsedDeparture.bpm / 4;
-    const startBase = this.ctx.currentTime + 0.02;
+    const now = this.ctx.currentTime;
+    const startBase = now + DEPARTURE_LEAD_SEC;
+    const endSec = startBase + this.parsedDeparture.totalSteps * stepSec + DEPARTURE_TAIL_SEC;
+    if (this.departureWave) {
+      const source = this.ctx.createBufferSource();
+      source.buffer = this.departureWave;
+      source.connect(bus.input);
+      source.start(now);
+      return this.createPlayback('departure', bus, endSec);
+    }
+    return this.createPlayback('departure', bus, endSec, this.createNoteScheduler(bus, gain, startBase, stepSec));
+  }
+
+  /**
+   * 発車メロディの音符を、鳴らす直前に少しずつ予約する処理を作る（最初の分は、すぐに予約する）
+   * @param bus PA バス
+   * @param gain 鳴り始めの音量
+   * @param startBase 曲の開始時刻 [s]
+   * @param stepSec 1 ステップの長さ [s]
+   * @returns 今の音量を渡して、毎フレーム呼び出す処理
+   */
+  private createNoteScheduler(
+    bus: ChimePaBus,
+    gain: number,
+    startBase: number,
+    stepSec: number,
+  ): (gain: number) => void {
     let next = 0;
-    /** 次の 1 フレーム分の音符を予約する */
-    const scheduleMore = (): void => {
-      const batch = this.departureNotes.slice(next, next + NOTES_PER_FRAME);
-      next += batch.length;
-      for (const ev of batch) {
+    let ringing: Array<{ output: AudioNode; endSec: number }> = [];
+    /**
+     * 鳴り終わった音符を切り離し、次に鳴る音符を 1 フレーム分予約する
+     * @param audibleGain 今の音量
+     */
+    const scheduleMore = (audibleGain: number): void => {
+      const now = this.ctx.currentTime;
+      ringing = ringing.filter((note) => {
+        if (note.endSec > now) return true;
+        note.output.disconnect();
+        return false;
+      });
+      if (audibleGain <= 0) return;
+      // 鳴らす時刻を過ぎた音符は飛ばす（処理が長く止まったときや、途中から聞こえ始めたとき）
+      while (next < this.departureNotes.length && startBase + this.departureNotes[next].startStep * stepSec < now)
+        next++;
+      for (const ev of this.departureNotes.slice(next, next + NOTES_PER_FRAME)) {
         const startTime = startBase + ev.startStep * stepSec;
-        // 処理が長く止まって鳴らす時刻を過ぎた音符は飛ばす（遅れてまとめて鳴らさない）
-        if (startTime < this.ctx.currentTime) continue;
-        const track = JRE_TRACK_CONFIGS[ev.trackIndex];
-        this.scheduleDepartureNote(ev, track, ev.durationSteps * stepSec, startTime, bus.input);
+        if (startTime > now + NOTE_LOOKAHEAD_SEC) break;
+        next++;
+        const output = this.scheduleDepartureNote(ev, stepSec, startTime, bus.input);
+        ringing.push({ output, endSec: startTime + ev.durationSteps * stepSec + NOTE_RELEASE_SEC });
       }
     };
-    scheduleMore();
-    const endSec = startBase + this.parsedDeparture.totalSteps * stepSec + DEPARTURE_TAIL_SEC;
-    return this.createPlayback('departure', bus, endSec, scheduleMore);
+    scheduleMore(gain);
+    return scheduleMore;
   }
 
   /**
@@ -565,18 +652,14 @@ export class TrainChimeSynth {
   /**
    * JRE-IKST-010-01 の 1 音イベントをトラックロールに応じて予約する。
    * @param ev ノートイベント
-   * @param track トラック設定
-   * @param dur 発音長 [s]
+   * @param stepSec 1 ステップの長さ [s]
    * @param t 発音開始時刻 [s]
    * @param dest 出力先ノード
+   * @returns 音符の最後のノード（鳴り終わったら切り離す）
    */
-  private scheduleDepartureNote(
-    ev: MmlNoteEvent,
-    track: JreTrackConfig,
-    dur: number,
-    t: number,
-    dest: AudioNode,
-  ): void {
+  private scheduleDepartureNote(ev: MmlNoteEvent, stepSec: number, t: number, dest: AudioNode): AudioNode {
+    const track = JRE_TRACK_CONFIGS[ev.trackIndex];
+    const dur = ev.durationSteps * stepSec;
     const freq = midiToFreq(ev.midi);
     const panner = this.ctx.createStereoPanner();
     panner.pan.setValueAtTime(track.pan, t);
@@ -605,6 +688,7 @@ export class TrainChimeSynth {
       osc.start(t);
       osc.stop(t + dur + 1.35);
     }
+    return panner;
   }
 
   /**

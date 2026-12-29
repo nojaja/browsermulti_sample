@@ -148,6 +148,23 @@ function normalizeArchetype(raw: string): ZoneRole {
   return 'commercial';
 }
 
+/** 求めたロール（ブロックごとに同じ文字列を調べ直さない。種類はマップに書かれた数十個まで） */
+const roleByArchetype = new Map<string, ZoneRole>();
+
+/**
+ * 文字列のアーキタイプ/ロールに対応する正規化ロール（一度求めたものは使い回す）
+ * @param raw 生ロール文字列
+ * @returns 正規化ロール
+ */
+function roleOf(raw: string): ZoneRole {
+  let role = roleByArchetype.get(raw);
+  if (role === undefined) {
+    role = normalizeArchetype(raw);
+    roleByArchetype.set(raw, role);
+  }
+  return role;
+}
+
 /**
  * 指定ブロックの街区役割・ゾーニングID・高さ倍率を解決する
  * @param project マッププロジェクト
@@ -180,10 +197,10 @@ export function resolveZoneRole(
 
   const explicitTile = project.tileRoles?.[`${gx},${gy}`];
   if (explicitTile !== undefined) {
-    return { role: normalizeArchetype(explicitTile), ...zone };
+    return { role: roleOf(explicitTile), ...zone };
   }
   if (area) {
-    return { role: normalizeArchetype(area.archetype), ...zone };
+    return { role: roleOf(area.archetype), ...zone };
   }
   return { role: project.tileRoles === undefined ? 'commercial' : 'plaza', ...zone };
 }

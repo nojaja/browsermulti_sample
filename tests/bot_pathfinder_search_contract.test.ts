@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { VEHICLES } from '../src/game-app/game/constants';
 import { MinScoreHeap, type PathfinderOptions } from '../src/game-app/game/systems/BotPathfinder';
 import { TileType } from '../src/map/MapData';
@@ -127,6 +127,32 @@ describe('BOT 経路探索の道路優先', () => {
     expect(path).toHaveLength(2);
     expect(path[1]).toEqual({ x: 131, y: 101 });
   });
+
+  it('道路優先なら、L 字の道路の内側を横切らず、間引いた後も道路の上だけを通る', () => {
+    /**
+     * L 字の道路（x=100〜104 の縦と y=136〜140 の横）の上か判定する。
+     * @param x X座標
+     * @param y Y座標
+     * @returns 道路なら true
+     */
+    const isRoad = (x: number, y: number): boolean =>
+      (x >= 100 && x < 104 && y >= 100 && y < 140) || (y >= 136 && y < 140 && x >= 100 && x < 144);
+    const pathfinder = new StubWorld()
+      .withTiles((x, y) => (isRoad(x, y) ? TileType.ROAD : TileType.SIDEWALK))
+      .pathfinder();
+    const path = pathfinder.findPath(101, 101, 139, 137, { clearanceRadius: 0.5, preferRoad: true });
+
+    expect(path.at(-1)).toEqual({ x: 139, y: 137 });
+    let prev = { x: 101, y: 101 };
+    for (const p of path) {
+      const points = Array.from({ length: 41 }, (_, k) => k / 40).map((t) => [
+        prev.x + (p.x - prev.x) * t,
+        prev.y + (p.y - prev.y) * t,
+      ]);
+      expect(points.filter(([x, y]) => !isRoad(x, y))).toEqual([]);
+      prev = p;
+    }
+  });
 });
 
 describe('BOT 経路探索の探索世代', () => {
@@ -156,6 +182,43 @@ describe('BOT 経路探索の展開', () => {
 
     expect(pathfinder.findPath(101, 101, goal.x, goal.y, options)).toEqual([goal]);
     expect(expanded).toHaveLength(10);
+  });
+
+  it.each([
+    { goal: { x: 121, y: 101 }, cells: 10 },
+    { goal: { x: 121, y: 109 }, cells: 4 * Math.SQRT2 + 6 },
+    { goal: { x: 93, y: 81 }, cells: 4 * Math.SQRT2 + 6 },
+    { goal: { x: 109, y: 109 }, cells: 4 * Math.SQRT2 },
+  ])(
+    'ゴール $goal までの見積もりは、斜めと直進で進む最短の長さ（同点を崩す 1% 未満の上乗せ）にする',
+    ({ goal, cells }) => {
+      const push = vi.spyOn(MinScoreHeap.prototype, 'push');
+      try {
+        new StubWorld().pathfinder().findPath(101, 101, goal.x, goal.y, { clearanceRadius: 0.5, preferRoad: true });
+        const estimate = push.mock.calls[0][1];
+        expect(estimate).toBeGreaterThanOrEqual(cells);
+        expect(estimate).toBeLessThan(cells * 1.01);
+      } finally {
+        push.mockRestore();
+      }
+    },
+  );
+
+  it('開始セルの中心が塞がれていても、まっすぐ隣のセルへは出られる', () => {
+    // 1 セル幅の横通路。開始セルは中心の近くだけが塞がれている
+    const stub = new StubWorld().withBlocked((x, y) => cellOf(y) !== 50 || Math.hypot(x - 101, y - 101) < 0.3);
+    const path = stub.pathfinder().findPath(101.9, 101, 111, 101, { clearanceRadius: 0.5, preferRoad: true });
+    expect(path.at(-1)).toEqual({ x: 111, y: 101 });
+  });
+
+  it('斜めの移動では、進む側の隣のセルが塞がれていれば回り込む', () => {
+    // 開始セル (50, 50) の右隣だけが、中心の近くを塞がれている
+    const stub = new StubWorld().withBlocked((x, y) => Math.hypot(x - 103, y - 101) < 0.4);
+    const pathfinder = stub.pathfinder();
+    const expanded = recordExpansions(pathfinder);
+    const path = pathfinder.findPath(101, 101, 103, 103, { clearanceRadius: 0.5, preferRoad: true });
+    expect(path.at(-1)).toEqual({ x: 103, y: 103 });
+    expect(expanded).toHaveLength(2);
   });
 
   it('開始セルが最もゴールに近くても、開始セル以外で最もゴールに近い到達セルへの経路を返す', () => {

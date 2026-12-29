@@ -215,10 +215,14 @@ assets/characters/weapon_smg_slices.png,character,Self-made (Part Stack Arm/Weap
 assets/characters/weapon_shotgun_slices.png,character,Self-made (Part Stack Arm/Weapon),-,Project Team,Original,false,true,5 slices 16x16px
 assets/characters/weapon_flamethrower_slices.png,character,Self-made (Part Stack Arm/Weapon),-,Project Team,Original,false,true,5 slices 16x16px
 assets/characters/weapon_rocket_slices.png,character,Self-made (Part Stack Arm/Weapon),-,Project Team,Original,false,true,5 slices 16x16px
-assets/sfx/engine_sedan.wav,se,Self-made (Procedural Engine Synth),-,Project Team,Original,false,true,Sedan/Compact seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)
-assets/sfx/engine_sports.wav,se,Self-made (Procedural Engine Synth),-,Project Team,Original,false,true,Sports car seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)
-assets/sfx/engine_truck.wav,se,Self-made (Procedural Engine Synth),-,Project Team,Original,false,true,Truck/Heavy vehicle seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)
-assets/sfx/engine_emergency.wav,se,Self-made (Procedural Engine Synth),-,Project Team,Original,false,true,Emergency vehicle seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)
+assets/sfx/engine_kei.wav,se,Self-made (Procedural Engine Synth),-,Project Team,Original,false,true,Kei 660cc 3-cyl seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)
+assets/sfx/engine_sedan.wav,se,Self-made (Procedural Engine Synth),-,Project Team,Original,false,true,Sedan/Compact 4-cyl seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)
+assets/sfx/engine_sports.wav,se,Self-made (Procedural Engine Synth),-,Project Team,Original,false,true,Sports 4-cyl seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)
+assets/sfx/engine_supercar.wav,se,Self-made (Procedural Engine Synth),-,Project Team,Original,false,true,Supercar V8 seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)
+assets/sfx/engine_emergency.wav,se,Self-made (Procedural Engine Synth),-,Project Team,Original,false,true,Emergency 6-cyl seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)
+assets/sfx/engine_truck.wav,se,Self-made (Procedural Engine Synth),-,Project Team,Original,false,true,Heavy diesel 6-cyl seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)
+assets/sfx/engine_bike.wav,se,Self-made (Procedural Engine Synth),-,Project Team,Original,false,true,High-rev 4-cyl motorcycle seamless engine loop (Normalized -12 LUFS, 22050Hz Mono WAV)
+assets/sfx/engine_ev.wav,se,Self-made (Procedural Engine Synth),-,Project Team,Original,false,true,Electric motor seamless whine loop (Normalized -12 LUFS, 22050Hz Mono WAV)
 assets/sfx/siren_police_jp.wav,se,Self-made (JP Police Siren Synth),-,Project Team,Original,false,true,Japanese police car wail siren loop (Normalized -12 LUFS, 22050Hz Mono WAV)
 assets/sfx/siren_ambulance_jp.wav,se,Self-made (JP Ambulance Siren Synth),-,Project Team,Original,false,true,Japanese ambulance hi-lo siren loop (Normalized -12 LUFS, 22050Hz Mono WAV)
 assets/sfx/horn_car.wav,se,Self-made (Vehicle Horn Synth),-,Project Team,Original,false,true,Standard dual-tone car horn loop (Normalized -12 LUFS, 22050Hz Mono WAV)

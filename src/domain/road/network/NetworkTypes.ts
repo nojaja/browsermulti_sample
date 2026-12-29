@@ -16,6 +16,8 @@ import type { WallGuardrail } from './WallGuardrails';
 
 export interface ProceduralRoadMeshData {
   layer1RoadVertices: Float32Array;
+  /** 車道メッシュに含まれる道床の頂点配列の区間（開始位置、終了位置の組） */
+  railBedRanges?: readonly [number, number][];
   layer1SidewalkVertices: Float32Array;
   /** 車道・歩道の三角形ごとに、地上の道路の路面なら 1（急斜面で地形から高く離れても高架とみなさない） */
   layer1RoadOnGround: Uint8Array;
@@ -198,6 +200,7 @@ export interface Sinks {
   lines: TriangleSink;
   decals: TriangleSink;
   markings: EdgeMarkingMeshes;
+  railBedRanges: [number, number][];
   railSleepers: TriangleSink;
   railTracks: TriangleSink;
   viaductVerts: number[];
@@ -220,6 +223,7 @@ export function createSinks(): Sinks {
     lines: new TriangleSink(),
     decals: new TriangleSink(),
     markings: { white: [], tintVertices: [], tintColors: [], planterVertices: [], planterColors: [] },
+    railBedRanges: [],
     railSleepers: new TriangleSink(),
     railTracks: new TriangleSink(),
     viaductVerts: [],

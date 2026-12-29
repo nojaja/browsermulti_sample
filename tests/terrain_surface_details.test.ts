@@ -136,6 +136,17 @@ describe('道路帯と重なるサブ区画', () => {
     const south = ramps(surfaceOf(() => ({}), [band([[100, 201]], 1)]));
     expect(south).toEqual(['15,31', '16,31']);
   });
+
+  it('東の端を越える道路帯は、次の行の西の端の区画をスロープ化しない', () => {
+    const y = 10.5 * 6.25;
+    const road: Vec2[] = [
+      [190, y],
+      [230, y],
+    ];
+    const marked = ramps(surfaceOf(() => ({}), [band(road, 2)]));
+    expect(marked).toContain('31,10');
+    expect(marked.filter((k) => Number(k.split(',')[0]) < 29)).toEqual([]);
+  });
 });
 
 describe('崖のスロープ化の記録', () => {

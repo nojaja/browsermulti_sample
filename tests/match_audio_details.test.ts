@@ -127,6 +127,40 @@ describe('列車の音', () => {
     expect(walk().train?.structure).toEqual(tunnel);
   });
 
+  it('道路車両の engineSound を e231_500 にした場合も、自車・周辺車両ともに電車走行音として渡す', () => {
+    const { world, local, walk } = createHarness();
+    const prev = VEHICLES.kickboard.engineSound;
+    VEHICLES.kickboard.engineSound = 'e231_500';
+    try {
+      vi.spyOn(world, 'getRailVehicles').mockReturnValue([]);
+      // 無人停止中の車両は鳴らさない
+      const parked = world.spawnVehicle('kickboard', 102, 200, 0);
+      expect(walk().train).toBeNull();
+
+      // 周辺を走行中の e231_500 道路車両は距離減衰・パン付きで鳴る
+      parked.driverId = 'npc_1';
+      parked.vx = 8;
+      parked.throttleActive = true;
+      expect(walk().train).toMatchObject({
+        id: parked.id,
+        speed: 8,
+        drive: 'power',
+        distance: 2,
+        structure: { viaduct: false, tunnel: false },
+      });
+
+      // 自車として乗車すれば距離 0・パン 0 で優先され、アクセル・ブレーキ・停車に追従する
+      const own = world.spawnVehicle('kickboard', local.x, local.y, 0);
+      own.driverId = local.id;
+      local.vehicleId = own.id;
+      own.vx = 6;
+      own.braking = true;
+      expect(walk().train).toMatchObject({ id: own.id, speed: 6, drive: 'brake', distance: 0, pan: 0 });
+    } finally {
+      VEHICLES.kickboard.engineSound = prev;
+    }
+  });
+
   it('バス・トラックがブレーキで止まるとエア排気音を鳴らし、乗用車・爆発した車両では鳴らさない', () => {
     const { world, walk } = createHarness();
     const air = vi.spyOn(AudioEngine.prototype, 'playVehicleAirBrake').mockImplementation(() => {});
@@ -232,7 +266,7 @@ describe('周囲の車両の音', () => {
   it('車両 BGM は曲ごとに最も大きく聞こえる 1 台だけを流し、聞こえない距離では流さない', () => {
     const { world, walk } = createHarness();
     const music = VEHICLES[MUSIC_CAR].music as VehicleMusicSpec;
-    const track = { track: music.track, randomStart: true };
+    const track = { track: music.track, randomStart: true, doppler: 1 };
     const far = world.spawnVehicle(MUSIC_CAR, 100, 200 + music.maxDistance, 0);
     expect(walk().vehicleMusic).toEqual([]);
     far.y = 240;
@@ -265,7 +299,7 @@ describe('周囲の車両の音', () => {
       const taxi = world.spawnVehicle('taxi', 100, 210, 0);
       expect(walk().vehicleMusic).toHaveLength(1);
       taxi.driverId = 'someone';
-      expect(walk().vehicleMusic?.[1]).toStrictEqual({ track: 'bgm/x', gain: music.volume, pan: 0 });
+      expect(walk().vehicleMusic?.[1]).toStrictEqual({ track: 'bgm/x', gain: music.volume, pan: 0, doppler: 1 });
     } finally {
       VEHICLES.taxi = original;
     }

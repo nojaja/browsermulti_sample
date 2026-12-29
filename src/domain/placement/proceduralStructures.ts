@@ -220,7 +220,8 @@ function populateChunkBlockContext(
   ctx.heightMults[idx] = zr.heightMultiplier;
   ctx.streetscapes[idx] = zr.streetscape;
   ctx.mergeDensities[idx] = zr.mergeDensity;
-  ctx.blocked[idx] = roads.blocked[idx] || (zr.role !== 'water' && zr.role !== 'plaza' && ctx.steepSlope[idx]) ? 1 : 0;
+  // 建物の結合でだけ使う。水域・広場は結合しないので、用途では分けない
+  ctx.blocked[idx] = roads.blocked[idx] || ctx.steepSlope[idx];
 }
 
 /**
@@ -641,11 +642,7 @@ function finishGround(
   const chunks = targetChunks(project, filter);
   if (filter) fillNeighborKinds(project, surface, nodeMap, chunks, out);
   if (needsWater && (filter || !skipGlobal)) {
-    const cells = collectDualWaterCells(project, surface, surfaceGrid);
-    // 一部のチャンクだけを作るときは、その分だけを残す
-    out.dualWaterCells = filter
-      ? cells.filter((c) => filter.has(`${Math.floor(c.cx / CHUNK_METERS)},${Math.floor(c.cy / CHUNK_METERS)}`))
-      : cells;
+    out.dualWaterCells = collectDualWaterCells(project, surface, surfaceGrid, filter);
   }
   smoothGroundEdges(project, surface, surfaceGrid, chunks, out);
 }

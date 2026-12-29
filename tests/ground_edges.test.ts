@@ -14,7 +14,7 @@ import {
   buildSurfaceKindGrid,
 } from '../src/domain/placement/proceduralStructures';
 import { type GroundPatch, paintGroundTriangle } from '../src/domain/placement/structures/GroundPatches';
-import type { ParkPadDescriptor } from '../src/domain/placement/structures/StructureTypes';
+import type { BrickCurbDescriptor, ParkPadDescriptor } from '../src/domain/placement/structures/StructureTypes';
 import type { MapProject } from '../src/domain/schema/mapSchema';
 import { compactStaticGeometry } from '../src/map/CompactGeometry';
 import { buildBrickCurbMesh, buildGroundEdgeMesh, buildGroundPatchMesh } from '../src/map/GroundEdgeMesh';
@@ -161,11 +161,107 @@ describe('境界の地面の振り分け', () => {
     expect(checked).toBeGreaterThan(20);
   });
 
+  it('池のある公園の草と木は、岸線より陸の側だけに置く', () => {
+    const park = buildProceduralEnvironment(painted(['PPPP', 'PWWP', 'PPWP', 'PPPP'], [3, 3]));
+    const nearShore = [...park.grassClumps, ...park.parkTrees].flatMap((g) => {
+      const cell = park.dualWaterCells.find((c) => Math.abs(g.x - c.cx) <= 5 && Math.abs(g.y - c.cy) <= 5);
+      return cell ? [dualGridWaterSdf(cell.mask, (g.x - cell.cx) / 5, (g.y - cell.cy) / 5)] : [];
+    });
+    expect(nearShore.length).toBeGreaterThan(10);
+    expect(Math.min(...nearShore)).toBeGreaterThan(0);
+  });
+
   it('当たり判定用の生成では作らず、水域の範囲も変えない', () => {
     const bare = buildProceduralEnvironment(painted(['WWP']), { includeVisualDetails: false });
     expect([bare.groundEdgePads, bare.brickCurbs]).toEqual([[], []]);
     expect(area(bare.waterPads)).toBe(200);
     expect(env.waterPads).toHaveLength(4);
+  });
+});
+
+describe('境界のセルに掛かる地面の分け方', () => {
+  // 縦・横のまっすぐな辺、角、1 ブロックだけの公園
+  const rows = ['PPPP....', 'PPPP....', 'PPPP..P.', 'PPPP....'];
+  const flat = painted(rows, [4, 4]);
+  // 緩い坂（50m で 1m）
+  const cells = flat.terrainCells.map((c, i) => ({ ...c, z: (i % 8) * 0.5 + Math.floor(i / 8) * 0.25 }));
+  const slopeEdges = buildProceduralEnvironment({ ...flat, terrainCells: cells }).groundEdgePads!;
+  const env = buildProceduralEnvironment(flat);
+  const edges = env.groundEdgePads!;
+
+  /**
+   * 公園のブロックか
+   * @param bx ブロック X
+   * @param by ブロック Y
+   * @returns 公園なら true
+   */
+  const isPark = (bx: number, by: number): boolean => rows[by - 4]?.[bx - 4] === 'P';
+
+  /**
+   * ブロックの中にある地面
+   * @param pads 地面
+   * @param bx ブロック X
+   * @param by ブロック Y
+   * @returns 地面
+   */
+  function within<T extends { x: number; y: number }>(pads: readonly T[], bx: number, by: number): T[] {
+    return pads.filter((p) => Math.floor(p.x / 10) === bx && Math.floor(p.y / 10) === by);
+  }
+
+  /**
+   * ブロックの四分区画のうち、種別の混ざるセルに入る数
+   * @param bx ブロック X
+   * @param by ブロック Y
+   * @returns 数
+   */
+  function mixedQuarters(bx: number, by: number): number {
+    return [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ].filter(([dx, dy]) => {
+      const around = [isPark(bx, by), isPark(bx + dx, by), isPark(bx, by + dy), isPark(bx + dx, by + dy)];
+      return new Set(around).size > 1;
+    }).length;
+  }
+
+  it('混ざるセルに掛かるブロックだけを四分割し、掛からない地面は 1 枚のまま残す', () => {
+    const squares = [...env.parkPads, ...env.plazaPads];
+    for (let i = 0; i < 9 * 13; i++) {
+      const [bx, by] = [2 + (i % 13), 2 + Math.floor(i / 13)];
+      const mixed = mixedQuarters(bx, by);
+      const [moved, rest] = [within(edges, bx, by), within(squares, bx, by)];
+      const [count, size] = mixed > 0 ? [4 - mixed, 5] : [1, 10];
+      expect([moved.length, rest.length], `${bx},${by}`).toEqual([mixed, count]);
+      for (const p of [...moved, ...rest]) expect([p.w, p.d]).toEqual([size, size]);
+    }
+  });
+
+  it('坂の上でも、分けた地面の四隅は元の面の高さになる', () => {
+    expect(new Set(slopeEdges.map((e) => e.z)).size).toBeGreaterThan(3);
+    for (const e of slopeEdges) {
+      for (const [z, sx, sy] of [
+        [e.zNW, -1, -1],
+        [e.zNE, 1, -1],
+        [e.zSW, -1, 1],
+        [e.zSE, 1, 1],
+      ] as Array<[number, number, number]>) {
+        const [x, y] = [e.x + (sx * e.w) / 2, e.y + (sy * e.d) / 2];
+        expect(z).toBeCloseTo((x / 25) * 0.5 + (y / 25) * 0.25 + 0.12, 4);
+      }
+    }
+  });
+
+  it('自分の側の色は元の地面の色をそのまま使い、反対側の色だけを場所から決める', () => {
+    for (let by = 3; by < 9; by++) {
+      for (let bx = 3; bx < 12; bx++) {
+        const moved = within(edges, bx, by);
+        const own = moved.map((e) => (isPark(bx, by) ? e.parkColorHex : e.plazaColorHex));
+        expect(new Set(own).size).toBeLessThanOrEqual(1);
+        for (const e of moved) expect(e.parkColorHex).not.toBe(e.plazaColorHex);
+      }
+    }
   });
 });
 
@@ -205,6 +301,56 @@ describe('岸のレンガの縁', () => {
     expect(buildProceduralEnvironment(inPark).brickCurbs).toEqual([]);
   });
 
+  it('公園に面する所だけを抜き、ほかの岸の縁は公園が無いときと同じ', () => {
+    /**
+     * 縁の中点
+     * @param c 縁
+     * @returns 座標
+     */
+    const middle = (c: BrickCurbDescriptor) => [(c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2];
+    for (const rows of [
+      ['WWW', 'WWW', 'PPP'],
+      ['PWW', 'PWW'],
+    ]) {
+      const { brickCurbs, groundEdgePads } = buildProceduralEnvironment(painted(rows));
+      const all = buildProceduralEnvironment(painted(rows.map((row) => row.replaceAll('P', '.')))).brickCurbs!;
+      const expected = all.filter((c) => {
+        const cell = groundEdgePads!.find((p) => p.cellX === c.cx && p.cellY === c.cy)!;
+        const [x, y] = middle(c);
+        return parkEdgeField(cell, x, y) <= 0;
+      });
+      expect(expected.length).toBeLessThan(all.length);
+      expect(brickCurbs!.map(middle)).toEqual(expected.map(middle));
+    }
+  });
+
+  it('1 セルの中では、レンガの並びが次の縁へ続く', () => {
+    const curbs = buildProceduralEnvironment(painted(['WWW', 'WWW'])).brickCurbs!;
+    const next = curbs.slice(1).filter((c, i) => c.cx === curbs[i].cx && c.cy === curbs[i].cy);
+    expect(next.length).toBeGreaterThan(20);
+    for (const c of next) expect(c.u0).toBeCloseTo(curbs[curbs.indexOf(c) - 1].u1, 9);
+  });
+
+  it('南のチャンクの岸にも立てる', () => {
+    const base = createTestMapProject({ chunksX: 1, chunksY: 2 });
+    const tileRoles = Object.fromEntries(
+      Array.from({ length: 800 }, (_, i) => [`${i % 20},${Math.floor(i / 20)}`, 'plaza']),
+    );
+    const south = buildProceduralEnvironment({ ...base, tileRoles: { ...tileRoles, '5,25': 'water' } }).brickCurbs!;
+    const north = buildProceduralEnvironment(painted(['W'])).brickCurbs!;
+    expect(south).toHaveLength(north.length);
+    south.forEach((c, i) => expect(Math.hypot(c.x0 - north[i].x0, c.y0 - 200 - north[i].y0)).toBeLessThan(1e-9));
+  });
+
+  it('まっすぐな岸も曲がった岸も、同じくらいの細かさに分ける', () => {
+    const counts = new Map<string, number>();
+    for (const c of buildProceduralEnvironment(painted(['WWW', 'WWW', 'WWW'])).brickCurbs!) {
+      counts.set(`${c.cx},${c.cy}`, (counts.get(`${c.cx},${c.cy}`) ?? 0) + 1);
+    }
+    // 角のセルと、辺の途中のセル
+    expect([counts.get('50,50'), counts.get('60,50'), counts.get('50,60')]).toEqual([6, 8, 8]);
+  });
+
   it('レンガは 1 セルの中で半端にならない', () => {
     for (const c of buildProceduralEnvironment(painted(['W'])).brickCurbs!) expect(c.u1).toBeGreaterThan(c.u0);
     const last = Math.max(...buildProceduralEnvironment(painted(['W'])).brickCurbs!.map((c) => c.u1));
@@ -237,11 +383,37 @@ describe('チャンクごとの生成', () => {
   });
 
   it('区画を塗り替えたら、隣のチャンクの種別も求め直す', () => {
-    const options = { chunkKeysFilter: new Set(['0,0']), skipGlobalWaterAndWalls: true };
-    buildProceduralEnvironment(project, options);
-    const next = { ...project, tileRoles: { ...project.tileRoles, '20,5': 'plaza', '20,6': 'plaza' } };
+    const options = { chunkKeysFilter: new Set(['1,0']), skipGlobalWaterAndWalls: true };
+    // チャンクの境の水面は東のチャンクに入り、西のチャンクの端（ブロック 19）の種別で形が決まる
+    const before = buildProceduralEnvironment(project, options).dualWaterCells;
+    const next = { ...project, tileRoles: { ...project.tileRoles, '19,5': 'plaza', '19,6': 'plaza' } };
     const cells = buildProceduralEnvironment(next, options).dualWaterCells;
-    expect(cells).toEqual(buildProjectDualWaterCells(next).filter((c) => c.cx < 200));
+    expect(cells).not.toEqual(before);
+    expect(cells).toEqual(buildProjectDualWaterCells(next).filter((c) => c.cx >= 200));
+  });
+
+  it('同じマップの用途の区域を差し替えたら、地表の種別を作り直す', () => {
+    const map = createTestMapProject({ chunksX: 1, chunksY: 1 });
+    /**
+     * 全体を 1 つの用途にする区域
+     * @param archetype 用途
+     * @returns 区域
+     */
+    const zoned = (archetype: string): MapProject['zoningAreas'] => {
+      const polygon: Array<[number, number]> = [
+        [0, 0],
+        [200, 0],
+        [200, 200],
+        [0, 200],
+      ];
+      const zone = { id: 'z', priority: 1, biome: 'test_biome', heightMultiplier: 1, density: 1, seed: 1 };
+      return [{ ...zone, archetype, polygon }];
+    };
+    map.zoningAreas = zoned('park');
+    const before = buildSurfaceKindGrid(map);
+    expect([before[5][5], buildSurfaceKindGrid(map) === before]).toEqual(['park', true]);
+    map.zoningAreas = zoned('plaza');
+    expect(buildSurfaceKindGrid(map)[5][5]).toBe('plaza');
   });
 });
 

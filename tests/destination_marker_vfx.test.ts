@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import * as THREE from 'three';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DESTINATION_MARKER_COLORS, DestinationMarkerVfx } from '../src/game-app/engine/vfx/DestinationMarkerVfx';
 import { installRecordingCanvas2d, type RecordingCanvas2d } from './helpers/recordingCanvas2d';
 
@@ -670,5 +670,135 @@ describe('DestinationMarkerVfx の文字', () => {
     marker.setLabel(null);
     expect(label.visible).toBe(false);
     marker.dispose();
+  });
+});
+
+describe('路面に沿わせる枠', () => {
+  const [X, Y, Z] = [10, 20, 3];
+  /** 枠の半辺 [m] */
+  const HALF = 4;
+  /** 枠・照り返しの、平らな地面での高さ [m] */
+  const FLAT_Y = { frame: 0.038, glow: 0.022 };
+
+  beforeEach(() => {
+    installRecordingCanvas2d(HTMLCanvasElement.prototype);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /**
+   * 平らな地面の 1 か所だけが盛り上がった路面で、枠を表示する
+   * @param u 盛り上がりの位置（枠から見た右。半辺に対する比）
+   * @param v 盛り上がりの位置（枠から見た下。半辺に対する比）
+   * @param bump 盛り上がりの高さ [m]
+   * @param yaw 枠の向き [rad]
+   * @returns マーカー
+   */
+  function showOnBump(u: number, v: number, bump: number, yaw = 0): DestinationMarkerVfx {
+    const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+    const bx = X + (u * c - v * s) * HALF;
+    const by = Y + (u * s + v * c) * HALF;
+    const marker = new DestinationMarkerVfx((x, y) => (Math.hypot(x - bx, y - by) < 0.3 ? Z + bump : Z));
+    marker.show(X, Y, Z, yaw, HALF * 2);
+    return marker;
+  }
+
+  it.each([
+    [-1, -0.5, 0],
+    [-0.5, -1, 0],
+    [1, 0.5, 0],
+    [0.5, 1, 0],
+    [-1, 0.5, 0.4],
+    [0.5, -1, 0.4],
+  ])('枠の中の (%f, %f) が盛り上がっていたら、向き %f でもその高さまで持ち上げる', (u, v, yaw) => {
+    const { frame, glow } = layersOf(showOnBump(u, v, 0.5, yaw));
+    expect(frame.position.y).toBeCloseTo(FLAT_Y.frame + 0.5, 6);
+    expect(glow.position.y).toBeCloseTo(FLAT_Y.glow + 0.5, 6);
+  });
+
+  it.each([
+    [1, 1],
+    [1.01, 0],
+    [-0.5, 0],
+  ])('%f m の段差で持ち上げる高さは %f m（1m を超える隣は崖や擁壁の上、低い隣は無視する）', (bump, lift) => {
+    const { frame } = layersOf(showOnBump(0.5, 0.5, bump));
+    expect(frame.position.y).toBeCloseTo(FLAT_Y.frame + lift, 6);
+  });
+
+  it('枠と照り返しは、表を上に向けて同じだけ傾ける', () => {
+    const marker = new DestinationMarkerVfx((x) => Z + (x - X) * 0.2);
+    marker.show(X, Y, Z, 0, HALF * 2);
+    const { frame, glow } = layersOf(marker);
+    const up = new THREE.Vector3(0, 0, 1).applyQuaternion(frame.quaternion);
+    expectClose(up.toArray(), new THREE.Vector3(-0.2, 1, 0).normalize().toArray());
+    expect(glow.quaternion.angleTo(frame.quaternion)).toBeCloseTo(0, 6);
+  });
+
+  it.each([
+    ['X', [X + 1, Y, Z, 0.2]],
+    ['Y', [X, Y + 1, Z, 0.2]],
+    ['高さ', [X, Y, Z + 1, 0.2]],
+    ['向き', [X, Y, Z, 0.3]],
+  ] as const)('動かないマーカーは路面を調べ直さず、%s が変わったら調べ直す', (_, moved) => {
+    const groundAt = vi.fn(() => Z);
+    const marker = new DestinationMarkerVfx(groundAt);
+    marker.show(X, Y, Z, 0.2, HALF * 2);
+    groundAt.mockClear();
+    marker.setTransform(X, Y, Z, 0.2);
+    expect(groundAt).not.toHaveBeenCalled();
+    marker.setTransform(moved[0], moved[1], moved[2], moved[3]);
+    expect(groundAt).toHaveBeenCalled();
+  });
+});
+
+describe('常駐中の脈動の途中', () => {
+  it('明滅の中ほどでは、大きさと明るさが脈動の値に比例する', () => {
+    installRecordingCanvas2d(HTMLCanvasElement.prototype);
+    const marker = new DestinationMarkerVfx();
+    marker.show(0, 0, 0);
+    // 出現 0.4 秒のあと、常駐に入って 1.2 秒の時点（脈動は 0〜1 の途中）
+    for (let i = 0; i < 12; i++) marker.update(0.1);
+    const pulse = 0.5 + 0.5 * Math.sin((1.2 * Math.PI * 2) / 1.8);
+    expect(pulse).toBeCloseTo(0.066987, 5);
+    const l = layersOf(marker);
+    expect(l.frame.scale.x).toBeCloseTo(SIZE * (0.97 + 0.06 * pulse), 5);
+    expect(l.frameMat.opacity).toBeCloseTo(0.78 + 0.22 * pulse, 5);
+    expect(l.glow.scale.x).toBeCloseTo(SIZE * (1.42 + 0.12 * pulse), 5);
+    expect(l.glowMat.opacity).toBeCloseTo(0.28 + 0.1 * pulse, 5);
+    expect(l.pillarMat.uniforms.uOpacity.value).toBeCloseTo(0.36 + 0.08 * pulse, 5);
+    expect(l.chevronMat.opacity).toBeCloseTo(0.92 + 0.08 * pulse, 5);
+    vi.restoreAllMocks();
+  });
+});
+
+describe('文字の見え方と片付け', () => {
+  it('建物に隠れず、奥行きを書かず、霧でかすまない。マーカーと一緒に解放する', () => {
+    const canvas = installRecordingCanvas2d(HTMLCanvasElement.prototype);
+    const marker = new DestinationMarkerVfx();
+    const { material } = marker.group.children[5] as THREE.Sprite;
+    expect(material).toMatchObject({ transparent: true, depthTest: false, depthWrite: false, fog: false });
+    const from = canvas.log.length;
+    marker.setLabel('3/12');
+    expect(canvas.log.slice(from)).toMatchInlineSnapshot(`
+      [
+        "clearRect(0,0,256,256)",
+        "clearRect(0,0,256,256)",
+        "font=bold 64px sans-serif",
+        "textAlign=center",
+        "textBaseline=middle",
+        "lineJoin=round",
+        "lineWidth=14",
+        "strokeStyle=rgba(0, 0, 0, 0.85)",
+        "strokeText(3/12,128,128)",
+        "fillStyle=#FFFFFF",
+        "fillText(3/12,128,128)",
+      ]
+    `);
+    const disposed = [vi.spyOn(material, 'dispose'), vi.spyOn(material.map as THREE.Texture, 'dispose')];
+    marker.dispose();
+    for (const d of disposed) expect(d).toHaveBeenCalledTimes(1);
+    vi.restoreAllMocks();
   });
 });

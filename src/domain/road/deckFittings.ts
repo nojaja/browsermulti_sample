@@ -1,4 +1,4 @@
-import { pointsBounds } from '../math/bounds';
+import { isWithinBounds, pointsBounds } from '../math/bounds';
 /**
  * 高架道路の防音壁と照明柱の配置（road_geometry_and_junction §9.8）
  *
@@ -147,9 +147,7 @@ function hitsOtherDeck(
 ): boolean {
   const [x, y, z] = at;
   return decks.some((deck) => {
-    if (own.has(deck)) return false;
-    const { minX, minY, maxX, maxY } = deckBounds(deck);
-    if (x < minX || x > maxX || y < minY || y > maxY) return false;
+    if (own.has(deck) || !isWithinBounds(deckBounds(deck), x, y, 0)) return false;
     return deck.left.slice(1).some((l1, i) => {
       const [l0, r0, r1] = [deck.left[i], deck.right[i], deck.right[i + 1]];
       const gap = (l0[2] + l1[2]) / 2 - z;

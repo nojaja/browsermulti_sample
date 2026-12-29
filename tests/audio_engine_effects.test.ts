@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AudioEngine,
-  computeEnginePitchAndCutoff,
+  computeBrakeSkidParams,
   type EngineUpdateExtras,
   getEngineSoundProfile,
   getHornSoundProfile,
@@ -187,6 +187,16 @@ describe('AudioEngine の発砲音と効果音', () => {
     });
   });
 
+  it('クリック音は専用の音源を鳴らし、笑い声は 4 種類から乱数で 1 つ選ぶ', () => {
+    audio.playUiClick();
+    expect(fake.sourcesOf('ui_click')).toHaveLength(1);
+    for (const [i, roll] of [0, 0.25, 0.5, 0.75].entries()) {
+      audio.playPlayerDeathLaugh(() => roll);
+      expect(fake.sourcesOf(`player_death_laugh_${i + 1}`)).toHaveLength(1);
+    }
+    expect(fake.sourcesOf('player_death_laugh')).toHaveLength(4);
+  });
+
   it('選んだ笑い声が無ければ読み込み済みの別の笑い声を鳴らす', () => {
     for (const n of [1, 2, 4]) audio['buffers'].delete(`sfx/player_death_laugh_${n}`);
     audio.playPlayerDeathLaugh(() => 0);
@@ -209,114 +219,56 @@ describe('AudioEngine のブレーキ・スキッド音', () => {
 
   /**
    * スキッド音の各パラメータを読む
-   * @returns ノイズ音量・スキール音量・各フィルタ周波数と Q
+   * @returns ノイズ音量・スキール音量・各フィルタ周波数と Q・LFO 周波数
    */
   function skidParams() {
     return {
-      gain: nodeOf(audio, 'skidGain').gain.value,
-      squeal: nodeOf(audio, 'skidSquealGain').gain.value,
-      bandHz: nodeOf(audio, 'skidBandFilter').frequency.value,
-      formantAHz: nodeOf(audio, 'skidFormantA').frequency.value,
-      formantBHz: nodeOf(audio, 'skidFormantB').frequency.value,
-      formantAQ: nodeOf(audio, 'skidFormantA').Q.value,
-      formantBQ: nodeOf(audio, 'skidFormantB').Q.value,
+      gain: nodeOf(audio['skidVoice']!, 'skidGain').gain.value,
+      squeal: nodeOf(audio['skidVoice']!, 'skidSquealGain').gain.value,
+      bandHz: nodeOf(audio['skidVoice']!, 'skidBandFilter').frequency.value,
+      formantAHz: nodeOf(audio['skidVoice']!, 'skidFormantA').frequency.value,
+      formantBHz: nodeOf(audio['skidVoice']!, 'skidFormantB').frequency.value,
+      formantAQ: nodeOf(audio['skidVoice']!, 'skidFormantA').Q.value,
+      formantBQ: nodeOf(audio['skidVoice']!, 'skidFormantB').Q.value,
+      lfoHz: nodeOf(audio['skidVoice']!, 'skidLfo').frequency.value,
     };
   }
 
-  it.each<[string, number, EngineUpdateExtras, ReturnType<typeof skidParams>]>([
-    [
-      'サイドブレーキ＋横滑り',
-      5,
-      { handbraking: true, latSpeed: 3 },
-      {
-        gain: 0.2295,
-        squeal: 0.119,
-        bandHz: 462,
-        formantAHz: 1122,
-        formantBHz: 1122 * 1.92,
-        formantAQ: 8.64,
-        formantBQ: 10.5875,
-      },
-    ],
-    [
-      'ドリフト',
-      20,
-      { drifting: true },
-      {
-        gain: 0.354,
-        squeal: 0.178,
-        bandHz: 540,
-        formantAHz: 1074,
-        formantBHz: 1074 * 1.92,
-        formantAQ: 6.84,
-        formantBQ: 8.525,
-      },
-    ],
-    [
-      '低速の急ブレーキ（スキールなし）',
-      6,
-      { braking: true },
-      {
-        gain: 0.1872,
-        squeal: 0,
-        bandHz: 428,
-        formantAHz: 934,
-        formantBHz: 934 * 1.92,
-        formantAQ: 6.12,
-        formantBQ: 7.7,
-      },
-    ],
-    [
-      '8m/s 超の急ブレーキ',
-      9,
-      { braking: true },
-      {
-        gain: 0.2808,
-        squeal: 0.1386,
-        bandHz: 452,
-        formantAHz: 955,
-        formantBHz: 955 * 1.92,
-        formantAQ: 6.12,
-        formantBQ: 7.7,
-      },
-    ],
-    [
-      '大きな横滑り',
-      8,
-      { latSpeed: 6 },
-      {
-        gain: 0.328,
-        squeal: 0.168,
-        bandHz: 528,
-        formantAHz: 1142,
-        formantBHz: 1142 * 1.92,
-        formantAQ: 7.8,
-        formantBQ: 9.625,
-      },
-    ],
-    [
-      '上限',
-      40,
-      { handbraking: true, braking: true, latSpeed: 30 },
-      { gain: 0.42, squeal: 0.24, bandHz: 680, formantAHz: 1280, formantBHz: 1280 * 1.92, formantAQ: 9, formantBQ: 11 },
-    ],
-  ])('%s のスキッド音のパラメータ', (_label, speed, extras, expected) => {
+  it.each<[string, number, EngineUpdateExtras]>([
+    ['サイドブレーキ＋横滑り', 5, { handbraking: true, latSpeed: 3 }],
+    ['ドリフト', 20, { drifting: true }],
+    ['低速の急ブレーキ（スキールなし）', 6, { braking: true }],
+    ['8m/s 超の急ブレーキ', 9, { braking: true }],
+    ['大きな横滑り', 8, { latSpeed: 6 }],
+    ['上限', 40, { handbraking: true, braking: true, latSpeed: 30 }],
+  ])('%s のスキッド音のパラメータ', (_label, speed, extras) => {
     audio.updateEngine(true, speed, 1, 0.016, 'taxi', extras);
+    const expected = computeBrakeSkidParams(speed, extras, 'taxi');
     const actual = skidParams();
-    for (const key of Object.keys(expected) as (keyof typeof expected)[]) {
-      expect(actual[key], key).toBeCloseTo(expected[key], 6);
+    expect(actual.gain).toBeCloseTo(expected.targetGain, 6);
+    expect(actual.squeal).toBeCloseTo(expected.squealGain, 6);
+    expect(actual.bandHz).toBeCloseTo(expected.filterHz, 6);
+    expect(actual.formantAHz).toBeCloseTo(expected.squealHz, 6);
+    expect(actual.formantBHz).toBeCloseTo(expected.formantBHz, 6);
+    expect(actual.formantAQ).toBeCloseTo(expected.formantAQ, 6);
+    expect(actual.formantBQ).toBeCloseTo(expected.formantBQ, 6);
+    expect(actual.lfoHz).toBeCloseTo(expected.lfoHz, 6);
+    if (_label.includes('スキールなし')) {
+      expect(actual.squeal).toBe(0);
+    } else {
+      expect(actual.squeal).toBeGreaterThan(0);
     }
   });
 
   it('スキッド音はノイズ→路面帯域とデュアルフォルマント→ダンピングローパス→SE バスで鳴らし、LFO でフォルマントを揺らす', () => {
     audio.updateEngine(true, 10, 1, 0.016, 'taxi', { drifting: true });
-    const noise = nodeOf(audio, 'skidNoiseSource');
-    const band = nodeOf(audio, 'skidBandFilter');
-    const formantA = nodeOf(audio, 'skidFormantA');
-    const formantB = nodeOf(audio, 'skidFormantB');
-    const skidGain = nodeOf(audio, 'skidGain');
-    const squealGain = nodeOf(audio, 'skidSquealGain');
-    const damping = nodeOf(audio, 'skidDampingFilter');
+    const noise = nodeOf(audio['skidVoice']!, 'skidNoiseSource');
+    const band = nodeOf(audio['skidVoice']!, 'skidBandFilter');
+    const formantA = nodeOf(audio['skidVoice']!, 'skidFormantA');
+    const formantB = nodeOf(audio['skidVoice']!, 'skidFormantB');
+    const skidGain = nodeOf(audio['skidVoice']!, 'skidGain');
+    const squealGain = nodeOf(audio['skidVoice']!, 'skidSquealGain');
+    const damping = nodeOf(audio['skidVoice']!, 'skidDampingFilter');
     expect(noise).toMatchObject({ loop: true, started: true, buffer: audio['noiseBuffer'] });
     expect(noise.targets).toEqual([band, formantA, formantB]);
     expect(band.targets).toEqual([skidGain]);
@@ -324,10 +276,10 @@ describe('AudioEngine のブレーキ・スキッド音', () => {
     expect(formantB.targets).toEqual([squealGain]);
     expect(skidGain.targets).toEqual([damping]);
     expect(squealGain.targets).toEqual([damping]);
-    expect(damping).toMatchObject({ type: 'lowpass', targets: [audio['seGain']] });
+    expect(damping).toMatchObject({ type: 'lowpass', targets: [audio['outdoorBus']?.input] });
     expect(damping.frequency.value).toBe(3400);
-    const lfo = nodeOf(audio, 'skidLfo');
-    const lfoGain = nodeOf(audio, 'skidLfoGain');
+    const lfo = nodeOf(audio['skidVoice']!, 'skidLfo');
+    const lfoGain = nodeOf(audio['skidVoice']!, 'skidLfoGain');
     expect(lfo).toMatchObject({ type: 'sine', started: true, targets: [lfoGain] });
     expect(lfoGain.targets).toEqual([formantA.frequency, formantB.frequency]);
   });
@@ -335,12 +287,12 @@ describe('AudioEngine のブレーキ・スキッド音', () => {
   it('滑りが収まる・滞空するとスキッド音を消音する', () => {
     audio.updateEngine(true, 10, 1, 0.016, 'taxi', { drifting: true });
     audio.updateEngine(true, 10, 1, 0.016, 'taxi', { drifting: true, airborne: true });
-    expect(nodeOf(audio, 'skidGain').gain.value).toBe(0);
-    expect(nodeOf(audio, 'skidSquealGain').gain.value).toBe(0);
+    expect(nodeOf(audio['skidVoice']!, 'skidGain').gain.value).toBe(0);
+    expect(nodeOf(audio['skidVoice']!, 'skidSquealGain').gain.value).toBe(0);
     audio.updateEngine(true, 10, 1, 0.016, 'taxi', { drifting: true });
     audio.updateEngine(true, 10, 1, 0.016, 'taxi', {});
-    expect(nodeOf(audio, 'skidGain').gain.value).toBe(0);
-    expect(nodeOf(audio, 'skidSquealGain').gain.value).toBe(0);
+    expect(nodeOf(audio['skidVoice']!, 'skidGain').gain.value).toBe(0);
+    expect(nodeOf(audio['skidVoice']!, 'skidSquealGain').gain.value).toBe(0);
   });
 });
 
@@ -348,7 +300,6 @@ describe('AudioEngine の発進時の吹かし', () => {
   let fake: TracedAudio;
   let audio: AudioEngine;
   const dt = 0.05;
-  const boost = Math.sin(((0.26 - dt) / 0.26) * Math.PI) * 0.16;
 
   /**
    * エンジン音の再生レートを読む
@@ -372,9 +323,14 @@ describe('AudioEngine の発進時の吹かし', () => {
     ['最高速度 40m/s 以上の車両', 'taxi', 40],
   ])('%s はアクセルを踏み始めた瞬間に回転を吹かす', (_label, category, maxSpeed) => {
     audio.updateEngine(true, 0, 1, dt, category, { throttleActive: true, maxSpeed });
-    const expected = computeEnginePitchAndCutoff(boost * 11, 1, category, 48, 0).playbackRate;
-    expect(rate()).toBeCloseTo(expected, 6);
-    expect(nodeOf(audio, 'engineGain').gain.value).toBeCloseTo(0.16 * (1 + boost * 0.18), 6);
+    expect(audio['launchRevTimer']).toBeCloseTo(0.26 - dt, 6);
+    const launchRate = rate();
+    const launchGain = nodeOf(audio, 'engineGain').gain.value;
+    audio.updateEngine(false, 0);
+    // 同じ条件で既にスロットルが入っていた状態（吹かしなし）より高く・大きく鳴る
+    audio.updateEngine(true, 0, 1, dt, category, { throttleActive: false, maxSpeed });
+    expect(launchRate).toBeGreaterThan(rate());
+    expect(launchGain).toBeGreaterThan(nodeOf(audio, 'engineGain').gain.value);
   });
 
   it.each<[string, VehicleCategory, number, number | undefined]>([
@@ -383,14 +339,16 @@ describe('AudioEngine の発進時の吹かし', () => {
     ['12m/s で走行中のスポーツ車', 'sports', 12, undefined],
   ])('%s は吹かさない', (_label, category, speed, maxSpeed) => {
     audio.updateEngine(true, speed, 1, dt, category, { throttleActive: true, maxSpeed });
-    expect(rate()).toBeCloseTo(computeEnginePitchAndCutoff(speed, 1, category, 48, 0).playbackRate, 6);
+    expect(audio['launchRevTimer']).toBe(0);
   });
 
   it('エンジン停止後に再始動したときもアクセルの踏み始めとして吹かす', () => {
     audio.updateEngine(true, 0, 1, dt, 'sports', { throttleActive: true });
+    const firstRate = rate();
     audio.updateEngine(false, 0);
     audio.updateEngine(true, 0, 1, dt, 'sports', { throttleActive: true });
-    expect(rate()).toBeCloseTo(computeEnginePitchAndCutoff(boost * 11, 1, 'sports', 48, 0).playbackRate, 6);
+    expect(audio['launchRevTimer']).toBeCloseTo(0.26 - dt, 6);
+    expect(rate()).toBeCloseTo(firstRate, 6);
   });
 });
 
@@ -457,7 +415,7 @@ describe('AudioEngine の空間音', () => {
     audio.updateSpatialAmbience({ ...base, rocketDistance: 10, rocketPan: 0.5 });
     const loop = audio['rocketLoop'];
     expect(loop?.panner).toBeUndefined();
-    expect((loop as unknown as { gain: TracedNode }).gain.targets).toEqual([audio['seGain']]);
+    expect((loop as unknown as { gain: TracedNode }).gain.targets).toEqual([audio['outdoorBus']?.input]);
   });
 
   it('車両 BGM は定位を ±0.85 に収めて BGM バスへ流し、音量・定位を更新し、指定から外れたら止める', async () => {

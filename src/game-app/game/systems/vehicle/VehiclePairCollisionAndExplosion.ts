@@ -1,3 +1,4 @@
+import { CoherentXSorter } from '../../../../domain/math/coherentSort';
 import { CRASH_DEBRIS_MIN_SPEED } from '../../../../domain/vfx/collisionDebris';
 import { isBoardingVehicle } from '../../BoardingState';
 import { CRIME_SCORE_WEIGHTS, type ExplosionClass, VEHICLES } from '../../constants';
@@ -47,6 +48,8 @@ function startNpcRecoil(v: VehicleActor): void {
 export class VehicleCombatAndPairResolver {
   private readonly vehicleDamageCooldowns = new Map<string, number>();
   private readonly nonTrainVehiclesBuf: VehicleActor[] = [];
+  /** 前ティックの並びを使って車両を X 座標順に並べる */
+  private readonly vehicleSorter = new CoherentXSorter<VehicleActor>((v) => v.x);
 
   /**
    * 車両衝突・爆発リゾルバの初期化。
@@ -406,7 +409,7 @@ export class VehicleCombatAndPairResolver {
     for (const v of this.world.vehicles.values()) {
       if (v.category !== 'train') list.push(v);
     }
-    list.sort((a, b) => a.x - b.x);
+    this.vehicleSorter.sort(list);
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
       const maxX = a.x + 16.0;

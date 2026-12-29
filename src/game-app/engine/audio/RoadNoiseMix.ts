@@ -1,0 +1,122 @@
+import type { WheelSurface } from '../../../domain/road/walkSurface';
+import { TileType } from '../../../map/MapTypes';
+import type { VehicleCategory } from '../../game/constants';
+import type { VehicleActor, WorldState } from '../../game/WorldState';
+import { computeDopplerRatio, type MovingPoint } from './Doppler';
+import { computeVehicleTireAudioScale } from './SoundModel';
+import { limitVehicleMix } from './VehicleEngineMix';
+
+/** 車体付近で聞こえる低域・粒立ち・高域 [Hz] と、踏面の周期 [回/m]・振幅 */
+const SURFACES = {
+  road: [155, 950, 2900, 12, 0.064],
+  sidewalk: [210, 1380, 3950, 2.5, 0.24],
+  park: [110, 490, 1600, 5, 0.32],
+  rail: [180, 1650, 4400, 1.6, 0.42],
+} as const;
+const RANGE = 70;
+
+/** 接地中の他車 1 台分の音。速度は実速度、周波数にはドップラー効果を含める。 */
+export interface RoadNoisePlayback {
+  vehicleId: string;
+  category: VehicleCategory;
+  surface: WheelSurface;
+  gain: number;
+  pan: number;
+  speed: number;
+  dtSec: number;
+  rumbleHz: number;
+  grainHz: number;
+  hissHz: number;
+  treadHz: number;
+  depth: number;
+}
+
+/**
+ * 車両中心の接地面を調べる。描画メッシュがない場所ではタイヤ痕と同じ地表を使う。
+ * @param world 接地高さと地表の参照元
+ * @param car 車両
+ * @returns 接地面。空中・水面は無音
+ */
+function contactSurface(world: WorldState, car: VehicleActor): WheelSurface | null {
+  const { x, y, z } = car;
+  const ground = world.getGroundElevationAt(x, y, z);
+  if (z > ground + 0.15) return null;
+  const surface = world.roadSurfaces?.wheelSurfaceAt?.(x, y, ground);
+  if (surface) return surface;
+  switch (world.getTileAtWorld(x, y)) {
+    case TileType.WATER:
+      return null;
+    case TileType.PARK:
+      return 'park';
+    case TileType.SIDEWALK:
+      return 'sidewalk';
+    case TileType.RAIL:
+      return 'rail';
+    default:
+      return 'road';
+  }
+}
+
+/**
+ * 定点観測の距離減衰と速度曲線に、接地面とゲーム内のタイヤ特性を反映する。
+ * @param car 音源
+ * @param listener 聞き手
+ * @param surface 接地面
+ * @param dtSec 経過時間
+ * @returns 1 台分の音
+ */
+function passingNoise(
+  car: VehicleActor,
+  listener: MovingPoint,
+  surface: WheelSurface,
+  dtSec: number,
+): RoadNoisePlayback {
+  const dx = car.x - listener.x;
+  const distance = Math.hypot(dx, car.y - listener.y, 1.1);
+  const speed = Math.hypot(car.vx, car.vy);
+  const tire = computeVehicleTireAudioScale(car.category);
+  const rate = computeDopplerRatio(car, listener);
+  const pitch = tire.pitch * rate;
+  const near = (7 / (7 + Math.max(0, distance - 4))) ** 1.06 * Math.min(1, Math.max(0, RANGE - distance) / 12);
+  const gain = 0.16 * near * Math.min(1.6, speed / 15) ** 1.17 * tire.level * (car.spec.widthMeters / 2) ** 0.32;
+  const [bass, grain, hiss, tread, depth] = SURFACES[surface];
+  return {
+    vehicleId: car.id,
+    category: car.category,
+    surface,
+    gain,
+    // 参考実装の左右ゲイン 1 ± 0.34 × 方向を等電力パンの角度に変換する。
+    pan: (4 / Math.PI) * Math.atan((0.34 * dx) / distance),
+    speed,
+    dtSec,
+    rumbleHz: bass * pitch,
+    grainHz: grain * pitch,
+    hissHz: (hiss * pitch) / (1 + distance * 0.021),
+    treadHz: tread * speed * rate,
+    depth,
+  };
+}
+
+/**
+ * 聞こえる他車だけ路面を調べる。線路を走る編成は専用の転動音と継ぎ目音で扱う。
+ * @param world 試合
+ * @param listener 聞き手
+ * @param dtSec 経過時間
+ * @returns 音量の大きい順に最大 8 台
+ */
+export function mixRoadNoise(
+  world: WorldState,
+  listener: MovingPoint & { vehicleId?: string | null },
+  dtSec: number,
+): RoadNoisePlayback[] {
+  const list: RoadNoisePlayback[] = [];
+  const trains = world.getRailVehicles();
+  for (const car of world.vehicles.values()) {
+    if (car.id === listener.vehicleId || car.exploded || car.towingTractorId !== null) continue;
+    if ((car.x - listener.x) ** 2 + (car.y - listener.y) ** 2 >= RANGE ** 2) continue;
+    if (car.vx ** 2 + car.vy ** 2 <= 0.15 ** 2 || trains.some((train) => train.id === car.id)) continue;
+    const surface = contactSurface(world, car);
+    if (surface) list.push(passingNoise(car, listener, surface, dtSec));
+  }
+  return limitVehicleMix(list, 8, 0.32);
+}

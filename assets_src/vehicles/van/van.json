@@ -31,6 +31,9 @@
     "engineSound": "sedan",
     "hornSound": "car",
     "trafficBucket": "bad_car",
-    "syncOrder": 28
+    "syncOrder": 28,
+    "mission": "AT",
+    "driveType": "FR",
+    "weightKg": 1820
   }
 }

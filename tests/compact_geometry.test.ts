@@ -158,4 +158,28 @@ describe('静的なメッシュの頂点データの圧縮', () => {
     expect(geometry.index).toBe(index);
     expect(geometry.getAttribute('normal')).toBe(normal);
   });
+
+  it('後に続く頂点や重なりの深さに関わらず、同じ頂点を 1 つにまとめる', () => {
+    // 位置と向きの組: 遠い点, 同じ位置で向きだけ違う 2 つ, 1 つ目の繰り返し
+    const [far, up, side] = [
+      [5, 5, 5, 0, 1, 0],
+      [1, 2, 3, 0, 1, 0],
+      [1, 2, 3, 1, 0, 0],
+    ];
+    /**
+     * 頂点を並べて圧縮したときの添字
+     * @param vertices 頂点（位置と向き）
+     * @returns 添字
+     */
+    const indexOf = (vertices: number[][]): number[] => {
+      const geometry = new THREE.BufferGeometry();
+      const [position, normal] = [0, 3].map((from) => vertices.flatMap((v) => v.slice(from, from + 3)));
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+      geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+      compactStaticGeometry(new THREE.Mesh(geometry));
+      return Array.from(geometry.index?.array ?? []);
+    };
+    expect(indexOf([far, up, side, up])).toEqual([0, 1, 2, 1]);
+    expect(indexOf([up, far, up, side, up, up])).toEqual([0, 1, 0, 2, 0, 0]);
+  });
 });

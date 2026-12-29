@@ -206,6 +206,10 @@ describe('巨大ビジョンの面とシェーダ', () => {
     faces.forEach(({ from, to, n, color, shade, station }, f) => {
       const first = f * 6;
       expect([local(first), local(first + 2)]).toEqual([from, to]);
+      // 右下と左上の角は、対角線の中点が同じで、隣り合う辺が直角になる所
+      const [p0, p1, p2, p3] = [0, 1, 2, 5].map((k) => new THREE.Vector3(...local(first + k)));
+      expect(p1.clone().add(p3).distanceTo(p0.clone().add(p2))).toBeLessThan(0.02);
+      expect(p1.sub(p0).dot(p3.sub(p0))).toBeCloseTo(0, 1);
       expect(Array.from({ length: 6 }, (_, k) => at('uv', first + k))).toEqual([
         [0, 0],
         [1, 0],

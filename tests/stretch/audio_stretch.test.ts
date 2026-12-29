@@ -122,7 +122,8 @@ describe('音の処理の負荷', () => {
     const synth = new TrainChimeSynth(audio.ctx, audio.destination);
     const perFrame: number[] = [];
     let playback = null as ReturnType<TrainChimeSynth['playDepartureMelody']>;
-    for (let frame = 0; frame < 60; frame++) {
+    for (let frame = 0; frame < 60 * 60; frame++) {
+      Object.assign(audio.ctx, { currentTime: frame / 60 });
       const before = audio.nodes.length;
       if (frame === 0) playback = synth.playDepartureMelody(0.2, 0);
       else playback?.setDistance(10);

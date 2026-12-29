@@ -2,6 +2,10 @@
  * 鉄道路線データ構造・スポーン位置決定・複数車両編成の軌道サンプリング純粋関数群。
  */
 
+/** 描画と走行音が共有する先頭からの車両順と中心間隔 [m] */
+export const TRAIN_CONSIST = ['train', 'train_middle', 'train_middle', 'train'] as const;
+export const TRAIN_CAR_SPACING = 20.4;
+
 /** 軌道上の 1 点（z 省略時は地面標高をランタイムで補完） */
 export interface RailTrackPoint {
   x: number;

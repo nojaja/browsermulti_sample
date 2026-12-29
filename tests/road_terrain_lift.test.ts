@@ -116,3 +116,70 @@ describe('横に傾いた路面', () => {
     expectHeights(lifted([0, 12.5], slope, { tiltAt: sameTilt }), [0, 0]);
   });
 });
+
+describe('斜めに走る路面', () => {
+  /** 向き (0.8, 0.6) に進む中心線 */
+  const PTS: Vec2[] = [
+    [3, 5],
+    [19, 17],
+    [35, 29],
+  ];
+
+  /**
+   * 両方向に傾いた 1 枚の平面
+   * @param x X
+   * @param y Y
+   * @returns 高さ
+   */
+  const plane: Height = (x, y) => 2 + x * 0.3 - y * 0.2;
+
+  it('路面と同じ平面の地形なら、点と点の間のどこでも突き抜けとみなさない', () => {
+    const zs = PTS.map(([x, y]) => plane(x, y));
+    const line: LiftedLine = {
+      pts: PTS,
+      zs: [...zs],
+      /**
+       * 平面と中心線の高さの差
+       * @param p 位置
+       * @param i 中心線の点の番号
+       * @returns 高さの差
+       */
+      tiltAt: (p, i) => plane(...p) - zs[i],
+      fixed: [false, false],
+    };
+    liftLineOverTerrain(meshOf(plane), line, [[-3, 4]]);
+    expectHeights(line.zs, zs);
+  });
+
+  it.each([
+    ['始点の左', 0, -1],
+    ['始点の右', 0, 1],
+    ['終点の左', 1, -1],
+    ['終点の右', 1, 1],
+  ])('%s の角だけが地面より低い路面を、その角が地面に届くまで上げる', (_label, end, side) => {
+    const pts: Vec2[] = [
+      [1, 3],
+      [5, 3],
+    ];
+    const line: LiftedLine = {
+      pts,
+      zs: [1, 1],
+      /**
+       * 1 つの角だけを 2m 下げる傾き
+       * @param p 位置
+       * @param i 中心線の点の番号
+       * @returns 高さの差
+       */
+      tiltAt: (p, i) => (i === end && Math.sign(p[1] - 3) === side ? -2 : 0),
+      fixed: [false, false],
+    };
+    liftLineOverTerrain(
+      meshOf(() => 0),
+      line,
+      [[-1, 1]],
+    );
+    expect(line.zs[end]).toBeGreaterThanOrEqual(2 - 0.001);
+    expect(line.zs[end]).toBeLessThan(2.5);
+    expect(line.zs[1 - end]).toBeLessThan(2);
+  });
+});

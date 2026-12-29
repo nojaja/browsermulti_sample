@@ -23,6 +23,7 @@ interface DrivingInternals {
   shouldSkipNormalAiDrive(v: VehicleActor, dt: number): boolean;
   canDriveOnLane(v: VehicleActor): boolean;
   checkCarThiefGoalReached(v: VehicleActor): boolean;
+  driveFallbackSteer(v: VehicleActor, maxSpd: number, dt: number): boolean;
   tryDriveCarThiefRoute(v: VehicleActor, maxSpd: number, dt: number): boolean;
 }
 
@@ -523,6 +524,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
       expect(driving.checkCarThiefGoalReached(v)).toBe(false);
       expect(ai.thiefRouteIndex).toBe(1);
       expect(driving.tryDriveCarThiefRoute(v, 12, 0.05)).toBe(true);
+      expect(driving.driveFallbackSteer(v, 12, 0.05)).toBe(true);
       expect(v.angle).toBeGreaterThan(0);
       expect(Math.hypot(v.vx, v.vy)).toBeCloseTo(12, 9);
     });

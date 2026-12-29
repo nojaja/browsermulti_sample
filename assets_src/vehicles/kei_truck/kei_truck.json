@@ -28,9 +28,12 @@
     "specialAction": "none",
     "classKey": "standard",
     "skidSize": "small",
-    "engineSound": "sedan",
+    "engineSound": "kei",
     "hornSound": "car",
     "trafficBucket": "bad_car",
-    "syncOrder": 19
+    "syncOrder": 19,
+    "mission": "AT",
+    "driveType": "FR",
+    "weightKg": 760
   }
 }

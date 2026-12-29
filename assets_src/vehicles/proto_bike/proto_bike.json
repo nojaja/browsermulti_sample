@@ -28,7 +28,7 @@
     "specialAction": "none",
     "classKey": "standard",
     "skidSize": "small",
-    "engineSound": "sports",
+    "engineSound": "bike",
     "hornSound": "car",
     "trafficBucket": "good_car",
     "syncOrder": 27,
@@ -41,6 +41,9 @@
     "hasDoors": false,
     "keepLeftEdge": true,
     "leanMaxRad": 0.42,
-    "spawnWithNpcDriver": true
+    "spawnWithNpcDriver": true,
+    "mission": "AT",
+    "driveType": "FR",
+    "weightKg": 215
   }
 }

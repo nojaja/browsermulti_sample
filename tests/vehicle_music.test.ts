@@ -168,8 +168,8 @@ describe('ラジオ曲・車両 BGM の遅延読み込み', () => {
     audio.unlock();
     const { speed, braking, latSpeed, skid, squeal } = testCase;
     audio.updateEngine(true, speed, 1, 0.016, undefined, { braking, latSpeed });
-    expect((audio['skidGain']?.gain.value ?? 0) > 0).toBe(skid);
-    expect((audio['skidSquealGain']?.gain.value ?? 0) > 0).toBe(squeal);
+    expect((audio['skidVoice']?.skidGain?.gain.value ?? 0) > 0).toBe(skid);
+    expect((audio['skidVoice']?.skidSquealGain?.gain.value ?? 0) > 0).toBe(squeal);
   });
 
   it('選局した局の曲をその時に取得し、読み込むまではラジオノイズを流して、読み込んだら曲に切り替える', async () => {

@@ -358,7 +358,13 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
     expect(high.cutoffHz).toBeGreaterThan(low.cutoffHz);
     expect(high.playbackRate).toBeGreaterThan(low.playbackRate);
 
-    expect(getEngineSoundProfile('sports')).toBe('sports');
+    expect(getEngineSoundProfile('sports')).toBe('supercar');
+    expect(getEngineSoundProfile('ae86')).toBe('sports');
+    expect(getEngineSoundProfile('kei_truck')).toBe('kei');
+    expect(getEngineSoundProfile('ev_delivery_truck')).toBe('ev');
+    expect(getEngineSoundProfile('proto_bike')).toBe('bike');
+    expect(getEngineSoundProfile('kickboard')).toBe('silent');
+    expect(getEngineSoundProfile('train')).toBe('e231_500');
     expect(getEngineSoundProfile('truck')).toBe('truck');
     expect(getEngineSoundProfile('police')).toBe('emergency');
     expect(getEngineSoundProfile('compact')).toBe('sedan');
@@ -404,10 +410,14 @@ describe('Milestone 4: カーラジオ & エンジン音変調', () => {
   it('仕様書通り SE (-12 LUFS) が生成・正規化され、BGM (OGG) とともに台帳に登録されている', () => {
     const root = process.cwd();
     const seFiles = [
+      'assets/sfx/engine_kei.wav',
       'assets/sfx/engine_sedan.wav',
       'assets/sfx/engine_sports.wav',
-      'assets/sfx/engine_truck.wav',
+      'assets/sfx/engine_supercar.wav',
       'assets/sfx/engine_emergency.wav',
+      'assets/sfx/engine_truck.wav',
+      'assets/sfx/engine_bike.wav',
+      'assets/sfx/engine_ev.wav',
       'assets/sfx/siren_police_jp.wav',
       'assets/sfx/siren_ambulance_jp.wav',
       'assets/sfx/horn_car.wav',
@@ -1013,11 +1023,13 @@ describe('BGM/SE 音量ゲインルーティング分離', () => {
       expect(deathGain.connectedTo).toContain(seGain);
       expect(deathGain.connectedTo).not.toContain(bgmGain);
 
-      // 2. 銃声SE -> seGain
+      // 2. 銃声SE -> 街中の音のバス -> seGain
+      const outdoorGain = createdGains[3];
+      expect(outdoorGain.connectedTo).toContain(seGain);
       const beforeShotIdx = createdGains.length;
       audio.playShot('pistol');
       const shotGain = createdGains[beforeShotIdx];
-      expect(shotGain.connectedTo).toContain(seGain);
+      expect(shotGain.connectedTo).toContain(outdoorGain);
       expect(shotGain.connectedTo).not.toContain(bgmGain);
 
       // 3. タイトルBGM -> bgmGain

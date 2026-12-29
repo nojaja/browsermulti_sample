@@ -20,7 +20,7 @@ import {
   type ZoningArea,
 } from '../../schema/mapSchema';
 import type { TerrainSurface } from '../../terrain/terrainSurface';
-import { isRiverEdge, riverWidthOf } from '../../water/riverNetwork';
+import { isRiverEdge, riverEdgeLine, riverWidthOf } from '../../water/riverNetwork';
 import { findTopPriorityArea } from '../placement';
 import { createLandmarkDesign, landmarkDesignId } from './buildings/landmarkDesigns';
 import { buildingClearanceOf } from './driveInFacilities';
@@ -42,8 +42,6 @@ import { sampleRectTerrainMinMax } from './SurfacePads';
 
 const B = PLACEMENT_BLOCK_METERS;
 const N = PLACEMENT_BLOCKS_PER_CHUNK;
-/** 外形を探す格子の間隔 [m] */
-const GRID_STEP = 1;
 /** 敷地の縁から外形までの余白 [m] */
 const LOT_INSET = 0.5;
 /** 建てられる短い辺の下限 [m] */
@@ -110,9 +108,14 @@ function blockedHalfWidth(edge: MapEdge): number {
  */
 function collectObstacles(project: MapProject, roads: readonly RoadSegmentRef[]): RoadSegmentRef[] {
   const layout = getCachedRoadLayout(project.nodes, project.edges);
+  const nodes = new Map(project.nodes.map((n) => [n.id, n]));
   const others = project.edges
     .filter((e) => e.kind !== 'road' || e.elevationMode !== 'ground')
-    .flatMap((e) => polylineSegments(layout.edges.get(e.id)?.base ?? [], blockedHalfWidth(e) + CLEARANCE));
+    .flatMap((e) => {
+      // 川は道路の計算に含まれないので、線の形から直接求める
+      const line = isRiverEdge(e) ? riverEdgeLine(e, nodes) : layout.edges.get(e.id)?.base;
+      return polylineSegments(line ?? [], blockedHalfWidth(e) + CLEARANCE);
+    });
   const facilities = (project.objects ?? []).flatMap(({ kind, x, y }) => {
     const clearanceHalf = buildingClearanceOf(kind);
     return clearanceHalf === undefined ? [] : [{ x0: x, y0: y, x1: x, y1: y, clearanceHalf }];
@@ -214,9 +217,9 @@ function createFreeTest(ctx: PlanContext, site: LandmarkSite): (x: number, y: nu
   const { bounds, cells } = site;
   const around = ctx.obstacles.filter((s) => !isBeyondSegmentBounds(bounds, s, s.clearanceHalf ?? 0));
   const [left, top] = [bounds.minX / B, bounds.minY / B];
-  const [cols, rows] = [bounds.maxX / B - left, bounds.maxY / B - top];
+  const cols = bounds.maxX / B - left;
   // 敷地のタイルごとの、そのタイルに掛かりうる線分（格子の点ごとにすべての線分を調べない）
-  const nearby: Array<RoadSegmentRef[] | undefined> = Array.from({ length: cols * rows });
+  const nearby: Array<RoadSegmentRef[] | undefined> = [];
   for (const cell of cells) {
     const [x, y] = cellCenter(cell);
     nearby[(cell[1] - top) * cols + cell[0] - left] = around.filter(
@@ -224,14 +227,16 @@ function createFreeTest(ctx: PlanContext, site: LandmarkSite): (x: number, y: nu
     );
   }
   return (x, y) => {
-    const [col, row] = [Math.floor(x / B) - left, Math.floor(y / B) - top];
-    if (col < 0 || row < 0 || col >= cols || row >= rows) return false;
+    const col = Math.floor(x / B) - left;
+    const row = Math.floor(y / B) - top;
+    // 上下にはみ出した点は、下の一覧に無いので建てられない
+    if (col < 0 || col >= cols) return false;
     const near = nearby[row * cols + col];
     return near !== undefined && near.every((s) => distanceToSegment(x, y, s) >= (s.clearanceHalf ?? 0));
   };
 }
 
-/** 敷地を建物の向きに合わせて区切った格子 */
+/** 敷地を建物の向きに合わせて 1m ごとに区切った格子 */
 interface TurnedGrid extends FreeGrid {
   /** 格子の点をワールドの点にする */
   toWorld: (col: number, row: number) => Vec2;
@@ -249,8 +254,8 @@ function turnedGrid(site: LandmarkSite, angle: number, isFree: (x: number, y: nu
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
   const [cx, cy] = [(minX + maxX) / 2, (minY + maxY) / 2];
   const [w, d] = [maxX - minX, maxY - minY];
-  const cols = Math.ceil((w * Math.abs(cos) + d * Math.abs(sin)) / GRID_STEP);
-  const rows = Math.ceil((w * Math.abs(sin) + d * Math.abs(cos)) / GRID_STEP);
+  const cols = Math.ceil(w * Math.abs(cos) + d * Math.abs(sin));
+  const rows = Math.ceil(w * Math.abs(sin) + d * Math.abs(cos));
   /**
    * 格子の点をワールドの点にする
    * @param col 列
@@ -258,14 +263,15 @@ function turnedGrid(site: LandmarkSite, angle: number, isFree: (x: number, y: nu
    * @returns 点
    */
   const toWorld = (col: number, row: number): Vec2 => {
-    const [u, v] = [(col - cols / 2) * GRID_STEP, (row - rows / 2) * GRID_STEP];
+    const u = col - cols / 2;
+    const v = row - rows / 2;
     return [cx + u * cos - v * sin, cy + u * sin + v * cos];
   };
   const width = cols + 1;
   const points = new Uint8Array(width * (rows + 1));
   for (let i = 0; i < points.length; i++) {
-    const [x, y] = toWorld(i % width, Math.floor(i / width));
-    if (isFree(x, y)) points[i] = 1;
+    const point = toWorld(i % width, Math.floor(i / width));
+    if (isFree(point[0], point[1])) points[i] = 1;
   }
   // 四隅がすべて空いている区画だけを使う
   const free = new Uint8Array(cols * rows);
@@ -285,10 +291,10 @@ function turnedGrid(site: LandmarkSite, angle: number, isFree: (x: number, y: nu
 function findLot(ctx: PlanContext, site: LandmarkSite): LandmarkLot | undefined {
   const angle = siteAngle(ctx, site);
   const grid = turnedGrid(site, angle, createFreeTest(ctx, site));
-  const rect = findLargestRectangle(grid, Math.ceil((LANDMARK_MIN_SIDE + LOT_INSET * 2) / GRID_STEP));
+  const rect = findLargestRectangle(grid, LANDMARK_MIN_SIDE + LOT_INSET * 2);
   if (!rect) return undefined;
   const [x, y] = grid.toWorld(rect.col + rect.w / 2, rect.row + rect.h / 2);
-  return { x, y, w: rect.w * GRID_STEP - LOT_INSET * 2, d: rect.h * GRID_STEP - LOT_INSET * 2, angle };
+  return { x, y, w: rect.w - LOT_INSET * 2, d: rect.h - LOT_INSET * 2, angle };
 }
 
 /**

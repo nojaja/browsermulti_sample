@@ -110,6 +110,9 @@ describe('MatchAudioDirector', () => {
       skidding: false,
       latSpeed: 4,
       maxSpeed: VEHICLES.taxi.maxSpeed,
+      shiftTimer: 0,
+      shiftDown: false,
+      skidIntensity: 0,
     });
     director.updatePlayerAudio(world, local, firstCar, 0.02, input);
     director.updatePlayerAudio(world, local, secondCar, 0.02, { ...input, weaponSlot: 4, actions: 0 });
@@ -144,15 +147,21 @@ describe('MatchAudioDirector', () => {
       inVehicle: false,
       sirenType: 'ambulance',
       sirenDistance: 5,
+      sirenDoppler: 1,
       hornActive: true,
       hornProfile: 'truck',
       hornDistance: 10,
       hornPan: -0.24,
+      hornDoppler: 1,
       vehicleMusic: [],
       otherEngines: [],
+      otherSkids: [],
+      buildingEcho: expect.any(Number),
       rocketDistance: Infinity,
       rocketPan: 0,
       train: null,
+      roadNoise: [],
+      railNoise: null,
       pedSignal: {
         signalId: null,
         mode: 'none',

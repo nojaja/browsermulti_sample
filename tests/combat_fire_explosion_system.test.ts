@@ -86,6 +86,16 @@ describe('FireAndExplosionSystem: 炎上アクターの更新', () => {
     expect(ped.isCharred).toBeFalsy();
   });
 
+  it('続けて更新しても、1 回につき 1 度だけ DoT とタイマーを進める', () => {
+    const { world, fire } = createCombatFixture();
+    const ped = world.addPed('a', 0, 0);
+    ped.onFire = true;
+    ped.fireTimer = 3;
+    for (let i = 0; i < 3; i++) fire.updateBurningEntities(0.5);
+    expect(ped.fireTimer).toBe(1.5);
+    expect(ped.hp).toBe(82);
+  });
+
   it('炎上していない歩行者は逃走しない', () => {
     const { world, fire } = createCombatFixture();
     const ped = world.addPed('a', 0, 0);

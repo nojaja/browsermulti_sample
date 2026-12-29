@@ -114,7 +114,6 @@ export function getVegetationShadowMaterial(): THREE.MeshBasicMaterial {
   const tex = createRadialAlphaTexture(32, (r) => Math.min(1, Math.max(0, 0.5 + (1 - r) * 4)));
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
   // alphaTest は不透明度を掛けた後のアルファと比べるため、円の内外の中間（不透明度の半分）で切る
   sharedGrassShadowMaterial = new THREE.MeshBasicMaterial({
     ...shadowMaterialParams(VEGETATION_SHADOW_STENCIL_BIT),
@@ -156,26 +155,87 @@ export function buildShadowTrianglesMesh(verts: Float32Array, heights?: Float32A
   return mesh;
 }
 
-/** 柱の影の頂点を積む先 */
+/** 柱の影の頂点を積む先（頂点の数は足元の角の数で決まるため、先に確保する） */
 interface PrismSink {
-  pos: number[];
-  h: number[];
+  pos: Float32Array;
+  h: Float32Array;
+  /** 積んだ頂点の数 */
+  count: number;
 }
 
 /**
- * 足元の 1 点を固定の太陽で高さ h の影の位置へ投影して積む
- * @param sink 積む先
- * @param x 足元 X
- * @param y 足元 Y
- * @param h 高さ [m]
+ * 柱 1 つの影の頂点の数（下端・上端の多角形と、各辺の側面の四角形）
+ * @param corners 足元の角の数
+ * @returns 頂点の数（多角形にならなければ 0）
+ */
+function prismVertexCount(corners: number): number {
+  return corners < 3 ? 0 : (corners - 2) * 3 * 2 + corners * 6;
+}
+
+/**
+ * 柱の影の積む先を作る
+ * @param polys 足元の多角形
+ * @returns 空の積む先
+ */
+function createPrismSink(polys: ReadonlyArray<ReadonlyArray<unknown>>): PrismSink {
+  const vertices = polys.reduce((n, poly) => n + prismVertexCount(poly.length), 0);
+  return { pos: new Float32Array(vertices * 3), h: new Float32Array(vertices), count: 0 };
+}
+
+/** 積んでいる柱の角の影の位置（[x, 高さ, y]。下端の角、上端の角の順）。柱ごとに使い回す */
+const cornerTmp: number[] = [];
+
+/**
+ * 柱の角を固定の太陽で影の位置へ投影する（地面の高さは重いので、角ごとに 1 度だけ調べる）
+ * @param poly 足元の多角形
+ * @param h 角の高さ [m]
+ * @param first 書き込む最初の角の番号
  * @param groundAt 地面の高さ
  */
-function pushShadowVertex(sink: PrismSink, x: number, y: number, h: number, groundAt: GroundHeightFn): void {
+function projectCorners(
+  poly: ReadonlyArray<[number, number]>,
+  h: number,
+  first: number,
+  groundAt: GroundHeightFn,
+): void {
   const len = h * SHADOW_LENGTH_PER_METER;
-  const px = x + SHADOW_DIR.x * len;
-  const py = y + SHADOW_DIR.y * len;
-  sink.pos.push(px, groundAt(px, py) + SHADOW_GROUND_OFFSET, py);
-  sink.h.push(h);
+  for (let i = 0; i < poly.length; i++) {
+    const o = (first + i) * 3;
+    const px = poly[i][0] + SHADOW_DIR.x * len;
+    const py = poly[i][1] + SHADOW_DIR.y * len;
+    cornerTmp[o] = px;
+    cornerTmp[o + 1] = groundAt(px, py) + SHADOW_GROUND_OFFSET;
+    cornerTmp[o + 2] = py;
+  }
+}
+
+/**
+ * 投影済みの角を頂点として積む
+ * @param sink 積む先
+ * @param corner 角の番号
+ * @param h 角の高さ [m]
+ */
+function pushCorner(sink: PrismSink, corner: number, h: number): void {
+  const o = sink.count * 3;
+  sink.pos[o] = cornerTmp[corner * 3];
+  sink.pos[o + 1] = cornerTmp[corner * 3 + 1];
+  sink.pos[o + 2] = cornerTmp[corner * 3 + 2];
+  sink.h[sink.count++] = h;
+}
+
+/**
+ * 投影済みの多角形 1 枚を三角形に分けて積む
+ * @param sink 積む先
+ * @param corners 角の数
+ * @param first 最初の角の番号
+ * @param h 角の高さ [m]
+ */
+function pushCap(sink: PrismSink, corners: number, first: number, h: number): void {
+  for (let i = 1; i + 1 < corners; i++) {
+    pushCorner(sink, first, h);
+    pushCorner(sink, first + i, h);
+    pushCorner(sink, first + i + 1, h);
+  }
 }
 
 /**
@@ -195,24 +255,19 @@ function pushPrismShadow(
   top: number,
   groundAt: GroundHeightFn,
 ): void {
-  for (const h of [base, top]) {
-    for (let i = 1; i + 1 < poly.length; i++) {
-      for (const k of [0, i, i + 1]) pushShadowVertex(sink, poly[k][0], poly[k][1], h, groundAt);
-    }
-  }
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i];
-    const b = poly[(i + 1) % poly.length];
-    for (const [p, h] of [
-      [a, base],
-      [b, base],
-      [b, top],
-      [a, base],
-      [b, top],
-      [a, top],
-    ] as const) {
-      pushShadowVertex(sink, p[0], p[1], h, groundAt);
-    }
+  const n = poly.length;
+  projectCorners(poly, base, 0, groundAt);
+  projectCorners(poly, top, n, groundAt);
+  pushCap(sink, n, 0, base);
+  pushCap(sink, n, n, top);
+  for (let a = 0; a < n; a++) {
+    const b = (a + 1) % n;
+    pushCorner(sink, a, base);
+    pushCorner(sink, b, base);
+    pushCorner(sink, n + b, top);
+    pushCorner(sink, a, base);
+    pushCorner(sink, n + b, top);
+    pushCorner(sink, n + a, top);
   }
 }
 
@@ -223,12 +278,12 @@ function pushPrismShadow(
  * @returns 影メッシュ（空なら null）
  */
 export function buildShadowCastersMesh(casters: ShadowCaster[], groundAt: GroundHeightFn): THREE.Mesh | null {
-  const sink: PrismSink = { pos: [], h: [] };
+  const sink = createPrismSink(casters.map((c) => c.polygon));
   for (const c of casters) {
     if (c.polygon.length < 3) continue;
     pushPrismShadow(sink, c.polygon, Math.max(0, c.baseHeight ?? 0), Math.max(0, c.height), groundAt);
   }
-  return buildShadowTrianglesMesh(new Float32Array(sink.pos), new Float32Array(sink.h));
+  return buildShadowTrianglesMesh(sink.pos, sink.h);
 }
 
 /** 屋上の影の頂点シェーダの宣言（visual_update_daytime_tokyo_spec §10.6） */
@@ -276,27 +331,32 @@ export function getRooftopShadowMaterial(): THREE.MeshBasicMaterial {
  * @returns 影メッシュ（空なら null）
  */
 export function buildRooftopShadowMesh(shadows: ReadonlyArray<RooftopShadow>): THREE.Mesh | null {
-  const sink: PrismSink = { pos: [], h: [] };
-  const clip: number[] = [];
-  const axis: number[] = [];
+  const sink = createPrismSink(shadows.map((s) => s.poly));
+  const clip = new Float32Array(sink.h.length * 4);
+  const axis = new Float32Array(sink.h.length * 2);
   let maxH = 0;
   for (const s of shadows) {
     if (s.poly.length < 3) continue;
-    const before = sink.h.length;
+    const before = sink.count;
     const lift = s.z - SHADOW_GROUND_OFFSET;
     pushPrismShadow(sink, s.poly, 0, s.h, () => lift);
-    for (let i = before; i < sink.h.length; i++) {
-      clip.push(s.clip.cx, s.clip.cy, s.clip.hx, s.clip.hy);
-      axis.push(s.clip.ux, s.clip.uy);
+    const { cx, cy, hx, hy, ux, uy } = s.clip;
+    const [rect, direction] = [
+      [cx, cy, hx, hy],
+      [ux, uy],
+    ];
+    for (let i = before; i < sink.count; i++) {
+      clip.set(rect, i * 4);
+      axis.set(direction, i * 2);
     }
     maxH = Math.max(maxH, s.h);
   }
-  if (sink.pos.length === 0) return null;
+  if (sink.count === 0) return null;
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(sink.pos), 3));
-  geo.setAttribute('shadowH', new THREE.BufferAttribute(new Float32Array(sink.h), 1));
-  geo.setAttribute('roofClip', new THREE.BufferAttribute(new Float32Array(clip), 4));
-  geo.setAttribute('roofAxis', new THREE.BufferAttribute(new Float32Array(axis), 2));
+  geo.setAttribute('position', new THREE.BufferAttribute(sink.pos, 3));
+  geo.setAttribute('shadowH', new THREE.BufferAttribute(sink.h, 1));
+  geo.setAttribute('roofClip', new THREE.BufferAttribute(clip, 4));
+  geo.setAttribute('roofAxis', new THREE.BufferAttribute(axis, 2));
   geo.computeBoundingSphere();
   expandForSunShift(geo.boundingSphere, maxH);
   const mesh = new THREE.Mesh(geo, getRooftopShadowMaterial());

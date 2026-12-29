@@ -27,24 +27,6 @@ export function terrainMeshHeight(surface: TerrainSurface | undefined, x: number
 }
 
 /**
- * 矩形の四隅の座標
- * @param cx 中心 X
- * @param cy 中心 Y
- * @param w 幅
- * @param d 奥行
- * @returns 北西・北東・南西・南東の順の座標
- */
-function rectCorners(cx: number, cy: number, w: number, d: number): Array<[number, number]> {
-  const [hw, hd] = [w * 0.5, d * 0.5];
-  return [
-    [cx - hw, cy - hd],
-    [cx + hw, cy - hd],
-    [cx - hw, cy + hd],
-    [cx + hw, cy + hd],
-  ];
-}
-
-/**
  * 矩形内の最低・最高・中心地形標高をサンプリングする
  * @param surface 地形表面
  * @param cx 中心 X
@@ -60,9 +42,8 @@ export function sampleRectTerrainMinMax(
   w: number,
   d: number,
 ): { minZ: number; maxZ: number; centerZ: number } {
-  const centerZ = terrainMeshHeight(surface, cx, cy);
-  const zs = [centerZ, ...rectCorners(cx, cy, w, d).map(([x, y]) => terrainMeshHeight(surface, x, y))];
-  return { minZ: Math.min(...zs), maxZ: Math.max(...zs), centerZ };
+  const { z, zNW, zNE, zSW, zSE } = samplePadCorners(surface, cx, cy, w, d, 0);
+  return { minZ: Math.min(z, zNW, zNE, zSW, zSE), maxZ: Math.max(z, zNW, zNE, zSW, zSE), centerZ: z };
 }
 
 /**
@@ -150,8 +131,17 @@ function samplePadCorners(
   d: number,
   zOffset: number,
 ): { z: number; zNW: number; zNE: number; zSW: number; zSE: number } {
-  const [zNW, zNE, zSW, zSE] = rectCorners(cx, cy, w, d).map(([x, y]) => terrainMeshHeight(surface, x, y) + zOffset);
-  return { z: terrainMeshHeight(surface, cx, cy) + zOffset, zNW, zNE, zSW, zSE };
+  const x0 = cx - w * 0.5;
+  const x1 = cx + w * 0.5;
+  const y0 = cy - d * 0.5;
+  const y1 = cy + d * 0.5;
+  return {
+    z: terrainMeshHeight(surface, cx, cy) + zOffset,
+    zNW: terrainMeshHeight(surface, x0, y0) + zOffset,
+    zNE: terrainMeshHeight(surface, x1, y0) + zOffset,
+    zSW: terrainMeshHeight(surface, x0, y1) + zOffset,
+    zSE: terrainMeshHeight(surface, x1, y1) + zOffset,
+  };
 }
 
 /**

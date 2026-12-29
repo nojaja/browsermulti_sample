@@ -4,7 +4,13 @@ import { SkidMarkSystem } from '../src/game-app/engine/vfx/SkidMarkSystem';
 import vehicles from '../src/game-app/game/data/vehicles.json';
 import { applySeeThroughToActors } from '../src/map/ActorSeeThrough';
 import { createPreviewSeeThrough } from '../src/map/PreviewSeeThrough';
-import { createSeeThroughUniforms, LEVEL_CLEARANCE } from '../src/map/SeeThroughShader';
+import {
+  createSeeThroughUniforms,
+  LEVEL_CLEARANCE,
+  SEE_THROUGH_FRAGMENT_HEADER,
+  SEE_THROUGH_VERTEX_HEADER,
+  seeThroughCutout,
+} from '../src/map/SeeThroughShader';
 import { chainShaderInjection } from '../src/map/ShaderChain';
 
 /**
@@ -55,6 +61,39 @@ describe('高架の上の車・タイヤ痕の透かし（graphics_shadow_and_oc
     }
     expect([body, lamp, sprite.material].map((m) => m.version)).toEqual(versions);
     expect(skipped.customProgramCacheKey()).not.toContain('see-through');
+  });
+
+  it('元のシェーダは main の最後の括弧の前へ処理を足すだけで、重複も欠けもさせない', () => {
+    const material = new THREE.MeshBasicMaterial();
+    const uniforms = createSeeThroughUniforms();
+    const root = new THREE.Mesh(new THREE.BoxGeometry(), material);
+    applySeeThroughToActors(root, uniforms);
+    const source = {
+      vertexShader: 'void main() { if (a) { b(); } v(); }//v',
+      fragmentShader: 'void main() { f(); }//f',
+    };
+    const shader = compile(material, source);
+    expect(shader.vertexShader.startsWith(SEE_THROUGH_VERTEX_HEADER)).toBe(true);
+    expect(shader.vertexShader.slice(SEE_THROUGH_VERTEX_HEADER.length)).toMatch(
+      /^void main\(\) \{ if \(a\) \{ b\(\); \} v\(\); \n[^{}]*vSeeThroughWorld = [^{}]*\}\/\/v$/,
+    );
+    expect(shader.fragmentShader).toBe(
+      `${SEE_THROUGH_FRAGMENT_HEADER}void main() { f(); ${seeThroughCutout('actor')}}//f`,
+    );
+  });
+
+  it('同じユニフォームで付け直しても何も書き換えず、別のユニフォームなら結び直す', () => {
+    const material = new THREE.MeshBasicMaterial();
+    const root = new THREE.Mesh(new THREE.BoxGeometry(), material);
+    const [first, second] = [createSeeThroughUniforms(), createSeeThroughUniforms()];
+    applySeeThroughToActors(root, first);
+    const shader = compile(material, THREE.ShaderLib.basic);
+    const own = { value: 1 };
+    shader.uniforms.uOccludedFactor = own;
+    applySeeThroughToActors(root, first);
+    expect(shader.uniforms.uOccludedFactor).toBe(own);
+    applySeeThroughToActors(root, second);
+    expect(shader.uniforms.uOccludedFactor).toBe(second.uOccludedFactor);
   });
 
   it('抜き始める高さは、どの車の屋根よりも高く、高架の床版より低い', () => {

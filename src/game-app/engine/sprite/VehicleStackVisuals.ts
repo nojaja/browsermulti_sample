@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { fillOrientedBoxShadowPositions } from '../../../domain/placement/projectedShadow';
 import {
+  TRAIN_CONSIST,
+  TRAIN_CAR_SPACING,
   buildRailArcLengths,
   findRailTrackById,
   projectTrainArcDistance,
@@ -133,7 +135,8 @@ export class VehicleStackVisuals {
   readonly vehicleMeshes = new Map<string, THREE.Group>();
   readonly vehicleShadows = new Map<string, THREE.Mesh>();
   private readonly lastSkidPos = new Map<string, { x: number; y: number }>();
-  private readonly activeIdsBuf = new Set<string>();
+  /** 同期の通し番号。今回描いたメッシュに付け、付いていないものを片付ける（毎フレーム ID の集合を作らない） */
+  private syncFrame = 0;
   private readonly poseScratch: VehicleGroundPoseWithCenter = { y: 0, pitch: 0, roll: 0, centerY: 0 };
   private trainGroup: THREE.Group | null = null;
   private trainConsists = new Map<string, THREE.Group[]>();
@@ -565,28 +568,23 @@ export class VehicleStackVisuals {
    * @remarks 全車両の位置・回転・ダメージ状態・ドア開閉・タイヤ痕・接地影を同期する。
    */
   syncVehicles(world: WorldState, dt: number, camX: number, camY: number, hasCam: boolean): void {
-    const activeVehicleIds = this.activeIdsBuf;
-    activeVehicleIds.clear();
+    this.syncFrame++;
     for (const v of world.vehicles.values()) {
       if (v.isRailVehicle()) continue;
-      activeVehicleIds.add(v.id);
-      if (
-        hideIfOutOfRenderRange(
-          v.x,
-          v.y,
-          camX,
-          camY,
-          hasCam,
-          this.vehicleMeshes.get(v.id),
-          this.vehicleShadows.get(v.id),
-        )
-      ) {
-        continue;
-      }
+      const mesh = this.vehicleMeshes.get(v.id);
+      if (mesh) mesh.userData.syncFrame = this.syncFrame;
+      if (hideIfOutOfRenderRange(v.x, v.y, camX, camY, hasCam, mesh, this.vehicleShadows.get(v.id))) continue;
       this.syncSingleVehicle(v, world, dt);
     }
-    for (const [vehId, mesh] of this.vehicleMeshes.entries()) {
-      if (activeVehicleIds.has(vehId)) continue;
+    this.pruneInactiveVehicles();
+  }
+
+  /**
+   * 今回の同期で現れなかった車両のメッシュ・影・記録を片付ける。
+   */
+  private pruneInactiveVehicles(): void {
+    for (const [vehId, mesh] of this.vehicleMeshes) {
+      if (mesh.userData.syncFrame === this.syncFrame) continue;
       this.group.remove(mesh);
       this.vehicleMeshes.delete(vehId);
       this.lastSkidPos.delete(vehId);
@@ -616,6 +614,7 @@ export class VehicleStackVisuals {
     if (!mesh) {
       mesh = this.createVehicleStack(v.category, computePaletteUnit(v.id, v.numericId));
       mesh.renderOrder = RENDER_LAYERS.VEHICLE.renderOrder;
+      mesh.userData.syncFrame = this.syncFrame;
       this.vehicleMeshes.set(v.id, mesh);
       this.group.add(mesh);
 
@@ -816,7 +815,6 @@ export class VehicleStackVisuals {
     if (!turretMesh || !tSize || typeof tSliceCount !== 'number') return;
     const tUniforms = (turretMesh.material as THREE.Material).userData.dentUniforms as VehicleDentUniforms | undefined;
     if (!tUniforms) return;
-    tUniforms.uSoot.value = this.vehicleSootEnabled ? computeVehicleSootAmount(getVehicleDamageStage(v), v.onFire) : 0;
     setVehicleSootSeed(tUniforms, v.id);
     const tState = computeVehicleDentState(v.damageMask, hpRatio, tSize.lengthMeters, tSize.widthMeters, v.exploded);
     updateVehicleDentUniforms(tUniforms, tState, tSliceCount, tSize.lengthMeters, tSize.widthMeters);
@@ -833,10 +831,11 @@ export class VehicleStackVisuals {
     v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
   ): void {
     if (!(stackMesh.material instanceof THREE.MeshLambertMaterial)) return;
-    const hasBurnedTex = Boolean(this.assets.getTexture(`vehicles/${v.category}_burned`));
+    // 黒焦げ差分の画像が無い車種だけ、爆発後に暗い色を掛ける（画像を調べるのは爆発後だけ）
+    const darken = v.exploded && !this.assets.getTexture(`vehicles/${v.category}_burned`);
     // 建物・高架の影の中では明るさ係数を掛ける
     const shade = (stackMesh.userData.shade as number | undefined) ?? 1;
-    stackMesh.material.color.setHex(v.exploded && !hasBurnedTex ? 0x27272a : 0xffffff).multiplyScalar(shade);
+    stackMesh.material.color.setHex(darken ? 0x27272a : 0xffffff).multiplyScalar(shade);
     if (v.hitFlashTimer > 0) {
       stackMesh.material.emissive.setHex(0xfef08a);
       stackMesh.material.emissiveIntensity = 0.7;
@@ -1114,7 +1113,7 @@ export class VehicleStackVisuals {
     camY: number,
     hasCam: boolean,
   ): void {
-    const consistCategories = ['train', 'train_middle', 'train_middle', 'train'] as const;
+    const consistCategories = TRAIN_CONSIST;
     const cars = this.getOrCreateTrainConsist(train.id, consistCategories);
     const track = findRailTrackById(world.map.railTracks, world.map.trainLoopWaypoints, train.trackId);
     if (!track) {
@@ -1165,7 +1164,6 @@ export class VehicleStackVisuals {
     camY: number,
     hasCam: boolean,
   ): void {
-    const carSpacing = 20.4;
     const { cumulative, totalLength } = buildRailArcLengths(track.points, track.closed);
     const headArc = projectTrainArcDistance(track, cumulative, train.x, train.y, train.waypointIndex, train.direction);
     for (let i = 0; i < cars.length; i++) {
@@ -1174,7 +1172,7 @@ export class VehicleStackVisuals {
         track,
         cumulative,
         totalLength,
-        headArc - train.direction * (i * carSpacing),
+        headArc - train.direction * (i * TRAIN_CAR_SPACING),
         train.direction,
       );
       if (!pose.inBounds || isOutOfRenderRange(pose.x, pose.y, camX, camY, hasCam)) {

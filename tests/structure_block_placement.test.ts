@@ -119,6 +119,32 @@ describe('急な斜面', () => {
     expect(onSlope('industrial', 0.26, 0).trees).toBeGreaterThan(onSlope('industrial', 0.25, 0).trees);
   });
 
+  it('平らなブロックの建物を、隣の急な斜面のブロックまで広げない', () => {
+    /**
+     * 3 列に 1 列（10m 幅）だけ急な地形の傾き
+     * @param x X
+     * @returns 傾き
+     */
+    const evaluate = (x: number) => ({ slopeRadians: Math.floor(x / 10) % 3 === 2 ? 0.3 : 0 });
+    /**
+     * 平らな地面
+     * @returns 高さ
+     */
+    const flat = () => 0;
+    const cachedSurface = { evaluate, heightAt: flat, meshHeightAt: flat } as unknown as TerrainSurface;
+    const { buildings } = buildProceduralEnvironment(mapOf('office'), {
+      cachedSurface,
+      cachedCarriagewayMask: { edges: [], junctions: [] },
+      skipGlobalWaterAndWalls: true,
+    });
+    expect(buildings.some((b) => b.w > 10)).toBe(true);
+    for (const b of buildings) {
+      // 建物の左端が入る 2 列組の右側は、急な列
+      const steepFrom = (Math.floor((b.x - b.w / 2) / 30) * 3 + 2) * 10;
+      expect(b.x + b.w / 2).toBeLessThanOrEqual(steepFrom);
+    }
+  });
+
   it('水域と広場は、急な斜面でも水域・公園として扱う', () => {
     expect(onSlope('water', 0.26, 0)).toEqual({ buildings: 0, trees: 0, water: true });
     expect(onSlope('plaza', 0, 0).trees).toBe(0);
@@ -174,6 +200,47 @@ describe('生成する範囲と項目', () => {
     expect([covered.plazaPads, covered.parkPads, covered.parkingLots]).toEqual([[], [], []]);
     const mask = buildGroundCarriagewayMask(city, undefined);
     expect(build({ cachedCarriagewayMask: mask }).plazaPads).toEqual(build().plazaPads);
+  });
+
+  /**
+   * 全体を 1 つの街並みにしたときの建物
+   * @param streetscape 街並み
+   * @param options 生成オプション
+   * @returns 建物
+   */
+  const buildingsIn = (streetscape: 'nightlife' | 'electric_town', options?: ProceduralEnvironmentOptions) => {
+    const zone = { id: 'z', priority: 1, biome: 'test_biome', archetype: 'commercial', heightMultiplier: 1 };
+    const polygon: Array<[number, number]> = [
+      [0, 0],
+      [400, 0],
+      [400, 400],
+      [0, 400],
+    ];
+    const zoningAreas = [{ ...zone, density: 1, seed: 1, polygon, streetscape }];
+    return buildProceduralEnvironment({ ...city, zoningAreas }, options).buildings;
+  };
+
+  it('窓のない側面は見た目だけに使うので、見た目を省いたときは求めない', () => {
+    const hasBlind = [false, true].map((includeVisualDetails) =>
+      buildingsIn('nightlife', { includeVisualDetails }).some((b) => (b.blindSides ?? []).length > 0),
+    );
+    expect(hasBlind).toEqual([false, true]);
+  });
+
+  it('歓楽街の袖看板だけをネオンにし、看板の無い建物には付けない', () => {
+    /**
+     * 袖看板のある建物と無い建物の、ネオンの指定
+     * @param streetscape 街並み
+     * @returns 看板あり・看板なしのそれぞれの指定（重複を除く）
+     */
+    const neon = (streetscape: 'nightlife' | 'electric_town') => {
+      const buildings = buildingsIn(streetscape);
+      return [true, false].map((signed) => [
+        ...new Set(buildings.filter((b) => Boolean(b.projectingSigns) === signed).map((b) => b.neonSigns)),
+      ]);
+    };
+    expect(neon('nightlife')).toEqual([[true], [undefined]]);
+    expect(neon('electric_town')).toEqual([[undefined], [undefined]]);
   });
 
   it('駐車場は道路に面した低い建物の代わりに置き、ほかの建物と重ねない', () => {

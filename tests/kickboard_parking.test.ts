@@ -118,7 +118,7 @@ function createParkingFixture() {
   const parking = new KickboardParking(world as never, [{ x: 0, y: 0, angle: 0.5 }]);
   /** @returns なし（1 秒進める） */
   const tick = () => parking.step(1);
-  return { world, player, vehicles, tick };
+  return { world, player, vehicles, parking, tick };
 }
 
 describe('キックボードの出し入れ', () => {
@@ -139,6 +139,27 @@ describe('キックボードの出し入れ', () => {
     expect(vehicles.size).toBe(0);
     player.x = 0;
     tick();
+    expect(vehicles.size).toBe(1);
+  });
+
+  it('ちょうど 80m で出し、ちょうど 100m では片付けない', () => {
+    const { player, vehicles, tick } = createParkingFixture();
+    player.x = KICKBOARD_ACTIVATE_DISTANCE;
+    tick();
+    expect(vehicles.size).toBe(1);
+    player.x = KICKBOARD_RELEASE_DISTANCE;
+    tick();
+    expect(vehicles.size).toBe(1);
+  });
+
+  it('0.6 秒ごとにだけ、出し入れを確かめる', () => {
+    const { player, vehicles, parking } = createParkingFixture();
+    player.x = KICKBOARD_RELEASE_DISTANCE;
+    parking.step(0);
+    player.x = 0;
+    parking.step(0.5);
+    expect(vehicles.size).toBe(0);
+    parking.step(0.6 - 0.5);
     expect(vehicles.size).toBe(1);
   });
 

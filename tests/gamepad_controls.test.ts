@@ -55,6 +55,12 @@ describe('ゲームパッドで操作中かどうか', () => {
 });
 
 describe('START ボタン', () => {
+  it('最初の確認で既に押されていても、押した瞬間として知らせる', () => {
+    const input = inputOf('casual');
+    pad.buttons[9].pressed = true;
+    expect(input.consumeGamepadMenuPress()).toBe(true);
+  });
+
   it('押した瞬間だけ知らせ、押し続けても繰り返さず、離して押し直すとまた知らせる', () => {
     const input = inputOf('casual');
     expect(input.consumeGamepadMenuPress()).toBe(false);

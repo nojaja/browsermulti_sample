@@ -161,6 +161,24 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
     expect(tank.aiDriver?.threatReaction).toBe('attack');
   });
 
+  it('§6 エンジン制御コマンド: 運転者のいる車には運転者を足さず、いなければ NPC を乗せる', () => {
+    const world = makeWorld();
+    const manned = world.spawnVehicle('taxi', 200, 200, 0);
+    manned.driverId = 'p1';
+    const empty = world.spawnVehicle('taxi', 230, 200, 0);
+    for (const v of [manned, empty]) world.npcManager.setCharToStayInCar(v.id, true);
+    expect([manned.driverId, manned.npcDriver ?? null]).toEqual(['p1', null]);
+    expect(empty.npcDriver).toMatchObject({ alive: true });
+    expect([manned, empty].map((v) => v.aiDriver?.stayInCar)).toEqual([true, true]);
+  });
+
+  it('衝突で乗員が投げ出されたオープン車両は、AI の運転をやめる', () => {
+    const world = makeWorld();
+    const board = world.npcManager.trafficManager.spawnNpcVehicle('kickboard', 200, 200, 0);
+    world.npcManager.knockOffRider(board);
+    expect([board.isNpc, board.aiDriver, board.honking]).toEqual([false, undefined, false]);
+  });
+
   it('歩行者NPCは歩道上を自律歩行し、遠方へ離れるとデスポーンする', () => {
     const world = makeWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);

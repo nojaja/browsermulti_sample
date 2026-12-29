@@ -66,4 +66,23 @@ describe('高い建物の中を通るカメラの近接カット（graphics_shad
     preview.disable();
     expect(preview.uniforms.uNearCutMeters.value).toBe(0);
   });
+
+  it('遮蔽は 0.1 秒ごとに調べ直し、消した後は待たずに調べる', () => {
+    const preview = createPreviewSeeThrough();
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(40, 1, 40), new THREE.MeshBasicMaterial());
+    roof.position.y = 10;
+    roof.updateMatrixWorld();
+    const [open, covered] = [new THREE.Group(), new THREE.Group().add(roof)];
+    const camera = cameraAt(30);
+    const { uOccludedFactor } = preview.uniforms;
+    preview.update(camera, open, { x: 0, y: 0, z: 0 }, 0.02);
+    preview.update(camera, covered, { x: 0, y: 0, z: 0 }, 0.06);
+    expect(uOccludedFactor.value).toBe(0);
+    preview.update(camera, covered, { x: 0, y: 0, z: 0 }, 0.05);
+    expect(uOccludedFactor.value).toBeCloseTo(0.6, 6);
+    preview.disable();
+    expect(uOccludedFactor.value).toBe(0);
+    preview.update(camera, open, { x: 0, y: 0, z: 0 }, 0.01);
+    expect(uOccludedFactor.value).toBe(0);
+  });
 });

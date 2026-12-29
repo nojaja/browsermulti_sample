@@ -1,5 +1,6 @@
 import { openDoorSide, resolveVehicleDoors } from '../../domain/vfx/vehicleDoors';
 import type { NpcPedestrianActor } from './CharacterActor';
+import type { EngineGear } from './config/vehicleDrivetrainConfig';
 import { VEHICLES } from './constants';
 import type { TireCoatCode, VehicleCategory, VehicleClassKey, VehicleSpec } from './GameTypes';
 import type { NpcDriverAI } from './npc/NpcTypes';
@@ -34,7 +35,13 @@ export abstract class VehicleActor extends WorldActor {
   turretAngle: number;
   /** 砲塔が最後に追従した車体の向き [rad]（followHullWithTurret が使う） */
   turretHullAngle: number;
-  gear: 1 | 2 | 3 = 1;
+  gear: EngineGear = 1;
+  /** AT 変速の残り時間 [s] */
+  shiftTimer = 0;
+  /** 直近の変速がシフトダウンか */
+  shiftDown = false;
+  /** タイヤのスリップ強度（0..1、drift-33.html 準拠） */
+  skidIntensity = 0;
   driverId: string | null = null;
   /** 運転している NPC（同じ人のまま車外へ戻すために実体を持つ。プレイヤーの運転中・無人なら null） */
   npcDriver: NpcPedestrianActor | null = null;
@@ -197,6 +204,9 @@ export abstract class VehicleActor extends WorldActor {
     this.turretAngle = angle;
     this.turretHullAngle = angle;
     this.gear = 1;
+    this.shiftTimer = 0;
+    this.shiftDown = false;
+    this.skidIntensity = 0;
     this.hp = maxHp;
     this.maxHp = maxHp;
     this.lastDamageBy = null;
@@ -312,6 +322,9 @@ export abstract class VehicleActor extends WorldActor {
     this.braking = false;
     this.handbraking = false;
     this.skidding = false;
+    this.shiftTimer = 0;
+    this.shiftDown = false;
+    this.skidIntensity = 0;
     this.isSmoking = false;
     this.isBurning = false;
     this.onFire = false;

@@ -68,6 +68,12 @@ describe('最小旋回円の内側判定（§15-3）', () => {
   });
 });
 
+describe('最小旋回円の縁（§15-3）', () => {
+  it('ちょうど縁の上の点は、曲がって届くので内側とみなさない', () => {
+    expect(isInsideTurningCircle(0, 0, 0, 8, 4, 4)).toBe(false);
+  });
+});
+
 describe('ウェイポイント番号の更新（§15-2）', () => {
   const route = [
     { x: 0, y: 0 },
@@ -209,5 +215,29 @@ describe('カーブ前の車速の上限（§18-1）', () => {
     const weave = [{ x: 3, y: 0 }];
     for (const h of [0.25, 0, 0.25, 0]) weave.push(ahead(weave[weave.length - 1], h, 4));
     expect(cornerSpeedLimit(0, 0, weave, 0, 3, 40)).toBe(Infinity);
+  });
+
+  it('見る範囲（70m）の端で始まるカーブも、その先 12m までの曲がりをまとめて数える', () => {
+    const arc = [{ x: 69, y: 0 }];
+    for (const h of [0.25, 0.5, 0.75]) arc.push(ahead(arc[arc.length - 1], h, 4));
+    const corner = 21.6 / 0.75;
+    expect(cornerSpeedLimit(0, 0, arc, 0, 3, 40)).toBeCloseTo(Math.sqrt(corner ** 2 + 2 * 24 * 65), 6);
+  });
+
+  it('ちょうど 70m 先のカーブと、そこからちょうど 12m 先の曲がりまでを数える', () => {
+    // 長さがちょうど 70m・12m になる向き（3:4:5）で進む
+    const route = [
+      { x: 42, y: 56 },
+      { x: 54, y: 56 },
+      { x: 60, y: 48 },
+    ];
+    const corner = 36 / (2 * Math.atan2(4, 3));
+    expect(cornerSpeedLimit(0, 0, route, 0, 5, 40)).toBeCloseTo(Math.sqrt(corner ** 2 + 2 * 24 * 66), 6);
+  });
+
+  it('まっすぐな経路に同じ点が続いていても、カーブとみなさない', () => {
+    const p1 = ahead({ x: 0, y: 0 }, 1.5, 10);
+    const p2 = ahead(p1, 1.5, 10);
+    expect(cornerSpeedLimit(0, 0, [p1, { ...p1 }, p2], 0, 3, 40)).toBe(Infinity);
   });
 });

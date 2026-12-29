@@ -40,6 +40,14 @@ describe('TrafficSpawner: 遠くの NPC 車両のデスポーン', () => {
     expect(h.world.vehicles.has('edge')).toBe(true);
   });
 
+  it('荷台を引く車が消えるときは、つないだ荷台も消える', () => {
+    carAt('tractor', 200).attachedTrailerId = 'trailer';
+    const trailer = carAt('trailer', 100);
+    trailer.isNpc = false;
+    h.spawner.manageTrafficPopulation();
+    expect(h.world.vehicles.size).toBe(0);
+  });
+
   it('距離は最も近いプレイヤーで測る（倒れたプレイヤーは数えない）', () => {
     h.world.addPlayer('p2', 210, 10);
     h.world.addPlayer('dead', 10, 150).alive = false;
@@ -159,6 +167,14 @@ describe('TrafficSpawner: バス停付近の路線バス', () => {
     expect(spawnedTiles()).toEqual([tile]);
   });
 
+  it('ほかの車両でふさがっている道路は飛ばし、次の道路に出す', () => {
+    h.world.setRoad(18, 17, ROAD_ARROW_DOWN);
+    h.world.setRoad(23, 23, ROAD_ARROW_DOWN);
+    addNpcVehicle(h.world, 'parked', 'taxi', h.world.center(18), h.world.center(17));
+    h.spawner.trySpawnBusNearBusStop();
+    expect(spawnedTiles()).toEqual([[23, 23]]);
+  });
+
   it('車線網の無いマップにはバスを出さない', () => {
     h.world.setRoad(23, 18, ROAD_ARROW_DOWN);
     h.world.laneNetwork = null;
@@ -211,6 +227,8 @@ describe('TrafficSpawner: バス停付近の路線バス', () => {
 
   it('稼働中のバスが 2 台以上ならもう出さない（爆発済みは数えない）', () => {
     h.world.setRoad(23, 18, ROAD_ARROW_DOWN);
+    // 1 台目を出した後も、空いている道路が残る
+    h.world.setRoad(18, 23, ROAD_ARROW_DOWN);
     addNpcVehicle(h.world, 'b1', 'bus', 0, 0);
     addNpcVehicle(h.world, 's1', 'taxi', 0, 0);
     addNpcVehicle(h.world, 'b2', 'bus', 0, 0).exploded = true;

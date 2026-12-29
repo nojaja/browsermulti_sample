@@ -7,8 +7,9 @@ import { StackGeometryCache } from '../src/game-app/engine/sprite/RendererTypes'
 import { SpriteStackAssets } from '../src/game-app/engine/sprite/SpriteStackAssets';
 import { createSpriteStackMaterial } from '../src/game-app/engine/sprite/SpriteStackMesh';
 import { CombatVfxPool } from '../src/game-app/engine/vfx/CombatVfxPool';
+import type { BoardingState } from '../src/game-app/game/BoardingState';
 import { NpcPedestrianActor, PlayerActor } from '../src/game-app/game/CharacterActor';
-import { PLAYER_COLORS } from '../src/game-app/game/constants';
+import { PLAYER_COLORS, VEHICLES } from '../src/game-app/game/constants';
 import type { WorldState } from '../src/game-app/game/WorldState';
 import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 
@@ -437,6 +438,143 @@ describe('炎上', () => {
   });
 });
 
+describe('立ち乗り・またがりの乗り物に乗る人', () => {
+  /** 傾けて走る車両（向きと傾きの両方が位置に効く） */
+  const LEAN = { x: 30, y: 40, z: GROUND, angle: 0.5, leanAngle: 0.3 };
+
+  /**
+   * 乗り物を置く
+   * @param category 車種
+   * @param patch 上書きする項目
+   * @returns 乗り物
+   */
+  function park(category: string, patch: Record<string, unknown> = {}) {
+    const v = {
+      id: category,
+      numericId: 1,
+      category,
+      exploded: false,
+      driverId: null,
+      lightsOccupied: true,
+      npcDriver: null,
+      ...LEAN,
+      ...patch,
+    };
+    (s.world as unknown as { vehicles: Map<string, unknown> }).vehicles ??= new Map();
+    s.world.vehicles.set(v.id, v as never);
+    return v;
+  }
+
+  /**
+   * NPC が乗る乗り物を 1 フレーム進める
+   * @returns 乗り物ごとの人物
+   */
+  function ride(): Map<string, THREE.Group> {
+    s.characters.syncOpenVehicleRiders(s.world, 0, 0, 0, false);
+    return s.characters.openRiderMeshes;
+  }
+
+  /**
+   * 傾いた乗り物の上に立つ位置（前後のずれ・床の高さは車両の設定どおり）
+   * @param category 車種
+   * @returns 描画の位置
+   */
+  function standingAt(category: 'kickboard' | 'proto_bike'): number[] {
+    const { forward, up } = VEHICLES[category].riderOffset ?? { forward: 0, up: 0 };
+    const side = Math.sin(LEAN.leanAngle) * up;
+    return [
+      LEAN.x + Math.cos(LEAN.angle) * forward - Math.sin(LEAN.angle) * side,
+      LEAN.z + Math.cos(LEAN.leanAngle) * up + RENDER_LAYERS.PED.yOffset,
+      LEAN.y + Math.sin(LEAN.angle) * forward + Math.cos(LEAN.angle) * side,
+    ];
+  }
+
+  /**
+   * 人物が乗り物の床の上に、同じ向き・同じ傾きで立っているかを調べる
+   * @param g 人物
+   * @param category 車種
+   */
+  function expectStandingOn(g: THREE.Group, category: 'kickboard' | 'proto_bike'): void {
+    for (const [i, v] of standingAt(category).entries()) expect(g.position.toArray()[i]).toBeCloseTo(v, 6);
+    expect([g.rotation.x, g.rotation.y, g.rotation.z, g.rotation.order]).toEqual([
+      LEAN.leanAngle,
+      -LEAN.angle,
+      0,
+      'YZX',
+    ]);
+    expect(g.userData.isDowned ?? false).toBe(false);
+  }
+
+  it.each([
+    ['kickboard', 'fist'],
+    ['proto_bike', 'bike_grip'],
+  ] as const)('%s の NPC は、乗り物と一緒に傾き、手は %s の絵にする', (category, hands) => {
+    s.load('ped_suit', 'ped_casual');
+    vi.spyOn(s.shade, 'stepSinglePointShade').mockReturnValue(0.5);
+    park(category);
+    const g = ride().get(category) as THREE.Group;
+    expect(s.scene.children).toContain(g);
+    expect(g.visible).toBe(true);
+    expectStandingOn(g, category);
+    expect(g.scale.toArray()).toEqual([1, 1, 1]);
+    expect(s.composed.mock.calls.at(-1)?.[2]).toBe(hands);
+    expect(stackOf(g).material.color.r).toBeCloseTo(0.5, 6);
+  });
+
+  it.each([
+    ['kickboard', 'fist'],
+    ['proto_bike', 'bike_grip'],
+  ] as const)('%s に乗ったプレイヤーも同じ姿勢で、影は出さず、無敵の間だけ小さくする', (category, hands) => {
+    s.load('player');
+    s.step();
+    vi.spyOn(s.shade, 'stepSinglePointShade').mockReturnValue(0.5);
+    park(category, { driverId: 'p' });
+    s.player.vehicleId = category;
+    const g = s.step();
+    expect(g.visible).toBe(true);
+    expect(s.characters.playerShadows.get('p')?.visible).toBe(false);
+    expectStandingOn(g, category);
+    expect(g.scale.x).toBe(1);
+    expect(s.composed.mock.calls.at(-1)?.[2]).toBe(hands);
+    expect(stackOf(g).material.color.r).toBeCloseTo(0.5, 6);
+    s.player.invisTimer = 1;
+    expect(s.step().scale.x).toBe(0.85);
+  });
+
+  it('乗ったまま燃えているプレイヤーからも炎を出す', () => {
+    const flame = vi.spyOn(s.vfx, 'spawnFireZoneFlame').mockImplementation(() => {});
+    park('kickboard', { driverId: 'p' });
+    s.player.vehicleId = 'kickboard';
+    s.player.onFire = true;
+    s.step(0.07);
+    expect(flame).toHaveBeenCalledTimes(1);
+  });
+
+  it('運転者が歩行者として別に描かれているときだけ、代わりの人物を出さない', () => {
+    park('kickboard', { driverId: 'n1' });
+    const ped = new NpcPedestrianActor({ id: 'n1', role: 'civilian', x: 0, y: 0 });
+    s.pedestrians.push(ped);
+    // 同じ人でも、もう乗っていなければ代わりの人物を出す
+    ped.vehicleId = null;
+    expect(ride().has('kickboard')).toBe(true);
+    ped.vehicleId = 'kickboard';
+    expect(ride().has('kickboard')).toBe(false);
+    // 別の人が同じ乗り物に乗っていても、運転者ではない
+    s.world.vehicles.get('kickboard')!.driverId = 'n2';
+    expect(ride().has('kickboard')).toBe(true);
+  });
+
+  it('降りた乗り物の人物は消し、残りは続けて描く。手放したら全部忘れる', () => {
+    const left = park('kickboard');
+    park('proto_bike');
+    expect([...ride().keys()]).toEqual(['kickboard', 'proto_bike']);
+    left.lightsOccupied = false;
+    expect([...ride().keys()]).toEqual(['proto_bike']);
+    s.characters.clear();
+    expect(s.characters.collectOwnedGroups()).toEqual([]);
+  });
+});
+
 describe('片付け', () => {
   it('全部の人物・死体・影を手放す', () => {
     s.pedestrians.push(new NpcPedestrianActor({ id: 'n1', role: 'civilian', x: 0, y: 0 }));
@@ -449,5 +587,99 @@ describe('片付け', () => {
     s.characters.clear();
     expect(s.characters.collectOwnedGroups()).toEqual([]);
     expect(s.characters.collectOwnedShadows()).toEqual([]);
+  });
+});
+
+describe('乗り降りの姿勢 (player_controls.md §5.5)', () => {
+  /**
+   * 乗り降りの途中の状態
+   * @param patch 進行状態の上書き
+   * @param pose 姿勢の上書き
+   * @returns 進行状態
+   */
+  const boarding = (patch: Partial<BoardingState>, pose: Partial<BoardingState['pose']> = {}): BoardingState =>
+    ({
+      kind: 'enter',
+      phase: 'openDoor',
+      side: 1,
+      ...patch,
+      pose: { x: 0, y: 0, angle: 0, scale: 1, lean: 0, armReach: 0, hidden: false, rise: 0, ...pose },
+    }) as BoardingState;
+
+  it.each([1, -1] as const)('体を傾け、扉の側（%s）へ腕を伸ばして上体をひねる', (side) => {
+    const { load, step, player } = s;
+    load('player');
+    player.boarding = boarding({ side }, { scale: 0.9, lean: -0.2, armReach: 0.5 });
+    const g = step();
+    const body = g.userData.stackMesh as THREE.Mesh;
+    expect(g.scale.x).toBeCloseTo(0.9, 9);
+    expect(body.rotation.z).toBeCloseTo(-0.2, 9);
+    expect(body.rotation.y).toBeCloseTo(0.15 * side, 9);
+    expect(body.position.y).toBe(0);
+  });
+
+  it('扉の前まで歩く間は、歩く動きのまま傾けない', () => {
+    const { load, step, player } = s;
+    load('player');
+    player.boarding = boarding({ phase: 'moveToDoor' }, { lean: -0.2, armReach: 0.5 });
+    const body = step().userData.stackMesh as THREE.Mesh;
+    expect(body.rotation.z).not.toBeCloseTo(-0.2, 3);
+  });
+
+  it('腕を 0.25 より大きく伸ばしたときだけ、腕の出た歩行の絵に替える', () => {
+    const { load, step, player, characters, world } = s;
+    load('player');
+    const texture = vi.spyOn(
+      characters as unknown as { updateCharacterTexture: (g: THREE.Group, speed: number) => void },
+      'updateCharacterTexture',
+    );
+    world.elapsedSec = 1;
+    player.boarding = boarding({}, { armReach: 0.25 });
+    step();
+    expect(texture.mock.lastCall?.[1]).toBe(0);
+    player.boarding = boarding({}, { armReach: 0.26 });
+    step();
+    expect(texture.mock.lastCall?.[1]).toBe(2);
+  });
+
+  it('引きずり出されている間は気絶していても倒れた姿にせず、地面に着いたフレームで砂ぼこりを出す', () => {
+    const { load, step, player, vfx } = s;
+    load('player', 'player_downed');
+    const dust = vi.spyOn(vfx, 'spawnLandingDust');
+    step();
+    step();
+    expect(dust).not.toHaveBeenCalled();
+    player.stunTimer = 1;
+    player.boarding = boarding({ phase: 'dragged', time: 0 });
+    expect(step().userData.isDowned).toBeFalsy();
+    step();
+    expect(dust).not.toHaveBeenCalled();
+    player.boarding = null;
+    expect(step().userData.isDowned).toBe(true);
+    expect(dust).toHaveBeenCalledOnce();
+    expect(dust).toHaveBeenCalledWith(10, 20);
+  });
+
+  it('燃えている人の炎は、その人の高さから出し、終わったら高さの指定を戻す', () => {
+    const { step, player, vfx } = s;
+    const order: unknown[] = [];
+    vi.spyOn(vfx, 'setSpawnBaseHeight').mockImplementation((z) => void order.push(z));
+    vi.spyOn(vfx, 'spawnFireZoneFlame').mockImplementation(() => void order.push('flame'));
+    player.onFire = true;
+    step(0.1);
+    expect(order).toEqual([GROUND, 'flame', null]);
+  });
+
+  it('倒れた人は、滑っていても歩行の絵にしない', () => {
+    const { load, step, player, characters } = s;
+    load('player', 'player_downed');
+    const texture = vi.spyOn(
+      characters as unknown as { updateCharacterTexture: (g: THREE.Group, speed: number) => void },
+      'updateCharacterTexture',
+    );
+    player.stunTimer = 1;
+    player.vx = 3;
+    step();
+    expect(texture.mock.lastCall?.[1]).toBe(0);
   });
 });

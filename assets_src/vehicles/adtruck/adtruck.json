@@ -41,6 +41,9 @@
     "hornSound": "truck",
     "airBrake": true,
     "trafficBucket": "bad_car",
-    "syncOrder": 18
+    "syncOrder": 18,
+    "mission": "AT",
+    "driveType": "FR",
+    "weightKg": 4800
   }
 }

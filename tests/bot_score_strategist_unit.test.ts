@@ -274,6 +274,18 @@ describe('轢き殺しの開始と終了（BotScoreStrategist）', () => {
     expect(f.resolve(false)).toEqual({ kind: 'run_over', targetId: 'rich' });
   });
 
+  it('轢き殺しに成功した相手は、復活したらすぐに狙い直す', () => {
+    const f = setup();
+    f.drive(0);
+    const rich = f.place('rich', 15, 0, 5000);
+    f.place('other', FAR, 0);
+    expect(f.resolve().kind).toBe('run_over');
+    rich.alive = false;
+    expect(f.resolve().kind).not.toBe('run_over');
+    rich.alive = true;
+    expect(f.resolve(true, 1.1).kind).toBe('run_over');
+  });
+
   it('轢き殺しに失敗した相手は 5 秒たつまで狙い直さない', () => {
     const f = setup();
     f.drive(0);

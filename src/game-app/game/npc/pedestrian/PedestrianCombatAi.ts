@@ -26,6 +26,16 @@ interface LawVsPlayerContext {
 }
 
 /**
+ * 自分と同じ相手と戦っている SWAT 隊員か
+ * @param other - 調べる歩行者
+ * @param ped - 自分
+ * @returns 同じ相手と戦っていれば true
+ */
+function isSwatFightingSameTarget(other: NpcPedestrian, ped: NpcPedestrian): boolean {
+  return other.alive && other.role === 'swat_trooper' && other.state === 'combat' && other.targetId === ped.targetId;
+}
+
+/**
  * 歩行者NPCの戦闘・銃撃/近接攻撃・法執行機関（警官/SWAT/エージェント）の対プレイヤーAIを担当するクラス
  */
 export class PedestrianCombatAi {
@@ -496,6 +506,21 @@ export class PedestrianCombatAi {
   }
 
   /**
+   * 同じ車から出て同じ相手と戦っている隊員のうち、縦隊で 1 人前を歩く隊員を探す
+   * @param ped - SWAT NPC
+   * @returns 前の隊員（自分が先頭なら null）
+   */
+  private findSwatAhead(ped: NpcPedestrian): NpcPedestrian | null {
+    if (!ped.sourceVehicleId || ped.state !== 'combat') return null;
+    let ahead: NpcPedestrian | null = null;
+    for (const other of this.pedestrians) {
+      if (other === ped) return ahead;
+      if (other.sourceVehicleId === ped.sourceVehicleId && isSwatFightingSameTarget(other, ped)) ahead = other;
+    }
+    return null;
+  }
+
+  /**
    * SWAT 隊員の一列縦隊追尾移動を実行する
    * 概要: 先頭隊員はターゲットへ接近し、後続隊員は前隊員の1.25m後方を追尾する
    * 理由: 縦隊移動ロジックを分離し updateSwatVsPlayer の複雑度を下げるため
@@ -520,24 +545,13 @@ export class PedestrianCombatAi {
     moveSpeed: number,
     dt: number,
   ): void {
-    const squad = ped.sourceVehicleId
-      ? this.pedestrians.filter(
-          (other) =>
-            other.alive &&
-            other.role === 'swat_trooper' &&
-            other.sourceVehicleId === ped.sourceVehicleId &&
-            other.state === 'combat' &&
-            other.targetId === ped.targetId,
-        )
-      : [ped];
-    const squadIdx = squad.indexOf(ped);
-    if (squadIdx <= 0) {
+    const leader = this.findSwatAhead(ped);
+    if (!leader) {
       if (dist > 5.0) {
         this.dodge.movePedTowards(ped, tx, ty, moveSpeed, dt, null, targetPlayerId);
       }
       return;
     }
-    const leader = squad[squadIdx - 1];
     const followX = leader.x - Math.cos(leader.angle) * 1.25;
     const followY = leader.y - Math.sin(leader.angle) * 1.25;
     const followDist = Math.hypot(followX - ped.x, followY - ped.y);
