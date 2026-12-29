@@ -196,6 +196,16 @@ describe('追従の補間', () => {
     expect(Math.max(...blur)).toBeLessThanOrEqual(1);
   });
 
+  it('ぼかしは 1 段の寄りの前半で強まり後半で弱まる（2 段目も同じ強さになる）', () => {
+    cam.startSpawnZoom(ORIGIN);
+    // 1 段は 0.15 秒止まってから 1.5 秒かけて寄る。進み具合 t に対して 4t(1 - t)
+    const blurAt = [0.15 + 0.375, 0.375, 0.375, 0.375 + 0.15 + 0.75].map((dt) => {
+      step({}, dt);
+      return cam.getSpawnZoomBlur();
+    });
+    expectClose(blurAt, [0.75, 1, 0.75, 1]);
+  });
+
   it('寄りは目で追えるように、急に動き出さず、速くなりすぎない', () => {
     const dt = 1 / 60;
     cam.startSpawnZoom(ORIGIN);
@@ -253,6 +263,13 @@ describe('画面の揺れ', () => {
     expectClose(offset(), [0, 0]);
     step({}, 0.1);
     expect(offset()).toEqual([0, 0]);
+  });
+
+  it('揺れていない間は波を進めず、次の揺れは必ず同じ動きで始まる', () => {
+    step({}, 0.3);
+    cam.triggerShake(2, 0.5);
+    step({}, 0.1);
+    expectClose(offset(), wave(0.1, 1.6));
   });
 
   it('注視点は位置の半分だけ揺れる', () => {
