@@ -14,7 +14,7 @@ interface Slot {
 
 /** 非公開の処理を呼ぶための型 */
 interface WorldInternals {
-  runCollisionPass(actors: Slot[]): boolean;
+  actorCollisions: { runCollisionPass(actors: Slot[]): boolean };
   initTrainAtBorder(): void;
   vehiclePhysics: { resolveSortedActorsVehicleBlocking(actors: Slot[]): void };
 }
@@ -155,16 +155,16 @@ describe('WorldState のアクター押し出しの進め方', () => {
     const world = createEmptyFlatWorld();
     const apart = makeSlots(world, count, 1);
     const first = apart[0];
-    expect(internals(world).runCollisionPass(apart)).toBe(false);
+    expect(internals(world).actorCollisions.runCollisionPass(apart)).toBe(false);
     expect(apart.indexOf(first)).toBe(sorted ? count - 1 : 0);
-    expect(internals(world).runCollisionPass(makeSlots(world, count, 0.5))).toBe(true);
+    expect(internals(world).actorCollisions.runCollisionPass(makeSlots(world, count, 0.5))).toBe(true);
   });
 
   it('重なりが無くなれば 1 回、残り続ければ 8 回で打ち切る', () => {
     const world = createEmptyFlatWorld();
     const c = mapCenter(world);
     for (let i = 0; i < 2; i++) world.npcManager.spawnPedestrian('civilian', c.x + i * 3, c.y);
-    const pass = vi.spyOn(internals(world), 'runCollisionPass');
+    const pass = vi.spyOn(internals(world).actorCollisions, 'runCollisionPass');
     world.resolveActorCollisions();
     expect(pass).toHaveBeenCalledTimes(1);
     pass.mockClear().mockReturnValue(true);
