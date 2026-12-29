@@ -138,21 +138,24 @@ export function normalizeToLufs(samples, targetLufs, sampleRate = 22050) {
 }
 
 /**
- * ループ境界のクリックノイズを防ぐクロスフェード処理
- * @param {Float32Array} samples
- * @param {number} fadeSamples
- * @returns {Float32Array}
+ * ループ境界のクリックノイズを防ぐオーバーラップ・クロスフェード処理。
+ * 入力の末尾 fadeSamples を先頭 fadeSamples へコサイン窓で重ね、出力長を samples.length - fadeSamples とすることで
+ * ループ末尾 out[outLen - 1] の直後に元波形の続き out[0] = samples[outLen] が連続するようにする。
+ * @param {Float32Array} samples 入力波形（出力したい長さ + fadeSamples 分を用意する）
+ * @param {number} fadeSamples クロスフェード長 [サンプル]
+ * @returns {Float32Array} 継ぎ目のないループ波形
  */
 export function makeSeamlessLoop(samples, fadeSamples = 256) {
   const len = samples.length;
   const f = Math.min(fadeSamples, Math.floor(len / 4));
-  const out = new Float32Array(samples);
+  if (f <= 0) return new Float32Array(samples);
+  const outLen = len - f;
+  const out = new Float32Array(outLen);
   for (let i = 0; i < f; i++) {
-    const t = i / f;
-    const head = samples[i];
-    const tail = samples[len - f + i];
-    out[i] = head * t + tail * (1 - t);
+    const w = 0.5 - 0.5 * Math.cos((Math.PI * i) / f);
+    out[i] = samples[i] * w + samples[outLen + i] * (1 - w);
   }
+  out.set(samples.subarray(f, outLen), f);
   return out;
 }
 

@@ -31,6 +31,9 @@
     "engineSound": "sports",
     "hornSound": "car",
     "trafficBucket": "good_car",
-    "syncOrder": 21
+    "syncOrder": 21,
+    "mission": "AT",
+    "driveType": "FR",
+    "weightKg": 950
   }
 }

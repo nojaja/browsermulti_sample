@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { computeVehicleInertia } from '../src/game-app/game/config/vehicleDrivetrainConfig';
 import { VEHICLES, WEAPONS } from '../src/game-app/game/constants';
 import { followHullWithTurret } from '../src/game-app/game/systems/vehicle/TankTurret';
 import type { VehicleActor } from '../src/game-app/game/WorldTypes';
@@ -149,7 +150,8 @@ describe('戦車の砲塔: 旋回入力', () => {
     const v = makeDriveVehicle({ category: 'tank', vx: 3 });
     f.ctrl.driveVehicle(makeDrivePlayer(), v, driveInput(1, 0, InputAction.JUMP_HANDBRAKE), DT);
     const mult = 1 + VEHICLES.tank.handbrakeSlide * 0.55;
-    const speedFactor = (3 * (1 - 1.1 * DT)) / 6;
+    const hbDecay = 1.1 / Math.pow(computeVehicleInertia(VEHICLES.tank), 0.45);
+    const speedFactor = (3 * (1 - hbDecay * DT)) / 6;
     expect(v.angle).toBeCloseTo(0.45 * mult * VEHICLES.tank.turnRate * speedFactor * DT, 10);
   });
 

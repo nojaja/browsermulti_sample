@@ -27,7 +27,10 @@
     "engineSound": "sedan",
     "hornSound": "car",
     "trafficBucket": "hansya_car",
-    "syncOrder": 17
+    "syncOrder": 17,
+    "mission": "AT",
+    "driveType": "FR",
+    "weightKg": 1860
   },
   "credit": {
     "author": "Project Team",

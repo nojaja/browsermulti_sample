@@ -52,10 +52,20 @@ describe('自車以外のエンジン音', () => {
       car('parked', { driverId: null }),
       car('wreck', { exploded: true }),
       car('train', { category: 'train' }),
+      car('train_mid', { category: 'train_middle' }),
+      car('kickboard', { category: 'kickboard' }),
+      car('ev_stopped', { category: 'ev_delivery_truck', vx: 0, vy: 0 }),
       car('trailer', { towingTractorId: 'npc' }),
       car('far', { x: OTHER_ENGINE_MAX_DISTANCE }),
     ];
     expect(heard(cars, 'own')).toEqual(['npc', 'player', 'guest_view']);
+  });
+
+  it('EV 車両は走行中のみエンジン音を鳴らし、停車中は除外する', () => {
+    const running = mixOtherVehicleEngines([car('ev_run', { category: 'ev_delivery_truck', vx: 10 })], LISTENER, null);
+    expect(running).toHaveLength(1);
+    expect(running[0]).toMatchObject({ vehicleId: 'ev_run', profile: 'ev' });
+    expect(running[0].gain).toBeGreaterThan(0);
   });
 
   it('近いほど大きく、来る方向から聞こえ、速いほど回転が上がって大きくなる', () => {

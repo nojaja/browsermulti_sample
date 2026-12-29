@@ -13,12 +13,12 @@
     "maxHp": 460,
     "massRatio": 2.7,
     "rearEndStability": 2.9,
-    "brakeFriction": 1.0,
+    "brakeFriction": 1,
     "handbrakeSlide": 0.3,
     "skidThreshold": 0.7,
     "antiStrength": 0.55,
     "colorHex": "#dee3e9",
-    "widthMeters": 3.0,
+    "widthMeters": 3,
     "lengthMeters": 5.6,
     "heightMeters": 3.6,
     "specialAction": "detach_trailer",
@@ -32,7 +32,10 @@
     "trailer": {
       "category": "truck_trailer",
       "couplerOffsetMeters": -1.45
-    }
+    },
+    "mission": "AT",
+    "driveType": "FR",
+    "weightKg": 7600
   },
   "credit": {
     "author": "Project Team",

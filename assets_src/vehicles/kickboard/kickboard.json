@@ -34,9 +34,8 @@
     "specialAction": "none",
     "classKey": "standard",
     "skidSize": "small",
-    "engineSound": "sedan",
+    "engineSound": "silent",
     "hornSound": "car",
-    "silentEngine": true,
     "trafficBucket": "bad_car",
     "syncOrder": 26,
     "openRider": true,
@@ -45,6 +44,9 @@
       "up": 0.17
     },
     "hasDoors": false,
-    "keepLeftEdge": true
+    "keepLeftEdge": true,
+    "mission": "AT",
+    "driveType": "FF",
+    "weightKg": 19
   }
 }

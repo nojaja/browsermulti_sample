@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { computeVehicleInertia } from '../src/game-app/game/config/vehicleDrivetrainConfig';
 import { VEHICLES } from '../src/game-app/game/constants';
 import type { PlayerEntity, VehicleActor } from '../src/game-app/game/WorldTypes';
 import { InputAction, type PlayerInputState } from '../src/game-app/input/InputManager';
@@ -12,8 +13,10 @@ import {
 
 const DT = 0.1;
 const SEDAN = VEHICLES.taxi;
-/** sedan が 1 速・全開で DT 秒に得る速度 */
+/** sedan（AT 内燃機関）が 1 速・非シフト中・全開で DT 秒に得る速度 */
 const SEDAN_GEAR1_DV = SEDAN.accel * 1.35 * DT;
+/** sedan の慣性係数に応じたハンドブレーキ減衰係数 */
+const SEDAN_HB_SCALE = 1 / Math.pow(computeVehicleInertia(SEDAN), 0.45);
 /** sedan のフットブレーキ減速力 */
 const SEDAN_BRAKE = SEDAN.accel * (0.45 + SEDAN.brakeFriction * 0.25);
 const DIRECT = InputAction.TOUCH_DIRECT_STEER;
@@ -104,15 +107,17 @@ describe('VehicleDriveController.driveVehicle: 操作無効の条件', () => {
 
 describe('VehicleDriveController.driveVehicle: ギアと最高速度', () => {
   it.each([
-    // taxi（maxSpeed 34m/s）のギア境界は 0.35 × 34 = 11.9m/s・0.7 × 34 = 23.8m/s
-    [0, 1, 1.35],
-    [11, 1, 1.35],
-    [12, 2, 1.0],
-    [23, 2, 1.0],
-    [24, 3, 0.82],
-  ])('速度 %d m/s ではギア %d・加速倍率 %d', (speed, gear, mult) => {
-    const { v } = drive({ vx: speed }, driveInput(0, -1));
-    expect(v.gear).toBe(gear);
+    // taxi（sedan 5速 AT, ratios=[0, 3.4, 2.21, 1.6, 1.22, 0.97], maxSpeed=34）
+    [0, 1, 1, 1.35],
+    [9, 1, 1, 1.35],
+    // 10m/s: 10/34 * 3.4 = 1.0 > 0.91 → 2速へシフトアップ＋AT トルク抜け (0.58)
+    [10, 1, 2, 1.35 * 0.58],
+    [13, 2, 2, 1.07],
+    // 25m/s・3速: 25/34 * 1.6 = 1.176 > 0.91 → 4速へシフトアップ＋AT トルク抜け
+    [25, 3, 4, 0.87 * 0.58],
+  ] as const)('速度 %d m/s・現在ギア %d では次ギア %d・加速倍率 %d', (speed, startGear, expectedGear, mult) => {
+    const { v } = drive({ vx: speed, gear: startGear }, driveInput(0, -1));
+    expect(v.gear).toBe(expectedGear);
     expect(v.vx).toBeCloseTo(speed + SEDAN.accel * mult * DT, 10);
     expect(v.vy).toBe(0);
   });
@@ -130,11 +135,11 @@ describe('VehicleDriveController.driveVehicle: ギアと最高速度', () => {
     [{ hp: 15 }, 0.78],
     [{ hp: 50, burnGraceTimer: 1 }, 0.78],
   ])('損傷状態 %o では最高速度が %d 倍に制限される', (over, mult) => {
-    const { v } = drive({ vx: 30, vy: 40, ...over }, driveInput());
+    const { v } = drive({ vx: 30, vy: 40, gear: 5, ...over }, driveInput());
     const max = SEDAN.maxSpeed * mult;
     expect(v.vx).toBeCloseTo(max * 0.6, 10);
     expect(v.vy).toBeCloseTo(max * 0.8, 10);
-    expect(v.gear).toBe(3);
+    expect(v.gear).toBe(5);
   });
 });
 
@@ -173,8 +178,9 @@ describe('VehicleDriveController.driveVehicle: アクセル・ブレーキ', () 
 
   it('ハンドブレーキはアクセルを無視して速度を減衰させる', () => {
     const { v } = drive({ vx: 6, vy: 8 }, driveInput(0, -1, InputAction.JUMP_HANDBRAKE));
-    expect(v.vx).toBeCloseTo(6 * (1 - 1.1 * DT), 10);
-    expect(v.vy).toBeCloseTo(8 * (1 - 1.1 * DT), 10);
+    const decay = 1.1 * SEDAN_HB_SCALE;
+    expect(v.vx).toBeCloseTo(6 * (1 - decay * DT), 10);
+    expect(v.vy).toBeCloseTo(8 * (1 - decay * DT), 10);
     expect(v).toMatchObject({ handbraking: true, braking: true, throttleActive: true });
     const stopped = createDriveFixture();
     const car = makeDriveVehicle({ vx: 6, vy: 8 });
@@ -208,28 +214,32 @@ describe('VehicleDriveController.driveVehicle: ドリフト', () => {
     expect(driftAfter({ vx: 10 }, driveInput(1, 0))).toBe(0);
   });
 
-  it('アクセル中に横滑りしていれば既存のドリフトを 0.25 秒以上へ延長する', () => {
-    expect(driftAfter({ vx: 6, vy: 3 }, driveInput(0, -1), 0.1)).toBeCloseTo(0.25, 10);
-    expect(driftAfter({ vx: 6, vy: 3 }, driveInput(0, -1), 0.3)).toBeCloseTo(0.3, 10);
-    expect(driftAfter({ vx: 6, vy: 3 }, driveInput(0, -1))).toBe(0);
-    expect(driftAfter({ vx: 6, vy: 2.2 }, driveInput(0, -1), 0.1)).toBeCloseTo(0.1, 10);
-    expect(driftAfter({ vx: 5, vy: 3 }, driveInput(0, -1), 0.1)).toBeCloseTo(0.1, 10);
-    expect(driftAfter({ vx: 6, vy: 3 }, driveInput(), 0.1)).toBeCloseTo(0.1, 10);
+  it('FR 車両はアクセル中に横滑りしていれば既存のドリフトを 0.25 秒以上へ延長し、FF 車両は延長しない', () => {
+    // ae86 は FR（後輪駆動）
+    expect(driftAfter({ category: 'ae86', vx: 6, vy: 3 }, driveInput(0, -1), 0.1)).toBeCloseTo(0.25, 10);
+    expect(driftAfter({ category: 'ae86', vx: 6, vy: 3 }, driveInput(0, -1), 0.3)).toBeCloseTo(0.3, 10);
+    expect(driftAfter({ category: 'ae86', vx: 6, vy: 3 }, driveInput(0, -1))).toBe(0);
+    expect(driftAfter({ category: 'ae86', vx: 6, vy: 2.2 }, driveInput(0, -1), 0.1)).toBeCloseTo(0.1, 10);
+    expect(driftAfter({ category: 'ae86', vx: 5, vy: 3 }, driveInput(0, -1), 0.1)).toBeCloseTo(0.1, 10);
+    expect(driftAfter({ category: 'ae86', vx: 6, vy: 3 }, driveInput(), 0.1)).toBeCloseTo(0.1, 10);
+    // taxi は FF（前輪駆動）のためアクセルによるパワースライド延長を行わない
+    expect(driftAfter({ category: 'taxi', vx: 6, vy: 3 }, driveInput(0, -1), 0.1)).toBeCloseTo(0.1, 10);
   });
 
   it('横滑り速度は車両の向きに垂直な成分で測る', () => {
     const angle = Math.PI / 4;
-    expect(driftAfter({ angle, vx: 4, vy: 6 }, driveInput(0, -1), 0.1)).toBeCloseTo(0.1, 10);
-    expect(driftAfter({ angle, vx: -2, vy: 6 }, driveInput(0, -1), 0.1)).toBeCloseTo(0.25, 10);
+    expect(driftAfter({ category: 'ae86', angle, vx: 4, vy: 6 }, driveInput(0, -1), 0.1)).toBeCloseTo(0.1, 10);
+    expect(driftAfter({ category: 'ae86', angle, vx: -2, vy: 6 }, driveInput(0, -1), 0.1)).toBeCloseTo(0.25, 10);
   });
 
   it('ハンドブレーキ・ドリフトは減衰が弱く旋回倍率が上がる', () => {
     const { v } = drive({ vx: 10 }, driveInput(1, 0, InputAction.JUMP_HANDBRAKE));
-    expect(Math.hypot(v.vx, v.vy)).toBeCloseTo(10 * (1 - 0.48 * DT), 10);
+    expect(Math.hypot(v.vx, v.vy)).toBeCloseTo(10 * (1 - 0.48 * SEDAN_HB_SCALE * DT), 10);
     expect(v.angle).toBeCloseTo(turnOf(0.45, 1.25, 10), 10);
     const sports = drive({ category: 'sports', vx: 10 }, driveInput(1, 0, InputAction.JUMP_HANDBRAKE));
+    const sportsHbScale = 1 / Math.pow(computeVehicleInertia(VEHICLES.sports), 0.45);
     const slide = VEHICLES.sports.handbrakeSlide * 0.45;
-    expect(sports.v.angle).toBeCloseTo(turnOf(0.45, 1 + slide, 10 * (1 - 0.48 * DT), 1, 'sports'), 10);
+    expect(sports.v.angle).toBeCloseTo(turnOf(0.45, 1 + slide, 10 * (1 - 0.48 * sportsHbScale * DT), 1, 'sports'), 10);
   });
 
   it('ドリフト中のフットブレーキは効きが弱まる', () => {
@@ -241,7 +251,7 @@ describe('VehicleDriveController.driveVehicle: ドリフト', () => {
 
   it('ドリフトしていないハンドブレーキ旋回は滑り係数に応じて旋回倍率が上がる', () => {
     const { v } = drive({ vx: 4 }, driveInput(1, 0, InputAction.JUMP_HANDBRAKE));
-    const speed = 4 * (1 - 1.1 * DT);
+    const speed = 4 * (1 - 1.1 * SEDAN_HB_SCALE * DT);
     expect(v.vx).toBeCloseTo(speed, 10);
     expect(v.angle).toBeCloseTo(turnOf(0.45, 1 + SEDAN.handbrakeSlide * 0.55, speed), 10);
   });

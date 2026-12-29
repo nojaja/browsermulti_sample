@@ -59,6 +59,20 @@ interface TrainDriveSource {
   stationPhase: string;
 }
 
+/** 道路車両（engineSound === 'e231_500'）から電車の運転状態を決めるのに使う状態 */
+export interface RoadVehicleTrainDriveSource {
+  /** 現在速度 [m/s] */
+  speed: number;
+  /** アクセル入力中か */
+  throttleActive: boolean;
+  /** ブレーキ中か */
+  braking: boolean;
+  /** ハンドブレーキ中か */
+  handbraking: boolean;
+  /** ゲスト同期などスロットル状態が未同期の車両で、走行中を力行扱いとするか */
+  assumePowerWhenMoving?: boolean;
+}
+
 /**
  * 列車の動きから運転状態を決める
  * @param train 列車の状態
@@ -69,6 +83,20 @@ export function resolveTrainDrive(train: TrainDriveSource, maxSpeed: number): Tr
   if (train.speed <= 0) return 'stopped';
   if (train.stationPhase === 'entry') return 'brake';
   return train.speed < maxSpeed ? 'power' : 'coast';
+}
+
+/**
+ * 道路車両（engineSound === 'e231_500'）の加減速状態から電車の運転状態を決める。
+ * 線路車両だけでなく任意の車両へ e231_500 を設定した場合も同じ TrainRunSynth で鳴らせるよう共通化するため。
+ * @param source 車両の速度・スロットル・ブレーキ状態
+ * @returns 運転状態（power / coast / brake / stopped）
+ */
+export function resolveRoadVehicleTrainDrive(source: RoadVehicleTrainDriveSource): TrainDrive {
+  const moving = source.speed > 0.15;
+  if (!moving && !source.throttleActive) return 'stopped';
+  if (source.braking || source.handbraking) return moving ? 'brake' : 'stopped';
+  if (source.throttleActive || source.assumePowerWhenMoving) return 'power';
+  return 'coast';
 }
 
 /**

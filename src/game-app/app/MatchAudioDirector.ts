@@ -5,12 +5,19 @@ import { VehicleAirBrakeTracker } from '../engine/audio/AirBrakeAudio';
 import {
   type AudioEngine,
   computeSpatialAttenuationAndPan,
+  getEngineSoundProfile,
   getHornSoundProfile,
   isPlayerBlownAirborne,
+  isTrainEngineProfile,
   type VehicleMusicPlayback,
 } from '../engine/audio/AudioEngine';
 import type { TrainChimePlayback } from '../engine/audio/TrainChimeAudio';
-import { resolveTrainDrive, TRAIN_RUN_MAX_DISTANCE, type TrainRunPlayback } from '../engine/audio/TrainRunModel';
+import {
+  resolveRoadVehicleTrainDrive,
+  resolveTrainDrive,
+  TRAIN_RUN_MAX_DISTANCE,
+  type TrainRunPlayback,
+} from '../engine/audio/TrainRunModel';
 import { mixOtherVehicleEngines } from '../engine/audio/VehicleEngineMix';
 import { computeVehicleMusicGain, isVehicleMusicPlaying, isVehicleRadioAllowed } from '../engine/audio/VehicleMusic';
 import type { CameraController } from '../engine/camera/CameraController';
@@ -225,6 +232,9 @@ export class MatchAudioDirector {
           skidding: veh.skidding,
           latSpeed: Math.abs(veh.vx * -Math.sin(veh.angle) + veh.vy * Math.cos(veh.angle)),
           maxSpeed: VEHICLES[veh.category].maxSpeed,
+          shiftTimer: veh.shiftTimer,
+          shiftDown: veh.shiftDown,
+          skidIntensity: veh.skidIntensity,
         }
       : undefined;
     this.audio.updateEngine(Boolean(veh), speed, veh ? veh.gear : 1, rawDt, veh?.category, engineExtras);
@@ -313,16 +323,33 @@ export class MatchAudioDirector {
   }
 
   /**
-   * 編成のどこかが最も近い電車の、走行音の状態を返す
+   * 最も近い E231系500番台音源（engineSound === 'e231_500'）車両の走行音状態を返す。
+   * 線路上の編成だけでなく、道路車両に engineSound === 'e231_500' が指定されている場合も共通の TrainRunSynth で鳴らすため。
    * @param world ワールド状態
    * @param local 聞く位置
    * @param dtSec 経過時間 [s]
-   * @returns 電車の状態（動いている電車が無ければ null）
+   * @returns 走行音の状態（対象車両が無ければ null）
    */
   private findNearestTrain(world: WorldState, local: AudioListenerPosition, dtSec: number): TrainRunPlayback | null {
+    const rail = this.findNearestRailE231(world, local, dtSec);
+    const road = this.findNearestRoadE231(world, local, dtSec);
+    if (!rail) return road;
+    if (!road) return rail;
+    return road.distance < rail.distance ? road : rail;
+  }
+
+  /**
+   * 編成のどこかが最も近い軌道上の E231系500番台車両の状態を返す。
+   * @param world ワールド状態
+   * @param local 聞く位置
+   * @param dtSec 経過時間 [s]
+   * @returns 軌道車両の走行音状態（無ければ null）
+   */
+  private findNearestRailE231(world: WorldState, local: AudioListenerPosition, dtSec: number): TrainRunPlayback | null {
     let nearest: { rail: RailVehicle; at: { x: number; dist: number } } | null = null;
     for (const rail of world.getRailVehicles()) {
-      if (!rail.active) continue;
+      const category = rail.category ?? 'train';
+      if (!rail.active || !isTrainEngineProfile(getEngineSoundProfile(category))) continue;
       const tailX = rail.x - Math.cos(rail.angle) * TRAIN_TAIL_METERS;
       const tailY = rail.y - Math.sin(rail.angle) * TRAIN_TAIL_METERS;
       const at = closestPointOnSegment(local.x, local.y, rail.x, rail.y, tailX, tailY);
@@ -330,16 +357,72 @@ export class MatchAudioDirector {
     }
     if (!nearest) return null;
     const { rail, at } = nearest;
+    const category = rail.category ?? 'train';
     const track = findRailTrackById(world.map.railTracks, world.map.trainLoopWaypoints, rail.trackId);
     return {
       id: rail.id,
       speed: rail.speed,
-      drive: resolveTrainDrive(rail, VEHICLES.train.maxSpeed),
+      drive: resolveTrainDrive(rail, VEHICLES[category].maxSpeed),
       distance: at.dist,
       pan: computeSpatialAttenuationAndPan(at.x - local.x, 0, TRAIN_RUN_MAX_DISTANCE).pan,
       structure: railStructureAt(track, rail.waypointIndex, rail.direction),
       dtSec,
     };
+  }
+
+  /**
+   * 最も近い道路上の E231系500番台音源（engineSound === 'e231_500'）車両の走行音状態を返す。
+   * 任意の道路車両に engineSound === 'e231_500' を指定した場合でも電車走行音を共通利用できるようにするため。
+   * @param world ワールド状態
+   * @param local 聞く位置
+   * @param dtSec 経過時間 [s]
+   * @returns 道路車両の走行音状態（無ければ null）
+   */
+  private findNearestRoadE231(world: WorldState, local: AudioListenerPosition, dtSec: number): TrainRunPlayback | null {
+    let best: { v: VehicleActor; speed: number; distance: number } | null = null;
+    for (const v of world.vehicles.values()) {
+      const candidate = this.evaluateRoadE231Candidate(v, local);
+      if (candidate && (!best || candidate.distance < best.distance)) best = candidate;
+    }
+    if (!best) return null;
+    const { v, speed, distance } = best;
+    const isOwn = v.id === local.vehicleId;
+    return {
+      id: v.id,
+      speed,
+      drive: resolveRoadVehicleTrainDrive({
+        speed,
+        throttleActive: v.throttleActive,
+        braking: v.braking,
+        handbraking: v.handbraking,
+        assumePowerWhenMoving: !isOwn && v.driverId === null && v.lightsOccupied === true,
+      }),
+      distance,
+      pan: isOwn ? 0 : computeSpatialAttenuationAndPan(v.x - local.x, 0, TRAIN_RUN_MAX_DISTANCE).pan,
+      structure: { viaduct: false, tunnel: false },
+      dtSec,
+    };
+  }
+
+  /**
+   * 単一の道路車両が E231系500番台走行音の鳴動対象かを評価し、距離と速度を返す。
+   * findNearestRoadE231 の認知的複雑度を 10 以下に抑えるため切り出している。
+   * @param v 対象車両
+   * @param local 聞く位置
+   * @returns 鳴動対象であれば車両・速度・距離、対象外であれば null
+   */
+  private evaluateRoadE231Candidate(
+    v: VehicleActor,
+    local: AudioListenerPosition,
+  ): { v: VehicleActor; speed: number; distance: number } | null {
+    if (v.exploded || v.towingTractorId !== null) return null;
+    if (!isTrainEngineProfile(getEngineSoundProfile(v.category))) return null;
+    const speed = Math.hypot(v.vx, v.vy);
+    const isOwn = v.id === local.vehicleId;
+    const occupied = isOwn || v.driverId !== null || v.lightsOccupied === true;
+    if (!occupied && speed <= 0.15) return null;
+    const distance = isOwn ? 0 : Math.hypot(v.x - local.x, v.y - local.y);
+    return { v, speed, distance };
   }
 
   /**

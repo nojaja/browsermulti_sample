@@ -27,7 +27,10 @@
     "engineSound": "sedan",
     "hornSound": "car",
     "trafficBucket": "good_car",
-    "syncOrder": 10
+    "syncOrder": 10,
+    "mission": "AT",
+    "driveType": "FF",
+    "weightKg": 1480
   },
   "credit": {
     "author": "Project Team",

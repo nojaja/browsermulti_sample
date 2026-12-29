@@ -1,4 +1,5 @@
 import type { PedestrianSignalAudioMode } from '../../../domain/road/signalTiming';
+import { ENGINE_SOUND_PROFILES } from '../../game/config/vehicleDrivetrainConfig';
 import { VEHICLES, type VehicleCategory, type WeaponId } from '../../game/constants';
 import { type AirExhaustKind, computeAirBrakeGain, playAirExhaust } from './AirBrakeAudio';
 import {
@@ -24,12 +25,15 @@ import {
 import {
   computeBrakeSkidParams,
   computeEnginePitchAndCutoff,
+  computeEngineTargetRpm,
   computeRocketLoopGain,
   computeScreamGain,
   type EngineGear,
-  type EngineProfile,
   type EngineUpdateExtras,
   getEngineSoundProfile,
+  isSampledEngineProfile,
+  isSilentEngineProfile,
+  type SampledEngineProfile,
 } from './SoundModel';
 import {
   computeTrainChimeGain,
@@ -44,16 +48,23 @@ import type { VehicleEnginePlayback } from './VehicleEngineMix';
 export { AUDIO_ASSET_PATHS, RADIO_STATIONS, type RadioStation };
 export {
   type BlownStateSource,
+  computeBrakeSkidParams,
   computeEnginePitchAndCutoff,
+  computeEngineTargetRpm,
   computeRocketLoopGain,
   computeScreamGain,
   computeSpatialAttenuationAndPan,
+  computeVehicleTireAudioScale,
   type EngineGear,
   type EngineProfile,
   type EngineUpdateExtras,
   getEngineSoundProfile,
   getHornSoundProfile,
   isPlayerBlownAirborne,
+  isSampledEngineProfile,
+  isSilentEngineProfile,
+  isTrainEngineProfile,
+  type SampledEngineProfile,
 } from './SoundModel';
 
 /** 選局ノイズの効果音アセットキー */
@@ -124,7 +135,10 @@ export class AudioEngine {
   private engineOsc: OscillatorNode | null = null;
   private engineFilter: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
-  private engineProfile: EngineProfile | null = null;
+  private engineProfile: SampledEngineProfile | null = null;
+  private engineRpm = 0;
+  private engineThrottle = 0;
+  private engineRpmInitialized = false;
   private engineRevOffset = 0;
   private launchRevTimer = 0;
   private prevThrottleActive = false;
@@ -930,11 +944,11 @@ export class AudioEngine {
   /**
    * エンジン音・カーラジオフレーム更新
    *
-   * 車両搭乗状態・速度・ギアに応じてエンジン音のピッチとフィルタを更新し、カーラジオを進める。
-   * 降車時はエンジン音とラジオループを即座に停止するため。
+   * 車両搭乗状態・速度・ギア・AT 変速状態に応じてエンジン音のピッチとフィルタを更新し、カーラジオを進める。
+   * 降車時はエンジン音とラジオループを即座に停止し、無音（silent）や電車（e231_500）は通常エンジンバッファを鳴らさない。
    * @param active エンジン稼働中か（車両搭乗中）
    * @param speedMetersPerSec 車両速度（m/s）
-   * @param gear ギア段数（1..3）
+   * @param gear ギア段数（1..6）
    * @param dt 経過時間（秒）
    * @param category 車両カテゴリ
    * @param extras 追加車両状態
@@ -942,7 +956,7 @@ export class AudioEngine {
   updateEngine(
     active: boolean,
     speedMetersPerSec: number,
-    gear: 1 | 2 | 3 = 1,
+    gear: EngineGear = 1,
     dt = 0.016,
     category?: VehicleCategory,
     extras?: EngineUpdateExtras,
@@ -954,12 +968,19 @@ export class AudioEngine {
       this.stopRadioLoop();
       return;
     }
-    if (this.isSilentEngineCategory(category)) {
-      this.stopEngineNodes();
+
+    const profile = getEngineSoundProfile(category);
+    if (!isSampledEngineProfile(profile)) {
+      this.stopEngineSourceNodes();
+      if (isSilentEngineProfile(profile)) {
+        this.updateBrakeSkidAudio(speedMetersPerSec, extras, category);
+      } else {
+        this.stopBrakeSkidNodes();
+      }
+      this.syncCarRadio(dt);
       return;
     }
 
-    const profile = getEngineSoundProfile(category);
     if (this.engineProfile !== profile) {
       this.stopEngineNodes();
       this.engineProfile = profile;
@@ -967,33 +988,26 @@ export class AudioEngine {
 
     this.ensureEngineNodes(profile);
 
-    const { effectiveSpeed, effectiveGear, gainScale, airborneBoost } = this.resolveEngineDynamicState(
+    const { rpm, gainScale, airborneBoost, throttle } = this.resolveEngineDynamicState(
       speedMetersPerSec,
       gear,
       dt,
       profile,
+      category,
       extras,
     );
-    const maxScale = Math.max(48, extras?.maxSpeed ?? 48);
     const { pitchHz, cutoffHz, playbackRate } = computeEnginePitchAndCutoff(
-      effectiveSpeed,
-      effectiveGear,
+      speedMetersPerSec,
+      gear,
       category,
-      maxScale,
+      extras?.maxSpeed,
       airborneBoost,
+      rpm,
+      throttle,
     );
     this.applyEngineAudioParams(pitchHz, cutoffHz, playbackRate, gainScale);
-    this.updateBrakeSkidAudio(speedMetersPerSec, extras);
+    this.updateBrakeSkidAudio(speedMetersPerSec, extras, category);
     this.syncCarRadio(dt);
-  }
-
-  /**
-   * 電動モーター等の静音車両カテゴリかどうかを返す
-   * @param category 車両カテゴリ
-   * @returns 静音車両なら true
-   */
-  private isSilentEngineCategory(category?: VehicleCategory): boolean {
-    return Boolean(category && VEHICLES[category]?.silentEngine);
   }
 
   /**
@@ -1030,38 +1044,113 @@ export class AudioEngine {
   }
 
   /**
-   * 滞空時の負荷抜け高回転化とスポーツ車の発進時エンジン吹かし（ブリッピング）を算出する
+   * 発進吹かし（ブリッピング）対象の高性能車両か判定する。
+   * resolveEngineDynamicState の認知的複雑度を 10 以下に抑えるため切り出している。
+   * @param profile エンジン音プロファイル
+   * @param maxSpeed 最高速度 [m/s]
+   * @returns 高性能車両なら true
+   */
+  private isHighPerfEngine(profile: SampledEngineProfile, maxSpeed?: number): boolean {
+    return profile === 'sports' || profile === 'supercar' || profile === 'bike' || (maxSpeed ?? 0) >= 40;
+  }
+
+  /**
+   * 滞空・変速・スロットル入力に応じた目標スロットル開度を算出する（drift-33.html 準拠）。
+   * 滞空時は路面負荷抜けによる空吹かしを維持し、AT 変速時は一瞬スロットルを抜いて変速感を出すため。
+   * @param airborne 滞空状態か
+   * @param throttleOn アクセル入力有無
+   * @param shifting AT 変速中か
+   * @param shiftDown シフトダウンか
+   * @returns 目標スロットル開度 (0..1)
+   */
+  private resolveTargetThrottle(airborne: boolean, throttleOn: boolean, shifting: boolean, shiftDown: boolean): number {
+    if (airborne) return throttleOn ? 1.0 : 0.92;
+    if (shifting) return shiftDown ? 0.45 : 0.035;
+    return throttleOn ? 1 : 0;
+  }
+
+  /**
+   * 滞空時の負荷抜け高回転化・AT シフトチェンジの回転数追従・スポーツ車の発進吹かしを算出する（drift-33.html 準拠）
    * @param speedMetersPerSec 実車速（m/s）
    * @param gear 現在ギア
    * @param dt 経過秒
    * @param profile エンジン音プロファイル
+   * @param category 車両カテゴリ
    * @param extras 追加車両状態
-   * @returns 実効速度・実効ギア・音量倍率
+   * @returns 平滑化後回転数・音量倍率・滞空ブースト・スロットル開度
    */
   private resolveEngineDynamicState(
     speedMetersPerSec: number,
     gear: EngineGear,
     dt: number,
-    profile: EngineProfile,
+    profile: SampledEngineProfile,
+    category?: VehicleCategory,
     extras?: EngineUpdateExtras,
-  ): { effectiveSpeed: number; effectiveGear: EngineGear; gainScale: number; airborneBoost: number } {
+  ): { rpm: number; gainScale: number; airborneBoost: number; throttle: number } {
     const safeDt = Math.max(0.001, Math.min(0.1, dt));
     const airborne = Boolean(extras?.airborne);
     const throttleOn = Boolean(extras?.throttleActive);
-    const isHighPerf = profile === 'sports' || (extras?.maxSpeed ?? 0) >= 40;
-    const launchBoost = this.stepLaunchRevTimer(isHighPerf && !airborne, throttleOn, speedMetersPerSec, safeDt);
+    const shifting = (extras?.shiftTimer ?? 0) > 0;
+    const launchBoost = this.stepLaunchRevTimer(
+      this.isHighPerfEngine(profile, extras?.maxSpeed) && !airborne,
+      throttleOn,
+      speedMetersPerSec,
+      safeDt,
+    );
 
-    const airTarget = throttleOn ? 1.0 : 0.85;
-    const targetAirRev = airborne ? airTarget : 0;
-    const rate = airborne ? 14.0 : 4.5;
-    this.engineRevOffset += (targetAirRev - this.engineRevOffset) * Math.min(1, rate * safeDt);
-
-    const revTotal = Math.min(1.0, this.engineRevOffset + launchBoost);
-    const effectiveSpeed = speedMetersPerSec + (airborne ? revTotal * 32 : revTotal * 11);
-    const effectiveGear: EngineGear = airborne && revTotal > 0.2 ? 3 : gear;
-    const gainScale = 1.0 + revTotal * (airborne ? 0.45 : 0.18);
+    const targetAirRev = airborne ? (throttleOn ? 1.0 : 0.85) : 0;
+    this.engineRevOffset += (targetAirRev - this.engineRevOffset) * Math.min(1, (airborne ? 14.0 : 4.5) * safeDt);
     const airborneBoost = airborne ? this.engineRevOffset : 0;
-    return { effectiveSpeed, effectiveGear, gainScale, airborneBoost };
+
+    const targetThrottle = this.resolveTargetThrottle(airborne, throttleOn, shifting, Boolean(extras?.shiftDown));
+    this.engineThrottle += (targetThrottle - this.engineThrottle) * (1 - Math.exp(-safeDt * 19));
+
+    const targetRpm = computeEngineTargetRpm(
+      speedMetersPerSec,
+      gear,
+      category,
+      extras?.maxSpeed,
+      airborneBoost,
+      Math.min(1, this.engineThrottle + launchBoost),
+      extras?.skidIntensity ?? 0,
+    );
+    this.stepEngineRpm(targetRpm, profile, category, shifting || airborne, safeDt);
+
+    const revBoost = Math.min(1.0, this.engineRevOffset + launchBoost);
+    const loadGain =
+      profile === 'ev'
+        ? Math.min(1, Math.max(0, speedMetersPerSec) * 0.4) * (0.35 + 0.65 * this.engineThrottle)
+        : 0.48 + 0.52 * this.engineThrottle;
+    const gainScale = loadGain * (1.0 + revBoost * (airborne ? 0.45 : 0.18));
+    return { rpm: this.engineRpm, gainScale, airborneBoost, throttle: this.engineThrottle };
+  }
+
+  /**
+   * エンジン回転数を目標値へ指数補間で追従させる（drift-33.html 準拠）。
+   * 変速時は素早く次段の回転数へ落とし、通常時は質量比に応じたレスポンスで吹け上がる。
+   * @param targetRpm 目標回転数 [rpm]
+   * @param profile エンジン音プロファイル
+   * @param category 車両カテゴリ
+   * @param shifting 変速中か
+   * @param safeDt 経過秒
+   */
+  private stepEngineRpm(
+    targetRpm: number,
+    profile: SampledEngineProfile,
+    category: VehicleCategory | undefined,
+    shifting: boolean,
+    safeDt: number,
+  ): void {
+    const profileSpec = ENGINE_SOUND_PROFILES[profile];
+    if (!this.engineRpmInitialized || profileSpec.cylinders === 0) {
+      this.engineRpm = targetRpm;
+      this.engineRpmInitialized = true;
+      return;
+    }
+    const rawMass = category ? VEHICLES[category]?.massRatio : 1;
+    const mass = Number.isFinite(rawMass) && rawMass > 0 ? rawMass : 1;
+    const rate = shifting ? 20 : 11 / Math.pow(mass, 0.27);
+    this.engineRpm += (targetRpm - this.engineRpm) * (1 - Math.exp(-safeDt * rate));
   }
 
   /**
@@ -1088,11 +1177,16 @@ export class AudioEngine {
   }
 
   /**
-   * リアルなブレーキ・タイヤスキッド音を速度・横滑り量に応じて更新する
+   * リアルなブレーキ・タイヤスキッド音を速度・横滑り量・車種タイヤ特性に応じて更新する
    * @param speedMetersPerSec 車速（m/s）
    * @param extras 追加車両状態
+   * @param category 車両カテゴリ
    */
-  private updateBrakeSkidAudio(speedMetersPerSec: number, extras?: EngineUpdateExtras): void {
+  private updateBrakeSkidAudio(
+    speedMetersPerSec: number,
+    extras?: EngineUpdateExtras,
+    category?: VehicleCategory,
+  ): void {
     if (!this.ctx || !this.masterGain) return;
     const lat = extras?.latSpeed ?? 0;
     const isDrifting = Boolean(extras?.drifting || extras?.handbraking);
@@ -1105,16 +1199,15 @@ export class AudioEngine {
       return;
     }
     this.ensureBrakeSkidNodes();
-    const { targetGain, squealGain, filterHz, squealHz, formantBHz, formantAQ, formantBQ } = computeBrakeSkidParams(
-      speedMetersPerSec,
-      extras,
-    );
+    const { targetGain, squealGain, filterHz, squealHz, formantBHz, formantAQ, formantBQ, lfoHz } =
+      computeBrakeSkidParams(speedMetersPerSec, extras, category);
     const t = this.ctx.currentTime;
     this.skidBandFilter?.frequency.setTargetAtTime(filterHz, t, 0.04);
     this.skidFormantA?.frequency.setTargetAtTime(squealHz, t, 0.04);
     this.skidFormantB?.frequency.setTargetAtTime(formantBHz, t, 0.04);
     this.skidFormantA?.Q.setTargetAtTime(formantAQ, t, 0.04);
     this.skidFormantB?.Q.setTargetAtTime(formantBQ, t, 0.04);
+    this.skidLfo?.frequency.setTargetAtTime(lfoHz, t, 0.04);
     this.skidGain?.gain.setTargetAtTime(targetGain, t, 0.04);
     this.skidSquealGain?.gain.setTargetAtTime(squealGain, t, 0.04);
   }
@@ -1183,7 +1276,7 @@ export class AudioEngine {
    * @param profile 車両エンジンプロファイル
    * @remarks エンジン用のローパスフィルタ・ゲイン・音源ノードが未構築の場合に生成して再生開始する。
    */
-  private ensureEngineNodes(profile: EngineProfile): void {
+  private ensureEngineNodes(profile: SampledEngineProfile): void {
     if (!this.ctx || !this.masterGain) return;
     // フィルタとゲインは常に同時に作成・解放する
     if (this.engineGain) return;
@@ -1892,12 +1985,9 @@ export class AudioEngine {
   }
 
   /**
-   * エンジン音ノード停止・解放
-   *
-   * 再生中のエンジン音ソース・オシレータ・フィルタ・ゲインをすべて停止・切断し参照をクリアする。
-   * 降車時や車両プロファイル切替時にオーディオリークを防ぐため。
+   * エンジン音源ノードのみ停止・解放する（スキッド音ノードは維持する）
    */
-  private stopEngineNodes(): void {
+  private stopEngineSourceNodes(): void {
     try {
       this.engineBufSource?.stop();
       this.engineBufSource?.disconnect();
@@ -1913,9 +2003,22 @@ export class AudioEngine {
     this.engineFilter = null;
     this.engineGain = null;
     this.engineProfile = null;
+    this.engineRpm = 0;
+    this.engineThrottle = 0;
+    this.engineRpmInitialized = false;
     this.engineRevOffset = 0;
     this.launchRevTimer = 0;
     this.prevThrottleActive = false;
+  }
+
+  /**
+   * エンジン音ノード停止・解放
+   *
+   * 再生中のエンジン音ソース・オシレータ・フィルタ・ゲインとスキッド音をすべて停止・切断し参照をクリアする。
+   * 降車時や車両プロファイル切替時にオーディオリークを防ぐため。
+   */
+  private stopEngineNodes(): void {
+    this.stopEngineSourceNodes();
     this.stopBrakeSkidNodes();
   }
 

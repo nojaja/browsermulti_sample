@@ -33,12 +33,25 @@
     "syncOrder": 13,
     "turret": {
       "assetId": "vehicles/tank_turret",
-      "pivotFromHullCenter": { "right": 0, "forward": -0.4 },
-      "turretImageCenterFromPivot": { "right": 0, "forward": 1.8 },
-      "muzzleFromPivot": { "right": 0, "forward": 6.2, "up": 1.75 },
+      "pivotFromHullCenter": {
+        "right": 0,
+        "forward": -0.4
+      },
+      "turretImageCenterFromPivot": {
+        "right": 0,
+        "forward": 1.8
+      },
+      "muzzleFromPivot": {
+        "right": 0,
+        "forward": 6.2,
+        "up": 1.75
+      },
       "turretBaseUp": 1.2,
       "turretZOffsetIncludedInFrame": true
-    }
+    },
+    "mission": "AT",
+    "driveType": "FR",
+    "weightKg": 44000
   },
   "credit": {
     "author": "Project Team",

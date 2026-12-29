@@ -28,7 +28,10 @@
     "engineSound": "truck",
     "hornSound": "truck",
     "trafficBucket": "none",
-    "syncOrder": 14
+    "syncOrder": 14,
+    "mission": "AT",
+    "driveType": "FR",
+    "weightKg": 14500
   },
   "credit": {
     "author": "Project Team",

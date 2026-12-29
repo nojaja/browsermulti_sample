@@ -18,7 +18,10 @@ describe('電動キックボード (kickboard)', () => {
     expect(spec.openRider).toBe(true);
     expect(spec.hasDoors).toBe(false);
     expect(spec.keepLeftEdge).toBe(true);
-    expect(spec.silentEngine).toBe(true);
+    expect(spec.engineSound).toBe('silent');
+    expect(spec.mission).toBe('AT');
+    expect(spec.driveType).toBe('FF');
+    expect(spec.weightKg).toBe(19);
     expect(spec.riderOffset).toEqual({ forward: -0.12, up: 0.17 });
   });
 
