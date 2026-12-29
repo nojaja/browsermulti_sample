@@ -4,7 +4,10 @@
 
 - 2026-12-29 17:47 から、グループごとに順に実行中（`shared` → `editor` → `domain` → `map:*` → `game:root` → `game:systems:root` → 全体）。
 - `shared`: 完了。全ファイル 90% 超。`ControllerGlyphs.ts` 13.3 → 91.5%、`BaseCameraController.ts` 97.4 → 99.5%（`--focus-file` で再測定）。
-- `editor`: 実行中（1 シャード約 4,100 件）。途中の判定から `Editor2DRenderer.ts`・`EditorLayerController.ts` の Survived にテストを追加済み。再測定はまだ。
+- `editor`: 完了。90% 以下だったファイルにテストを追加し、`--focus-file` で再測定した（下の 12 本。`main.ts` だけ再測定中）。
+  `TutorialDetailPanel` 9.2 → 94.5、`ZoneRenderer` 16.3 → 100、`objectKindMeta` 25.0 → 100、`TutorialEditing` 32.0 → 96.0、`ZoneDetailPanel` 49.3 → 98.7、`EditorOpfsController` 81.8 → 100、`GraphPicking` 84.4 → 100、`ZoneEditing` 85.7 → 94.2、`LinterPanel` 86.2 → 100、`Editor2DRenderer` 86.7 → 98.9、`EditorPreviewCamera` 88.0 → 94.0、`main` 89.1 → 測定中。
+- `domain`（レポート名は `domain-basics`）: 実行中。途中の判定で 90% 以下は `tutorialSchema.ts` と `largestRectangle.ts` だけで、テストは追加済み（再測定はまだ）。
+- `terrainSurface.ts` のように多くのテストが通るファイルは、生き残り 1 件ごとに関連テストを全部流すので数分かかる。生き残りを減らすと全体の時間も縮む。
 - 高負荷（load 15 前後）のときの Timeout は、色の文字列を空にするだけの変異でも出る。偽陽性が多いので、負荷の低いときに `--focus-file` と `--only` で確かめ直してから判断する。
 - 実行中の判定は `.mutator/report/<name>/shard-*.log` に 1 件ずつ出るため、完了を待たずに弱い箇所を拾える。
 

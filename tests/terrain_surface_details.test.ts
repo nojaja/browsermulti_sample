@@ -137,6 +137,26 @@ describe('道路帯と重なるサブ区画', () => {
     expect(south).toEqual(['15,31', '16,31']);
   });
 
+  it('南の端を越える道路帯でも、崖のスロープはマップの中の区間だけになる', () => {
+    /**
+     * x = 100m に東の崖がある地形のセル
+     * @param rx 列
+     * @returns セル
+     */
+    const cliff = (rx: number): Partial<TerrainCell> => ({ z: rx >= 4 ? 3 : 0, slopeEast: rx !== 3 });
+    const road = band(
+      [
+        [100, 180],
+        [100, 400],
+      ],
+      0,
+    );
+    // 道路の始まりを含むサブ区画（y = 175m）から、マップの端（200m）まで
+    expect(surfaceOf(cliff, [road]).cliffRamps).toEqual([
+      { side: 'east', cellX: 3, cellY: 7, x: 100, y: 187.5, dropMeters: 3, grade: 3 / 25, sourceIds: ['road'] },
+    ]);
+  });
+
   it('東の端を越える道路帯は、次の行の西の端の区画をスロープ化しない', () => {
     const y = 10.5 * 6.25;
     const road: Vec2[] = [
