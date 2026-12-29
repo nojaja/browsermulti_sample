@@ -52,8 +52,8 @@ describe('素材の読み込みと再生ノードの管理', () => {
     audio.updateEngine(true, 0);
     await flushPromises();
     audio.updateEngine(true, 0, 1, 29.75);
-    const radio = audio['radioLoop'];
-    const noise = audio['radioNoiseGain'];
+    const radio = audio['radio']['loop'];
+    const noise = audio['radio']['noiseGain'];
     expect(radio?.filter).toMatchObject({ type: 'bandpass', frequency: { value: 1150 }, Q: { value: 0.38 } });
     expect(noise?.gain.value).toBeCloseTo(0.012);
     expect(audio.toggleRadioFilter()).toBe(false);

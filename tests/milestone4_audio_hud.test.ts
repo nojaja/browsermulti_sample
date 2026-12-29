@@ -1045,7 +1045,7 @@ describe('BGM/SE 音量ゲインルーティング分離', () => {
       audio.selectRadioStation(1);
       const beforeRadioIdx = createdGains.length;
       audio.updateEngine(true, 0, 1, 0.016, 'taxi');
-      // updateEngine で engineGain (beforeRadioIdx) が生成された後、startRadioBufferLoop で radioLoop の gain が生成される
+      // updateEngine で engineGain (beforeRadioIdx) が生成された後、CarRadio の再生開始で gain が生成される
       const radioGain = createdGains[beforeRadioIdx + 1];
       expect(radioGain.connectedTo).toContain(bgmGain);
       expect(radioGain.connectedTo).not.toContain(seGain);

@@ -12,6 +12,8 @@ import {
   type RadioStation,
 } from './audioConfig';
 import { BuildingEchoBus, isOutdoorOneShot } from './BuildingEcho';
+import { CarRadio, type CarRadioOutput } from './CarRadio';
+import { type LoopHandle, stopLoopHandle } from './LoopHandle';
 import { OtherVehicleSkidPlayer, type VehicleSkidPlayback } from './OtherVehicleSkids';
 import {
   computePedestrianSignalGain,
@@ -19,11 +21,7 @@ import {
   type PedestrianSignalAudioInput,
   PedestrianSignalScheduler,
 } from './PedestrianSignalAudio';
-import {
-  createProceduralHornBuffer,
-  createSeamlessRadioStaticBuffer,
-  createWhiteNoiseBuffer,
-} from './ProceduralBuffers';
+import { createProceduralHornBuffer, createWhiteNoiseBuffer } from './ProceduralBuffers';
 import { RailNoisePlayer, type RailWheelPosition } from './RailRoadNoise';
 import type { RoadNoisePlayback } from './RoadNoiseMix';
 import { RoadNoisePlayer } from './RoadNoisePlayer';
@@ -82,19 +80,6 @@ const APPLAUSE_GAIN = 0.4;
 /** 目的地ミッション成功音の音量 */
 const MISSION_COMPLETE_GAIN = 0.6;
 
-/** カーラジオ背景ホワイトノイズのゲイン */
-const RADIO_NOISE_GAIN = 0.012;
-/** 曲の読み込み中に流すラジオノイズのゲイン */
-const RADIO_STATIC_LOOP_GAIN = 0.08;
-
-interface LoopHandle {
-  key: string;
-  source: AudioBufferSourceNode;
-  gain: GainNode;
-  filter?: BiquadFilterNode;
-  panner?: StereoPannerNode;
-}
-
 /** 車両 BGM 1 曲の再生指定 */
 export interface VehicleMusicPlayback {
   /** 音声アセットキー */
@@ -107,12 +92,6 @@ export interface VehicleMusicPlayback {
   randomStart?: boolean;
   /** ドップラー効果による高さの倍率（省略時は 1） */
   doppler?: number;
-}
-
-interface VehicleRadioState {
-  stationIndex: number;
-  positionSec: number;
-  step: number;
 }
 
 /**
@@ -162,18 +141,40 @@ export class AudioEngine {
   private roadNoise: RoadNoisePlayer | null = null;
   private railNoise: RailNoisePlayer | null = null;
 
+  /** 乗っている車のラジオ */
+  private readonly radio = new CarRadio({
+    /**
+     * ラジオの出力先
+     * @returns 出力先（AudioContext を作る前は null）
+     */
+    getOutput: () => this.getRadioOutput(),
+    /**
+     * デコード済みの曲
+     * @param key 音声アセットキー
+     * @returns 曲（未読み込みは undefined）
+     */
+    getBuffer: (key) => this.buffers.get(key),
+    /**
+     * 曲の読み込みを要求する
+     * @param key 音声アセットキー
+     * @returns 読み込み状態
+     */
+    requestBuffer: (key) => this.requestBuffer(key),
+    /**
+     * 選局時のノイズを鳴らす
+     */
+    playTuningNoise: () => {
+      this.playBufferOrFallback(SFX_RADIO_STATIC, 0.25, () => this.playProceduralNoiseBurst(0.18, 1200, 0.14));
+    },
+  });
+
   // ループチャンネル群
-  private radioLoop: LoopHandle | null = null;
-  private radioStaticLoop: LoopHandle | null = null;
-  private radioStaticBuffer: AudioBuffer | null = null;
   /** 車両 BGM のループ（曲ごと） */
   private vehicleMusicLoops = new Map<string, LoopHandle>();
   /** 自車以外のエンジン音（車両 ID ごと） */
   private otherEngineLoops = new Map<string, LoopHandle>();
   /** 今のフレームで鳴らし続けるループのキー（毎フレーム使い回す） */
   private readonly wantedLoopKeys = new Set<string>();
-  private radioNoiseSource: AudioBufferSourceNode | null = null;
-  private radioNoiseGain: GainNode | null = null;
   private menuBgmLoop: LoopHandle | null = null;
   private ambienceLoop: LoopHandle | null = null;
   private sirenLoop: LoopHandle | null = null;
@@ -187,13 +188,6 @@ export class AudioEngine {
   private rocketLoop: LoopHandle | null = null;
 
   private volume = 0.6;
-  private stationIndex = 0;
-  private radioStep = 0;
-  private radioTimer = 0;
-  private radioPositionSec = 0;
-  private radioFilterEnabled = true;
-  private activeVehicleId: string | null = null;
-  private vehicleRadios = new Map<string, VehicleRadioState>();
   private lastCollisionMs = 0;
   private lastVehicleRunOverMs = 0;
   private lastPoliceRadioMs = 0;
@@ -389,8 +383,7 @@ export class AudioEngine {
    */
   private isBgmInUse(key: string): boolean {
     if (key === MENU_BGM_KEY) return this.menuBgmDesired;
-    if (this.activeVehicleId && this.getCurrentStation().assetKey === key) return true;
-    return this.radioLoop?.key === key || this.vehicleMusicLoops.has(key);
+    return this.radio.isUsing(key) || this.vehicleMusicLoops.has(key);
   }
 
   /**
@@ -523,21 +516,20 @@ export class AudioEngine {
   }
 
   /**
-   * ラジオ帯域フィルタ ON/OFF 切替
-   *
-   * カーラジオのバンドパスフィルタと背景ノイズの有効状態を反転し、再生中のループへ即時反映する。
-   * ラジオ質感エフェクトの有無を聴き比べられるようにするため。
+   * カーラジオの出力先
+   * @returns BGM バスとホワイトノイズ（AudioContext を作る前は null）
+   */
+  private getRadioOutput(): CarRadioOutput | null {
+    const destination = this.bgmGain ?? this.masterGain;
+    return this.ctx && destination ? { ctx: this.ctx, destination, noiseBuffer: this.noiseBuffer } : null;
+  }
+
+  /**
+   * ラジオ帯域フィルタの有効・無効を切り替える
    * @returns 切替後にフィルタが有効なら true
    */
   toggleRadioFilter(): boolean {
-    this.radioFilterEnabled = !this.radioFilterEnabled;
-    if (this.radioLoop?.filter) {
-      this.applyRadioFilterType(this.radioLoop.filter);
-    }
-    if (this.radioNoiseGain) {
-      this.radioNoiseGain.gain.value = this.radioFilterEnabled ? RADIO_NOISE_GAIN : 0;
-    }
-    return this.radioFilterEnabled;
+    return this.radio.toggleFilter();
   }
 
   /**
@@ -545,173 +537,59 @@ export class AudioEngine {
    * @returns フィルタが有効なら true
    */
   isRadioFilterEnabled(): boolean {
-    return this.radioFilterEnabled;
-  }
-
-  /**
-   * ラジオ帯域フィルタ種別適用
-   * @param filter 対象のフィルタノード
-   * @remarks 有効時は bandpass、無効時は振幅特性がフラットな allpass にしてノード接続を変えずにバイパスする。
-   */
-  private applyRadioFilterType(filter: BiquadFilterNode): void {
-    filter.type = this.radioFilterEnabled ? 'bandpass' : 'allpass';
+    return this.radio.isFilterEnabled();
   }
 
   /**
    * 現在のラジオ局取得
-   *
-   * 選択中のラジオ局定義オブジェクトを返す。
-   * HUD 表示や再生ループの局判定で安全に現在の局情報を参照するため。
    * @returns 現在のラジオ局定義
    */
   getCurrentStation(): RadioStation {
-    const idx = Math.max(0, Math.min(this.stationIndex, RADIO_STATIONS.length - 1));
-    return RADIO_STATIONS[idx];
+    return this.radio.getCurrentStation();
   }
 
   /**
-   * ラジオ局変更適用
-   *
-   * 指定局インデックスへ切り替え、乗車中車両の保存状態を更新し、必要ならチューニングノイズを鳴らす。
-   * 局変更時の状態リセット・保存・ノイズ演出を共通化するため。
-   * @param index 切り替え先の局インデックス
-   * @param withStatic 切り替え時のザザッという選局ノイズを再生するか
-   * @returns 切り替え後のラジオ局定義
-   */
-  private applyRadioStationChange(index: number, withStatic: boolean): RadioStation {
-    this.stationIndex = index;
-    this.radioStep = 0;
-    this.radioTimer = 0;
-    this.radioPositionSec = 0;
-    if (this.activeVehicleId) {
-      this.vehicleRadios.set(this.activeVehicleId, {
-        stationIndex: this.stationIndex,
-        positionSec: this.radioPositionSec,
-        step: this.radioStep,
-      });
-    }
-    this.stopRadioLoop();
-    if (withStatic) {
-      this.playBufferOrFallback(SFX_RADIO_STATIC, 0.25, () => this.playProceduralNoiseBurst(0.18, 1200, 0.14));
-    }
-    return this.getCurrentStation();
-  }
-
-  /**
-   * ラジオ局順次切り替え
-   *
-   * 現在の局から次のラジオ局へ循環切り替えする。
-   * ゲーム中のラジオボタン押下で手軽に選局できるようにするため。
+   * 次のラジオ局へ切り替える（最後の局の次は先頭）
    * @returns 切り替え後のラジオ局定義
    */
   cycleRadioStation(): RadioStation {
-    return this.applyRadioStationChange((this.stationIndex + 1) % RADIO_STATIONS.length, true);
+    return this.radio.cycleStation();
   }
 
   /**
-   * 指定インデックスラジオ局選択
-   *
-   * 指定された局インデックスが有効範囲内かつ現在と異なる場合に局を切り替える。
-   * メニューや同期処理から特定の局を直接指定できるようにするため。
+   * 番号でラジオ局を選ぶ（範囲外の番号は無視する）
    * @param index 選択する局インデックス
    * @returns 現在のラジオ局定義
    */
   selectRadioStation(index: number): RadioStation {
-    if (index < 0 || index >= RADIO_STATIONS.length) {
-      return this.getCurrentStation();
-    }
-    if (this.stationIndex !== index) {
-      return this.applyRadioStationChange(index, true);
-    }
-    return this.getCurrentStation();
+    return this.radio.selectStation(index);
   }
 
   /**
-   * RADIO OFF（先頭の局）を除く局から、ランダムに 1 局の番号を選ぶ
-   * @param rng 乱数生成関数
-   * @returns 局インデックス
-   */
-  private pickPlayableStationIndex(rng: () => number): number {
-    const playableCount = RADIO_STATIONS.length - 1;
-    return 1 + (Math.floor(rng() * playableCount) % playableCount);
-  }
-
-  /**
-   * ランダムラジオ局選択
-   *
-   * RADIO OFF を除く再生可能な局からランダムに1局を選んで切り替える。
-   * テストやランダム選局機能でノイズなしに局を割り当てるため。
+   * RADIO OFF を除く局からランダムに選ぶ
    * @param rng 乱数生成関数
    * @returns 選択されたラジオ局定義
    */
-  selectRandomRadioStation(rng: () => number = Math.random): RadioStation {
-    return this.applyRadioStationChange(this.pickPlayableStationIndex(rng), false);
+  selectRandomRadioStation(rng?: () => number): RadioStation {
+    return this.radio.selectRandomStation(rng);
   }
 
   /**
-   * 車両乗車時ラジオ選定・再開
-   *
-   * 初回乗車時はランダムな局と開始位置を決定し、再乗車時は前回の局と続きの位置から再開する。
-   * 車両ごとに異なるラジオ番組が流れているような実在感を演出するため。
+   * 乗車した車両のラジオを鳴らし始める（再乗車時は前回の続き）
    * @param vehicleId 乗車した車両の識別子
    * @param rng 乱数生成関数
    * @returns 選択または再開されたラジオ局定義
    */
-  enterVehicleRadio(vehicleId: string, rng: () => number = Math.random): RadioStation {
-    if (this.activeVehicleId && this.activeVehicleId !== vehicleId) {
-      this.exitVehicleRadio(this.activeVehicleId);
-    }
-    this.activeVehicleId = vehicleId;
-    const saved = this.vehicleRadios.get(vehicleId);
-    if (saved) {
-      this.stationIndex = saved.stationIndex;
-      this.radioPositionSec = saved.positionSec;
-      this.radioStep = saved.step;
-      this.radioTimer = 0;
-      this.stopRadioLoop();
-      return this.getCurrentStation();
-    }
-
-    const index = this.pickPlayableStationIndex(rng);
-    const st = RADIO_STATIONS[index];
-    const buf = st.assetKey ? this.buffers.get(st.assetKey) : undefined;
-    const duration = buf && buf.duration > 0 ? buf.duration : 120;
-    const startSec = rng() * duration;
-    const startStep = Math.floor(rng() * st.notesHz.length);
-
-    this.stationIndex = index;
-    this.radioPositionSec = startSec;
-    this.radioStep = startStep;
-    this.radioTimer = 0;
-    this.stopRadioLoop();
-    this.vehicleRadios.set(vehicleId, {
-      stationIndex: index,
-      positionSec: startSec,
-      step: startStep,
-    });
-    return this.getCurrentStation();
+  enterVehicleRadio(vehicleId: string, rng?: () => number): RadioStation {
+    return this.radio.enterVehicle(vehicleId, rng);
   }
 
   /**
-   * 車両降車時ラジオ保存・停止
-   *
-   * 車両降車時に現在のラジオ局と再生位置を保存し、再生を停止する。
-   * 同じ車に再度乗った際に前回の続きからラジオを聴けるようにするため。
+   * 降車した車両のラジオを記憶して止める
    * @param vehicleId 降車した車両の識別子（省略時は現在乗車中車両）
    */
   exitVehicleRadio(vehicleId?: string): void {
-    const targetId = vehicleId ?? this.activeVehicleId;
-    if (targetId) {
-      this.vehicleRadios.set(targetId, {
-        stationIndex: this.stationIndex,
-        positionSec: this.radioPositionSec,
-        step: this.radioStep,
-      });
-    }
-    if (!vehicleId || this.activeVehicleId === vehicleId) {
-      this.activeVehicleId = null;
-    }
-    this.stopRadioLoop();
+    this.radio.exitVehicle(vehicleId);
   }
 
   /**
@@ -986,7 +864,7 @@ export class AudioEngine {
     this.releaseIdleBgmBuffers(dt);
     if (!active) {
       this.stopEngineNodes();
-      this.stopRadioLoop();
+      this.radio.stop();
       return;
     }
 
@@ -998,7 +876,7 @@ export class AudioEngine {
       } else {
         this.stopBrakeSkidNodes();
       }
-      this.syncCarRadio(dt);
+      this.radio.update(dt);
       return;
     }
 
@@ -1028,7 +906,7 @@ export class AudioEngine {
     );
     this.applyEngineAudioParams(pitchHz, cutoffHz, playbackRate, gainScale);
     this.updateBrakeSkidAudio(speedMetersPerSec, extras, category);
-    this.syncCarRadio(dt);
+    this.radio.update(dt);
   }
 
   /**
@@ -1049,18 +927,6 @@ export class AudioEngine {
     if (this.engineGain) {
       const baseGain = this.engineBufSource ? 0.16 : 0.06;
       this.engineGain.gain.setTargetAtTime(baseGain * gainScale, this.ctx.currentTime, 0.05);
-    }
-  }
-
-  /**
-   * 乗車中車両のカーラジオ再生状態を同期する
-   * @param dt 経過秒
-   */
-  private syncCarRadio(dt: number): void {
-    if (this.activeVehicleId) {
-      this.updateCarRadio(dt);
-    } else {
-      this.stopRadioLoop();
     }
   }
 
@@ -1445,7 +1311,7 @@ export class AudioEngine {
   private stopUnusedLoops(loops: Map<string, LoopHandle>, wanted: Set<string>): void {
     for (const [key, handle] of loops) {
       if (wanted.has(key)) continue;
-      this.stopLoopHandle(handle);
+      stopLoopHandle(handle);
       loops.delete(key);
     }
   }
@@ -1666,7 +1532,7 @@ export class AudioEngine {
    * @remarks ハンドルが存在する場合に再生を停止して null を返す。
    */
   private clearLoopHandle(handle: LoopHandle | null): null {
-    this.stopLoopHandle(handle);
+    stopLoopHandle(handle);
     return null;
   }
 
@@ -1693,7 +1559,7 @@ export class AudioEngine {
       return this.startSimpleLoop(key, buf, gainVal, panVal, this.outdoorBus?.input);
     }
     if (!handle || handle.key !== key) {
-      this.stopLoopHandle(handle);
+      stopLoopHandle(handle);
       return this.startSimpleLoop(key, buf, gainVal, panVal, this.outdoorBus?.input);
     }
     handle.gain.gain.setTargetAtTime(gainVal, this.ctx.currentTime, timeConstant);
@@ -1711,177 +1577,8 @@ export class AudioEngine {
    */
   stopAllGameLoops(): void {
     this.stopEngineNodes();
-    this.stopRadioLoop();
+    this.radio.stop();
     this.stopAmbienceAndSpatial();
-  }
-
-  /**
-   * カーラジオ再生更新
-   *
-   * 現在のラジオ局の音源バッファ再生または未ロード時のプロシージャルステップ再生を進める。
-   * 局の切り替えや OFF 状態に追従して途切れなくラジオを鳴らすため。
-   * @param dt 経過時間（秒）
-   */
-  private updateCarRadio(dt: number): void {
-    // 呼び出し元の updateEngine で AudioContext 作成済みを確認している
-    const st = this.getCurrentStation();
-    if (st.id === 'off') {
-      this.stopRadioLoop();
-      return;
-    }
-
-    // 局の曲は選局したときに取得し（遅延読み込み）、読み込むまではラジオノイズを流す
-    const status = st.assetKey ? this.requestBuffer(st.assetKey) : 'failed';
-    const buf = st.assetKey ? this.buffers.get(st.assetKey) : undefined;
-    if (buf) {
-      if (!this.radioLoop || this.radioLoop.key !== st.assetKey) {
-        this.startRadioBufferLoop(st.assetKey ?? st.id, buf);
-      }
-      this.advanceRadioPosition(dt, buf.duration);
-      return;
-    }
-    if (status === 'loading') {
-      this.startRadioStaticLoop();
-      return;
-    }
-
-    // フォールバック（曲を取得できなかった局）: プロシージャルステップ再生
-    this.stopRadioStaticLoop();
-    this.stepProceduralRadio(st, dt);
-  }
-
-  /**
-   * 曲の読み込み中に流すラジオノイズのループ開始（再生中なら何もしない）
-   * @remarks 選局用ワンショット効果音ではなく、先頭・末尾をクロスフェードして継ぎ目のないピンクノイズをループ再生する。
-   */
-  private startRadioStaticLoop(): void {
-    if (this.radioStaticLoop || !this.ctx || !this.masterGain) return;
-    if (!this.radioStaticBuffer) {
-      this.radioStaticBuffer = createSeamlessRadioStaticBuffer(this.ctx, 3.0);
-    }
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.radioStaticBuffer;
-    src.loop = true;
-    const bp = this.ctx.createBiquadFilter();
-    this.applyRadioFilterType(bp);
-    bp.frequency.value = 1000;
-    bp.Q.value = 0.6;
-    const g = this.ctx.createGain();
-    g.gain.value = RADIO_STATIC_LOOP_GAIN;
-    src
-      .connect(bp)
-      .connect(g)
-      .connect(this.bgmGain ?? this.masterGain);
-    src.start();
-    this.radioStaticLoop = { key: 'procedural/radio_static_loop', source: src, gain: g, filter: bp };
-  }
-
-  /**
-   * ラジオノイズのループ停止
-   */
-  private stopRadioStaticLoop(): void {
-    this.stopLoopHandle(this.radioStaticLoop);
-    this.radioStaticLoop = null;
-  }
-
-  /**
-   * ラジオ音源バッファ再生開始
-   * @param key 局のアセットキーまたはID
-   * @param buf 再生するオーディオバッファ
-   * @remarks 既存のラジオループを停止し、AM/FM帯域フィルタと微小ノイズを付与して再生を開始する。
-   */
-  private startRadioBufferLoop(key: string, buf: AudioBuffer): void {
-    if (!this.ctx || !this.masterGain) return;
-    this.stopRadioLoop();
-
-    const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    src.loop = true;
-
-    // 仕様§8: バンドパスフィルタ (300Hz〜3,400Hz 中心) + 軽微なホワイトノイズ
-    const bp = this.ctx.createBiquadFilter();
-    this.applyRadioFilterType(bp);
-    bp.frequency.value = 1150;
-    bp.Q.value = 0.38;
-
-    const g = this.ctx.createGain();
-    g.gain.value = 0.2;
-    src
-      .connect(bp)
-      .connect(g)
-      .connect(this.bgmGain ?? this.masterGain);
-    const offset = buf.duration > 0 ? ((this.radioPositionSec % buf.duration) + buf.duration) % buf.duration : 0;
-    src.start(0, offset);
-    this.radioLoop = { key, source: src, gain: g, filter: bp };
-
-    if (this.noiseBuffer) {
-      const ns = this.ctx.createBufferSource();
-      ns.buffer = this.noiseBuffer;
-      ns.loop = true;
-      const ng = this.ctx.createGain();
-      ng.gain.value = this.radioFilterEnabled ? RADIO_NOISE_GAIN : 0;
-      ns.connect(ng).connect(bp);
-      ns.start();
-      this.radioNoiseSource = ns;
-      this.radioNoiseGain = ng;
-    }
-  }
-
-  /**
-   * ラジオ再生位置進行・車両別状態保存
-   * @param dt 経過時間（秒）
-   * @param duration バッファ長（秒）
-   * @remarks 再生位置を進め、乗車中車両IDに紐づくラジオ状態を更新する。
-   */
-  private advanceRadioPosition(dt: number, duration: number): void {
-    this.radioPositionSec += dt;
-    if (duration > 0) {
-      this.radioPositionSec %= duration;
-    }
-    if (this.activeVehicleId) {
-      this.vehicleRadios.set(this.activeVehicleId, {
-        stationIndex: this.stationIndex,
-        positionSec: this.radioPositionSec,
-        step: this.radioStep,
-      });
-    }
-  }
-
-  /**
-   * ラジオ未ロード時プロシージャルステップ再生
-   * @param st 現在のラジオ局情報
-   * @param st.notesHz プロシージャル再生用の音階周波数配列
-   * @param st.tempoBpm テンポ（BPM）
-   * @param dt 経過時間（秒）
-   * @remarks オーディオファイル未ロード時に三角波とバンドパスフィルタで簡易ループメロディを鳴らす。
-   */
-  private stepProceduralRadio(st: { notesHz: number[]; tempoBpm: number }, dt: number): void {
-    if (!this.ctx || !this.masterGain || st.notesHz.length === 0) return;
-
-    this.radioPositionSec += dt;
-    const beatSec = 60 / st.tempoBpm / 2;
-    this.radioTimer += dt;
-    if (this.radioTimer < beatSec) return;
-
-    this.radioTimer -= beatSec;
-    const freq = st.notesHz[this.radioStep % st.notesHz.length];
-    this.radioStep++;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const filt = this.ctx.createBiquadFilter();
-    this.applyRadioFilterType(filt);
-    filt.frequency.value = 1200;
-    const g = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(freq, now);
-    g.gain.setValueAtTime(0.06, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + beatSec * 0.9);
-    osc
-      .connect(filt)
-      .connect(g)
-      .connect(this.bgmGain ?? this.masterGain);
-    osc.start(now);
-    osc.stop(now + beatSec * 0.95);
   }
 
   /**
@@ -1988,26 +1685,6 @@ export class AudioEngine {
   }
 
   /**
-   * ループハンドル停止・解放
-   *
-   * LoopHandle に紐づく音源・フィルタ・パンナー・ゲインノードを安全に停止および切断する。
-   * チャンネル停止時の例外処理とノード解放を一元化するため。
-   * @param handle 停止対象のループハンドル
-   */
-  private stopLoopHandle(handle: LoopHandle | null): void {
-    if (!handle) return;
-    try {
-      handle.source.stop();
-      handle.source.disconnect();
-      handle.filter?.disconnect();
-      handle.panner?.disconnect();
-      handle.gain.disconnect();
-    } catch {
-      // ignore
-    }
-  }
-
-  /**
    * エンジン音源ノードのみ停止・解放する（スキッド音ノードは維持する）
    */
   private stopEngineSourceNodes(): void {
@@ -2054,45 +1731,22 @@ export class AudioEngine {
   }
 
   /**
-   * ラジオループ停止・解放
-   *
-   * カーラジオ本体および背景ホワイトノイズのループノードを停止・切断する。
-   * 局変更・OFF 選択・降車時のクリーンアップを確実に行うため。
-   */
-  private stopRadioLoop(): void {
-    this.stopLoopHandle(this.radioLoop);
-    this.radioLoop = null;
-    this.stopRadioStaticLoop();
-    if (this.radioNoiseSource) {
-      try {
-        this.radioNoiseSource.stop();
-        this.radioNoiseSource.disconnect();
-        this.radioNoiseGain?.disconnect();
-      } catch {
-        // ignore
-      }
-      this.radioNoiseSource = null;
-      this.radioNoiseGain = null;
-    }
-  }
-
-  /**
    * 環境音・空間ループ一括停止
    *
    * 都市環境音・サイレン・クラクション・列車走行音の全空間ループを停止・解放する。
    * 非ゲーム中やポーズ時に環境音が鳴り続けないようにするため。
    */
   private stopAmbienceAndSpatial(): void {
-    this.stopLoopHandle(this.ambienceLoop);
+    stopLoopHandle(this.ambienceLoop);
     this.ambienceLoop = null;
-    this.stopLoopHandle(this.sirenLoop);
+    stopLoopHandle(this.sirenLoop);
     this.sirenLoop = null;
-    this.stopLoopHandle(this.hornLoop);
+    stopLoopHandle(this.hornLoop);
     this.hornLoop = null;
     this.trainRunSynth?.stop();
-    this.stopLoopHandle(this.rocketLoop);
+    stopLoopHandle(this.rocketLoop);
     this.rocketLoop = null;
-    for (const handle of this.vehicleMusicLoops.values()) this.stopLoopHandle(handle);
+    for (const handle of this.vehicleMusicLoops.values()) stopLoopHandle(handle);
     this.vehicleMusicLoops.clear();
     this.stopUnusedLoops(this.otherEngineLoops, new Set());
     this.otherSkids?.stop();

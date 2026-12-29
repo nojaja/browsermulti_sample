@@ -192,7 +192,7 @@
 
 ### 6.2 仕様
 
-* `AudioEngine` は `enterVehicleRadio` で乗車中の車両 ID（`activeVehicleId`）が設定されているときだけラジオを再生する。`activeVehicleId` が無ければ（降車後・専用 BGM 車両）ラジオのループと選局ノイズを止める。
+* `AudioEngine`（ラジオの状態と再生は `CarRadio`）は `enterVehicleRadio` で乗車中の車両 ID（`activeVehicleId`）が設定されているときだけラジオを再生する。`activeVehicleId` が無ければ（降車後・専用 BGM 車両）ラジオのループと選局ノイズを止める。
 * 判定 `isVehicleRadioAllowed(spec)`（`spec.music` が無い車両だけ許可）は従来どおり `GameApp` の乗降・選局・HUD に使う。
 
 ---

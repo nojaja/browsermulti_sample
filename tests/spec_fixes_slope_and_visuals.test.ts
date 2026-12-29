@@ -330,11 +330,7 @@ describe('10項目の不具合修正・機能追加検証', () => {
     audio.enterVehicleRadio('veh1');
     audio.selectRadioStation(1);
     audio.updateEngine(true, 0, 1, 0.016, 'taxi');
-    const staticLoop = (
-      audio as unknown as {
-        radioStaticLoop: { key: string; source: { buffer: AudioBuffer | null; loop: boolean } } | null;
-      }
-    ).radioStaticLoop;
+    const staticLoop = audio['radio']['staticLoop'];
     expect(staticLoop).not.toBeNull();
     expect(staticLoop?.key).toBe('procedural/radio_static_loop');
     expect(staticLoop?.source.loop).toBe(true);

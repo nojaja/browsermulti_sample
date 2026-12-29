@@ -150,7 +150,7 @@ describe('エンジン音を鳴らさない乗り物', () => {
     expect(engine.stopped).toBe(true);
     expect(audio['engineBufSource']).toBeNull();
     expect(nodeOf(audio['skidVoice']!, 'skidGain').gain.value).toBeGreaterThan(0);
-    expect(audio['radioStaticLoop']).not.toBeNull();
+    expect(audio['radio']['staticLoop']).not.toBeNull();
   });
 
   it('電車へ乗り換えるとブレーキの滑り音を止める', async () => {
@@ -169,9 +169,9 @@ describe('エンジン音を鳴らさない乗り物', () => {
     expect(audio['skidVoice']).not.toBeNull();
     expect(audio['skidVoice']?.skidNoiseSource).toBeNull();
     await audio['loadBuffer'](SONG_A);
-    audio['startRadioBufferLoop'](SONG_A, audio['buffers'].get(SONG_A)!);
-    expect(audio['radioLoop']).not.toBeNull();
-    expect(audio['radioNoiseSource']).toBeNull();
+    audio['radio']['startBufferLoop'](SONG_A, audio['buffers'].get(SONG_A)!);
+    expect(audio['radio']['loop']).not.toBeNull();
+    expect(audio['radio']['noiseSource']).toBeNull();
   });
 });
 
@@ -229,7 +229,7 @@ describe('曲の読み込みと解放', () => {
 
   it('ラジオで鳴っている曲は、乗車の記録が無くても手放さない', async () => {
     await audio['loadBuffer'](SONG_A);
-    audio['startRadioBufferLoop'](SONG_A, audio['buffers'].get(SONG_A)!);
+    audio['radio']['startBufferLoop'](SONG_A, audio['buffers'].get(SONG_A)!);
     idle(30);
     expect(audio['buffers'].has(SONG_A)).toBe(true);
   });
@@ -281,28 +281,28 @@ describe('ラジオの局と再生中の曲の同期', () => {
     await unlock();
     audio.enterVehicleRadio('car', () => 0);
     await audio['loadBuffer'](first.assetKey ?? '');
-    audio['updateCarRadio'](DT);
+    audio['radio'].update(DT);
   });
 
   it('局がオフになったら、鳴っていた曲を止める', () => {
-    const playing = nodeOf(audio['radioLoop']!, 'source');
-    audio['stationIndex'] = 0;
-    audio['updateCarRadio'](DT);
+    const playing = nodeOf(audio['radio']['loop']!, 'source');
+    audio['radio']['stationIndex'] = 0;
+    audio['radio'].update(DT);
     expect(playing.stopped).toBe(true);
-    expect(audio['radioLoop']).toBeNull();
+    expect(audio['radio']['loop']).toBeNull();
   });
 
   it('局が変わったら、読み込み済みの曲へ切り替える', async () => {
     await audio['loadBuffer'](second.assetKey ?? '');
-    audio['stationIndex'] = 2;
-    audio['updateCarRadio'](DT);
-    expect(audio['radioLoop']?.key).toBe(second.assetKey);
+    audio['radio']['stationIndex'] = 2;
+    audio['radio'].update(DT);
+    expect(audio['radio']['loop']?.key).toBe(second.assetKey);
   });
 
   it('曲の代わりの音階は、ちょうど 1 拍たったところで鳴らす', () => {
     const count = fake.ofKind('oscillator').length;
-    audio['radioTimer'] = 0;
-    audio['stepProceduralRadio']({ notesHz: [440], tempoBpm: 60 }, 0.5);
+    audio['radio']['timer'] = 0;
+    audio['radio']['stepProcedural']({ notesHz: [440], tempoBpm: 60 }, 0.5);
     expect(fake.ofKind('oscillator')).toHaveLength(count + 1);
   });
 });
