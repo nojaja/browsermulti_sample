@@ -409,7 +409,8 @@ export abstract class GameSceneRuntime extends GameViewport {
    * 実装理由: 徒歩のキャラクターの向きをマウスの方向へ即座に合わせるため。
    */
   protected updateMouseAim(): void {
-    if (this.input.getPreset() !== 'casual' || !this.mouseNdc || !this.cameraCtrl || !this.world) return;
+    const allowMouse = this.input.getPreset() === 'casual' || this.input.isTutorialMultiMoveMode();
+    if (!allowMouse || !this.mouseNdc || !this.cameraCtrl || !this.world) return;
     const p = this.world.players.get(this.localPlayerId);
     if (!p) return;
     const angle = computeMouseAimAngle(this.cameraCtrl.camera, this.mouseNdc.x, this.mouseNdc.y, p.x, p.y, p.z);
@@ -1032,9 +1033,12 @@ export abstract class GameSceneRuntime extends GameViewport {
    * @returns エイム十字状態。非表示時は null
    */
   private buildAimCrosshair(local: PlayerEntity) {
+    if (!local.alive || local.vehicleId) return null;
     const aimPreview = this.input.getAimPreview();
-    if (!aimPreview.active || !local.alive || local.vehicleId) return null;
-    const aimAngle = aimPreview.angleRad ?? local.angle;
+    const activeWeapon = local.weapons?.[local.activeWeaponIndex]?.id ?? 'fist';
+    const isArmed = activeWeapon !== 'fist';
+    if (!aimPreview.active && !isArmed) return null;
+    const aimAngle = aimPreview.active ? (aimPreview.angleRad ?? local.angle) : local.angle;
     return {
       worldX: local.x + Math.cos(aimAngle) * 4.0,
       worldY: local.y + Math.sin(aimAngle) * 4.0,
@@ -1052,12 +1056,18 @@ export abstract class GameSceneRuntime extends GameViewport {
   private syncLocalWorldHud(local: PlayerEntity, rawDt: number): void {
     if (!this.world || !this.cameraCtrl || !this.worldHudRenderer) return;
     const showMission = local.id === this.localPlayerId || this.isSpectator;
-    const ownMission = showMission ? this.world.vehicleMissions.getMission(local.id) : null;
-    this.syncDestinationMarkerVfx(ownMission, local.id, rawDt);
+    const isTutorial = Boolean(this.world.tutorial?.isEnabled());
+    const ownMission = showMission && !isTutorial ? this.world.vehicleMissions.getMission(local.id) : null;
+    const tutorialMarker = showMission ? (this.world.tutorial?.getActiveMarker() ?? null) : null;
+    if (tutorialMarker) {
+      this.syncDestinationMarkerVfx(ownMission, local.id, rawDt, tutorialMarker);
+    } else {
+      this.syncDestinationMarkerVfx(ownMission, local.id, rawDt);
+    }
 
     this.hudUpdater.fillHudPlayerBuffers(this.world);
     const otherPlayers = computeRadarIndicators(local, this.hudUpdater.radarPlayersBuf);
-    this.updateMinimap(this.world, local, otherPlayers, ownMission);
+    this.updateMinimap(this.world, local, otherPlayers, ownMission, tutorialMarker);
     const indicators = this.hudUpdater.updatePlayerPointers(
       this.world,
       otherPlayers,
@@ -1073,6 +1083,7 @@ export abstract class GameSceneRuntime extends GameViewport {
       this.cameraCtrl.camera,
       this.container.clientWidth,
       this.container.clientHeight,
+      tutorialMarker,
     );
     const orbitArrows = computeOrbitArrowPositions(local.x, local.y, Boolean(local.vehicleId), indicators);
     const nameTags = computeNameTags(local.id, this.hudUpdater.nameTagInputsBuf);
@@ -1092,15 +1103,18 @@ export abstract class GameSceneRuntime extends GameViewport {
    * @param local フォーカス対象プレイヤー
    * @param otherPlayers 他プレイヤーの方角と距離
    * @param mission 表示対象のアクティブなミッション（無ければ null）
+   * @param tutorialMarker チュートリアルの目標マーカー（無ければ null）
    */
   private updateMinimap(
     world: WorldState,
     local: PlayerEntity,
     otherPlayers: readonly RadarIndicator[],
     mission: VehicleMissionState | null,
+    tutorialMarker: MissionMarkerView | null = null,
   ): void {
     if (!this.minimap) return;
     const vehicle = local.vehicleId ? world.vehicles.get(local.vehicleId) : undefined;
+    const markers = mission ? missionMarkersOf(mission) : tutorialMarker ? [tutorialMarker] : [];
     this.minimap.update(
       {
         x: local.x,
@@ -1109,7 +1123,7 @@ export abstract class GameSceneRuntime extends GameViewport {
         colorHex: PLAYER_COLORS[local.colorIndex % PLAYER_COLORS.length],
       },
       otherPlayers,
-      (mission ? missionMarkersOf(mission) : []).map(({ frame, kind }) => ({
+      markers.map(({ frame, kind }) => ({
         x: frame.x,
         y: frame.y,
         colorHex: DESTINATION_MARKER_COLORS[kind].primary,
@@ -1148,9 +1162,15 @@ export abstract class GameSceneRuntime extends GameViewport {
    * @param mission 表示対象のアクティブなミッション（無ければ null）
    * @param ownerId ミッション表示対象プレイヤーID
    * @param rawDt フレーム経過時間（秒）
+   * @param tutorialMarker チュートリアルの目標マーカー（無ければ null）
    */
-  private syncDestinationMarkerVfx(mission: VehicleMissionState | null, ownerId: string, rawDt: number): void {
-    const views = mission ? missionMarkersOf(mission) : [];
+  private syncDestinationMarkerVfx(
+    mission: VehicleMissionState | null,
+    ownerId: string,
+    rawDt: number,
+    tutorialMarker: MissionMarkerView | null = null,
+  ): void {
+    const views = mission ? missionMarkersOf(mission) : tutorialMarker ? [tutorialMarker] : [];
     const pickup = views.find((v) => v.kind === 'pickup');
     const main = views.find((v) => v.kind !== 'pickup');
     this.syncDestinationMarkerSlot('main', main, ownerId, rawDt);

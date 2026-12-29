@@ -3,6 +3,7 @@ import { isPavedEdge } from '../domain/rail/railEdge';
 import { edgeStationSpans, platformArea } from '../domain/rail/railStations';
 import { isBarrierEdge } from '../domain/road/barrierZones';
 import { evaluateEdgeCenterline, pointAtDistance, polylineLength } from '../domain/road/centerline';
+import { isGuardrailEdge } from '../domain/road/network/WallGuardrails';
 import { isOneway } from '../domain/road/roadLanes';
 import {
   CHUNK_METERS,
@@ -133,6 +134,8 @@ export function drawEditor2D(frame: Editor2DFrame): void {
   drawGraph(dc);
   // 配置オブジェクト (object レイヤー編集時のみ表示し、graph レイヤー等で道路と混同しないようにする)
   if (dc.activeLayer === 'object') drawObjects(dc);
+  // チュートリアル要素（tutorial レイヤー編集時に開始地点・目標円・敵 NPC・進行経路を描画）
+  if (dc.activeLayer === 'tutorial') drawTutorialOverlay(dc);
   drawDragPreview(dc);
   // ペン / 円錐(楕円)・矩形ブラシのサイズカーソル表示
   if (dc.subTool === 'draw') drawBrushCursor(dc);
@@ -489,7 +492,7 @@ function drawCutMark(dc: DrawContext): void {
  * @returns 幅 [m]（川は川幅、駅はホームまでの幅、立入禁止の柵は細い線）
  */
 function edgeWidthMeters(edge: MapProject['edges'][number]): number {
-  if (isBarrierEdge(edge)) return 1;
+  if (isBarrierEdge(edge) || isGuardrailEdge(edge)) return 1;
   if (isRiverEdge(edge)) return riverWidthOf(edge);
   const [station] = edgeStationSpans(edge, []);
   return station ? platformArea(station).halfWidth * 2 : PROFILE_PX_WIDTH[edge.roadProfile];
@@ -807,5 +810,103 @@ function drawBrushCursor(dc: DrawContext): void {
     drawPenCircle(dc, (layerCtrl.getChunkBrushRadius() - 0.5) * CHUNK_METERS, 8);
   } else if (activeLayer === 'tile' && layerCtrl.getTileBrushMode() === 'pen') {
     drawPenCircle(dc, (layerCtrl.getTileBrushRadius() - 0.5) * PLACEMENT_BLOCK_METERS, 4);
+  }
+}
+
+/**
+ * チュートリアル開始地点・ステップ目標円・敵 NPC・進行経路を 2D キャンバスへ描画する
+ * @param dc 描画コンテキスト
+ */
+function drawTutorialOverlay(dc: DrawContext): void {
+  const tut = dc.project.tutorial;
+  if (!tut) return;
+  const { ctx, sel } = dc;
+
+  // 進行経路の破線
+  const routePoints: Array<[number, number]> = [[tut.startX, tut.startY]];
+  for (const step of tut.steps) {
+    if (step.targetZone) routePoints.push([step.targetZone.x, step.targetZone.y]);
+  }
+  if (routePoints.length >= 2) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    routePoints.forEach(([wx, wy], i) => {
+      const [sx, sy] = dc.toScreen(wx, wy);
+      if (i === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    });
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 開始地点マーカー (S)
+  const [stx, sty] = dc.toScreen(tut.startX, tut.startY);
+  const startSelected = sel?.kind === 'tutorial_start';
+  ctx.beginPath();
+  ctx.arc(stx, sty, 10, 0, Math.PI * 2);
+  ctx.fillStyle = '#22c55e';
+  ctx.fill();
+  ctx.lineWidth = startSelected ? 3 : 2;
+  ctx.strokeStyle = startSelected ? SELECTED_COLOR : '#0f172a';
+  ctx.stroke();
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('S', stx, sty);
+
+  // 各ステップの目標地点・敵 NPC
+  tut.steps.forEach((step, idx) => {
+    const isSel = sel?.kind === 'tutorial_step' && sel.index === idx;
+    drawTutorialStepMarker(dc, step, idx, isSel);
+  });
+}
+
+/**
+ * チュートリアル 1 ステップ分の目標円と敵 NPC マーカーを描画する
+ * @param dc 描画コンテキスト
+ * @param step ステップ定義
+ * @param idx 0 始まりインデックス
+ * @param isSel 選択中か否か
+ */
+function drawTutorialStepMarker(
+  dc: DrawContext,
+  step: NonNullable<MapProject['tutorial']>['steps'][number],
+  idx: number,
+  isSel: boolean,
+): void {
+  const { ctx } = dc;
+  if (step.targetZone) {
+    const [tx, ty] = dc.toScreen(step.targetZone.x, step.targetZone.y);
+    const rPx = Math.max(10, (step.targetZone.radius ?? 6) * dc.zoom);
+    ctx.beginPath();
+    ctx.arc(tx, ty, rPx, 0, Math.PI * 2);
+    ctx.fillStyle = isSel ? 'rgba(250, 204, 21, 0.25)' : 'rgba(56, 189, 248, 0.2)';
+    ctx.fill();
+    ctx.lineWidth = isSel ? 3 : 2;
+    ctx.strokeStyle = isSel ? SELECTED_COLOR : '#38bdf8';
+    ctx.stroke();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(idx + 1), tx, ty);
+  }
+  if (step.enemyNpc) {
+    const [ex, ey] = dc.toScreen(step.enemyNpc.x, step.enemyNpc.y);
+    ctx.beginPath();
+    ctx.arc(ex, ey, 8, 0, Math.PI * 2);
+    ctx.fillStyle = '#ef4444';
+    ctx.fill();
+    ctx.strokeStyle = isSel ? SELECTED_COLOR : '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 9px system-ui, sans-serif';
+    ctx.fillText('敵', ex, ey);
   }
 }

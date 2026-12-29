@@ -7,6 +7,7 @@ import {
   type MapProject,
   type MapSpecMeta,
   type TerrainCell,
+  type TutorialConfig,
   type ZoningArea,
 } from '../schema/mapSchema';
 import type { TarEntry } from './tar';
@@ -29,6 +30,7 @@ export interface V4MapMeta {
   zoningAreas: ZoningArea[];
   chunkBiomes?: Record<string, string>;
   precomputed?: MapPrecomputedData;
+  tutorial?: TutorialConfig;
   updatedAt?: number;
   /** 配布パッケージ内容から算出された決定論的コンテンツハッシュ */
   hash?: string;
@@ -139,6 +141,7 @@ export function splitMapProjectToV4(
     zoningAreas: project.zoningAreas,
     chunkBiomes: project.chunkBiomes,
     precomputed: project.precomputed,
+    ...(project.tutorial ? { tutorial: project.tutorial } : {}),
     updatedAt,
   };
 
@@ -215,6 +218,7 @@ export function assembleMapProjectFromV4(meta: V4MapMeta, chunks: readonly V4Map
     chunkBiomes: Object.keys(chunkBiomes).length > 0 ? chunkBiomes : undefined,
     tileRoles: Object.keys(tileRoles).length > 0 ? tileRoles : undefined,
     precomputed: meta.precomputed,
+    ...(meta.tutorial ? { tutorial: meta.tutorial } : {}),
   };
 }
 

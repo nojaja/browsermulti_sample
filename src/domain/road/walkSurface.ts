@@ -9,6 +9,7 @@ import {
 } from '../math/denseCellIndex';
 import { segmentProjectionT } from '../math/scalar';
 import { buildSurfaceKindGrid } from '../placement/proceduralStructures';
+import { collectRetainingWalls } from '../placement/structures/RetainingWalls';
 import { type MapProject, PLACEMENT_BLOCK_METERS, type RetainingWallDescriptor } from '../schema/mapSchema';
 import { getRiverNetwork } from '../water/riverNetwork';
 import { type GroundFootprint, getRoadFootprint } from './groundFootprint';
@@ -67,6 +68,15 @@ export interface WalkSurfaceIndex {
    * @returns 衝突する場合 true
    */
   isViaductBlocked?(x: number, y: number, actorZ: number, radius: number): boolean;
+  /**
+   * ガードレールとの衝突判定（NPC のガードレールジャンプ判定に使う）
+   * @param x ワールド X [m]
+   * @param y ワールド Y [m]
+   * @param actorZ アクターの現在 Z [m]
+   * @param radius 当たり半径 [m]
+   * @returns 衝突する場合 true
+   */
+  isGuardrailBlocked?(x: number, y: number, actorZ: number, radius: number): boolean;
   /**
    * 道路ギャップ擁壁との衝突判定（低い側から高い側への進入をブロックする）
    * @param x ワールド X [m]
@@ -424,6 +434,7 @@ function writeSegmentsInRect<T extends PlanSegment>(
  * @param padHeightAt 広場・公園タイル等のパッド上面高さ参照関数
  * @param retainingWalls 道路ギャップ擁壁配列
  * @param onGround layers ごとの、三角形が地上の道路の路面なら 1 の並び（地形からの高さによらず接地面にする）
+ * @param guardrails ガードレール専用の当たり判定壁配列（NPC のガードレールジャンプ判定に使う）
  * @returns 路面の高さ参照
  */
 export function buildWalkSurfaceIndex(
@@ -434,6 +445,7 @@ export function buildWalkSurfaceIndex(
   padHeightAt?: (x: number, y: number) => number | null,
   retainingWalls: RetainingWallDescriptor[] = [],
   onGround: ReadonlyArray<Uint8Array> = [],
+  guardrails: ViaductBarrierSegment[] = [],
 ): Required<WalkSurfaceIndex> {
   const roadBuilder = new TriangleGridBuilder();
   const groundBuilder = new TriangleGridBuilder();
@@ -456,6 +468,7 @@ export function buildWalkSurfaceIndex(
   const elevatedCells = elevatedBuilder.build();
   const pillarGrid = buildViaductPillarGrid(pillars);
   const barrierGrid = buildSegmentGrid(barriers);
+  const guardrailGrid = buildSegmentGrid(guardrails);
   const retainingWallGrid = buildSegmentGrid(retainingWalls);
   const packedWallGrid = buildPackedWallGrid(retainingWalls);
   /**
@@ -520,6 +533,19 @@ export function buildWalkSurfaceIndex(
         hitsPillarList(pillarGrid.get(key), x, y, actorZ, radius) ||
         hitsBarrierList(barrierGrid.get(key), x, y, actorZ, limit * limit)
       );
+    },
+    /**
+     * ガードレールに衝突するか判定する（NPC のガードレールジャンプ判定用）
+     * @param x X 座標
+     * @param y Y 座標
+     * @param actorZ アクターの現在 Z
+     * @param radius 当たり半径
+     * @returns 衝突する場合 true
+     */
+    isGuardrailBlocked(x: number, y: number, actorZ: number, radius: number): boolean {
+      const key = packCellKey(Math.floor(x / VIADUCT_GRID_METERS), Math.floor(y / VIADUCT_GRID_METERS));
+      const limit = radius + 0.18;
+      return hitsBarrierList(guardrailGrid.get(key), x, y, actorZ, limit * limit);
     },
     /**
      * 道路ギャップ擁壁との衝突を判定する
@@ -727,12 +753,17 @@ function projectSurfaces(project: WalkProject): CacheEntry {
     [...road.viaductBarriers, ...road.guardrailBarriers],
     road.viaductPillars,
     (x, y) => (isPadRole(pad(x, y)) ? terrain.meshHeightAt(x, y) + PAD_SURFACE_ELEVATION : null),
-    [...road.retainingWalls, ...(road.riverBankWalls ?? [])],
+    [
+      ...road.retainingWalls,
+      ...(road.riverBankWalls ?? []),
+      ...(isFullProject(project) ? collectRetainingWalls(project, terrain) : []),
+    ],
     [
       road.layer1RoadOnGround,
       road.layer1SidewalkOnGround,
       new Uint8Array(road.roadsideSlopeVertices.length / 9).fill(1),
     ],
+    road.guardrailBarriers,
   );
   /**
    * 1 つの層だけの範囲（壁などの当たり判定は持たない）

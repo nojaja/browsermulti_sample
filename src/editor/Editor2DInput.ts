@@ -254,6 +254,9 @@ class Editor2DInput {
       this.state.dragMode = 'zone_rect';
     } else if (active === 'elevation') {
       this.startElevation(e, wx, wy);
+    } else if (active === 'tutorial') {
+      this.layerCtrl.tutorial.addStep(wx, wy);
+      this.hooks.refresh();
     } else {
       this.layerCtrl.placeObject(wx, wy);
       this.hooks.refresh();

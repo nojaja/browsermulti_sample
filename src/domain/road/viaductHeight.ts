@@ -21,6 +21,7 @@ const KIND_PRIORITY: Record<ReturnType<typeof networkKind>, number> = {
   road: 2,
   sidewalk: 3,
   barrier: 4,
+  guardrail: 5,
 };
 
 /** 立体交差の嵩上げ交点情報 */

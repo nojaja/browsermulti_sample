@@ -1,7 +1,8 @@
 /**
  * 65cm 以上の擁壁の上に立てる白いガードレール（標準図の寸法。terrain_elevation_and_road_draping §6.6）
  */
-import { type Vec2, lerp } from '../centerline';
+import type { MapEdge, MapNode } from '../../schema/mapSchema';
+import { evaluateEdgeCenterline, type Vec2, lerp } from '../centerline';
 import type { ViaductBarrierSegment } from '../viaductStructure';
 
 /** 路面からビームの上端までの高さ [m] */
@@ -216,6 +217,52 @@ export function planWallGuardrails(segments: readonly WallTopSegment[]): WallGua
     }
     return line.length < 2 || guardrailLength(line) < MIN_RUN_LENGTH ? [] : splitIntoUnits(line);
   });
+}
+
+/**
+ * ガードレールエッジかどうかを返す
+ * @param edge エッジ
+ * @returns kind が 'guardrail' なら true
+ */
+export function isGuardrailEdge(edge: Pick<MapEdge, 'kind'>): boolean {
+  return edge.kind === 'guardrail';
+}
+
+/**
+ * グラフに手動配置されたガードレール（kind === 'guardrail'）から、描画・当たり判定用のガードレール列を生成する
+ * @param nodes マップノード配列
+ * @param edges マップエッジ配列
+ * @param groundZ ワールド座標の足元高さを返す関数
+ * @returns ガードレール列
+ */
+export function planEdgeGuardrails(
+  nodes: readonly MapNode[],
+  edges: readonly MapEdge[],
+  groundZ: (x: number, y: number) => number,
+): WallGuardrail[] {
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const out: WallGuardrail[] = [];
+  for (const edge of edges) {
+    if (!isGuardrailEdge(edge)) continue;
+    const from = nodeMap.get(edge.from);
+    const to = nodeMap.get(edge.to);
+    if (!from || !to) continue;
+    const pts = evaluateEdgeCenterline(edge, from, to);
+    if (pts.length < 2) continue;
+    const line: GuardrailPoint[] = pts.map(([x, y], i) => {
+      const prev = pts[Math.max(0, i - 1)];
+      const next = pts[Math.min(pts.length - 1, i + 1)];
+      const dx = next[0] - prev[0];
+      const dy = next[1] - prev[1];
+      const len = Math.hypot(dx, dy) || 1;
+      // 進行方向の左側を正面法線とする
+      return { x, y, z: groundZ(x, y), nx: -dy / len, ny: dx / len };
+    });
+    if (guardrailLength(line) >= MIN_RUN_LENGTH) {
+      out.push(...splitIntoUnits(line));
+    }
+  }
+  return out;
 }
 
 /**

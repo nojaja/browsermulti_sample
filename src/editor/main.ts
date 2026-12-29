@@ -55,6 +55,7 @@ import { LinterPanel } from './LinterPanel';
 import { type EditorCommand, MapEditorStore } from './MapEditorStore';
 import { renderMetaInfoPanel } from './MetaInfoPanel';
 import { renderSelectionDetail } from './SelectionDetailPanel';
+import { renderTutorialLeftPanel } from './TutorialDetailPanel';
 
 /** 配置中の表示で、描画方式の前に付ける線の種類（配置ボタンの名前と同じなら付けない） */
 const PLACE_TARGET_LABELS: Partial<Record<EdgeKind, string>> = {
@@ -136,6 +137,7 @@ async function bootEditor(): Promise<void> {
   const leftPanel = document.getElementById('left-panel')!;
   const leftPanelGraph = document.getElementById('left-panel-graph')!;
   const leftPanelObject = document.getElementById('left-panel-object')!;
+  const leftPanelTutorial = document.getElementById('left-panel-tutorial')!;
   const graphNodeOverrideSelect = document.getElementById('graph-node-override-select') as HTMLSelectElement;
   const rightPanel = document.getElementById('right-panel')!;
   const workspace2d = document.getElementById('workspace-2d')!;
@@ -456,6 +458,9 @@ async function bootEditor(): Promise<void> {
   /** 現在のモードで描き直し、プレビューへ同期する */
   const refresh = () => {
     renderChunkBiomeButtons();
+    if (layerCtrl.getActiveLayer() === 'tutorial') {
+      renderTutorialLeftPanel(leftPanelTutorial, store.getProject(), layerCtrl, refresh);
+    }
     if (state.mode === 'meta') {
       renderMetaInfoPanel(metaView, store.getProject(), layerCtrl, refresh);
     } else if (state.mode === '2d') {
@@ -512,6 +517,7 @@ async function bootEditor(): Promise<void> {
     zone: document.getElementById('layer-zone')!,
     elevation: document.getElementById('layer-elevation')!,
     object: document.getElementById('layer-object')!,
+    tutorial: document.getElementById('layer-tutorial')!,
   };
   const toolbars = {
     graph: document.getElementById('toolbar-graph')!,
@@ -519,6 +525,23 @@ async function bootEditor(): Promise<void> {
     tile: document.getElementById('toolbar-tile')!,
     zone: document.getElementById('toolbar-zone')!,
     elevation: document.getElementById('toolbar-elevation')!,
+  };
+
+  const DRAW_BUTTON_LAYERS = new Set<EditorLayer>(['elevation', 'object', 'tutorial']);
+  const LEFT_PANEL_LAYERS = new Set<EditorLayer>(['graph', 'object', 'tutorial']);
+
+  /**
+   * 選択レイヤーに応じて左パネルの表示を切り替える
+   * @param layer アクティブなレイヤー
+   */
+  const syncLeftPanelForLayer = (layer: EditorLayer) => {
+    leftPanel.style.display = state.mode === '2d' && LEFT_PANEL_LAYERS.has(layer) ? 'block' : 'none';
+    leftPanelGraph.style.display = layer === 'graph' ? 'block' : 'none';
+    leftPanelObject.style.display = layer === 'object' ? 'block' : 'none';
+    leftPanelTutorial.style.display = layer === 'tutorial' ? 'block' : 'none';
+    if (layer === 'tutorial') {
+      renderTutorialLeftPanel(leftPanelTutorial, store.getProject(), layerCtrl, refresh);
+    }
   };
 
   /**
@@ -531,16 +554,11 @@ async function bootEditor(): Promise<void> {
       layerButtons[k].classList.toggle('active', k === layer);
     }
     for (const [name, bar] of Object.entries(toolbars)) bar.style.display = name === layer ? 'flex' : 'none';
-    // 〇〇配置ボタンで描画するレイヤーでは、汎用の「描画 / 配置」は表示しない
-    btnDraw.style.display = layer === 'elevation' || layer === 'object' ? '' : 'none';
+    btnDraw.style.display = DRAW_BUTTON_LAYERS.has(layer) ? '' : 'none';
     closeConnectorMenu();
     closeChunkModeMenu();
     closeTileModeMenu();
-    // 2D 編集の左ペインは Graph (交差点ノード設定) / Object (配置物) レイヤーで表示
-    leftPanel.style.display = state.mode === '2d' && (layer === 'object' || layer === 'graph') ? 'block' : 'none';
-    leftPanelGraph.style.display = layer === 'graph' ? 'block' : 'none';
-    leftPanelObject.style.display = layer === 'object' ? 'block' : 'none';
-    // レイヤー表示時の初期モードは「選択・移動」
+    syncLeftPanelForLayer(layer);
     setSubTool('select');
     render2D();
   };
