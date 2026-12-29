@@ -2480,6 +2480,16 @@
     "notes": "Match start applause (Normalized -12 LUFS, 22050Hz Mono WAV)"
   },
   {
+    "assetPath": "assets/sfx/mission_complete.wav",
+    "category": "se",
+    "sourceName": "ChatGPT (Register Fast Triplet)",
+    "sourceUrl": "-",
+    "author": "Project Team (ChatGPT generated)",
+    "licenseType": "Apache-2.0",
+    "attributionRequired": true,
+    "notes": "Destination mission complete SFX (48000Hz Stereo WAV, unmodified)"
+  },
+  {
     "assetPath": "assets/bgm/radio_kirakira.ogg",
     "category": "bgm",
     "sourceName": "MusMus",
@@ -2525,8 +2535,8 @@
     "sourceName": "Gemini (Full Throttle)",
     "sourceUrl": "-",
     "author": "Project Team (Gemini generated)",
-    "licenseType": "AI Generated",
-    "attributionRequired": false,
+    "licenseType": "Apache-2.0",
+    "attributionRequired": true,
     "notes": "Radio CH4: Full Throttle"
   },
   {
@@ -2535,8 +2545,8 @@
     "sourceName": "Gemini (Keys to an Empty Hallway)",
     "sourceUrl": "-",
     "author": "Project Team (Gemini generated)",
-    "licenseType": "AI Generated",
-    "attributionRequired": false,
+    "licenseType": "Apache-2.0",
+    "attributionRequired": true,
     "notes": "Radio CH5: Keys to an Empty Hallway"
   },
   {
@@ -2545,8 +2555,8 @@
     "sourceName": "Gemini (Midnight Velocity)",
     "sourceUrl": "-",
     "author": "Project Team (Gemini generated)",
-    "licenseType": "AI Generated",
-    "attributionRequired": false,
+    "licenseType": "Apache-2.0",
+    "attributionRequired": true,
     "notes": "Radio CH6: Midnight Velocity"
   },
   {
@@ -2555,8 +2565,8 @@
     "sourceName": "Gemini (No Return On This Flight)",
     "sourceUrl": "-",
     "author": "Project Team (Gemini generated)",
-    "licenseType": "AI Generated",
-    "attributionRequired": false,
+    "licenseType": "Apache-2.0",
+    "attributionRequired": true,
     "notes": "Radio CH7: No Return On This Flight"
   },
   {
@@ -2565,8 +2575,8 @@
     "sourceName": "Gemini (Warehouse Pressure)",
     "sourceUrl": "-",
     "author": "Project Team (Gemini generated)",
-    "licenseType": "AI Generated",
-    "attributionRequired": false,
+    "licenseType": "Apache-2.0",
+    "attributionRequired": true,
     "notes": "Radio CH8: Warehouse Pressure"
   },
   {
@@ -2575,8 +2585,8 @@
     "sourceName": "Gemini (Catch The Fire)",
     "sourceUrl": "-",
     "author": "Project Team (Gemini generated)",
-    "licenseType": "AI Generated",
-    "attributionRequired": false,
+    "licenseType": "Apache-2.0",
+    "attributionRequired": true,
     "notes": "Radio CH9: Catch The Fire"
   },
   {
@@ -2585,8 +2595,8 @@
     "sourceName": "Gemini (甘露で決まり！夢の高収入ライフ)",
     "sourceUrl": "-",
     "author": "Project Team (Gemini generated)",
-    "licenseType": "AI Generated",
-    "attributionRequired": false,
+    "licenseType": "Apache-2.0",
+    "attributionRequired": true,
     "notes": "宣伝トラック: 甘露で決まり！夢の高収入ライフ"
   },
   {
