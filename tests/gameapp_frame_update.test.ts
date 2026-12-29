@@ -107,7 +107,12 @@ interface FrameAccess {
     sendToOpenGuests: (m: unknown) => void;
   };
   hudUpdater: { fillHudPlayerBuffers: (w: unknown) => void };
-  touchOverlay: { setNearEnterableVehicle: (v: boolean) => void; reset: () => void; root: HTMLElement };
+  touchOverlay: {
+    setInVehicle: (inVehicle: boolean, hasCannon: boolean) => void;
+    setNearEnterableVehicle: (v: boolean) => void;
+    reset: () => void;
+    root: HTMLElement;
+  };
   scoreHud: { update: (dt: number) => void };
   timerHud: { update: (sec: number, dt: number) => void };
   noticeStack: { update: (dt: number) => void };
@@ -278,6 +283,8 @@ describe('GameApp.startGameLoop', () => {
 
     loop.frame(1000 / 60);
     expect(loop.step).toHaveBeenCalledTimes(1);
+    // 画面が見えている間は、毎フレーム描く
+    expect(app.updateWorldHudAndRender).toHaveBeenCalledTimes(1);
     expect(loop.step).toHaveBeenLastCalledWith(1 / 60, 1);
     expect(advance).toHaveBeenCalledWith(expect.closeTo(1 / 60, 6));
     loop.frame(1000 / 60 + 1000 / 30);
@@ -381,6 +388,22 @@ describe('GameApp.updateLocalPlayerPresentation', () => {
     app.updateLocalPlayerPresentation(p, 0.02, inp);
     expect(near$).toHaveBeenCalledWith(expected);
     expect(audio).toHaveBeenCalledWith(world, p, inVehicle ? veh : null, 0.02, inp);
+  });
+
+  it.each([
+    ['tank', true],
+    ['taxi', false],
+  ] as const)('%s に乗ると、砲の操作ボタンの表示=%s をタッチ操作へ渡す', (category, hasCannon) => {
+    const app = createApp();
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const p = world.addPlayer('p1', 'P', false);
+    app.world = world;
+    p.vehicleId = world.spawnVehicle(category, p.x + 2, p.y, 0).id;
+    vi.spyOn(app.audioDirector, 'updatePlayerAudio').mockImplementation(() => undefined);
+    vi.spyOn(app, 'updateCameraAndSeeThrough').mockImplementation(() => undefined);
+    const setInVehicle = vi.spyOn(app.touchOverlay, 'setInVehicle');
+    app.updateLocalPlayerPresentation(p, 0.02, input());
+    expect(setInVehicle).toHaveBeenCalledWith(true, hasCannon);
   });
 });
 

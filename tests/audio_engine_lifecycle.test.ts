@@ -196,6 +196,21 @@ describe('AudioEngine の音源読み込み', () => {
     expect(audio['buffers'].size).toBe(0);
   });
 
+  it('事前読み込みは、すべての音源のデコードが終わるまで完了しない', async () => {
+    audio.unlock();
+    await flushPromises();
+    const finish: Array<(loaded: boolean) => void> = [];
+    const decoding = new Promise<boolean>((resolve) => finish.push(resolve));
+    vi.spyOn(audio as unknown as { loadBuffer(key: string): Promise<boolean> }, 'loadBuffer').mockReturnValue(decoding);
+    const done = vi.fn();
+    const preload = audio.preloadAssets().then(done);
+    await flushPromises();
+    expect(done).not.toHaveBeenCalled();
+    finish[0](true);
+    await preload;
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+
   it('fetch が使えない環境では読み込みに失敗するだけで例外を出さない', async () => {
     audio['ensureAudioContext']();
     vi.stubGlobal('fetch', undefined);

@@ -187,6 +187,16 @@ describe('AudioEngine の発砲音と効果音', () => {
     });
   });
 
+  it('クリック音は専用の音源を鳴らし、笑い声は 4 種類から乱数で 1 つ選ぶ', () => {
+    audio.playUiClick();
+    expect(fake.sourcesOf('ui_click')).toHaveLength(1);
+    for (const [i, roll] of [0, 0.25, 0.5, 0.75].entries()) {
+      audio.playPlayerDeathLaugh(() => roll);
+      expect(fake.sourcesOf(`player_death_laugh_${i + 1}`)).toHaveLength(1);
+    }
+    expect(fake.sourcesOf('player_death_laugh')).toHaveLength(4);
+  });
+
   it('選んだ笑い声が無ければ読み込み済みの別の笑い声を鳴らす', () => {
     for (const n of [1, 2, 4]) audio['buffers'].delete(`sfx/player_death_laugh_${n}`);
     audio.playPlayerDeathLaugh(() => 0);

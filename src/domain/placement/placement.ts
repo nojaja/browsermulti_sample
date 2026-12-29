@@ -1,4 +1,5 @@
 import { isOutsidePackedBounds, pointsBounds } from '../math/bounds';
+import { buildDenseCellIndex, cellRangeOf, type DenseCellIndex, denseCellAt } from '../math/denseCellIndex';
 import { selectBlueprintRendezvous } from '../math/prng';
 import { pointInPolygon, segmentProjectionT } from '../math/scalar';
 import { isPavedEdge, isRailEdge } from '../rail/railEdge';
@@ -64,6 +65,11 @@ const MAX_ROAD_CLEARANCE = Math.max(...Object.values(ROAD_CLEARANCE_HALF_METERS)
 /** エッジ 1 本あたりの外接矩形の数値の数（minX, minY, maxX, maxY） */
 const EDGE_BOUNDS_STRIDE = 4;
 
+/** 近くのエッジを引く格子の 1 辺 [m] */
+const NEAR_CELL_METERS = 20;
+/** 格子で引ける距離の上限 [m]（草木の判定に使う、最大の占有半幅＋余白を含む） */
+const NEAR_REACH_METERS = 24;
+
 /** 占有判定の絞り込みに使う、レイアウトごとの作業データ */
 interface EdgeScan {
   edges: MapEdge[];
@@ -71,6 +77,10 @@ interface EdgeScan {
   bounds: Float64Array;
   /** エッジごとの占有半幅 [m] */
   clearances: Float64Array;
+  /** 全エッジの番号（格子を使わないときの候補） */
+  all: Int32Array;
+  /** 各点から NEAR_REACH_METERS 以内にありうるエッジの格子（中心線の無いエッジがあれば null） */
+  near: DenseCellIndex | null;
   /** 直前の問い合わせで最寄りだったエッジの番号（次の問い合わせの距離の上限を決めるためだけに使い、結果には影響しない） */
   lastNearest: number;
 }
@@ -79,6 +89,25 @@ const edgeScans = new WeakMap<RoadLayout, EdgeScan>();
 
 /** 直前の最寄りエッジから決めた上限に足す余裕 [m]（同じ距離のエッジを丸め誤差で落とさないため） */
 const SEED_LIMIT_SLACK = 1e-6;
+
+/**
+ * 外接矩形を NEAR_REACH_METERS だけ広げて格子に載せる
+ * @param bounds エッジごとの外接矩形
+ * @returns 格子（果ての無い矩形があれば null）
+ */
+function buildNearIndex(bounds: Float64Array): DenseCellIndex | null {
+  if (!bounds.every(Number.isFinite)) return null;
+  return buildDenseCellIndex(
+    Array.from({ length: bounds.length / EDGE_BOUNDS_STRIDE }, (_, i) => {
+      const [minX, minY, maxX, maxY] = bounds.subarray(i * EDGE_BOUNDS_STRIDE, (i + 1) * EDGE_BOUNDS_STRIDE);
+      const reach = NEAR_REACH_METERS;
+      return cellRangeOf(
+        { minX: minX - reach, minY: minY - reach, maxX: maxX + reach, maxY: maxY + reach },
+        NEAR_CELL_METERS,
+      );
+    }),
+  );
+}
 
 /**
  * エッジごとの中心線の外接矩形を、エッジの並び順に詰めた作業データを返す（レイアウトごとに 1 度だけ作る）。
@@ -98,7 +127,8 @@ function getEdgeScan(edges: MapEdge[], layout: RoadLayout): EdgeScan {
     bounds.set(line ? getCenterlineBounds(line) : everywhere, i * EDGE_BOUNDS_STRIDE);
   });
   const clearances = Float64Array.from(edges, (edge) => ROAD_CLEARANCE_HALF_METERS[edge.roadProfile]);
-  const scan: EdgeScan = { edges, bounds, clearances, lastNearest: 0 };
+  const all = Int32Array.from(edges, (_, i) => i);
+  const scan: EdgeScan = { edges, bounds, clearances, all, near: buildNearIndex(bounds), lastNearest: 0 };
   edgeScans.set(layout, scan);
   return scan;
 }
@@ -237,6 +267,26 @@ function isNearRiver(project: MapProject, wx: number, wy: number): boolean {
 }
 
 /**
+ * 点から limit 以内にありうるエッジの番号を、エッジの並び順で返す（近い範囲だけなら格子から引く）
+ * @param scan 絞り込み用の作業データ
+ * @param wx ワールド X (m)
+ * @param wy ワールド Y (m)
+ * @param limit 最寄り道路を探す距離の上限 [m]
+ * @returns 番号の配列と、その中の範囲（to は含まない）
+ */
+function candidateEdges(
+  scan: EdgeScan,
+  wx: number,
+  wy: number,
+  limit: number,
+): { items: Int32Array; from: number; to: number } {
+  const { near, all } = scan;
+  if (!near || limit > NEAR_REACH_METERS) return { items: all, from: 0, to: all.length };
+  const cell = denseCellAt(near, Math.floor(wx / NEAR_CELL_METERS), Math.floor(wy / NEAR_CELL_METERS));
+  return { items: near.cellItems, from: near.cellStart[cell], to: near.cellEnd[cell] };
+}
+
+/**
  * 指定ワールド座標 (wx, wy) が道路グラフ占有領域・川と衝突するか判定する（スプライン曲線対応）
  * @param project 対象マップ
  * @param nodeMap ノード ID からノードへの対応
@@ -263,7 +313,9 @@ export function isWorldPointBlockedByGraph(
   let nearestLimit =
     nearestWithin < Infinity ? nearestWithin : seedNearestLimit(project, nodeMap, layout, scan, wx, wy);
 
-  for (let i = 0; i < edges.length; i++) {
+  const { items, from, to } = candidateEdges(scan, wx, wy, nearestLimit);
+  for (let k = from; k < to; k++) {
+    const i = items[k];
     const clearance = scan.clearances[i];
     const limit = Math.max(clearance, nearestLimit);
     if (isOutsidePackedBounds(scan.bounds, i * EDGE_BOUNDS_STRIDE, wx, wy, limit)) continue;

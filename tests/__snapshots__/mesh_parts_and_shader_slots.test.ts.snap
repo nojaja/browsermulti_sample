@@ -1,0 +1,190 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`シェーダの差し込み先 > 境界の地面は、元のチャンクを残したまま宣言を足し、頂点と色の処理を差し替える 1`] = `
+{
+  "fragmentShader": "#include <common>
+
+varying vec2 vCell;
+varying vec3 vMasks;
+varying vec3 vParkColor;
+varying vec3 vPlazaColor;
+varying vec2 vGroundXZ;
+
+float dualGridBit(float mask, float bit) { return mod(floor(floor(mask + 0.5) / bit), 2.0); }
+float dualGridSdf(vec2 p, float mask) {
+  float m = floor(mask + 0.5);
+  if (m < 0.5) return 1.0;
+  if (m > 14.5) return -1.0;
+  vec2 c0 = vec2(-1.0, -1.0);
+  vec2 c1 = vec2(1.0, -1.0);
+  vec2 c2 = vec2(-1.0, 1.0);
+  vec2 c3 = vec2(1.0, 1.0);
+  float b0 = dualGridBit(m, 1.0);
+  float b1 = dualGridBit(m, 2.0);
+  float b2 = dualGridBit(m, 4.0);
+  float b3 = dualGridBit(m, 8.0);
+  float n = b0 + b1 + b2 + b3;
+  float d;
+  if (n < 1.5) {
+    vec2 c = b0 > 0.5 ? c0 : (b1 > 0.5 ? c1 : (b2 > 0.5 ? c2 : c3));
+    d = length(p - c) - 1.0;
+  } else if (n > 2.5) {
+    vec2 c = b0 < 0.5 ? c0 : (b1 < 0.5 ? c1 : (b2 < 0.5 ? c2 : c3));
+    d = 1.0 - length(p - c);
+  } else if (b0 > 0.5 && b1 > 0.5) {
+    d = p.y;
+  } else if (b2 > 0.5 && b3 > 0.5) {
+    d = -p.y;
+  } else if (b0 > 0.5 && b2 > 0.5) {
+    d = p.x;
+  } else if (b1 > 0.5 && b3 > 0.5) {
+    d = -p.x;
+  } else if (b0 > 0.5) {
+    d = min(length(p - c0), length(p - c3)) - 1.0;
+  } else {
+    d = min(length(p - c1), length(p - c2)) - 1.0;
+  }
+  return clamp(d, -1.0, 1.0);
+}
+
+
+float parkEdgeField(vec2 p, vec2 world, float parkMask, float waterMask) {
+  vec2 far = smoothstep(vec2(-1.0), vec2(1.0), p);
+  vec4 weight = vec4((1.0 - far.x) * (1.0 - far.y), far.x * (1.0 - far.y), (1.0 - far.x) * far.y, far.x * far.y);
+  vec4 park = vec4(dualGridBit(parkMask, 1.0), dualGridBit(parkMask, 2.0), dualGridBit(parkMask, 4.0), dualGridBit(parkMask, 8.0));
+  vec4 water = vec4(dualGridBit(waterMask, 1.0), dualGridBit(waterMask, 2.0), dualGridBit(waterMask, 4.0), dualGridBit(waterMask, 8.0));
+  float land = dot(weight, 1.0 - water);
+  float share = land > 1e-6 ? dot(weight, park) / land : 0.0;
+  float wave = 0.4200 * sin(dot(world, vec2(0.2300, 0.1100)) + 0.0000) + 0.3800 * sin(dot(world, vec2(-0.1300, 0.2700)) + 2.1000) + 0.2000 * sin(dot(world, vec2(0.7100, -0.6300)) + 4.4000);
+  return share - (0.7000 + 0.1800 * wave);
+}
+
+
+#include <color_vertex>
+#include <begin_vertex>
+#include <project_vertex>
+#include <map_fragment>
+#include <color_fragment>
+{
+  float shore = dualGridSdf(vCell, vMasks.y);
+  if (shore < 0.0 && vMasks.z < 0.5) discard;
+  float field = parkEdgeField(vCell, vGroundXZ, vMasks.x, vMasks.y);
+  // 境からの距離 [m]（傾きで割って、どこでも同じ太さにする）
+  float e = 0.05;
+  float gx = parkEdgeField(vCell + vec2(e / 5.0, 0.0), vGroundXZ + vec2(e, 0.0), vMasks.x, vMasks.y) - field;
+  float gy = parkEdgeField(vCell + vec2(0.0, e / 5.0), vGroundXZ + vec2(0.0, e), vMasks.x, vMasks.y) - field;
+  float reach = field * e / max(length(vec2(gx, gy)), 1e-4);
+  float aa = max(fwidth(vGroundXZ.x) + fwidth(vGroundXZ.y), 1e-3) * 0.5;
+  vec3 paving = diffuseColor.rgb * vPlazaColor;
+  vec2 stone = floor(vGroundXZ / 0.3);
+  float tint = fract(sin(dot(stone, vec2(127.1, 311.7))) * 43758.5453);
+  vec3 edging = mix(vec3(0.27, 0.13, 0.08), vec3(0.42, 0.21, 0.13), tint);
+  vec3 soil = mix(vec3(0.3, 0.24, 0.15), vec3(0.55, 0.47, 0.3), smoothstep(0.0, 0.16, shore));
+  vec3 lawn = vMasks.y > 0.5 ? mix(soil, vParkColor, smoothstep(0.14, 0.22, shore)) : vParkColor;
+  vec3 col = mix(paving, edging, smoothstep(-0.34 - aa, -0.34 + aa, reach));
+  diffuseColor.rgb = mix(col, lawn, smoothstep(-aa, aa, reach));
+}
+",
+  "vertexShader": "#include <common>
+
+attribute vec2 aCell;
+attribute vec3 aMasks;
+attribute vec3 aParkColor;
+attribute vec3 aPlazaColor;
+varying vec2 vCell;
+varying vec3 vMasks;
+varying vec3 vParkColor;
+varying vec3 vPlazaColor;
+varying vec2 vGroundXZ;
+
+#include <color_vertex>
+#include <begin_vertex>
+vCell = aCell;
+vMasks = aMasks;
+vParkColor = aParkColor;
+vPlazaColor = aPlazaColor;
+vGroundXZ = (modelMatrix * vec4(transformed, 1.0)).xz;
+
+#include <project_vertex>
+#include <map_fragment>
+#include <color_fragment>",
+}
+`;
+
+exports[`シェーダの差し込み先 > 巨大ビジョンの画面と照り返し 1`] = `
+[
+  [
+    "attribute vec3 vision;
+varying vec3 vVision;
+varying float vVisionFresnel;
+#include <common>
+#include <color_vertex>
+#include <begin_vertex>
+#include <project_vertex>
+vVision = vision;
+vVisionFresnel = pow(1.0 - abs(dot(normalize(normalMatrix * normal), normalize(mvPosition.xyz))), 3.0);
+
+#include <map_fragment>
+#include <color_fragment>",
+    "uniform sampler2D uVisionMaps[4];
+uniform float uVisionNight;
+varying vec3 vVision;
+varying float vVisionFresnel;
+
+vec3 visionTexel(vec2 uv, vec2 dx, vec2 dy) {
+  vec3 texel = vec3(0.0);
+  if (vVision.x < 0.5) texel = textureGrad(uVisionMaps[0], uv, dx, dy).rgb;
+  else if (vVision.x < 1.5) texel = textureGrad(uVisionMaps[1], uv, dx, dy).rgb;
+  else if (vVision.x < 2.5) texel = textureGrad(uVisionMaps[2], uv, dx, dy).rgb;
+  else if (vVision.x < 3.5) texel = textureGrad(uVisionMaps[3], uv, dx, dy).rgb;
+  return texel;
+}
+
+// LED の粒（縦の RGB と黒い隙間）。平均を 1 に揃え、粒が 1 画素より細かくなる距離では消して縞模様を防ぐ
+vec3 visionLedMask(vec2 uv, vec2 size) {
+  vec2 cell = uv * size / 0.12;
+  vec2 w = fwidth(cell);
+  vec2 g = fract(cell);
+  vec3 lo = vec3(0.02, 0.35, 0.68);
+  vec3 sub = smoothstep(lo, lo + 0.12, vec3(g.x)) * (1.0 - smoothstep(lo + 0.22, lo + 0.31, vec3(g.x)));
+  float row = smoothstep(0.05, 0.18, g.y) * (1.0 - smoothstep(0.82, 0.95, g.y));
+  vec3 led = (sub * 1.45 + 0.38) * (0.65 + 0.35 * row) * 1.55;
+  return mix(led, vec3(1.0), smoothstep(0.2, 0.6, max(w.x, w.y)));
+}
+#include <common>
+#include <color_vertex>
+#include <begin_vertex>
+#include <project_vertex>
+
+#include <color_fragment>
+{
+  vec2 vDx = dFdx(vMapUv);
+  vec2 vDy = dFdy(vMapUv);
+  vec3 ledMask = visionLedMask(vMapUv, vVision.yz);
+  if (vVision.x > -0.5) {
+    vec2 edge = smoothstep(vec2(0.0), vec2(0.035), vMapUv) * smoothstep(vec2(0.0), vec2(0.035), 1.0 - vMapUv);
+    vec3 screen = visionTexel(vMapUv, vDx, vDy) * ledMask * mix(0.68, 1.0, edge.x * edge.y);
+    diffuseColor.rgb = screen * mix(0.9, 1.15, uVisionNight)
+      + vec3(0.45, 0.58, 0.75) * vVisionFresnel * 0.18 * (1.0 - uVisionNight);
+  }
+}
+",
+  ],
+  [
+    "uniform vec3 uVisionColors[4];
+#include <common>
+#include <color_vertex>
+vColor.rgb = uVisionColors[int(color.r + 0.5)] * 0.5;
+#include <begin_vertex>
+#include <project_vertex>
+#include <map_fragment>
+#include <color_fragment>",
+    "#include <common>
+#include <color_vertex>
+#include <begin_vertex>
+#include <project_vertex>
+#include <map_fragment>
+#include <color_fragment>",
+  ],
+]
+`;

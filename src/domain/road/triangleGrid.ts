@@ -36,8 +36,8 @@ export interface TriangleGrid {
  * 同じセル内の三角形は登録順に並ぶ（元の Map 版と同じ走査順）。
  */
 export class TriangleGridBuilder {
-  private readonly coefs: number[] = [];
-  private readonly ranges: CellRange[] = [];
+  private coefs: number[] = [];
+  private ranges: CellRange[] = [];
 
   /**
    * 頂点配列 v の i 番目から始まる三角形（x, 高さ, y を 3 頂点分）を登録する。
@@ -66,10 +66,14 @@ export class TriangleGridBuilder {
 
   /**
    * 登録済みの三角形から空間格子を作る
+   * 登録内容は手放す（組み立て役への参照がどこかに残っても、作業用の大きな配列がメモリに残らないようにする）。
    * @returns 空間格子
    */
   build(): TriangleGrid {
-    return { index: buildDenseCellIndex(this.ranges), coef: Float64Array.from(this.coefs) };
+    const grid = { index: buildDenseCellIndex(this.ranges), coef: Float64Array.from(this.coefs) };
+    this.coefs = [];
+    this.ranges = [];
+    return grid;
   }
 }
 

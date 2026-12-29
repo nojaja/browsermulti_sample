@@ -579,6 +579,17 @@ describe('BotAiController 経路追従: pickActiveWaypoint / pickLaneRoutePursui
     expect(h.internals.botFinalTargetFlag.get('driver')).toBe(true);
   });
 
+  it('最後の点へ向かっている間も最終目標として記録し、到達距離は車速 × 0.45 秒とする', () => {
+    const h = harness();
+    Object.assign(addVehicle(h, 'car', 0, 0), { vx: 12, vy: 16 });
+    const driver = addPlayer(h, 'driver', 0, 0, { vehicleId: 'car' } as Partial<PlayerEntity>);
+    const outside = pathState([{ x: 9.1, y: 0 }], { laneRoute: false });
+    expect(h.internals.pickActiveWaypoint(driver, outside, true, 90, 0)).toEqual({ x: 9.1, y: 0 });
+    expect(h.internals.botFinalTargetFlag.get('driver')).toBe(true);
+    const inside = pathState([{ x: 8.9, y: 0 }], { laneRoute: false });
+    expect(h.internals.pickActiveWaypoint(driver, inside, true, 90, 0)).toEqual({ x: 90, y: 0 });
+  });
+
   it('車線経路の最終点に到達距離以内まで近づくと目標座標へ切り替える', () => {
     const h = harness();
     const bot = addPlayer(h, 'bot', 29, 20);

@@ -45,12 +45,8 @@ const CONTROL_HELP_ROWS: Record<ControlPreset, ControlHelpRow[]> = {
   ],
 };
 
-/** スマホ操作方式ごとの攻撃・跳躍ガイド行 */
-const TOUCH_MODE_ACTION_ROWS: Record<TouchControlMode, ControlHelpRow[]> = {
-  plan_a: [
-    ['狙って攻撃', '画面をタッチ（押した方向へ攻撃）'],
-    [LABEL_JUMP_BRAKE, '🦘 跳躍ボタン'],
-  ],
+/** スマホ操作方式ごとの攻撃・跳躍ガイド行（案 A はプリセットごとのガイドをそのまま使う） */
+const TOUCH_MODE_ACTION_ROWS: Record<Exclude<TouchControlMode, 'plan_a'>, ControlHelpRow[]> = {
   plan_b: [
     ['狙って攻撃', '🔫 攻撃ボタンをドラッグして照準＆射撃'],
     [LABEL_JUMP_BRAKE, '🦘 跳躍ボタン'],

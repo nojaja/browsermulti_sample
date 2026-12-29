@@ -1,0 +1,144 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`シェーダと毎フレームの更新 > シェーダの式は参照実装と同じ定数を使い、面の種類ごとに決めた処理だけを入れる > actor 1`] = `
+"
+{
+  vec3 stRel = vSeeThroughWorld - uPlayerHead;
+  vec3 stCam = cameraPosition - uPlayerHead;
+  vec2 stCamDir = stCam.xz / max(length(stCam.xz), 0.001);
+  float stFade = 0.0;
+  if (stRel.y > 0.0 && stCam.y > 0.0) stFade = seeThroughCenter(stRel, stCam, stCamDir, 0.000, 0.000, false, true);
+  stFade = max(stFade, seeThroughLanes(stRel, vSeeThroughWorld.y));
+  stFade = max(stFade, seeThroughNear(stRel, stCam, stCamDir));
+  if (stFade > max(bayer4x4(gl_FragCoord.xy), 0.01)) discard;
+}
+"
+`;
+
+exports[`シェーダと毎フレームの更新 > シェーダの式は参照実装と同じ定数を使い、面の種類ごとに決めた処理だけを入れる > foliage 1`] = `
+"
+{
+  vec3 stRel = vSeeThroughWorld - uPlayerHead;
+  vec3 stCam = cameraPosition - uPlayerHead;
+  vec2 stCamDir = stCam.xz / max(length(stCam.xz), 0.001);
+  float stFade = 0.0;
+  if (stRel.y > 0.0 && stCam.y > 0.0) stFade = seeThroughCenter(stRel, stCam, stCamDir, 1.500, 0.250, false, true);
+  
+  stFade = max(stFade, seeThroughNear(stRel, stCam, stCamDir));
+  if (stFade > max(bayer4x4(gl_FragCoord.xy), 0.01)) discard;
+}
+"
+`;
+
+exports[`シェーダと毎フレームの更新 > シェーダの式は参照実装と同じ定数を使い、面の種類ごとに決めた処理だけを入れる > ground 1`] = `
+"
+{
+  vec3 stRel = vSeeThroughWorld - uPlayerHead;
+  vec3 stCam = cameraPosition - uPlayerHead;
+  vec2 stCamDir = stCam.xz / max(length(stCam.xz), 0.001);
+  float stFade = 0.0;
+  if (stRel.y > 0.0 && stCam.y > 0.0) stFade = seeThroughCenter(stRel, stCam, stCamDir, 1.500, 0.250, false, false);
+  
+  
+  if (stFade > max(bayer4x4(gl_FragCoord.xy), 0.01)) discard;
+}
+"
+`;
+
+exports[`シェーダと毎フレームの更新 > シェーダの式は参照実装と同じ定数を使い、面の種類ごとに決めた処理だけを入れる > header 1`] = `
+"
+uniform vec3 uPlayerHead;
+uniform float uReachMeters;
+uniform float uOccludedFactor;
+uniform float uNearCutMeters;
+uniform float uNearCutAlways;
+uniform vec2 uLaneDir;
+uniform vec3 uLaneFloor[10];
+uniform vec3 uLaneOpen[10];
+varying vec3 vSeeThroughWorld;
+float bayer4x4(vec2 p) {
+  int x = int(mod(p.x, 4.0));
+  int y = int(mod(p.y, 4.0));
+  int idx = y * 4 + x;
+  if (idx == 0) return 0.0/16.0;
+  if (idx == 1) return 8.0/16.0;
+  if (idx == 2) return 2.0/16.0;
+  if (idx == 3) return 10.0/16.0;
+  if (idx == 4) return 12.0/16.0;
+  if (idx == 5) return 4.0/16.0;
+  if (idx == 6) return 14.0/16.0;
+  if (idx == 7) return 6.0/16.0;
+  if (idx == 8) return 3.0/16.0;
+  if (idx == 9) return 11.0/16.0;
+  if (idx == 10) return 1.0/16.0;
+  if (idx == 11) return 9.0/16.0;
+  if (idx == 12) return 15.0/16.0;
+  if (idx == 13) return 7.0/16.0;
+  if (idx == 14) return 13.0/16.0;
+  return 5.0/16.0;
+}
+
+float seeThroughCenter(vec3 rel, vec3 cam, vec2 camDir, float coneBase, float coneSlope, bool cameraSide, bool aboveLevel) {
+  float lat = distance(rel.xz, cam.xz * (rel.y / cam.y));
+  float shown = lat * cam.y / max(cam.y - rel.y, 0.01);
+  float reach = 1.0 - smoothstep(0.700, 1.0, shown / uReachMeters);
+  float coneR = coneBase * min(rel.y, 1.0) + coneSlope * rel.y;
+  float cone = coneR > 0.0 ? 1.0 - smoothstep(0.8, 1.0, lat / max(coneR, 0.001)) : 0.0;
+  if (aboveLevel) cone = max(cone, smoothstep(4.000, 5.000, rel.y));
+  if (cameraSide) cone *= smoothstep(0.000, 0.600, dot(rel.xz, camDir) / max(length(rel.xz), 0.001));
+  return reach * cone * uOccludedFactor;
+}
+float seeThroughLane(float worldY, float along, float side, int lane) {
+  float u = along / 4.000 - 1.0;
+  if (u < -1.0 || u > 10.000) return 0.0;
+  float at = clamp(u, 0.0, 9.000);
+  int i = int(min(at, 8.000));
+  float k = at - float(i);
+  float open = mix(uLaneOpen[i][lane], uLaneOpen[i + 1][lane], k);
+  float headY = mix(uLaneFloor[i][lane], uLaneFloor[i + 1][lane], k);
+  return open * (1.0 - smoothstep(6.000, 9.000, abs(side)))
+    * smoothstep(4.000, 5.000, worldY - headY) * min(1.0, 10.000 - u);
+}
+float seeThroughLanes(vec3 rel, float worldY) {
+  float ahead = dot(rel.xz, uLaneDir);
+  float right = dot(rel.xz, vec2(-uLaneDir.y, uLaneDir.x));
+  return max(seeThroughLane(worldY, ahead, right, 0),
+    max(seeThroughLane(worldY, -right, ahead, 1), seeThroughLane(worldY, right, ahead, 2)));
+}
+float seeThroughNear(vec3 rel, vec3 cam, vec2 camDir) {
+  if (uNearCutMeters <= 0.0 || rel.y <= 0.0) return 0.0;
+  float gate = max(uNearCutAlways, uOccludedFactor * smoothstep(0.0, 1.0, dot(rel.xz, camDir)));
+  return gate * (1.0 - smoothstep(0.7, 1.0, distance(rel, cam) / uNearCutMeters));
+}
+"
+`;
+
+exports[`シェーダと毎フレームの更新 > シェーダの式は参照実装と同じ定数を使い、面の種類ごとに決めた処理だけを入れる > overhead 1`] = `
+"
+{
+  vec3 stRel = vSeeThroughWorld - uPlayerHead;
+  vec3 stCam = cameraPosition - uPlayerHead;
+  vec2 stCamDir = stCam.xz / max(length(stCam.xz), 0.001);
+  float stFade = 0.0;
+  if (stRel.y > 0.0 && stCam.y > 0.0) stFade = seeThroughCenter(stRel, stCam, stCamDir, 1.500, 0.250, false, true);
+  stFade = max(stFade, seeThroughLanes(stRel, vSeeThroughWorld.y));
+  stFade = max(stFade, seeThroughNear(stRel, stCam, stCamDir));
+  if (stFade > max(bayer4x4(gl_FragCoord.xy), 0.01)) discard;
+}
+"
+`;
+
+exports[`シェーダと毎フレームの更新 > シェーダの式は参照実装と同じ定数を使い、面の種類ごとに決めた処理だけを入れる > solid 1`] = `
+"
+{
+  vec3 stRel = vSeeThroughWorld - uPlayerHead;
+  vec3 stCam = cameraPosition - uPlayerHead;
+  vec2 stCamDir = stCam.xz / max(length(stCam.xz), 0.001);
+  float stFade = 0.0;
+  if (stRel.y > 0.0 && stCam.y > 0.0) stFade = seeThroughCenter(stRel, stCam, stCamDir, 2.000, 3.000, true, false);
+  
+  stFade = max(stFade, seeThroughNear(stRel, stCam, stCamDir));
+  if (stFade > max(bayer4x4(gl_FragCoord.xy), 0.01)) discard;
+}
+"
+`;

@@ -18,7 +18,7 @@ import type { VehicleActor, IWorldState as WorldState } from '../WorldTypes';
 import { canUseExpressway, drivingNetwork, mergeYieldSpeed, nearestDrivingLane } from './ExpresswayDriving';
 import { rightTurnYieldSpeed } from './RightTurnYield';
 import { findTrafficLightAt, getTrafficLightState } from './RoadNavigation';
-import { distancesToScene } from './SceneRoute';
+import { distancesToScene, type SceneDistances } from './SceneRoute';
 
 /**
  * 車線走行（v3 マップの通常交通。npc_vehicle_ai_spec.md §7.2〜§7.5）
@@ -243,7 +243,7 @@ interface SceneRoute {
   net: LaneNetwork;
   x: number;
   y: number;
-  distances: Map<string, number>;
+  distances: SceneDistances;
 }
 
 /** 走っている経路と、その上の位置（弧長 [m]） */
@@ -504,7 +504,7 @@ export class LaneDriver {
     let best: RouteOption | null = null;
     let bestDist = Infinity;
     for (const option of list) {
-      const dist = Math.min(...option.viaIds.map((id) => distances.get(id) ?? Infinity));
+      const dist = Math.min(...option.viaIds.map((id) => distances.get(id)));
       if (dist >= bestDist) continue;
       best = option;
       bestDist = dist;
@@ -518,9 +518,9 @@ export class LaneDriver {
    * @param net 車線ネットワーク
    * @param x 現場 X
    * @param y 現場 Y
-   * @returns 経路 ID → 道のり [m]
+   * @returns 経路ごとの道のり
    */
-  private sceneDistances(v: VehicleActor, net: LaneNetwork, x: number, y: number): Map<string, number> {
+  private sceneDistances(v: VehicleActor, net: LaneNetwork, x: number, y: number): SceneDistances {
     const known = this.sceneRoutes.get(v);
     if (known && known.net === net && known.x === x && known.y === y) return known.distances;
     const distances = distancesToScene(net, x, y);

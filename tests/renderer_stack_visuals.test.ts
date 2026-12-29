@@ -1073,4 +1073,157 @@ describe('車両の積層描画: 資源の構成と同期の境界', () => {
     cars.syncTrain(world);
     expect(trainMesh.userData.usingSpriteStack).toBe(true);
   });
+
+  it('編成は進行方向の後ろへ 20.4m ずつ並び、線路の高さに合わせる。線路が無くなれば隠す', () => {
+    const { cars, world, train, scene } = makeScene();
+    train.active = true;
+    train.x = 100;
+    train.y = 25;
+    train.waypointIndex = 1;
+    train.direction = 1;
+    train.elevationZ = 5;
+    const points = [0, 200].map((x) => ({ x, y: 25, z: 7 }));
+    world.map.railTracks = [{ id: train.trackId || 'default', closed: false, points }];
+    cars.syncTrain(world);
+    const consist = scene.children.slice(1, 5);
+    consist.forEach((c, i) => {
+      expect(c.position.x).toBeCloseTo(100 - i * 20.4, 6);
+      expect(c.position.y).toBeCloseTo(7.4, 6);
+      expect(c.visible).toBe(true);
+    });
+    world.map.railTracks = [];
+    cars.syncTrain(world);
+    expect(consist.map((c) => c.visible)).toEqual([false, false, false, false]);
+  });
+
+  it('車体の傾きだけが変わっても姿勢を更新し、揺れは車体の向きに合わせて横へずらし少し向きを変える', () => {
+    const { cars, world, car } = makeScene();
+    car.angle = 0.6;
+    cars.syncVehicles(world, 0, 0, 0, false);
+    const mesh = meshOf(cars, car.id);
+    const roll = mesh.rotation.x;
+    car.leanAngle = 0.2;
+    cars.syncVehicles(world, 0, 0, 0, false);
+    expect(mesh.rotation.x).toBeCloseTo(roll + 0.2, 6);
+    car.bodySway = 0.1;
+    cars.syncVehicles(world, 0, 0, 0, false);
+    expect(mesh.position.x).toBeCloseTo(10 - Math.sin(0.6) * 0.1, 6);
+    expect(mesh.position.z).toBeCloseTo(12 + Math.cos(0.6) * 0.1, 6);
+    expect(mesh.rotation.y).toBeCloseTo(-0.6 - 0.1 * 0.35, 6);
+  });
+
+  it('運転席だけを開けたら、ほかの扉は作らない', () => {
+    const { cars, world, car } = makeScene();
+    cars.syncVehicles(world, 0, 0, 0, false);
+    const mesh = meshOf(cars, car.id);
+    car.openDoors = 1;
+    car.doorTimer = 1;
+    cars.syncVehicles(world, 0.25, 0, 0, false);
+    expect(mesh.userData.driverDoor.visible).toBe(true);
+    expect(Object.keys(mesh.userData.extraDoors ?? {})).toEqual([]);
+    car.openDoors = 2;
+    car.doorTimer = 0;
+    cars.syncVehicles(world, 5, 0, 0, false);
+    car.doorTimer = 1;
+    cars.syncVehicles(world, 0.25, 0, 0, false);
+    expect(Object.keys(mesh.userData.extraDoors)).toEqual(['1']);
+    expect(mesh.userData.extraDoors[1].parent).toBe(mesh);
+  });
+
+  it('扉の無い乗り物は、扉のタイマーが動いても開閉しない', () => {
+    const { cars, world } = makeScene();
+    const kick = new StandardVehicle('kickboard', 'kick', 3, 10, 12, 0);
+    kick.doorTimer = 1;
+    world.vehicles.set(kick.id, kick);
+    cars.syncVehicles(world, 0, 0, 0, false);
+    const mesh = meshOf(cars, kick.id);
+    mesh.userData.driverDoor ??= new THREE.Group();
+    cars.syncVehicles(world, 0.25, 0, 0, false);
+    expect(mesh.userData.doorRatio).toBeUndefined();
+  });
+
+  it('爆発しただけでも凹みを求め直す', () => {
+    const { cars, assets, world, car } = makeScene();
+    assets.ready = true;
+    car.damageMask = 1;
+    cars.syncVehicles(world, 0, 0, 0, false);
+    const material = meshOf(cars, car.id).userData.stackMesh.material as THREE.MeshLambertMaterial;
+    const dent = (material.userData.dentUniforms as VehicleDentUniforms).uDents.value[0];
+    dent.w = 999;
+    car.exploded = true;
+    cars.syncVehicles(world, 0, 0, 0, false);
+    expect(dent.w).not.toBe(999);
+  });
+});
+
+describe('車両の積層描画: 戦車の砲塔', () => {
+  const TURRET = 'vehicles/tank_turret';
+
+  /**
+   * 戦車を 1 台置いて描画する
+   * @returns シーンと戦車、砲塔の部品
+   */
+  function makeTank() {
+    const s = makeScene();
+    for (const key of ['vehicles/tank', TURRET, `${TURRET}_burned`]) s.textures.set(key, new THREE.Texture());
+    s.assets.ready = true;
+    const tank = new StandardVehicle('tank', 'tank', 3, 10, 12, 0.3);
+    tank.turretAngle = 1;
+    s.world.vehicles.set(tank.id, tank);
+    /** 描画を 1 回同期する */
+    const sync = (): void => {
+      s.cars.syncVehicles(s.world, 0, 0, 0, false);
+    };
+    sync();
+    const mesh = s.cars.vehicleMeshes.get(tank.id)!;
+    const pivot = mesh.userData.turretPivot as THREE.Group;
+    const turret = pivot.userData.turretMesh as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+    const hull = mesh.userData.stackMesh as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+    return { ...s, tank, sync, mesh, pivot, turret, hull };
+  }
+
+  it('車体の旋回軸に載せ、車体の 1 つ手前に描き、砲塔の向きだけ車体から回す', () => {
+    const { mesh, pivot, turret, tank, sync } = makeTank();
+    expect(pivot.parent).toBe(mesh);
+    expect(pivot.position.toArray()).toEqual([-0.4, 0, 0]);
+    expect(turret.parent?.parent).toBe(pivot);
+    expect(turret.parent?.position.toArray()).toEqual([1.8, 0, 0]);
+    expect(turret.renderOrder).toBe(RENDER_LAYERS.VEHICLE.renderOrder + 1);
+    expect(pivot.rotation.y).toBeCloseTo(-0.7, 9);
+    tank.turretAngle = -0.2;
+    sync();
+    expect(pivot.rotation.y).toBeCloseTo(0.5, 9);
+  });
+
+  it('煤と凹みは車体と同じ損傷から求め、爆発すると焦げた砲塔に替えて色も暗くする', () => {
+    const { turret, hull, tank, sync, textures } = makeTank();
+    const uniforms = turret.material.userData.dentUniforms as VehicleDentUniforms;
+    const hullUniforms = hull.material.userData.dentUniforms as VehicleDentUniforms;
+    expect(uniforms.uSoot.value).toBe(0);
+    expect(uniforms.uSootSeed.value).toEqual(hullUniforms.uSootSeed.value);
+    expect(uniforms.uSootSeed.value.length()).toBeGreaterThan(0);
+    expect(turret.material.customProgramCacheKey()).toBe('vehicle-dent-soot');
+    expect(turret.material.map).toBe(textures.get(TURRET));
+    tank.damageMask = 1;
+    tank.hp = tank.maxHp * 0.1;
+    sync();
+    expect(uniforms.uSoot.value).toBeGreaterThan(0);
+    expect(uniforms.uSoot.value).toBe(hullUniforms.uSoot.value);
+    const version = turret.material.version;
+    tank.exploded = true;
+    sync();
+    expect(turret.material.map).toBe(textures.get(`${TURRET}_burned`));
+    expect(turret.material.version).toBeGreaterThan(version);
+    expect(turret.material.color.getHex()).toBe(hull.material.color.getHex());
+    expect(turret.material.color.getHex()).not.toBe(0xffffff);
+  });
+
+  it('焦げた砲塔の画像が無ければ、普段の画像のまま使う', () => {
+    const { turret, tank, sync, textures } = makeTank();
+    textures.delete(`${TURRET}_burned`);
+    turret.material.map = null;
+    tank.exploded = true;
+    sync();
+    expect(turret.material.map).toBe(textures.get(TURRET));
+  });
 });

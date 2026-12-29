@@ -8,15 +8,8 @@ import { defineConfig } from '@mizchi/mutator';
  */
 export default defineConfig({
   include: ['src/**/*.{ts,tsx,js,jsx}'],
-  exclude: [
-    'src/**/*.d.ts',
-    'src/**/*.test.{ts,tsx}',
-    'src/**/*.spec.{ts,tsx}',
-    // エントリポイント（DOM 起動と依存の配線だけで、単体テストの対象外）
-    'src/main.ts',
-    // 実ゲームプレビュー（?preview=1）の起動処理。テストから参照されず全ミュータントが NoCoverage になる
-    'src/map/V3PreviewRunner.ts',
-  ],
+  // 変異させる実装が無いファイル（型定義とテスト）だけを外す。テストが足りないことを理由に実装を外さない
+  exclude: ['src/**/*.d.ts', 'src/**/*.test.{ts,tsx}', 'src/**/*.spec.{ts,tsx}'],
   reporters: ['text', 'json'],
   // 標準品質ゲート: 60% 未満で失敗（low: 60, high: 80）
   thresholds: {

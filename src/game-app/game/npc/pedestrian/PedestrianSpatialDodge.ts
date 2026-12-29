@@ -50,11 +50,21 @@ interface ActorCandidate {
 }
 
 /**
+ * グリッド 1 セル分の候補。配列の length を 0 に戻すと内部の記憶域が捨てられて毎ティック作り直しになるため、
+ * 配列は伸ばしたまま件数だけを戻して使い回す（count 以降は前のティックの残りなので読まない）
+ */
+interface ActorBucket {
+  items: ActorCandidate[];
+  count: number;
+}
+
+/**
  * 歩行者NPCの空間グリッド構築・車両衝突判定・障害物回避操舵を担当するクラス
  */
 export class PedestrianSpatialDodge {
-  private readonly actorGrid = new Map<number, ActorCandidate[]>();
-  private readonly actorGridActiveBuckets: ActorCandidate[][] = [];
+  private readonly actorGrid = new Map<number, ActorBucket>();
+  private readonly actorGridActiveBuckets: ActorBucket[] = [];
+  private actorGridActiveCount = 0;
   private readonly actorCandidatePool: ActorCandidate[] = [];
   private readonly vehicleGrid = new Map<number, VehicleActor[]>();
   private readonly vehicleGridActiveBuckets: VehicleActor[][] = [];
@@ -127,13 +137,11 @@ export class PedestrianSpatialDodge {
     const key = packCellKey(Math.floor(x * INV_ACTOR_GRID_CELL), Math.floor(y * INV_ACTOR_GRID_CELL));
     let bucket = this.actorGrid.get(key);
     if (!bucket) {
-      bucket = [];
+      bucket = { items: [], count: 0 };
       this.actorGrid.set(key, bucket);
     }
-    if (bucket.length === 0) {
-      this.actorGridActiveBuckets.push(bucket);
-    }
-    bucket.push(cand);
+    if (bucket.count === 0) this.actorGridActiveBuckets[this.actorGridActiveCount++] = bucket;
+    bucket.items[bucket.count++] = cand;
     return poolIdx + 1;
   }
 
@@ -156,10 +164,8 @@ export class PedestrianSpatialDodge {
    * アクター回避用の空間グリッドをフレーム開始時に再構築する。
    */
   rebuildActorSpatialGrid(): void {
-    for (const b of this.actorGridActiveBuckets) {
-      b.length = 0;
-    }
-    this.actorGridActiveBuckets.length = 0;
+    for (let i = 0; i < this.actorGridActiveCount; i++) this.actorGridActiveBuckets[i].count = 0;
+    this.actorGridActiveCount = 0;
 
     let poolIdx = this.registerPlayersToActorGrid(0);
     for (const other of this.pedestrians) {
@@ -489,17 +495,18 @@ export class PedestrianSpatialDodge {
    * @param ped 歩行NPC
    * @param cosA 目標方向角の余弦
    * @param sinA 目標方向角の正弦
-   * @param bucket セル内のアクター候補配列
+   * @param bucket セル内のアクター候補
    * @param excludeActorId 除外するアクターID
    */
   private scanActorBucketForBlocker(
     ped: NpcPedestrian,
     cosA: number,
     sinA: number,
-    bucket: ActorCandidate[],
+    bucket: ActorBucket,
     excludeActorId: string | null | undefined,
   ): void {
-    for (const a of bucket) {
+    for (let i = 0; i < bucket.count; i++) {
+      const a = bucket.items[i];
       if (a.id !== ped.id && a.id !== excludeActorId) {
         this.tryUpdateActorBlocker(ped, cosA, sinA, a);
       }

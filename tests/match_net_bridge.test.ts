@@ -531,6 +531,19 @@ describe('map_request の処理（ホスト）', () => {
     expect(msgs[0].type).toBe('map_transfer_start');
   });
 
+  it('静的ロードが終わるのを待ってから再パックする', async () => {
+    let loaded = false;
+    mocks.loadV4MapProject.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      loaded = true;
+    });
+    mocks.packOpfsMapAsTarGz.mockImplementation(() => Promise.resolve(loaded ? TAR : null));
+    const session = hostSession('g1');
+    await request({ getMatchInProgress: vi.fn(() => false) }, session);
+    await flush();
+    expect(sentJson(session.session.eventChannel)[0].type).toBe('map_transfer_start');
+  });
+
   it('見つからない・例外時は not_found を返す', async () => {
     expect(await request({ getMatchInProgress: vi.fn(() => false) }, hostSession('g1'))).toEqual([
       { type: 'map_wait_lobby', mapId: 'm1', reason: 'not_found' },
@@ -846,7 +859,8 @@ describe('broadcastHostCombatEvents（ホスト）', () => {
     const g = hostSession('g1');
     const { ctx, pool } = makeCtx({ getWorld: vi.fn(() => world), getHostSessions: vi.fn(() => [g]) });
     world.recentKills.push({ attackerId: 'g1', victimId: 'p1', x: 0, y: 0 });
-    world.recentKills.push({ attackerId: 'p1', victimId: 'g1', x: 0, y: 0 });
+    // 自分以外が倒れた 2 回だけ笑い声を鳴らす
+    for (let i = 0; i < 2; i++) world.recentKills.push({ attackerId: 'p1', victimId: 'g1', x: 0, y: 0 });
     world.recentScorePopups.push({ x: 1, y: 2, z: 3, amount: 100, category: 'kill_weapon' });
     world.recentExplosions.push({
       eventId: 1,
@@ -858,7 +872,7 @@ describe('broadcastHostCombatEvents（ホスト）', () => {
       attackerId: null,
     } as never);
     new MatchNetBridge(ctx).broadcastHostCombatEvents();
-    expect(ctx.audio.playPlayerDeathLaugh).toHaveBeenCalledTimes(1);
+    expect(ctx.audio.playPlayerDeathLaugh).toHaveBeenCalledTimes(2);
     expect(pool.spawn).toHaveBeenCalledWith(1, 2, 3, 100, 'kill_weapon');
     const msgs = sentJson(g.session.eventChannel);
     expect(msgs.map((m) => m.type)).toEqual(['PLAYER_KILL_SFX', 'SCORE_POPUP', 'VFX_EVENTS']);
@@ -979,6 +993,25 @@ describe('broadcastPeriodicHostSync（ホスト）', () => {
     expect(guestEntities.length).toBeGreaterThanOrEqual(1);
     expect(decodeSnapshotPacket(unknown.session.stateChannel.sent[0]).entities).toHaveLength(specCount);
     expect(closed.session.stateChannel.sent).toEqual([]);
+  });
+
+  it('全体のスナップショットは 1 回だけ作り、記録・観戦者・位置不明のゲストで共有する', () => {
+    const world = makeWorld();
+    world.addPlayer('g1', 'Guest', false);
+    const specs = [hostSession('s1', { isSpectator: true }), hostSession('s2', { isSpectator: true })];
+    const unknown = hostSession('u1');
+    const g = hostSession('g1');
+    const recorder = { recordEvent: vi.fn(), recordState: vi.fn() };
+    const { ctx } = makeCtx({
+      getWorld: vi.fn(() => world),
+      getHostSessions: vi.fn(() => [...specs, unknown, g]),
+      getReplayRecorder: vi.fn(() => recorder as never),
+    });
+    new MatchNetBridge(ctx).broadcastPeriodicHostSync(3);
+    const recorded = recorder.recordState.mock.calls[0][0] as ArrayBuffer;
+    expect(decodeSnapshotPacket(recorded).serverTick).toBe(3);
+    for (const hs of [...specs, unknown]) expect(hs.session.stateChannel.sent[0]).toBe(recorded);
+    expect(g.session.stateChannel.sent[0]).not.toBe(recorded);
   });
 
   it('レーダーは開いている状態チャネルにだけ送り、記録にも残す', () => {

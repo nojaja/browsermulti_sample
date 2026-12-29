@@ -115,6 +115,9 @@ export class NpcTrafficManager {
   /** 前ティックの並びを使って歩行者を X 座標順に並べる */
   private readonly pedSorter = new CoherentXSorter<NpcVehicleManager['pedestrians'][number]>((ped) => ped.x);
 
+  /** 前ティックの並びを使って車両を X 座標順に並べる */
+  private readonly vehicleSorter = new CoherentXSorter<VehicleActor>((v) => v.x);
+
   /**
    * 車両・サイレン車・歩行者のX座標ソート済みフレームキャッシュを構築する
    */
@@ -128,7 +131,7 @@ export class NpcTrafficManager {
         sirenVehiclesBuf.push(v);
       }
     }
-    sortedVehiclesBuf.sort((a, b) => a.x - b.x);
+    this.vehicleSorter.sort(sortedVehiclesBuf);
     this.laneDriver.setSortedVehicles(sortedVehiclesBuf);
 
     sortedPedsBuf.length = 0;

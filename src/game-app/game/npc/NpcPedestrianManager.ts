@@ -323,10 +323,23 @@ export class NpcPedestrianManager {
     }
     for (const exp of this.world.recentExplosions) this.alertPedestriansToDanger(exp.x, exp.y);
     const corpses = this.collectFrameCorpses();
+    // 死体が無いフレームがほとんどなので、歩行者全員の走査を省く
+    if (corpses.length === 0) return;
     for (const ped of this.pedestrians) {
-      if (!canCivilianFlee(ped)) continue;
-      const corpse = corpses.find((c) => isWithinRadius(c, ped.x, ped.y, CORPSE_NOTICE_RADIUS));
-      if (corpse) startCivilianFlee(ped, corpse.x, corpse.y);
+      if (canCivilianFlee(ped)) this.fleeFromNearbyCorpse(ped, corpses);
+    }
+  }
+
+  /**
+   * 気付く距離に死体があれば、最初に見つけた死体から市民を逃がす
+   * @param ped - 逃げられる状態の市民
+   * @param corpses - フレーム内の死体座標
+   */
+  private fleeFromNearbyCorpse(ped: NpcPedestrian, corpses: ReadonlyArray<{ x: number; y: number }>): void {
+    for (const c of corpses) {
+      if (!isWithinRadius(c, ped.x, ped.y, CORPSE_NOTICE_RADIUS)) continue;
+      startCivilianFlee(ped, c.x, c.y);
+      return;
     }
   }
 

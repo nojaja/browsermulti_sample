@@ -871,13 +871,14 @@ describe('updateWalkingPedestrian: 役割ごとの割り込み', () => {
   });
 
   it('勢力メンバーは視線の通る 18m 未満のリスペクトが負のプレイヤーと交戦する', () => {
-    const { ai, manager } = setup();
+    const { ai, manager, world } = setup();
     manager.getRespect.mockReturnValue(-1);
     const ped = makePed('hansya_member', 10, 18, { hansyaId: 'g1' });
     ai.updateWalkingPedestrian(ped, 0.1, [makePlayer({ id: 'p1', x: 27.9, y: 18 })]);
     expect(manager.getRespect).toHaveBeenCalledWith('p1', 'g1');
     expect(ped.state).toBe('combat');
     expect(ped.targetId).toBe('p1');
+    expect(world.moveActorOnFoot).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -889,11 +890,12 @@ describe('updateWalkingPedestrian: 役割ごとの割り込み', () => {
   ])('勢力メンバーは%sのプレイヤーとは交戦しない', (label, respect, extra) => {
     const map = makeMap(TileType.SIDEWALK);
     if (label === BLOCKED_SIGHT) setTile(map, 3, 4, TileType.BUILDING);
-    const { ai, manager } = setup(map);
+    const { ai, manager, world } = setup(map);
     manager.getRespect.mockReturnValue(respect);
     const ped = makePed('hansya_member', 10, 18, { hansyaId: 'g1' });
     ai.updateWalkingPedestrian(ped, 0.1, [makePlayer({ x: 20, y: 18, ...extra })]);
     expect(ped.state).toBe('walk');
+    expect(world.moveActorOnFoot).toHaveBeenCalled();
   });
 
   it('勢力に属さない勢力メンバーは交戦判定をしない', () => {
@@ -922,10 +924,11 @@ describe('updateWalkingPedestrian: 役割ごとの割り込み', () => {
   ])('暴漢は%sプレイヤーを襲わない', (label, extra) => {
     const map = makeMap(TileType.SIDEWALK);
     if (label === BLOCKED_SIGHT) setTile(map, 3, 4, TileType.BUILDING);
-    const { ai } = setup(map);
+    const { ai, world } = setup(map);
     const ped = makePed('mugger', 10, 18);
     ai.updateWalkingPedestrian(ped, 0.1, [makePlayer({ x: 15, y: 18, ...extra })]);
     expect(ped.state).toBe('walk');
+    expect(world.moveActorOnFoot).toHaveBeenCalled();
   });
 });
 
@@ -1174,6 +1177,16 @@ describe('updateWalkingPedestrian: 信号のない車道の手前で歩道沿い
     expect(sides[0][1]).toBeCloseTo(20.2, 10);
     expect(sides[1][0]).toBeCloseTo(19.5, 10);
     expect(sides[1][1]).toBeCloseTo(15.8, 10);
+  });
+
+  it('南の車道へ向かうときは、東西のうち歩道が続く側へ曲がる', () => {
+    const map = makeMap(TileType.ROAD);
+    setTile(map, 4, 4, TileType.SIDEWALK);
+    setTile(map, 3, 4, TileType.SIDEWALK);
+    const { ai } = setup(map);
+    const ped = makePed('civilian', 18, 19.5, { angle: Math.PI / 2 });
+    ai.updateWalkingPedestrian(ped, 0.01, []);
+    expect(Math.cos(ped.angle)).toBeCloseTo(-1, 10);
   });
 
   it('両側とも歩けなければ向きを変えない', () => {

@@ -25,6 +25,7 @@ import {
   type VehicleDamageStage,
   type VehicleObbContact,
   type VehicleObbObbCollision,
+  vehicleTopAt,
 } from './vehicle/VehicleObbGeometry';
 import { VehicleCombatAndPairResolver } from './vehicle/VehiclePairCollisionAndExplosion';
 
@@ -51,6 +52,8 @@ export class VehiclePhysicsSystem {
   private readonly driveController: VehicleDriveController;
   private readonly pairAndExplosionResolver: VehicleCombatAndPairResolver;
   private readonly trainController: TrainRailController;
+  /** 上面を調べている位置と、見つかった最も高い上面（全車両をたどるたびに入れ物を作らないよう使い回す） */
+  private readonly topProbe = { x: 0, y: 0, radius: 0, top: -Infinity };
 
   /**
    * 車両物理システムの初期化。
@@ -66,6 +69,15 @@ export class VehiclePhysicsSystem {
   }
 
   /**
+   * 車両 1 台の上面を、調べている位置の最も高い上面へ反映する。
+   * @param v 車両
+   */
+  private readonly probeVehicleTop = (v: VehicleActor): void => {
+    const probe = this.topProbe;
+    probe.top = Math.max(probe.top, vehicleTopAt(probe.x, probe.y, probe.radius, v));
+  };
+
+  /**
    * 車両上面高度取得。
    * 指定座標・半径に重なる車両のうち、最も高い屋根のZ座標を返す。
    * プレイヤーやNPCの車両屋根上への跳躍・着地判定に利用するため。
@@ -75,7 +87,13 @@ export class VehiclePhysicsSystem {
    * @returns 車両上面のZ高度（重なる車両がない場合は null）
    */
   getVehicleTopAtPoint(x: number, y: number, radius = ACTOR_COLLISION_RADIUS): number | null {
-    return findVehicleTopInList(x, y, radius, this.world.vehicles.values());
+    const probe = this.topProbe;
+    probe.x = x;
+    probe.y = y;
+    probe.radius = radius;
+    probe.top = -Infinity;
+    this.world.vehicles.forEach(this.probeVehicleTop);
+    return probe.top === -Infinity ? null : probe.top;
   }
 
   /**

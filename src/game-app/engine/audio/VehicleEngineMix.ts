@@ -74,15 +74,14 @@ function buildOtherVehicleEnginePlayback(
   v: VehicleEngineSource,
   listener: { x: number; y: number },
 ): VehicleEnginePlayback | null {
+  const dx = v.x - listener.x;
+  const dy = v.y - listener.y;
+  // 大半の車両は聞こえない距離にいるため、車種の判定や計算結果の作成より先に外す
+  if (dx * dx + dy * dy >= OTHER_ENGINE_MAX_DISTANCE * OTHER_ENGINE_MAX_DISTANCE) return null;
   if (!isVehicleEngineRunning(v)) return null;
   const profile = getEngineSoundProfile(v.category);
   if (!isSampledEngineProfile(profile)) return null;
-  const { attenuation, pan } = computeSpatialAttenuationAndPan(
-    v.x - listener.x,
-    v.y - listener.y,
-    OTHER_ENGINE_MAX_DISTANCE,
-  );
-  if (attenuation <= 0) return null;
+  const { attenuation, pan } = computeSpatialAttenuationAndPan(dx, dy, OTHER_ENGINE_MAX_DISTANCE);
   const speed = Math.hypot(v.vx, v.vy);
   const load =
     profile === 'ev'
@@ -118,8 +117,11 @@ export function mixOtherVehicleEngines(
     const item = buildOtherVehicleEnginePlayback(v, listener);
     if (item) list.push(item);
   }
-  const audible = list.sort((a, b) => b.gain - a.gain).slice(0, MAX_OTHER_ENGINES);
-  const total = Math.hypot(...audible.map((e) => e.gain));
-  if (total > TOTAL_GAIN_LIMIT) for (const e of audible) e.gain *= TOTAL_GAIN_LIMIT / total;
-  return audible;
+  list.sort((a, b) => b.gain - a.gain);
+  if (list.length > MAX_OTHER_ENGINES) list.length = MAX_OTHER_ENGINES;
+  let squared = 0;
+  for (const e of list) squared += e.gain * e.gain;
+  const total = Math.sqrt(squared);
+  if (total > TOTAL_GAIN_LIMIT) for (const e of list) e.gain *= TOTAL_GAIN_LIMIT / total;
+  return list;
 }

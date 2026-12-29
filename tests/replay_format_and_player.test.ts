@@ -349,6 +349,28 @@ describe('リプレイ再生 ReplayPlayer の境界条件', () => {
     expect(player.seekTo(100).players).toEqual([P1, P2]);
   });
 
+  it('同じ所を何度シークしても、イベントの JSON を読み解くのは 1 度だけで、結果は書き換えの影響を受けない', () => {
+    const frames = [
+      ev(0, { type: 'match_start', players: [P1] }),
+      ev(10, { type: 'player_joined', player: P2 }),
+      ev(20, { type: 'world_sync', payload: 1 }),
+      ev(30, { type: 'PLAYER_LEFT', peerId: P1.id }),
+    ];
+    const player = new ReplayPlayer(dataOf(frames, 100));
+    const parse = vi.spyOn(JSON, 'parse');
+    try {
+      const first = player.seekTo(20);
+      expect(parse).toHaveBeenCalledTimes(3);
+      expect(first.players).toEqual([P1, P2]);
+      for (const p of first.players) p.id = '書き換え';
+      expect(player.seekTo(20)).toMatchObject({ players: [P1, P2], worldSyncJson: frames[2].data });
+      expect(player.seekTo(100).players).toEqual([P2]);
+      expect(parse).toHaveBeenCalledTimes(4);
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
   it('時刻が来ていないフレームがあれば、その後ろのフレームも流さない', () => {
     const player = new ReplayPlayer(dataOf([ev(100, { type: 'late' }), ev(50, { type: 'early' })]));
     const onEvent = vi.fn();

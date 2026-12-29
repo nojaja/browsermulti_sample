@@ -23,6 +23,7 @@ const TYPE_LOBBY_PLAYERS = 'lobby_players';
 const STRYKER_MARKER = 'Stryker was here';
 const SEL_ROOM_INPUT = '#inp-room-id';
 const SEL_JOIN_ROOM = '#btn-join-room';
+const SEL_JOIN_STATUS = '#join-status';
 const SEL_TOGGLE_ROOM_ID = '#btn-toggle-join-room-id';
 const MSG_TAG_MIN_PLAYERS = 'Tagモードは最低2名のプレイヤーが必要です。';
 
@@ -891,7 +892,7 @@ describe('LobbyScreens', () => {
       const roomInp = document.querySelector(SEL_ROOM_INPUT) as HTMLInputElement;
       const toggleBtn = document.querySelector(SEL_TOGGLE_ROOM_ID) as HTMLButtonElement;
       const joinBtn = document.querySelector(SEL_JOIN_ROOM) as HTMLButtonElement;
-      const statusEl = document.querySelector('#join-status') as HTMLDivElement;
+      const statusEl = document.querySelector(SEL_JOIN_STATUS) as HTMLDivElement;
       const guestPanelEl = document.querySelector('#guest-lobby-panel') as HTMLDivElement;
       const settingsEl = document.querySelector('#guest-room-settings') as HTMLDivElement;
 
@@ -1032,7 +1033,7 @@ describe('LobbyScreens', () => {
       renderGuestJoinScreen(ctx, 'ROOM88', true, () => state.guestEventChannel);
       const roomInp = document.querySelector(SEL_ROOM_INPUT) as HTMLInputElement;
       const joinBtn = document.querySelector(SEL_JOIN_ROOM) as HTMLButtonElement;
-      const statusEl = document.querySelector('#join-status') as HTMLDivElement;
+      const statusEl = document.querySelector(SEL_JOIN_STATUS) as HTMLDivElement;
       const guestPanelEl = document.querySelector('#guest-lobby-panel') as HTMLDivElement;
 
       expect(roomInp.readOnly).toBe(true);
@@ -1081,6 +1082,59 @@ describe('LobbyScreens', () => {
       (document.querySelector(SEL_JOIN_ROOM) as HTMLButtonElement).click();
       await flushAsync();
       expect(mockJoinGuestRoom).toHaveBeenCalledWith('AB12CD', expect.any(Object));
+    });
+  });
+
+  describe('接続状態パネル', () => {
+    /**
+     * 接続済みルームの通信診断
+     * @param roomId ルームID
+     * @returns 診断つきのルーム
+     */
+    const roomWithDiagnostics = (roomId: string): ActiveRoomHandle =>
+      ({
+        roomId,
+        leave: mockRoomLeave,
+        getDiagnostics: vi.fn(() => ({
+          role: 'host',
+          roomId,
+          stage: 'connected',
+          statusLabel: `${roomId} に接続済み`,
+          elapsedSec: 7,
+          relaySummary: { open: 2, total: 3, urls: [] },
+          peerSummary: { iceStates: [] },
+          lastError: null,
+          stalledStage: null,
+          stalledReason: null,
+          advice: [],
+          steps: [],
+        })),
+      }) as unknown as ActiveRoomHandle;
+
+    it('ホストが開いたままのルームへ戻ると、今の接続状態と設定をすぐに表示する', () => {
+      const roomId = 'KEEP01';
+      const { ctx, state } = createMockContext({
+        initialState: {
+          activeRoom: roomWithDiagnostics(roomId),
+          activeRoomId: roomId,
+          activeInviteUrl: 'https://example.com/#room=KEEP01',
+          activeQrDataUrl: 'data:image/png;base64,KEEP',
+        },
+      });
+      renderLobbyScreen(ctx, true);
+      expect(document.querySelector('#host-connection-panel')?.textContent).toContain(`${roomId} に接続済み`);
+      expect(state.lobbyPanel).not.toBeNull();
+    });
+
+    it('接続済みのゲストには今の接続状態を表示し、空のルームIDで参加しようとしたら消す', async () => {
+      const { ctx } = createMockContext({ initialState: { isGuest: true, activeRoom: roomWithDiagnostics('KEEP02') } });
+      renderGuestJoinScreen(ctx, '', true, () => null);
+      const panel = document.querySelector('#guest-connection-panel') as HTMLDivElement;
+      expect(panel.textContent).toContain('KEEP02 に接続済み');
+      (document.querySelector(SEL_JOIN_ROOM) as HTMLButtonElement).click();
+      await flushAsync();
+      expect(document.querySelector(SEL_JOIN_STATUS)?.textContent).toContain('ルームIDを入力してください');
+      expect(panel.textContent).toBe('');
     });
   });
 

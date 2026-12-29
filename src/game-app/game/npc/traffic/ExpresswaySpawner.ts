@@ -1,3 +1,4 @@
+import { vectorLength } from '../../../../domain/math/scalar';
 import { type LanePath, lanePointAt } from '../../../../domain/road/laneNetwork';
 import { DESPAWN_DISTANCE, MAX_EXPRESSWAY_NPCS, SPAWN_MIN_DIST } from '../../config/npcConfig';
 import { VEHICLES, type VehicleCategory } from '../../constants';
@@ -48,6 +49,8 @@ interface Point {
 export class ExpresswaySpawner {
   private points: ExpresswaySpawnPoint[] | null = null;
   private categories: VehicleCategory[] | null = null;
+  /** 補充のたびに使い回す、基準の位置の周りの候補 */
+  private readonly nearBuf: ExpresswaySpawnPoint[] = [];
 
   /**
    * @param world ワールド
@@ -64,10 +67,7 @@ export class ExpresswaySpawner {
    */
   replenish(anchor: Point): void {
     if (!this.world.expresswayLanes) return;
-    const near = this.spawnPoints().filter((p) => {
-      const d = Math.hypot(p.x - anchor.x, p.y - anchor.y);
-      return d >= SPAWN_MIN_DIST && d <= DESPAWN_DISTANCE - DESPAWN_MARGIN;
-    });
+    const near = this.collectNear(anchor);
     const target = Math.min(MAX_EXPRESSWAY_NPCS, Math.floor((near.length * POINT_STEP) / METERS_PER_CAR));
     if (this.countCars() >= target) return;
     for (let i = 0; i < ATTEMPTS; i++) {
@@ -77,6 +77,21 @@ export class ExpresswaySpawner {
       this.spawn(category, at);
       return;
     }
+  }
+
+  /**
+   * 近すぎず、すぐに消えない距離の候補を集める
+   * @param anchor 基準の位置
+   * @returns 候補（次の呼び出しで書き換わる）
+   */
+  private collectNear(anchor: Point): readonly ExpresswaySpawnPoint[] {
+    const near = this.nearBuf;
+    near.length = 0;
+    for (const p of this.spawnPoints()) {
+      const d = vectorLength(p.x - anchor.x, p.y - anchor.y);
+      if (d >= SPAWN_MIN_DIST && d <= DESPAWN_DISTANCE - DESPAWN_MARGIN) near.push(p);
+    }
+    return near;
   }
 
   /**

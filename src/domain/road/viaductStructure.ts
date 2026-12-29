@@ -521,8 +521,8 @@ function projectPointToPolyline(p: Vec2, pts: Vec2[]): PolylineProjection {
   let bestDist = Infinity;
   let along = 0;
   let total = 0;
-  let bestPt: Vec2 = pts[0];
-  let bestDir: Vec2 = [1, 0];
+  let [x, y] = pts[0];
+  let [dirX, dirY] = [1, 0];
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i];
     const b = pts[i + 1];
@@ -537,13 +537,15 @@ function projectPointToPolyline(p: Vec2, pts: Vec2[]): PolylineProjection {
     const len = Math.sqrt(lenSq);
     if (d < bestDist) {
       bestDist = d;
-      bestPt = [cx, cy];
-      bestDir = [dx / len, dy / len];
+      x = cx;
+      y = cy;
+      dirX = dx / len;
+      dirY = dy / len;
       along = total + len * t;
     }
     total += len;
   }
-  return { dist: bestDist, closest: bestPt, dir: bestDir, along, total };
+  return { dist: bestDist, closest: [x, y], dir: [dirX, dirY], along, total };
 }
 
 /**

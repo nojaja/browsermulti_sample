@@ -1,3 +1,4 @@
+import { vectorLength } from '../../../../domain/math/scalar';
 import { isVehicleBurningOut } from '../../../../domain/vfx/vehicleDamageVfx';
 import type { NpcPedestrianActor as NpcPedestrian } from '../../CharacterActor';
 import {
@@ -217,7 +218,7 @@ export class TrafficDriving {
    */
   private tryTriggerNpcBusStop(v: TransitVehicle & AiDrivenVehicle, dt: number): boolean {
     const atBusStop = this.world.map.facilityZones.some(
-      (f) => f.kind === 'bus_stop' && Math.hypot(f.x - v.x, f.y - v.y) <= f.radius + 4.0,
+      (f) => f.kind === 'bus_stop' && vectorLength(f.x - v.x, f.y - v.y) <= f.radius + 4.0,
     );
     if (!atBusStop) return false;
 
@@ -1242,7 +1243,7 @@ export class TrafficDriving {
   private findNearbyBoardableCivilian(x: number, y: number, maxDist: number) {
     for (const ped of this.manager.pedestrians) {
       if (!isBoardableCivilian(ped)) continue;
-      if (Math.hypot(ped.x - x, ped.y - y) < maxDist) {
+      if (vectorLength(ped.x - x, ped.y - y) < maxDist) {
         return ped;
       }
     }

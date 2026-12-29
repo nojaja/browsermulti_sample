@@ -257,13 +257,13 @@ export class TrafficSpawner {
    * @param players - 生存プレイヤー配列
    */
   private despawnDistantNpcVehicles(players: Array<{ x: number; y: number }>): void {
-    for (const [id, v] of this.world.vehicles.entries()) {
+    for (const v of this.world.vehicles.values()) {
       if (this.shouldDespawnNpcVehicle(v, players)) {
         // NPCトラクタが遠方デスポーンする際、連結中のセミトレーラも同時に削除し単体残存を防ぐ
         if (v.attachedTrailerId) {
           this.world.vehicles.delete(v.attachedTrailerId);
         }
-        this.world.vehicles.delete(id);
+        this.world.vehicles.delete(v.id);
       }
     }
   }

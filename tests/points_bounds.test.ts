@@ -6,6 +6,7 @@ import {
   pointBounds,
   pointsBounds,
   signedArea,
+  isWithinBounds,
 } from '../src/domain/math/bounds';
 
 describe('pointsBounds: 点列の外接矩形', () => {
@@ -110,5 +111,23 @@ describe('点と矩形', () => {
       true,
       true,
     ]);
+  });
+});
+
+describe('isWithinBounds', () => {
+  const box = { minX: 10, maxX: 20, minY: 40, maxY: 60 };
+
+  it.each([
+    [15, 50, true],
+    [7, 50, true],
+    [6.9, 50, false],
+    [23, 50, true],
+    [23.1, 50, false],
+    [15, 37, true],
+    [15, 36.9, false],
+    [15, 63, true],
+    [15, 63.1, false],
+  ])('矩形を 3 広げた範囲に (%s, %s) が入るか: %s', (x, y, expected) => {
+    expect(isWithinBounds(box, x, y, 3)).toBe(expected);
   });
 });

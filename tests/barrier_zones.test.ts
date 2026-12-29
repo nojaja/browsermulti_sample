@@ -100,6 +100,94 @@ describe('立入禁止の柵の範囲', () => {
   });
 });
 
+describe('斜めの柵で囲った範囲', () => {
+  /** 三角形の囲い（画面上で時計回り） */
+  const TRIANGLE: Array<[number, number]> = [
+    [100, 100],
+    [200, 150],
+    [120, 260],
+  ];
+  const nodes = TRIANGLE.map(([x, y], i): MapNode => ({ id: `t${i}`, x, y, z: 0 }));
+  const zones = buildBarrierZones(nodes, [barrier('t0', 't1'), barrier('t1', 't2'), barrier('t2', 't0')])!;
+  const RADIUS = 9;
+
+  /**
+   * 三角形の内外と、辺の上で最も近い点を、辺ごとの式から求める
+   * @param x X
+   * @param y Y
+   * @returns 内側か・最も近い点・距離
+   */
+  function nearestOf(x: number, y: number): { inside: boolean; hx: number; hy: number; dist: number } {
+    const sides = TRIANGLE.map(([ax, ay], i) => {
+      const [bx, by] = TRIANGLE[(i + 1) % 3];
+      const [dx, dy] = [bx - ax, by - ay];
+      const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+      const [hx, hy] = [ax + dx * t, ay + dy * t];
+      return { left: dx * (y - ay) - dy * (x - ax) > 0, hx, hy, dist: Math.hypot(x - hx, y - hy) };
+    });
+    const [near] = [...sides].sort((p, q) => p.dist - q.dist);
+    return { ...near, inside: sides.every((s) => s.left) };
+  }
+
+  it('どの位置でも、内側か柵に触れる円だけを塞ぎ、最も近い柵の外側へ半径だけ離す', () => {
+    const points = Array.from({ length: 35 * 50 }, (_, i) => ({
+      x: 83 + (i % 35) * 4,
+      y: 83 + Math.floor(i / 35) * 4,
+    }));
+    const near = points.map((p) => ({ ...p, ...nearestOf(p.x, p.y) }));
+    const hits = near.filter((p) => p.inside || p.dist < RADIUS);
+    const clear = near.filter((p) => !hits.includes(p));
+    expect(hits.length).toBeGreaterThan(300);
+    expect(clear.length).toBeGreaterThan(300);
+    for (const { x, y } of clear) {
+      expect(zones.blocks(x, y, RADIUS)).toBe(false);
+      expect(zones.pushOut(x, y, RADIUS)).toBeNull();
+    }
+    for (const { x, y, inside, hx, hy, dist } of hits) {
+      expect(zones.blocks(x, y, RADIUS)).toBe(true);
+      const away = inside ? -1 : 1;
+      const [nx, ny] = [((x - hx) / dist) * away, ((y - hy) / dist) * away];
+      const push = zones.pushOut(x, y, RADIUS);
+      expect(push?.nx).toBeCloseTo(nx, 6);
+      expect(push?.ny).toBeCloseTo(ny, 6);
+      expect(push?.x).toBeCloseTo(hx + nx * RADIUS, 6);
+      expect(push?.y).toBeCloseTo(hy + ny * RADIUS, 6);
+    }
+  });
+
+  it('柵の真上にいるときは、囲いの外接矩形の中心から離れる向きへ押し戻す', () => {
+    const square = zonesOf([barrier('a', 'b'), barrier('b', 'c'), barrier('c', 'd'), barrier('d', 'a')]);
+    // 中心は (80, 80)。(40, 50) からは (-4, -3) / 5 の向き
+    const push = square.pushOut(40, 50, 5)!;
+    expect([push.nx, push.ny]).toEqual([expect.closeTo(-0.8, 6), expect.closeTo(-0.6, 6)]);
+    expect([push.x, push.y]).toEqual([expect.closeTo(36, 6), expect.closeTo(47, 6)]);
+  });
+
+  it('離れた囲いが 2 つあれば、それぞれの内側を塞ぎ、間は通れる', () => {
+    const square = [barrier('a', 'b'), barrier('b', 'c'), barrier('c', 'd'), barrier('d', 'a')];
+    const triangle = [barrier('t0', 't1'), barrier('t1', 't2'), barrier('t2', 't0')];
+    const moved = nodes.map((n) => ({ ...n, x: n.x + 200 }));
+    const both = buildBarrierZones([...CORNERS, ...moved], [...square, ...triangle])!;
+    expect(both.blocks(80, 80, 1)).toBe(true);
+    expect(both.blocks(340, 160, 1)).toBe(true);
+    expect(both.blocks(200, 100, 1)).toBe(false);
+    expect(both.pushOut(42, 80, 1)).toMatchObject({ x: 39, y: 80 });
+    expect(both.pushOut(200, 100, 1)).toBeNull();
+  });
+
+  it('片方の端のノードが無い柵は、無いものとして扱う', () => {
+    const broken = [barrier('a', 'missing'), barrier('missing', 'b')];
+    expect(buildBarrierZones(CORNERS, broken)).toBeNull();
+    expect(barrierRings(CORNERS, broken)).toEqual([]);
+  });
+
+  it('道路だけで囲った輪は、立入禁止の範囲にしない', () => {
+    const roads = CLOSED.map((e): MapEdge => ({ ...e, kind: 'road' }));
+    expect(buildBarrierZones(CORNERS, roads)).toBeNull();
+    expect(barrierRings(CORNERS, roads)).toEqual([]);
+  });
+});
+
 describe('立入禁止の柵の検査', () => {
   it('柵の端が開いていれば、エディタと lint:map の両方でエラーにする', () => {
     const open = projectWith(CLOSED.slice(0, 3));
@@ -198,9 +286,7 @@ describe('barrierRings', () => {
     const triangle = (['e', 'f', 'g'] as const).map((id, i) => ({ id, x: 300 + i * 20, y: 300 + (i % 2) * 20, z: 0 }));
     const rings = barrierRings(
       [...CORNERS, ...triangle],
-      [
-        ...['ab', 'bc', 'cd', 'da', 'ef', 'fg', 'ge'].map(([from, to]) => barrier(from, to)),
-      ],
+      [...['ab', 'bc', 'cd', 'da', 'ef', 'fg', 'ge'].map(([from, to]) => barrier(from, to))],
     );
     expect(rings).toHaveLength(2);
     expect(rings[1][0]).toEqual([300, 300]);

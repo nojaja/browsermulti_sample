@@ -3,7 +3,7 @@
  *
  * 柵の線はノードをまたいでつながり、囲い終えた内側へは入れない。囲い終えていない柵は、線そのものだけが通れない。
  */
-import { type Bounds, pointsBounds } from '../math/bounds';
+import { type Bounds, isWithinBounds, pointsBounds } from '../math/bounds';
 import { closestPointOnSegment } from '../math/scalar';
 import type { MapEdge, MapNode } from '../schema/mapSchema';
 import { evaluateEdgeCenterline, type Vec2 } from './centerline';
@@ -189,19 +189,6 @@ function closestOnGroup(group: BarrierGroup, x: number, y: number): { x: number;
 }
 
 /**
- * 点が、まとまりの外接矩形を radius だけ広げた範囲の中か
- * @param group 柵のまとまり
- * @param x 点 X
- * @param y 点 Y
- * @param radius 広げる距離
- * @returns 中なら true
- */
-function isNear(group: BarrierGroup, x: number, y: number, radius: number): boolean {
-  const { bounds } = group;
-  return x > bounds.minX - radius && x < bounds.maxX + radius && y > bounds.minY - radius && y < bounds.maxY + radius;
-}
-
-/**
  * 1 つのまとまりから押し戻す
  * @param group 柵のまとまり
  * @param x 中心 X
@@ -210,7 +197,7 @@ function isNear(group: BarrierGroup, x: number, y: number, radius: number): bool
  * @returns 押し戻した位置（触れていなければ null）
  */
 function pushOutOf(group: BarrierGroup, x: number, y: number, radius: number): BarrierPush | null {
-  if (!isNear(group, x, y, radius)) return null;
+  if (!isWithinBounds(group.bounds, x, y, radius)) return null;
   const inside = isInside(group, x, y);
   const hit = closestOnGroup(group, x, y);
   if (!inside && hit.dist >= radius) return null;
@@ -248,7 +235,9 @@ export function buildBarrierZones(nodes: readonly MapNode[], edges: readonly Map
     lines: groups.flatMap((g) => g.lines),
     /** @inheritdoc */
     blocks: (x, y, radius) =>
-      groups.some((g) => isNear(g, x, y, radius) && (isInside(g, x, y) || closestOnGroup(g, x, y).dist < radius)),
+      groups.some(
+        (g) => isWithinBounds(g.bounds, x, y, radius) && (isInside(g, x, y) || closestOnGroup(g, x, y).dist < radius),
+      ),
     /** @inheritdoc */
     pushOut: (x, y, radius) =>
       groups.reduce<BarrierPush | null>((push, g) => pushOutOf(g, push?.x ?? x, push?.y ?? y, radius) ?? push, null),

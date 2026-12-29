@@ -1,3 +1,4 @@
+import { vectorLength } from '../../../domain/math/scalar';
 import { type LaneHit, type LaneNetwork, type LanePath, lanePointAt } from '../../../domain/road/laneNetwork';
 import type { PathPoint } from './BotPathfinder';
 
@@ -42,16 +43,6 @@ function isInsideBounds(x: number, y: number, b: LaneBounds): boolean {
 }
 
 /**
- * 車線の全点が矩形境界の内側にあるか判定する。
- * @param path 車線
- * @param b 矩形境界
- * @returns 全点が内側なら true
- */
-function isLaneInsideBounds(path: LanePath, b: LaneBounds): boolean {
-  return path.points.every(([x, y]) => isInsideBounds(x, y, b));
-}
-
-/**
  * 2D ユークリッド距離を返す。
  * @param ax 始点 X
  * @param ay 始点 Y
@@ -60,7 +51,7 @@ function isLaneInsideBounds(path: LanePath, b: LaneBounds): boolean {
  * @returns 距離 [m]
  */
 function dist2d(ax: number, ay: number, bx: number, by: number): number {
-  return Math.hypot(bx - ax, by - ay);
+  return vectorLength(bx - ax, by - ay);
 }
 
 /**
@@ -80,48 +71,6 @@ function polylineLength(startX: number, startY: number, points: PathPoint[]): nu
     py = p.y;
   }
   return len;
-}
-
-/**
- * 車線経路の終点座標を取得する。
- * @param path 対象車線または接続路
- * @returns 終点座標
- */
-function pathEndPoint(path: LanePath): { x: number; y: number } {
-  const last = path.points[path.points.length - 1];
-  return { x: last[0], y: last[1] };
-}
-
-/**
- * オープンセットから fScore 最小の経路 ID を取り出す。
- * @param open 候補経路 ID の集合
- * @param fScore 各経路 ID の推定総コストマップ
- * @returns 最小コストの経路 ID（空なら null）
- */
-function popLowestScore(open: Set<string>, fScore: Map<string, number>): string | null {
-  let bestId: string | null = null;
-  let bestF = Infinity;
-  for (const id of open) {
-    const f = fScore.get(id) ?? Infinity;
-    if (f < bestF) {
-      bestF = f;
-      bestId = id;
-    }
-  }
-  if (bestId !== null) open.delete(bestId);
-  return bestId;
-}
-
-/**
- * 親マップから開始経路〜到達経路の車線列を復元する。
- * @param cameFrom 経路 ID → 1 つ前の経路
- * @param end 到達経路
- * @returns 順序通りの車線配列
- */
-function reconstructLaneChain(cameFrom: Map<string, LanePath>, end: LanePath): LanePath[] {
-  const chain: LanePath[] = [];
-  for (let p: LanePath | undefined = end; p; p = cameFrom.get(p.id)) chain.push(p);
-  return chain.reverse();
 }
 
 /**
@@ -178,43 +127,168 @@ function sampleLaneChain(
   return out;
 }
 
-/** 車線 A* 探索で共有する状態オブジェクト */
+/** 車線網の経路を番号で引けるようにした索引と、探索で使い回す作業領域（車線網は作成後に変わらないので、1 度だけ作る） */
+interface LaneSearchGraph {
+  readonly paths: readonly LanePath[];
+  readonly indexOf: ReadonlyMap<string, number>;
+  /** 番号ごとの、次に進める経路の番号（初めて使うときに作る） */
+  readonly next: Array<readonly number[] | undefined>;
+  /** 番号ごとの、隣の車線の行き先も含めた次の経路の番号（初めて使うときに作る。§17-1） */
+  readonly freeTurnNext: Array<readonly number[] | undefined>;
+  /** 番号ごとの経路の範囲 [minX, maxX, minY, maxY] */
+  readonly extents: Float64Array;
+  /** 番号ごとの終点 [x, y] */
+  readonly ends: Float64Array;
+  /** 番号ごとの最後に書いた探索の回数（今の回数と違えば gScore などは無効） */
+  readonly visited: Uint32Array;
+  /** 番号ごとの探索済みにした探索の回数 */
+  readonly closed: Uint32Array;
+  readonly gScore: Float64Array;
+  readonly fScore: Float64Array;
+  /** 番号ごとの 1 つ前の経路の番号（開始車線は -1） */
+  readonly cameFrom: Int32Array;
+  /** 候補の番号（加えた順） */
+  readonly open: number[];
+  /** 今の探索の回数 */
+  generation: number;
+}
+
+const searchGraphs = new WeakMap<LaneNetwork, LaneSearchGraph>();
+
+/** 車線 A* の 1 回の探索条件 */
 interface LaneSearchState {
-  laneNetwork: LaneNetwork;
+  graph: LaneSearchGraph;
   goalX: number;
   goalY: number;
-  open: Set<string>;
-  closed: Set<string>;
-  /** 経路 ID → 1 つ前の経路 */
-  cameFrom: Map<string, LanePath>;
-  gScore: Map<string, number>;
-  fScore: Map<string, number>;
   /** 境界（null なら制限なし） */
   bounds: LaneBounds | null;
-  /** 交差点で車線に関係なく曲がれるか（§17-1） */
-  freeTurns: boolean;
-  /** 到達とみなす車線 ID（目標車線。freeTurns なら同じ向きの隣の車線も含む。部分利用のため境界判定から除く） */
-  goalIds: Set<string>;
+  /** 到達とみなす車線の番号（目標車線。freeTurns なら同じ向きの隣の車線も含む。部分利用のため境界判定から除く） */
+  goals: readonly number[];
+}
+
+/**
+ * 経路ごとの範囲を求める。
+ * @param paths 経路の一覧
+ * @returns 番号ごとの [minX, maxX, minY, maxY]
+ */
+function computeLaneExtents(paths: readonly LanePath[]): Float64Array {
+  const extents = new Float64Array(paths.length * 4);
+  for (const [i, path] of paths.entries()) {
+    const at = i * 4;
+    extents.set([Infinity, -Infinity, Infinity, -Infinity], at);
+    for (const [x, y] of path.points) {
+      extents[at] = Math.min(extents[at], x);
+      extents[at + 1] = Math.max(extents[at + 1], x);
+      extents[at + 2] = Math.min(extents[at + 2], y);
+      extents[at + 3] = Math.max(extents[at + 3], y);
+    }
+  }
+  return extents;
+}
+
+/**
+ * 車線網の索引を返す（車線網ごとに 1 度だけ作る）。
+ * @param laneNetwork 車線ネットワーク
+ * @returns 索引
+ */
+function searchGraphOf(laneNetwork: LaneNetwork): LaneSearchGraph {
+  const known = searchGraphs.get(laneNetwork);
+  if (known) return known;
+  const paths = [...laneNetwork.paths.values()];
+  const count = paths.length;
+  const graph: LaneSearchGraph = {
+    paths,
+    indexOf: new Map(paths.map((path, i) => [path.id, i])),
+    next: [],
+    freeTurnNext: [],
+    extents: computeLaneExtents(paths),
+    ends: new Float64Array(paths.flatMap((path) => path.points[path.points.length - 1])),
+    visited: new Uint32Array(count),
+    closed: new Uint32Array(count),
+    gScore: new Float64Array(count),
+    fScore: new Float64Array(count),
+    cameFrom: new Int32Array(count),
+    open: [],
+    generation: 0,
+  };
+  searchGraphs.set(laneNetwork, graph);
+  return graph;
+}
+
+/**
+ * 経路の全点が矩形境界の内側にあるか判定する。
+ * @param graph 車線網の索引
+ * @param index 経路の番号
+ * @param b 矩形境界
+ * @returns 全点が内側なら true
+ */
+function isLaneInsideBounds(graph: LaneSearchGraph, index: number, b: LaneBounds): boolean {
+  const { extents } = graph;
+  const at = index * 4;
+  return isInsideBounds(extents[at], extents[at + 2], b) && isInsideBounds(extents[at + 1], extents[at + 3], b);
+}
+
+/**
+ * 候補から推定総コストが最小の経路を取り出す（同じなら先に加えたほう）。
+ * @param graph 車線網の索引
+ * @returns 経路の番号（空なら -1）
+ */
+function popLowestScore(graph: LaneSearchGraph): number {
+  const { open, fScore } = graph;
+  if (open.length === 0) return -1;
+  let best = 0;
+  for (let i = 1; i < open.length; i++) {
+    if (fScore[open[i]] < fScore[open[best]]) best = i;
+  }
+  const index = open[best];
+  open.copyWithin(best, best + 1);
+  open.length -= 1;
+  return index;
+}
+
+/**
+ * 開始経路〜到達経路の車線列を復元する。
+ * @param graph 車線網の索引
+ * @param end 到達経路の番号
+ * @returns 順序通りの車線配列
+ */
+function reconstructLaneChain(graph: LaneSearchGraph, end: number): LanePath[] {
+  const chain: LanePath[] = [];
+  for (let i = end; i >= 0; i = graph.cameFrom[i]) chain.push(graph.paths[i]);
+  return chain.reverse();
+}
+
+/**
+ * 経路を、より短い道のりで候補に加える。
+ * @param state 探索条件
+ * @param index 経路の番号
+ * @param from 1 つ前の経路の番号（開始車線は -1）
+ * @param g 開始車線からの道のり [m]
+ */
+function openLane(state: LaneSearchState, index: number, from: number, g: number): void {
+  const { graph, goalX, goalY } = state;
+  if (graph.visited[index] !== graph.generation) {
+    graph.visited[index] = graph.generation;
+    graph.open.push(index);
+  }
+  graph.cameFrom[index] = from;
+  graph.gScore[index] = g;
+  graph.fScore[index] = g + dist2d(graph.ends[index * 2], graph.ends[index * 2 + 1], goalX, goalY);
 }
 
 /**
  * 隣接車線候補の評価・スコア更新を行う。
- * @param state 探索状態
- * @param curr 現在の経路
- * @param nextId 隣接経路 ID
+ * @param state 探索条件
+ * @param curr 現在の経路の番号
+ * @param next 隣接経路の番号
  */
-function relaxLaneNeighbor(state: LaneSearchState, curr: LanePath, nextId: string): void {
-  if (state.closed.has(nextId)) return;
-  const nextPath = state.laneNetwork.paths.get(nextId);
-  if (!nextPath) return;
-  if (state.bounds && !state.goalIds.has(nextId) && !isLaneInsideBounds(nextPath, state.bounds)) return;
-  const tentativeG = (state.gScore.get(curr.id) ?? Infinity) + nextPath.length;
-  if (tentativeG >= (state.gScore.get(nextId) ?? Infinity)) return;
-  state.cameFrom.set(nextId, curr);
-  state.gScore.set(nextId, tentativeG);
-  const endPt = pathEndPoint(nextPath);
-  state.fScore.set(nextId, tentativeG + dist2d(endPt.x, endPt.y, state.goalX, state.goalY));
-  state.open.add(nextId);
+function relaxLaneNeighbor(state: LaneSearchState, curr: number, next: number): void {
+  const { graph, bounds } = state;
+  if (graph.closed[next] === graph.generation) return;
+  if (bounds && !state.goals.includes(next) && !isLaneInsideBounds(graph, next, bounds)) return;
+  const g = graph.gScore[curr] + graph.paths[next].length;
+  if (graph.visited[next] === graph.generation && g >= graph.gScore[next]) return;
+  openLane(state, next, curr, g);
 }
 
 /**
@@ -237,33 +311,41 @@ function collectSiblingLanes(laneNetwork: LaneNetwork, lane: LanePath): LanePath
 }
 
 /**
- * 到達とみなす車線 ID を返す。freeTurns なら目標車線と同じ向きの隣の車線も含める（右左折の接続路は端の車線にしかつながらないため。§17-1）。
- * @param laneNetwork 車線ネットワーク
- * @param goal 目標車線
- * @param freeTurns 交差点で車線に関係なく曲がれるか
- * @returns 到達とみなす車線 ID
+ * 経路 ID を番号に直す（車線網に無い ID は除く）。
+ * @param graph 車線網の索引
+ * @param ids 経路 ID
+ * @returns 経路の番号
  */
-function collectGoalIds(laneNetwork: LaneNetwork, goal: LanePath, freeTurns: boolean): Set<string> {
-  return new Set(freeTurns ? collectSiblingLanes(laneNetwork, goal).map((p) => p.id) : [goal.id]);
+function toIndices(graph: LaneSearchGraph, ids: Iterable<string>): number[] {
+  const out: number[] = [];
+  for (const id of ids) {
+    const index = graph.indexOf.get(id);
+    if (index !== undefined) out.push(index);
+  }
+  return out;
 }
 
 /**
- * 指定車線から次に進める経路 ID を返す。freeTurns なら同じ向きの隣の車線の行き先も含める（§17-1）。
- * @param state 探索状態
- * @param currPath 現在の経路
- * @returns 次に進める経路 ID
+ * 次に進める経路の番号を返す。freeTurns なら同じ向きの隣の車線の行き先も含める（§17-1）。
+ * @param q 探索条件（車線ネットワーク・freeTurns）
+ * @param graph 車線網の索引
+ * @param curr 現在の経路の番号
+ * @returns 次に進める経路の番号
  */
-function nextPathIds(state: LaneSearchState, currPath: LanePath): string[] {
-  if (!state.freeTurns) return currPath.next;
-  const ids = new Set<string>();
-  for (const lane of collectSiblingLanes(state.laneNetwork, currPath)) {
-    for (const id of lane.next) ids.add(id);
-  }
-  return [...ids];
+function nextLaneIndices(q: LaneRouteQuery, graph: LaneSearchGraph, curr: number): readonly number[] {
+  const cache = q.freeTurns ? graph.freeTurnNext : graph.next;
+  const cached = cache[curr];
+  if (cached) return cached;
+  const path = graph.paths[curr];
+  const lanes = q.freeTurns ? collectSiblingLanes(q.laneNetwork, path) : [path];
+  const next = toIndices(graph, new Set(lanes.flatMap((lane) => lane.next)));
+  cache[curr] = next;
+  return next;
 }
 
 /**
  * 開始車線から目標車線までの A* 探索ループを実行する。
+ * freeTurns なら、目標車線と同じ向きの隣の車線に着いても到達とみなす（右左折の接続路は端の車線にしかつながらないため。§17-1）。
  * @param q 探索条件（車線ネットワーク・目標座標・境界・freeTurns）
  * @param startPath 開始車線
  * @param goalPath 目標車線
@@ -271,28 +353,26 @@ function nextPathIds(state: LaneSearchState, currPath: LanePath): string[] {
  */
 function runLaneAStar(q: LaneRouteQuery, startPath: LanePath, goalPath: LanePath): LanePath[] | null {
   const { laneNetwork, goalX, goalY, bounds, freeTurns } = q;
-  const state: LaneSearchState = {
-    laneNetwork,
-    goalX,
-    goalY,
-    open: new Set<string>([startPath.id]),
-    closed: new Set<string>(),
-    cameFrom: new Map<string, LanePath>(),
-    // 開始車線の残りの長さは全候補に共通なので、比較には含めない
-    gScore: new Map<string, number>([[startPath.id, 0]]),
-    fScore: new Map<string, number>([[startPath.id, 0]]),
-    bounds,
-    freeTurns,
-    goalIds: collectGoalIds(laneNetwork, goalPath, freeTurns),
-  };
+  const graph = searchGraphOf(laneNetwork);
+  const start = graph.indexOf.get(startPath.id);
+  if (start === undefined) return null;
+  const goalLanes = freeTurns ? collectSiblingLanes(laneNetwork, goalPath) : [goalPath];
+  const goals = toIndices(
+    graph,
+    goalLanes.map((lane) => lane.id),
+  );
+  const state: LaneSearchState = { graph, goalX, goalY, bounds, goals };
+  graph.generation += 1;
+  graph.open.length = 0;
+  // 開始車線の残りの長さは全候補に共通なので、比較には含めない
+  openLane(state, start, -1, 0);
 
   for (let iter = 0; iter < MAX_LANE_EXPANSIONS; iter++) {
-    const currId = popLowestScore(state.open, state.fScore);
-    const curr = currId === null ? undefined : laneNetwork.paths.get(currId);
-    if (!curr) return null;
-    if (state.goalIds.has(curr.id)) return reconstructLaneChain(state.cameFrom, curr);
-    state.closed.add(curr.id);
-    for (const nextId of nextPathIds(state, curr)) relaxLaneNeighbor(state, curr, nextId);
+    const curr = popLowestScore(graph);
+    if (curr < 0) return null;
+    if (goals.includes(curr)) return reconstructLaneChain(graph, curr);
+    graph.closed[curr] = graph.generation;
+    for (const next of nextLaneIndices(q, graph, curr)) relaxLaneNeighbor(state, curr, next);
   }
   return null;
 }

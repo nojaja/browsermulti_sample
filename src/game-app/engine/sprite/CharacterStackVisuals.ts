@@ -64,6 +64,17 @@ function getPlayerAppearance(colorIndex: number): CharacterAppearance {
   };
 }
 
+/** 人物が立っているか・倒れているか・見えるか */
+interface ActorVisibility {
+  /** 生きていて、車外で見えている */
+  isAliveOnFoot: boolean;
+  /** 生きたまま倒れている（ダウン・気絶） */
+  isStunnedOrDowned: boolean;
+  /** 倒れた姿で描く（死亡を含む） */
+  isDowned: boolean;
+  isVisible: boolean;
+}
+
 /**
  * プレイヤー・死体・歩行者メッシュおよびキャラクター接地影の生成・アニメーション同期を担当する。
  */
@@ -75,7 +86,15 @@ export class CharacterStackVisuals {
   readonly pedestrianShadows = new Map<string, THREE.Mesh>();
   readonly openRiderMeshes = new Map<string, THREE.Group>();
   private readonly sunDirTmp = { x: 0, y: 0 };
-  private readonly activeIdsBuf = new Set<string>();
+  private readonly shadowPosTmp = { x: 0, y: 0, groundY: 0 };
+  private readonly visibilityTmp: ActorVisibility = {
+    isAliveOnFoot: false,
+    isStunnedOrDowned: false,
+    isDowned: false,
+    isVisible: false,
+  };
+  /** 同期の通し番号。今回描いたメッシュに付け、付いていないものを片付ける（毎フレーム ID の集合を作らない） */
+  private syncFrame = 0;
 
   /**
    * キャラクタービジュアル同期クラスの初期化。
@@ -351,23 +370,20 @@ export class CharacterStackVisuals {
    * 生存・乗車・ダウン・乗り降りの状態から、立っているか・倒れているか・見えるかを決める。
    * @param actor キャラクターアクター
    * @param isDownedDead 死亡ダウン状態として表示するか
-   * @returns 表示の状態
+   * @returns 表示の状態（使い回しのため、次の呼び出しまでに読み取る）
    */
-  private resolveVisibility(
-    actor: CharacterActor,
-    isDownedDead: boolean,
-  ): { isAliveOnFoot: boolean; isStunnedOrDowned: boolean; isDowned: boolean; isVisible: boolean } {
+  private resolveVisibility(actor: CharacterActor, isDownedDead: boolean): Readonly<ActorVisibility> {
     const isHidden = actor.boarding?.pose.hidden === true;
     const isAliveOnFoot = actor.alive && actor.vehicleId === null && !isHidden;
     // 引きずり出されている途中は、地面に着くまで倒れた姿にしない
     const canLie = !isBeingDraggedOut(actor.boarding);
     const isStunnedOrDowned = canLie && isAliveOnFoot && (actor.downed || actor.stunTimer > 0);
-    return {
-      isAliveOnFoot,
-      isStunnedOrDowned,
-      isDowned: (canLie && isDownedDead) || isStunnedOrDowned,
-      isVisible: isAliveOnFoot || (isDownedDead && !isHidden),
-    };
+    const out = this.visibilityTmp;
+    out.isAliveOnFoot = isAliveOnFoot;
+    out.isStunnedOrDowned = isStunnedOrDowned;
+    out.isDowned = (canLie && isDownedDead) || isStunnedOrDowned;
+    out.isVisible = isAliveOnFoot || (isDownedDead && !isHidden);
+    return out;
   }
 
   /**
@@ -512,7 +528,15 @@ export class CharacterStackVisuals {
     const sun = getLiveSun();
     this.sunDirTmp.x = sun.dirX;
     this.sunDirTmp.y = sun.dirY;
-    const sPos = computeDropShadowOffset(actor.x, actor.y, actor.z, groundZ, this.sunDirTmp, sun.lengthPerMeter);
+    const sPos = computeDropShadowOffset(
+      actor.x,
+      actor.y,
+      actor.z,
+      groundZ,
+      this.sunDirTmp,
+      sun.lengthPerMeter,
+      this.shadowPosTmp,
+    );
     shadow.position.set(sPos.x, sPos.groundY, sPos.y);
     const mat = shadow.material as THREE.MeshBasicMaterial;
     const opacity = PLAYER_SHADOW_OPACITY * (0.5 + 0.5 * sun.strength);
@@ -692,17 +716,15 @@ export class CharacterStackVisuals {
 
   /**
    * アクティブ ID に含まれないメッシュと影をグループから削除する
-   * @param activeIds アクティブ ID 集合
    * @param meshes メッシュマップ
    * @param shadows 影マップ（任意）
    */
   private pruneInactiveMeshes<T extends THREE.Object3D>(
-    activeIds: Set<string>,
     meshes: Map<string, T>,
     shadows?: Map<string, THREE.Mesh>,
   ): void {
-    for (const [id, mesh] of meshes.entries()) {
-      if (activeIds.has(id)) continue;
+    for (const [id, mesh] of meshes) {
+      if (mesh.userData.syncFrame === this.syncFrame) continue;
       this.group.remove(mesh);
       meshes.delete(id);
       this.shadeTracker.deleteShade(id);
@@ -723,20 +745,18 @@ export class CharacterStackVisuals {
    * @remarks リスポーン後も一定時間残存するプレイヤー死体の表示と消去を同期する。
    */
   syncPlayerCorpses(world: WorldState, camX: number, camY: number, hasCam: boolean): void {
-    const activeCorpseIds = this.activeIdsBuf;
-    activeCorpseIds.clear();
+    this.syncFrame++;
     for (const corpse of world.playerCorpses) {
       const owner = world.players.get(corpse.playerId);
       if (owner && !owner.alive && owner.respawnTimer > 0) continue;
-      activeCorpseIds.add(corpse.id);
-      if (hideIfOutOfRenderRange(corpse.x, corpse.y, camX, camY, hasCam, this.playerCorpseMeshes.get(corpse.id))) {
-        continue;
-      }
       let cMesh = this.playerCorpseMeshes.get(corpse.id);
+      if (cMesh) cMesh.userData.syncFrame = this.syncFrame;
+      if (hideIfOutOfRenderRange(corpse.x, corpse.y, camX, camY, hasCam, cMesh)) continue;
       if (!cMesh) {
         const { baseKey, fallbackColor, paletteUnit } = getPlayerAppearance(corpse.colorIndex);
         cMesh = this.createCharacterMesh(fallbackColor, baseKey, false);
         cMesh.userData.paletteUnit = paletteUnit;
+        cMesh.userData.syncFrame = this.syncFrame;
         cMesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
         this.playerCorpseMeshes.set(corpse.id, cMesh);
         this.group.add(cMesh);
@@ -749,7 +769,7 @@ export class CharacterStackVisuals {
       this.applyCharacterDownedPose(cMesh, true);
       this.updateCharacterTexture(cMesh, 0, 'fist', world.elapsedSec);
     }
-    this.pruneInactiveMeshes(activeCorpseIds, this.playerCorpseMeshes);
+    this.pruneInactiveMeshes(this.playerCorpseMeshes);
   }
 
   /**
@@ -762,29 +782,17 @@ export class CharacterStackVisuals {
    * @remarks 全NPC歩行者の表示・アニメーション・接地影・破棄を同期する。
    */
   syncPedestrians(world: WorldState, dt = 0, camX = 0, camY = 0, hasCam = false): void {
-    const activePedIds = this.activeIdsBuf;
-    activePedIds.clear();
+    this.syncFrame++;
     for (const ped of world.npcManager.pedestrians) {
-      activePedIds.add(ped.id);
-      if (
-        hideIfOutOfRenderRange(
-          ped.x,
-          ped.y,
-          camX,
-          camY,
-          hasCam,
-          this.pedestrianMeshes.get(ped.id),
-          this.pedestrianShadows.get(ped.id),
-        )
-      ) {
-        continue;
-      }
       let mesh = this.pedestrianMeshes.get(ped.id);
       let shadow = this.pedestrianShadows.get(ped.id);
+      if (mesh) mesh.userData.syncFrame = this.syncFrame;
+      if (hideIfOutOfRenderRange(ped.x, ped.y, camX, camY, hasCam, mesh, shadow)) continue;
       if (!mesh) {
         const { baseKey, fallbackColor, paletteUnit } = this.getActorAppearance(ped);
         mesh = this.createCharacterMesh(fallbackColor, baseKey, false);
         mesh.userData.paletteUnit = paletteUnit;
+        mesh.userData.syncFrame = this.syncFrame;
         mesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
         this.pedestrianMeshes.set(ped.id, mesh);
         this.group.add(mesh);
@@ -795,7 +803,7 @@ export class CharacterStackVisuals {
       }
       this.syncCharacterActorVisual(ped, mesh, shadow, world, ped.state === 'dead' && ped.timer > 0, dt);
     }
-    this.pruneInactiveMeshes(activePedIds, this.pedestrianMeshes, this.pedestrianShadows);
+    this.pruneInactiveMeshes(this.pedestrianMeshes, this.pedestrianShadows);
   }
 
   /**
@@ -902,28 +910,39 @@ export class CharacterStackVisuals {
    * @param hasCam カメラ対象が存在するか
    */
   syncOpenVehicleRiders(world: WorldState, dt = 0, camX = 0, camY = 0, hasCam = false): void {
-    const activeIds = this.activeIdsBuf;
-    activeIds.clear();
+    this.syncFrame++;
     for (const v of world.vehicles.values()) {
       if (v.exploded || !VEHICLES[v.category]?.openRider) continue;
       const occupied = v.driverId !== null || v.lightsOccupied === true;
       if (!occupied || this.hasEntityDriver(v, world)) continue;
-      activeIds.add(v.id);
-      if (hideIfOutOfRenderRange(v.x, v.y, camX, camY, hasCam, this.openRiderMeshes.get(v.id))) continue;
-      const mesh = this.ensureOpenRiderMesh(v);
-      this.upgradeCharacterToSpriteStack(mesh);
-      mesh.visible = true;
-      const pos = this.computeOpenRiderPosition(v);
-      this.applyCharacterShade(mesh, this.shadeTracker.stepSinglePointShade(v.id, pos.x, pos.y, pos.z, dt));
-      mesh.position.set(pos.x, pos.z + RENDER_LAYERS.PED.yOffset, pos.y);
-      mesh.rotation.set(v.leanAngle, -v.angle, 0, 'YZX');
-      mesh.scale.setScalar(1.0);
-      this.applyCharacterDownedPose(mesh, false);
-      const riderWeapon = VEHICLES[v.category]?.riderPose === 'bike' ? 'bike_grip' : 'fist';
-      this.updateCharacterTexture(mesh, 0, riderWeapon, world.elapsedSec);
-      this.applyCharacterWalkMotion(mesh, 0, false, world.elapsedSec, 0);
+      const current = this.openRiderMeshes.get(v.id);
+      if (current) current.userData.syncFrame = this.syncFrame;
+      if (hideIfOutOfRenderRange(v.x, v.y, camX, camY, hasCam, current)) continue;
+      this.syncSingleOpenRider(v, world.elapsedSec, dt);
     }
-    this.pruneInactiveMeshes(activeIds, this.openRiderMeshes);
+    this.pruneInactiveMeshes(this.openRiderMeshes);
+  }
+
+  /**
+   * オープン車両 1 台分の搭乗者の位置・姿勢・陰影を反映する。
+   * @param v 車両
+   * @param elapsedSec 試合の経過時間（秒）
+   * @param dt 経過時間（秒）
+   */
+  private syncSingleOpenRider(v: VehicleActor, elapsedSec: number, dt: number): void {
+    const mesh = this.ensureOpenRiderMesh(v);
+    mesh.userData.syncFrame = this.syncFrame;
+    this.upgradeCharacterToSpriteStack(mesh);
+    mesh.visible = true;
+    const pos = this.computeOpenRiderPosition(v);
+    this.applyCharacterShade(mesh, this.shadeTracker.stepSinglePointShade(v.id, pos.x, pos.y, pos.z, dt));
+    mesh.position.set(pos.x, pos.z + RENDER_LAYERS.PED.yOffset, pos.y);
+    mesh.rotation.set(v.leanAngle, -v.angle, 0, 'YZX');
+    mesh.scale.setScalar(1.0);
+    this.applyCharacterDownedPose(mesh, false);
+    const riderWeapon = VEHICLES[v.category]?.riderPose === 'bike' ? 'bike_grip' : 'fist';
+    this.updateCharacterTexture(mesh, 0, riderWeapon, elapsedSec);
+    this.applyCharacterWalkMotion(mesh, 0, false, elapsedSec, 0);
   }
 
   /**

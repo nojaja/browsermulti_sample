@@ -64,6 +64,18 @@ export function invalidateV3MapProjectCache(mapId?: string): void {
 }
 
 /**
+ * これから使うマップ以外の、読み込み済みのマップをメモリから手放す
+ * 路面・道路網などの派生データはマップを鍵に控えているため、マップを手放すと一緒に消える（1 マップで 100MB を超えることがある）。
+ * OPFS から読み直せるマップだけを対象にし、登録しただけのマップ（編集中の版など）は残す。
+ * @param mapId これから使うマップ ID
+ */
+export function releaseOtherLoadedMaps(mapId: string): void {
+  for (const id of v4MapOriginCache.keys()) {
+    if (id !== mapId) v3ProjectCache.delete(id);
+  }
+}
+
+/**
  * v3 マップをキャッシュへ登録する（物理・接地判定が参照する）
  * @param mapId マップ ID
  * @param project マッププロジェクト

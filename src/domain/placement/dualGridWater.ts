@@ -26,6 +26,11 @@ const CORNERS: ReadonlyArray<CellPoint & { bit: number }> = [
   { x: 1, y: 1, bit: DUAL_SE },
 ];
 
+/** マスク → 水の隅（点ごとに探さないための表） */
+const WATER_CORNERS: ReadonlyArray<readonly CellPoint[]> = Array.from({ length: 16 }, (_, m) =>
+  CORNERS.filter((c) => (m & c.bit) !== 0),
+);
+
 /** 擁壁などに使う岸線の線分（セル内座標。法線 nx, ny は水側を向く） */
 export interface DualShoreSegment {
   x0: number;
@@ -75,12 +80,12 @@ export function dualGridWaterSdf(mask: number, u: number, v: number): number {
   const m = mask & 15;
   if (m === 0) return 1;
   if (m === 15) return -1;
-  const water = CORNERS.filter((c) => (m & c.bit) !== 0);
+  const water = WATER_CORNERS[m];
   let d: number;
   if (water.length === 1) {
     d = Math.hypot(u - water[0].x, v - water[0].y) - 1;
   } else if (water.length === 3) {
-    const land = CORNERS.find((c) => (m & c.bit) === 0) ?? CORNERS[0];
+    const [land] = WATER_CORNERS[15 - m];
     d = 1 - Math.hypot(u - land.x, v - land.y);
   } else {
     d = twoCornerSdf(water[0], water[1], u, v);

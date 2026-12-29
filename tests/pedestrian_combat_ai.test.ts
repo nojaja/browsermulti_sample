@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { POLICE_RETURN_VEHICLE_MAX_DIST } from '../src/game-app/game/config/npcConfig';
-import { PLAYER_CONFIG, type WeaponId } from '../src/game-app/game/constants';
+import { PLAYER_CONFIG, VEHICLES, type WeaponId } from '../src/game-app/game/constants';
 import type { NpcPedRole } from '../src/game-app/game/npc/NpcTypes';
 import { PedestrianCombatAi } from '../src/game-app/game/npc/pedestrian/PedestrianCombatAi';
 import { PedestrianSpatialDodge } from '../src/game-app/game/npc/pedestrian/PedestrianSpatialDodge';
@@ -515,6 +515,57 @@ describe('歩行NPCの戦闘AI（標的別の近接・移動・逮捕）', () =>
     },
   );
 
+  it.each([
+    { wantedLevel: 1, reach: [5, 5 - VEHICLES.taxi.widthMeters / 2] },
+    { wantedLevel: 0, reach: [Infinity, Infinity] },
+  ])('警官は、手配度 $wantedLevel の相手を引きずり出せる距離を $reach とみなす', ({ wantedLevel, reach }) => {
+    const { world, ai, target, dodge } = setupCombat();
+    const ped = spawnCombatPed(world, 'cop', 'fist', target.id);
+    target.wantedLevel = wantedLevel;
+    const car = seatTargetInCar(world, target, 0, 0);
+    [ped.x, ped.y] = [car.x, car.y - 5];
+    const eject = vi.spyOn(dodge, 'tryApproachCarDoorAndEject').mockReturnValue(false);
+    ai.updateCombatOrArrestPedestrian(ped, 0.1);
+    expect(eject.mock.calls[0].slice(3, 5)).toEqual(reach);
+  });
+
+  it.each([
+    { role: 'cop' as const, state: 'arrest' },
+    { role: 'agent' as const, state: 'arrest' },
+    { role: 'swat_trooper' as const, state: 'combat' },
+  ])('手配されていない運転手は逮捕せずに降ろすだけで、$role は $state になる', ({ role, state }) => {
+    const { world, ai, target } = setupCombat();
+    const ped = spawnCombatPed(world, role, 'fist', target.id);
+    ped.state = 'arrest';
+    const car = seatTargetInCar(world, target, 0, 0);
+    const [bust, exit] = [vi.spyOn(world, 'bustPlayer'), vi.spyOn(world, 'forceExitVehicle')];
+    ai.dragOutPlayer(ped, car);
+    expect(bust).not.toHaveBeenCalled();
+    expect(exit).toHaveBeenCalledWith(target.id);
+    expect(ped.state).toBe(state);
+  });
+
+  it('警官の拳銃は、40m より遠い相手には 10m 先まで届く', () => {
+    const { world, ai, target } = setupCombat();
+    const ped = spawnCombatPed(world, 'cop', 'pistol', target.id);
+    [ped.x, ped.y, target.x, target.y] = [10, 40, 55, 40];
+    ai.updateCombatOrArrestPedestrian(ped, 0);
+    expect(world.projectiles.map((p) => p.ttl)).toEqual([expect.closeTo(55 / 45, 5)]);
+  });
+
+  it.each([
+    { name: '1.8m ちょうどで立っている人は殴る', distance: 1.8, vx: null, hits: 1 },
+    { name: '走っている車の人は、触れるほど近くても殴らない', distance: 1, vx: 5, hits: 0 },
+  ])('警官は、$name', ({ distance, vx, hits }) => {
+    const { world, ai, target } = setupCombat();
+    const ped = spawnCombatPed(world, 'cop', 'fist', target.id);
+    if (vx !== null) seatTargetInCar(world, target, 0, vx);
+    [target.x, target.y] = [ped.x, ped.y];
+    target.y += distance;
+    ai.updateCombatOrArrestPedestrian(ped, 0);
+    expect(world.recentShots).toHaveLength(hits);
+  });
+
   it('警官は停車中の車から離れていれば運転席ドアの位置へ歩く', () => {
     const { world, ai, target, dodge } = setupCombat();
     const ped = spawnCombatPed(world, 'cop', 'fist', target.id);
@@ -558,6 +609,18 @@ describe('歩行NPCの戦闘AI（標的別の近接・移動・逮捕）', () =>
 
     expect(eject).toHaveBeenCalledTimes(1);
     expect(ped.state).toBe(state);
+  });
+
+  it('逮捕担当でないSWAT隊員は、停車中の車へは降ろしに行かずに撃つ', () => {
+    const { world, ai, target, dodge } = setupCombat();
+    const ped = spawnCombatPed(world, 'swat_trooper', 'smg', target.id);
+    seatTargetInCar(world, target, 5, 0);
+    const eject = vi.spyOn(dodge, 'tryApproachCarDoorAndEject');
+
+    ai.updateCombatOrArrestPedestrian(ped, 0);
+
+    expect(eject).not.toHaveBeenCalled();
+    expect(world.projectiles.length).toBeGreaterThan(0);
   });
 
   it.each([
@@ -632,6 +695,8 @@ describe('歩行NPCの戦闘AI（標的別の近接・移動・逮捕）', () =>
     const leader = trooper(40, 40, 0.5);
     const followX = 40 - Math.cos(0.5) * 1.25;
     const followY = 40 - Math.sin(0.5) * 1.25;
+    // 前隊員との間に割り込んでいても、対象外の隊員には付かない
+    Object.assign(trooper(20, 20, 2), decoy);
     const follower = trooper(followX, followY - 0.5, 0);
     const steer = vi.spyOn(dodge, 'steerPedAroundObstacles');
     const chase = vi.spyOn(dodge, 'movePedTowards');
@@ -655,6 +720,19 @@ describe('歩行NPCの戦闘AI（標的別の近接・移動・逮捕）', () =>
       false,
     );
     expect(follower.angle).toBeCloseTo(Math.atan2(80 - follower.y, 40 - follower.x));
+  });
+
+  it('乗ってきた車がないSWAT隊員どうしは、縦隊を組まずにそれぞれ標的へ向かう', () => {
+    const { world, ai, target, dodge } = setupCombat();
+    [target.x, target.y] = [40, 80];
+    spawnCombatPed(world, 'swat_trooper', 'smg', target.id).y = 1;
+    const second = world.npcManager.spawnPedestrian('swat_trooper', 38.75, 0.65, undefined, 'smg');
+    Object.assign(second, { state: 'combat', targetId: target.id, fireCooldown: 1 });
+    const steer = vi.spyOn(dodge, 'steerPedAroundObstacles');
+
+    ai.updateCombatOrArrestPedestrian(second, 0.1);
+
+    expect(steer.mock.calls[0].slice(1, 3)).toEqual([40, 80]);
   });
 
   it('SWAT隊員は前隊員の後方0.35m以内なら位置を保ったまま標的を向く', () => {

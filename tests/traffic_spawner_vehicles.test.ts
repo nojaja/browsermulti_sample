@@ -300,6 +300,18 @@ describe('TrafficSpawner: 巡回パトカーの補充条件', () => {
     expect(spawnedCategories(h)).toEqual(['taxi', 'taxi', 'taxi']);
   });
 
+  it('パトカー以外の車種は、手配中でも選ばれた車種のまま出し、パトカーの台数にも数えない', () => {
+    const pick = vi.spyOn(h.spawner, 'pickCategoryForZone');
+    pick.mockReturnValueOnce('sports').mockReturnValueOnce('sports').mockReturnValueOnce('police');
+    h.spawner.manageTrafficPopulation();
+    expect(spawnedCategories(h)).toEqual(['sports', 'sports', 'police']);
+    pick.mockReturnValue('sports');
+    h.world.players.get('p1')!.wantedLevel = 2;
+    h.spawner.tickSpawnTimer(0.6);
+    h.spawner.manageTrafficPopulation();
+    expect(spawnedCategories(h).slice(3)).toEqual(['sports', 'sports', 'sports']);
+  });
+
   it('手配度 0 ならパトカーを出す（手配度は最大値で判定する）', () => {
     const p2 = h.world.addPlayer('p2', ANCHOR.x + 1, ANCHOR.y);
     p2.wantedLevel = 0;

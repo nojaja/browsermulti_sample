@@ -186,6 +186,44 @@ describe('LaneDriver: 交差点の進路 (decideRoute / pickNext)', () => {
     }
   });
 
+  it.each([
+    { moved: '東西', from: [C, C - 60], to: [C + 100, C - 60], edges: ['eN', 'eE'] },
+    { moved: '南北', from: [C + 60, C], to: [C + 60, C - 100], edges: ['eE', 'eN'] },
+  ])('緊急出動中に現場が$movedだけに動いても、進路を引き直す', ({ from, to, edges }) => {
+    const ctx = setupCrossLanes(true);
+    const v = laneCar(ctx.world, ctx.lane0, 100);
+    const chosen = [from, to].map(([targetX, targetY]) => {
+      Object.assign(aiOf(v), { state: 'responding_emergency', targetX, targetY });
+      ctx.driver.decideRoute(v, ctx.net, ctx.lane0);
+      return aiOf(v).laneRouteEdgeId;
+    });
+    expect(chosen).toEqual(edges);
+  });
+
+  it('現場までの道のりは、同じ車線網と現場なら使い回し、車線網が変われば作り直す', () => {
+    const ctx = setupCrossLanes(true);
+    const v = laneCar(ctx.world, ctx.lane0, 100);
+    const first = ctx.driver.sceneDistances(v, ctx.net, C, C - 100);
+    expect(ctx.driver.sceneDistances(v, ctx.net, C, C - 100)).toBe(first);
+    expect(ctx.driver.sceneDistances(v, setupCrossLanes(true).net, C, C - 100)).not.toBe(first);
+  });
+
+  it.each([
+    { label: '一部の車線からだけ入れる分岐では、その車線へ寄る', next: [STRAIGHT_FROM_LANE0], index: 0 },
+    { label: '全車線から進めるときは、車線を選ばない', next: null, index: null },
+  ])('高速道路で$label', ({ next, index }) => {
+    const ctx = setupCrossLanes(false);
+    vi.spyOn(ctx.world.trafficRandom, 'next').mockReturnValue(0);
+    if (next) {
+      ctx.net.paths.set(ctx.lane1.id, { ...ctx.lane1, next: [] });
+      ctx.net.paths.set(ctx.lane0.id, { ...ctx.lane0, next });
+    }
+    const lane: LanePath = { ...ctx.lane0, lifts: [0, 0] };
+    const v = laneCar(ctx.world, ctx.lane0, 100);
+    ctx.driver.decideRoute(v, ctx.net, lane);
+    expect(aiOf(v)).toMatchObject({ laneRouteEdgeId: 'eE', laneRouteTurn: 'straight', laneRouteIndex: index });
+  });
+
   it('1 番車線からも 0 番車線の進路（左折）を選べる', () => {
     expect(decide(true, 0.4, true)).toEqual({ edge: 'eN', turn: 'left', index: 0 });
   });

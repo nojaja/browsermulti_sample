@@ -298,6 +298,12 @@ class GridTerrainSurface implements TerrainSurface {
   private readonly mask: RampMask;
   /** セルごとの実効境界フラグ（EDGE_FLAG_EAST / EDGE_FLAG_SOUTH）。meshHeightAt で隣接セルを毎回引かないため */
   private readonly edgeFlags: Uint8Array;
+  /** locate・corners の結果の入れ物（1 点ごとに作り直さない） */
+  private readonly located: { k: CellCorners; u: number; v: number } = {
+    k: { z00: 0, z10: 0, z01: 0, z11: 0, east: false, south: false },
+    u: 0,
+    v: 0,
+  };
 
   /**
    * @param cells 地形セル
@@ -368,6 +374,7 @@ class GridTerrainSurface implements TerrainSurface {
 
   /**
    * セルの四隅の標高（§3.1）。ramp なら東・南の境界を補間として扱う
+   * マップの生成中に数百万回呼ばれるため、結果の入れ物は使い回す（次の呼び出しまでに読み取る）。
    * @param rx セル列
    * @param ry セル行
    * @param ramp スロープ化区画か
@@ -378,30 +385,33 @@ class GridTerrainSurface implements TerrainSurface {
     const east = ramp || this.isEastEdgeSlope(rx, ry);
     const south = ramp || this.isSouthEdgeSlope(rx, ry);
     const z00 = c.z;
-    return {
-      z00,
-      z10: east ? this.cellAt(rx + 1, ry).z : z00,
-      z01: south ? this.cellAt(rx, ry + 1).z : z00,
-      z11: east && south ? this.cellAt(rx + 1, ry + 1).z : z00,
-      east,
-      south,
-    };
+    const k = this.located.k;
+    k.z00 = z00;
+    k.z10 = east ? this.cellAt(rx + 1, ry).z : z00;
+    k.z01 = south ? this.cellAt(rx, ry + 1).z : z00;
+    k.z11 = east && south ? this.cellAt(rx + 1, ry + 1).z : z00;
+    k.east = east;
+    k.south = south;
+    return k;
   }
 
   /**
    * 位置のセル・局所座標・スロープ化区画か（範囲外は端へ寄せる。evaluateTerrainElevation と同じ）
    * @param x ワールド X
    * @param y ワールド Y
-   * @returns セルの四隅と局所座標
+   * @returns セルの四隅と局所座標（使い回しのため、次の呼び出しまでに読み取る）
    */
-  private locate(x: number, y: number): { k: CellCorners; u: number; v: number } {
+  private locate(x: number, y: number): Readonly<{ k: CellCorners; u: number; v: number }> {
     const gx = Math.max(0, Math.min(this.cols - 1e-6, x / TERRAIN_CELL_METERS));
     const gy = Math.max(0, Math.min(this.rows - 1e-6, y / TERRAIN_CELL_METERS));
     const rx = Math.floor(gx);
     const ry = Math.floor(gy);
     const sx = Math.min(this.subCols - 1, Math.floor(gx * TERRAIN_SUBDIVISIONS));
     const sy = Math.min(this.subRows - 1, Math.floor(gy * TERRAIN_SUBDIVISIONS));
-    return { k: this.corners(rx, ry, this.mask.has(sx, sy)), u: gx - rx, v: gy - ry };
+    this.corners(rx, ry, this.mask.has(sx, sy));
+    this.located.u = gx - rx;
+    this.located.v = gy - ry;
+    return this.located;
   }
 
   /**

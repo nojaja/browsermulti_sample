@@ -190,30 +190,55 @@ function collectLandings(
   return landings;
 }
 
+/** 位置の周りの点（並びは次に探すまで有効） */
+interface NearSamples {
+  /** 点の番号 */
+  readonly indices: number[];
+  /** 点までの距離 */
+  readonly distances: number[];
+}
+
 /**
- * 位置の周りの点を探す関数を作る
+ * 位置の周りの点を探す関数を作る（路面の頂点ごとに呼ぶため、結果の配列は使い回す）
  * @param samples 点
  * @returns 位置 → 最も近い点から BLEND_RADIUS 以内の点の番号と距離（漏れなく含む）
  */
-function createSampleFinder(samples: readonly DeckSample[]): (p: Vec2) => Array<[index: number, distance: number]> {
+function createSampleFinder(samples: readonly DeckSample[]): (p: Vec2) => NearSamples {
   const cells = new Map<number, number[]>();
   for (const [i, { p }] of samples.entries()) {
     pushToCell(cells, packCellKey(Math.floor(p[0] / SAMPLE_CELL), Math.floor(p[1] / SAMPLE_CELL)), i);
   }
+  const all = samples.map((_, i) => i);
+  const near: { indices: number[]; distances: number[] } = { indices: [], distances: [] };
+  /**
+   * 点を、距離を付けて結果へ加える
+   * @param found 点の番号
+   * @param p 位置
+   */
+  const collect = (found: readonly number[], p: Vec2): void => {
+    for (const i of found) {
+      const at = samples[i].p;
+      near.indices.push(i);
+      near.distances.push(Math.hypot(at[0] - p[0], at[1] - p[1]));
+    }
+  };
+  /** 結果を空にする */
+  const clear = (): void => {
+    near.indices.length = 0;
+    near.distances.length = 0;
+  };
   return (p) => {
-    /**
-     * 点までの距離を付ける
-     * @param i 点の番号
-     * @returns 番号と距離
-     */
-    const measure = (i: number): [number, number] => [i, Math.hypot(samples[i].p[0] - p[0], samples[i].p[1] - p[1])];
+    clear();
     const [cx, cy] = [Math.floor(p[0] / SAMPLE_CELL), Math.floor(p[1] / SAMPLE_CELL)];
-    const near = [-1, 0, 1].flatMap((dx) =>
-      [-1, 0, 1].flatMap((dy) => (cells.get(packCellKey(cx + dx, cy + dy)) ?? []).map(measure)),
-    );
+    for (let k = 0; k < 9; k++) {
+      const found = cells.get(packCellKey(cx - 1 + Math.floor(k / 3), cy - 1 + (k % 3)));
+      if (found) collect(found, p);
+    }
     // 周りの 9 マスは、格子 1 つ分の距離までの点をすべて含む。それで足りなければ全部を調べる
-    const isEnough = near.some(([, distance]) => distance + BLEND_RADIUS <= SAMPLE_CELL);
-    return isEnough ? near : samples.map((_, i) => measure(i));
+    if (near.distances.some((distance) => distance + BLEND_RADIUS <= SAMPLE_CELL)) return near;
+    clear();
+    collect(all, p);
+    return near;
   };
 }
 
@@ -249,13 +274,16 @@ export function createDeckProfile(
      * @returns ならした地面の標高
      */
     groundAt(p: Vec2): number {
-      const near = findNear(p);
-      const radius = Math.min(...near.map(([, distance]) => distance)) + BLEND_RADIUS;
+      const { indices, distances } = findNear(p);
+      let nearest = Infinity;
+      for (const distance of distances) nearest = Math.min(nearest, distance);
+      const radius = nearest + BLEND_RADIUS;
       let [sum, total] = [0, 0];
-      for (const [i, distance] of near) {
+      for (let k = 0; k < indices.length; k++) {
+        const distance = distances[k];
         if (distance >= radius) continue;
         const weight = (1 - (distance / radius) ** 2) ** 2;
-        sum += heights[i] * weight;
+        sum += heights[indices[k]] * weight;
         total += weight;
       }
       return sum / total;

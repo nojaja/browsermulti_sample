@@ -493,7 +493,7 @@ describe('消える条件', () => {
     expect(remains(500, 'civilian', {}, visible)).toBe(true);
     expect(remains(500, 'cop', {}, visible)).toBe(true);
     expect(remains(500, 'civilian', { missionOwnerId: 'hero' })).toBe(true);
-    for (const state of ['reviving', 'firefighting'] as const) {
+    for (const state of ['reviving', 'firefighting', 'returning_to_vehicle'] as const) {
       expect(remains(500, 'firefighter', { state, crowdRetired: true })).toBe(true);
     }
   });
@@ -627,6 +627,27 @@ describe('動けなくなった歩行者', () => {
     world.outsideVisibilityAt = vi.fn(() => true);
     peds.updatePedestrians(1.5);
     expect(peds.pedestrians).toHaveLength(0);
+  });
+
+  it('往復したまま進めない人は、視界の外では 6 秒ごとの 3 回目に消え、途中で進めば数え直す', () => {
+    const { peds, add } = createPeds();
+    const ped = add('civilian', 10);
+    peds.updatePedestrians(1);
+    /**
+     * 6 秒間、1 秒ごとに 0.6m の往復をさせる
+     * @returns 残っている歩行者の数
+     */
+    const pace = (): number => {
+      for (let i = 0; i < 6; i++) {
+        ped.x += i % 2 === 0 ? 0.6 : -0.6;
+        peds.updatePedestrians(1);
+      }
+      return peds.pedestrians.length;
+    };
+    expect([pace(), pace()]).toEqual([1, 1]);
+    ped.x += 10;
+    expect([pace(), pace(), pace()]).toEqual([1, 1, 1]);
+    expect(pace()).toBe(0);
   });
 
   it.each<[string, Partial<NpcPedestrian>]>([

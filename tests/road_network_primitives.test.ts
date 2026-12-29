@@ -195,6 +195,21 @@ describe('路面と地形の段差をふさぐ壁', () => {
     expect(got.map((row) => row.map((v) => Number(v?.toFixed(6))))).toEqual(want);
   });
 
+  it('路面の高さは、縁の上の点ごとに、その点の位置で求める', () => {
+    const out: RetainingWallDescriptor[] = [];
+    const surface = { meshHeightAt: vi.fn(() => 0) } as unknown as TerrainSurface;
+    const pts: Vec2[] = [
+      [10, 0],
+      [20, 0],
+      [40, 0],
+    ];
+    emitEdgeOuterGapWalls(out, surface, pts, (p) => p[0] * 0.1, 2, 0.5);
+    expect(out.map((w) => [w.zTop, w.zTop1])).toEqual([
+      [1.5, 2.5],
+      [2.5, 4.5],
+    ]);
+  });
+
   it('段差が両端とも 3cm 未満なら壁を作らず、片方でも超えれば作る', () => {
     expect(walls([0.52, 0.48], 1)).toEqual([]);
     expect(walls([0.5, 0.54], 1)).toHaveLength(1);

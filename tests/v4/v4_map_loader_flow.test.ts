@@ -19,6 +19,7 @@ import {
   loadV4MapProject,
   MapNotFoundError,
   registerV3MapProject,
+  releaseOtherLoadedMaps,
 } from '../../src/map/V3RuntimeBridge';
 
 /**
@@ -259,6 +260,25 @@ describe('loadV4MapProject: 展開進捗・スコープ更新・応答の差異'
     expect(getCachedV3MapProject('mem_b')?.spec.name).toBe('b');
     invalidateV3MapProjectCache();
     expect(getCachedV3MapProject('mem_b')).toBeUndefined();
+  });
+
+  it('使うマップ以外をメモリから手放し、次に選ばれたら OPFS から読み直す', async () => {
+    const fetchMock = stubFetch(() => new Response(null, { status: 500 }));
+    await saveProjectToOpfs(tinyProject('play_a', 'a'), 'custom');
+    await saveProjectToOpfs(tinyProject('play_b', 'b'), 'custom');
+    const a = await loadV4MapProject('play_a');
+    const b = await loadV4MapProject('play_b');
+    registerV3MapProject('unsaved', tinyProject('unsaved', '保存していない版'));
+    releaseOtherLoadedMaps('play_b');
+    expect(getCachedV3MapProject('play_b')).toBe(b);
+    expect(getCachedV3MapProject('play_a')).toBeUndefined();
+    expect(getCachedV3MapProject('unsaved'), '読み直せないマップは残す').toBeDefined();
+    expect(getV4MapOpfsScope('play_a')).toBe('custom');
+
+    const again = await loadV4MapProject('play_a');
+    expect(again).not.toBe(a);
+    expect(again).toEqual(a);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 
