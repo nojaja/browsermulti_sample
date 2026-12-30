@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RENDER_LAYERS } from '../../../shared/LightingShadowSystem';
 import { EXPLOSION_SPECS, type ExplosionClass } from '../../game/constants';
-import type { ExplosionEvent } from '../../game/WorldState';
+import type { ExplosionEvent } from '../../game/WorldTypes';
 
 // ============================================================================
 // 1. プロシージャル・シェーダー定義（テクスチャ完全不要）

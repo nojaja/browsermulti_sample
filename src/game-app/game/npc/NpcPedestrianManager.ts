@@ -14,6 +14,7 @@ import { distanceToPopulationAnchor } from '../PopulationAnchors';
 import { beginEjected, beginEnter, beginExit, stepBoarding } from '../systems/vehicle/VehicleBoarding';
 import { isAboveStreet } from '../systems/vehicle/VehicleLevels';
 import { computeVehicleObbContact } from '../systems/VehiclePhysicsSystem';
+import type { VehicleActor } from '../VehicleActor';
 import {
   createOccupant,
   pedNumericIdOf,
@@ -22,13 +23,7 @@ import {
   seatNpcDriver,
   seatPassenger,
 } from '../VehicleOccupants';
-import type {
-  NpcPedestrian,
-  INpcVehicleManager as NpcVehicleManager,
-  PlayerEntity,
-  VehicleActor,
-  IWorldState as WorldState,
-} from '../WorldTypes';
+import type { INpcVehicleManager, IWorldState, NpcPedestrian, PlayerEntity } from '../WorldTypes';
 import { createCivilianDriverAi } from './civilianDriverAi';
 import type { NpcDriverRole, NpcPedRole } from './NpcTypes';
 import { PedestrianCombatAi } from './pedestrian/PedestrianCombatAi';
@@ -209,8 +204,8 @@ export class NpcPedestrianManager {
    * @param manager - NPC車両マネージャー
    */
   constructor(
-    private readonly world: WorldState,
-    private readonly manager: NpcVehicleManager,
+    private readonly world: IWorldState,
+    private readonly manager: INpcVehicleManager,
   ) {
     this.dodge = new PedestrianSpatialDodge(world, manager, this.pedestrians, (ped, amount, attackerId) => {
       this.damagePedestrian(ped, amount, attackerId);

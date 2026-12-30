@@ -1,7 +1,7 @@
 import { vectorLength } from '../../../../domain/math/scalar';
 import { TileType } from '../../../../map/MapData';
 import { PED_WALK_SPEED } from '../../config/npcConfig';
-import type { NpcPedestrian, IWorldState as WorldState } from '../../WorldTypes';
+import type { IWorldState, NpcPedestrian } from '../../WorldTypes';
 import { headingOffRoad } from '../PedestrianRoadRules';
 
 /**
@@ -37,7 +37,7 @@ interface RoadEscapeState {
  * @param world ワールド状態
  * @returns 車道上なら true
  */
-export function isPedestrianOnRoad(ped: NpcPedestrian, world: WorldState): boolean {
+export function isPedestrianOnRoad(ped: NpcPedestrian, world: IWorldState): boolean {
   const surfaces = world.roadSurfaces;
   if (typeof surfaces?.isRoad === 'function') return surfaces.isRoad(ped.x, ped.y);
   const map = world.map;
@@ -54,7 +54,7 @@ export function isPedestrianOnRoad(ped: NpcPedestrian, world: WorldState): boole
  * @param world ワールド状態
  * @returns 空中移動中なら true
  */
-export function isPedestrianAirborne(ped: NpcPedestrian, world: WorldState): boolean {
+export function isPedestrianAirborne(ped: NpcPedestrian, world: IWorldState): boolean {
   if (ped.vz > 0) return true;
   const groundZ = typeof world.getGroundElevationAt === 'function' ? world.getGroundElevationAt(ped.x, ped.y) : 0;
   return ped.z > groundZ + AIRBORNE_Z_MARGIN;
@@ -69,7 +69,7 @@ export class PedestrianRoadEscape {
   /**
    * @param world ワールド状態
    */
-  constructor(private readonly world: WorldState) {}
+  constructor(private readonly world: IWorldState) {}
 
   /**
    * 指定歩行者の車道回避状態をリセットする

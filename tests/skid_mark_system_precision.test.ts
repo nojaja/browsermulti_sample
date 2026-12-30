@@ -7,7 +7,8 @@ import {
   SkidMarkSystem,
 } from '../src/game-app/engine/vfx/SkidMarkSystem';
 import { VEHICLES, type VehicleCategory } from '../src/game-app/game/constants';
-import type { VehicleActor, IWorldState as WorldState } from '../src/game-app/game/WorldTypes';
+import type { VehicleActor } from '../src/game-app/game/VehicleActor';
+import type { IWorldState } from '../src/game-app/game/WorldTypes';
 import { TileType } from '../src/map/MapData';
 
 // タイヤ痕システムの数値仕様（topdown_25d_tire_marks_spec.md）を頂点バッファの値まで検証する。
@@ -36,7 +37,7 @@ function groundAt(x: number, y: number): number {
  * @param opts.waterToX 水辺タイルが終わる X
  * @returns WorldState として使えるスタブ
  */
-function makeWorld(opts: { parkFromX?: number; waterToX?: number } = {}): WorldState {
+function makeWorld(opts: { parkFromX?: number; waterToX?: number } = {}): IWorldState {
   const parkFromX = opts.parkFromX ?? Number.POSITIVE_INFINITY;
   const waterToX = opts.waterToX ?? Number.NEGATIVE_INFINITY;
   /**
@@ -49,7 +50,7 @@ function makeWorld(opts: { parkFromX?: number; waterToX?: number } = {}): WorldS
     if (x <= waterToX) return TileType.WATER;
     return TileType.ROAD;
   };
-  return { getGroundElevationAt: groundAt, getTileAtWorld: tileAt } as unknown as WorldState;
+  return { getGroundElevationAt: groundAt, getTileAtWorld: tileAt } as unknown as IWorldState;
 }
 
 /**
@@ -189,7 +190,7 @@ const drift = (lat: number) => Math.min(1, (Math.abs(lat) - 2.2) / 9.8);
  * @param t0 1 回目の時刻
  * @returns 2 回目で増えたセグメント数
  */
-function emitOnce(sys: SkidMarkSystem, car: VehicleActor, world: WorldState, t0 = 1): number {
+function emitOnce(sys: SkidMarkSystem, car: VehicleActor, world: IWorldState, t0 = 1): number {
   sys.updateVehicleTrails(car, world, t0);
   const before = sys.getTotalSegmentsPushed();
   move(car, 0.5);

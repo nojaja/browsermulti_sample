@@ -2,7 +2,8 @@ import { vectorLength } from '../../../../domain/math/scalar';
 import type { CharacterActor } from '../../CharacterActor';
 import { PLAYER_CONFIG, WEAPONS, type WeaponId } from '../../constants';
 import { KillCause } from '../../rules/GameRules';
-import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { GuardEntity, HazardEntity, IWorldState, PickupEntity, PlayerEntity } from '../../WorldTypes';
 import { deckLevelOf, isOtherLevel, reachesLevel } from '../vehicle/VehicleLevels';
 import type { DamageAndCrimeResolver } from './DamageAndCrimeResolver';
 import type { FireAndExplosionSystem } from './FireAndExplosionSystem';
@@ -29,7 +30,7 @@ export class WeaponAndPickupSystem {
    * @param fireSystem 火災・爆発システム
    */
   constructor(
-    private readonly world: WorldState,
+    private readonly world: IWorldState,
     private readonly damageResolver: DamageAndCrimeResolver,
     private readonly fireSystem: FireAndExplosionSystem,
   ) {}
@@ -613,7 +614,7 @@ export class WeaponAndPickupSystem {
    * @param owner ガードのオーナープレイヤー
    * @param dt 経過時間（秒）
    */
-  private stepSingleGuard(g: WorldState['guards'][number], owner: PlayerEntity, dt: number): void {
+  private stepSingleGuard(g: GuardEntity, owner: PlayerEntity, dt: number): void {
     if (g.fireCooldown > 0) g.fireCooldown = Math.max(0, g.fireCooldown - dt);
 
     const dxO = owner.x - g.x;
@@ -672,7 +673,7 @@ export class WeaponAndPickupSystem {
    * @param deckZ 設置した段の床版の高さ [m]（街なら無し）
    * @returns 触れた車両（無ければ undefined）
    */
-  private findVehicleOnHazard(h: WorldState['hazards'][number], deckZ: number | undefined): VehicleActor | undefined {
+  private findVehicleOnHazard(h: HazardEntity, deckZ: number | undefined): VehicleActor | undefined {
     for (const v of this.world.vehicles.values()) {
       if (v.exploded || Math.hypot(v.x - h.x, v.y - h.y) >= 2.0) continue;
       if (reachesLevel(this.world, h, deckZ, v)) return v;
@@ -687,7 +688,7 @@ export class WeaponAndPickupSystem {
    * @param h ハザードエンティティ
    * @returns 車両と接触して消費された場合は true
    */
-  private tryTriggerHazardOnVehicle(h: WorldState['hazards'][number]): boolean {
+  private tryTriggerHazardOnVehicle(h: HazardEntity): boolean {
     const deckZ = h.z === undefined ? undefined : deckLevelOf(this.world, { x: h.x, y: h.y, z: h.z });
     const v = this.findVehicleOnHazard(h, deckZ);
     if (!v) return false;
@@ -789,7 +790,7 @@ export class WeaponAndPickupSystem {
    * @param pk 対象ピックアップエンティティ
    * @param p 取得したプレイヤー
    */
-  private applyVehicleWeaponPickup(pk: WorldState['pickups'][number], p: PlayerEntity): void {
+  private applyVehicleWeaponPickup(pk: PickupEntity, p: PlayerEntity): void {
     if (!pk.vehicleWeapon || !p.vehicleId) return;
     const v = this.world.vehicles.get(p.vehicleId);
     if (!v) return;
@@ -807,7 +808,7 @@ export class WeaponAndPickupSystem {
    * @param pk 対象ピックアップエンティティ
    * @param p 取得したプレイヤー
    */
-  private applyPickupEffect(pk: WorldState['pickups'][number], p: PlayerEntity): void {
+  private applyPickupEffect(pk: PickupEntity, p: PlayerEntity): void {
     const simpleHandlers: Partial<Record<string, { respawn: number; text: string; apply: () => void }>> = {
       health: {
         respawn: 25,
@@ -860,7 +861,7 @@ export class WeaponAndPickupSystem {
    * updatePickups の認知的複雑度を10以下に抑えるため分離している。
    * @param pk 対象ピックアップエンティティ
    */
-  private tryCollectPickup(pk: WorldState['pickups'][number]): void {
+  private tryCollectPickup(pk: PickupEntity): void {
     for (const p of this.world.players.values()) {
       if (!p.alive || vectorLength(p.x - pk.x, p.y - pk.y) >= 1.8) continue;
       this.applyPickupEffect(pk, p);

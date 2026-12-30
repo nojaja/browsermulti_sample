@@ -13,19 +13,20 @@ import {
 import type { NpcPedRole } from '../game/npc/NpcTypes';
 import type { VehicleMissionState } from '../game/systems/MissionTypes';
 import { getVehicleClassKey, type VehicleActor } from '../game/VehicleActor';
+import type { WorldState } from '../game/WorldState';
 import type {
   BloodSparkEvent,
   ExplosionEvent,
   FireZone,
   HazardEntity,
   MeleeHitEvent,
+  NpcPedestrian,
+  PlayerEntity,
   ProjectileEntity,
   ShotAudioEvent,
   SparkEvent,
   WaterJetEvent,
-  WorldState,
-} from '../game/WorldState';
-import type { NpcPedestrian } from '../game/WorldTypes';
+} from '../game/WorldTypes';
 import type { SnapshotEntity } from './BinaryProtocol';
 
 const PED_ROLES: NpcPedRole[] = [
@@ -146,7 +147,7 @@ function getProjectileNumericId(prj: ProjectileEntity): number {
  * @param p プレイヤーエンティティ
  * @returns 圧縮フラグ整数
  */
-function buildPlayerFlags(p: WorldState['players'] extends Map<string, infer V> ? V : never): number {
+function buildPlayerFlags(p: PlayerEntity): number {
   return (
     (p.alive ? 1 : 0) |
     (p.vehicleId ? 2 : 0) |
@@ -427,11 +428,7 @@ function findNearestVehicleId(world: WorldState, px: number, py: number, fallbac
  * @param p 対象プレイヤーオブジェクト
  * @param e スナップショットエンティティ
  */
-function applyPlayerSnapshot(
-  world: WorldState,
-  p: NonNullable<ReturnType<WorldState['players']['get']>>,
-  e: SnapshotEntity,
-): void {
+function applyPlayerSnapshot(world: WorldState, p: PlayerEntity, e: SnapshotEntity): void {
   p.x = e.x;
   p.y = e.y;
   p.z = e.z;

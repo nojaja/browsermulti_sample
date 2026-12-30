@@ -1,6 +1,7 @@
 import { TileType } from '../../../map/MapData';
 import { VEHICLES } from '../constants';
-import type { VehicleActor, IWorldState as WorldState } from '../WorldTypes';
+import type { VehicleActor } from '../VehicleActor';
+import type { IWorldState } from '../WorldTypes';
 import { isAboveStreet } from './vehicle/VehicleLevels';
 
 export const PATHFIND_CELL_SIZE = 2.0;
@@ -274,7 +275,7 @@ export class BotPathfinder {
    * 経路探索器の初期化。
    * @param world ワールド状態インターフェース
    */
-  constructor(private readonly world: WorldState) {}
+  constructor(private readonly world: IWorldState) {}
 
   /**
    * 2点間の経路探索を実行する。

@@ -15,7 +15,8 @@ import {
 import { type DoorSide, resolveVehicleDoors } from '../../../../domain/vfx/vehicleDoors';
 import type { CharacterActor } from '../../CharacterActor';
 import { VEHICLES } from '../../constants';
-import type { IWorldState, VehicleActor } from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState } from '../../WorldTypes';
 import { vehicleObbSurfaceDist } from './VehicleObbGeometry';
 
 /** 乗り降りの進行に必要なワールドの機能 */

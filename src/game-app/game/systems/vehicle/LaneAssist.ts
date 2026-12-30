@@ -1,6 +1,7 @@
 import { type LaneNetwork, lanePointAt } from '../../../../domain/road/laneNetwork';
 import { VEHICLES } from '../../constants';
-import type { VehicleActor, IWorldState } from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState } from '../../WorldTypes';
 import { wheelbaseOf } from './FrontWheelSteering';
 import { isAboveStreet } from './VehicleLevels';
 

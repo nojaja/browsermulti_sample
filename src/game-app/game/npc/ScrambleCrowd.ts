@@ -26,7 +26,7 @@ import type { RoadSurfaceQuery } from '../../../domain/road/walkSurface';
 import type { TrafficLightZone } from '../../../map/MapData';
 import { MAX_AMBIENT_PEDS, PED_DESPAWN_DISTANCE } from '../config/npcConfig';
 import { distanceToPopulationAnchor } from '../PopulationAnchors';
-import type { NpcPedestrian, IWorldState as WorldState } from '../WorldTypes';
+import type { IWorldState, NpcPedestrian } from '../WorldTypes';
 
 /** 人だまりを補充する間隔 [s] */
 export const CROWD_UPDATE_INTERVAL = 0.5;
@@ -86,7 +86,7 @@ export class ScrambleCrowdSystem {
    * @param spawner 歩行者を出すマネージャ
    */
   constructor(
-    private readonly world: WorldState,
+    private readonly world: IWorldState,
     private readonly spawner: CrowdSpawner,
   ) {}
 

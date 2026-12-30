@@ -1,11 +1,6 @@
 import { TileType } from '../../../../map/MapData';
-import type {
-  NpcPedestrian,
-  PickupEntity,
-  PlayerEntity,
-  VehicleActor,
-  IWorldState as WorldState,
-} from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState, NpcPedestrian, PickupEntity, PlayerEntity } from '../../WorldTypes';
 import type { LaneBounds } from '../BotLaneRouter';
 import type { PathPoint } from '../BotPathfinder';
 import { isOtherLevel } from '../vehicle/VehicleLevels';
@@ -50,7 +45,7 @@ export abstract class BotWorldSense {
   /**
    * @param world ワールド状態インターフェース
    */
-  constructor(protected readonly world: WorldState) {}
+  constructor(protected readonly world: IWorldState) {}
 
   /**
    * 徒歩移動で指定座標が建物・壁または水域により通行不可か判定する。

@@ -1,6 +1,7 @@
 import type { ExplosionClass, WeaponId } from '../constants';
 import { KillCause } from '../rules/GameRules';
-import type { ExplosionEvent, FireZone, PlayerEntity, VehicleActor, IWorldState as WorldState } from '../WorldTypes';
+import type { VehicleActor } from '../VehicleActor';
+import type { ExplosionEvent, FireZone, IWorldState, PlayerEntity } from '../WorldTypes';
 import { DamageAndCrimeResolver, PLAYER_CORPSE_DURATION_SEC } from './combat/DamageAndCrimeResolver';
 import { FireAndExplosionSystem } from './combat/FireAndExplosionSystem';
 import { ProjectileSimulator } from './combat/ProjectileSimulator';
@@ -23,7 +24,7 @@ export class CombatSystem {
    * 戦闘関連ロジックをワールド状態本体から分離するため。
    * @param world ワールド状態インターフェース
    */
-  constructor(world: WorldState) {
+  constructor(world: IWorldState) {
     this.damageResolver = new DamageAndCrimeResolver(world);
     this.fireSystem = new FireAndExplosionSystem(world, this.damageResolver);
     this.projectileSimulator = new ProjectileSimulator(world, this.damageResolver, this.fireSystem);

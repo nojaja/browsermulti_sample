@@ -1,4 +1,4 @@
-import type { ScorePopupCategory } from '../game/WorldState';
+import type { ScorePopupCategory } from '../game/WorldTypes';
 
 export const FLOATING_SCORE_POOL_SIZE = 32;
 

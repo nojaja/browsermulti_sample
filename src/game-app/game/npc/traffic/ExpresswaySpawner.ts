@@ -2,7 +2,8 @@ import { vectorLength } from '../../../../domain/math/scalar';
 import { type LanePath, lanePointAt } from '../../../../domain/road/laneNetwork';
 import { DESPAWN_DISTANCE, MAX_EXPRESSWAY_NPCS, SPAWN_MIN_DIST } from '../../config/npcConfig';
 import { VEHICLES, type VehicleCategory } from '../../constants';
-import type { VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState } from '../../WorldTypes';
 import { canUseExpressway, isDrivingExpressway } from '../ExpresswayDriving';
 import { isOutsidePlayableAndInvisible } from '../RoadNavigation';
 import { hasClearVehicleSpawnSpace } from './VehicleSpawnClearance';
@@ -57,7 +58,7 @@ export class ExpresswaySpawner {
    * @param spawn 高架の車線の上へ車を出す処理
    */
   constructor(
-    private readonly world: WorldState,
+    private readonly world: IWorldState,
     private readonly spawn: (category: VehicleCategory, at: ExpresswaySpawnPoint) => VehicleActor,
   ) {}
 

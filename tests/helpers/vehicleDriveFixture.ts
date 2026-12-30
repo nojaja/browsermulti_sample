@@ -1,5 +1,6 @@
 import { VehicleDriveController } from '../../src/game-app/game/systems/vehicle/VehicleDriveAndWeapons';
-import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../src/game-app/game/WorldTypes';
+import type { VehicleActor } from '../../src/game-app/game/VehicleActor';
+import type { IWorldState, PlayerEntity } from '../../src/game-app/game/WorldTypes';
 import type { PlayerInputState } from '../../src/game-app/input/InputManager';
 import { makeColliderVehicle } from './vehicleBuildingColliderFixture';
 
@@ -197,7 +198,7 @@ export function createDriveFixture(opts: DriveFixtureOptions = {}) {
       },
     },
   };
-  const ctrl = new VehicleDriveController(world as unknown as WorldState);
+  const ctrl = new VehicleDriveController(world as unknown as IWorldState);
   const internals = ctrl as unknown as DriveControllerInternals;
   return { ctrl, internals, world, log };
 }

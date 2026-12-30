@@ -15,11 +15,8 @@ import {
 } from '../../config/npcConfig';
 import { VEHICLES, type VehicleCategory, type WeaponId } from '../../constants';
 import { distanceToPopulationAnchor, type WorldObserver } from '../../PopulationAnchors';
-import type {
-  INpcVehicleManager as NpcVehicleManager,
-  VehicleActor,
-  IWorldState as WorldState,
-} from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { INpcVehicleManager, IWorldState } from '../../WorldTypes';
 import { EntranceSpawner } from '../EntranceSpawner';
 import { isDrivingExpressway } from '../ExpresswayDriving';
 import { snapToLane } from '../LaneDriving';
@@ -94,8 +91,8 @@ export class TrafficSpawner {
    * @param spawnExpresswayVehicle - 高速道路の車線の上へ車両を生成するコールバック
    */
   constructor(
-    private readonly world: WorldState,
-    private readonly manager: NpcVehicleManager,
+    private readonly world: IWorldState,
+    private readonly manager: INpcVehicleManager,
     private readonly spawnNpcVehicle: SpawnNpcVehicleFn,
     spawnExpresswayVehicle: (category: VehicleCategory, at: ExpresswaySpawnPoint) => VehicleActor,
   ) {

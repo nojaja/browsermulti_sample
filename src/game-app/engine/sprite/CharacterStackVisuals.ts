@@ -6,8 +6,8 @@ import { type BoardingState, isBeingDraggedOut } from '../../game/BoardingState'
 import { type CharacterActor, PlayerActor } from '../../game/CharacterActor';
 import type { ActorRole } from '../../game/config/actorConfig';
 import { PLAYER_COLORS, VEHICLES } from '../../game/constants';
+import type { VehicleActor } from '../../game/VehicleActor';
 import type { WorldState } from '../../game/WorldState';
-import type { VehicleActor } from '../../game/WorldTypes';
 import type { DynamicLightPool } from '../lighting/DynamicLightPool';
 import type { CombatVfxPool } from '../vfx/CombatVfxPool';
 import type { ActorShadeTracker } from './ActorShadeTracker';

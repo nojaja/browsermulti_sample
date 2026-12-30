@@ -3,7 +3,7 @@ import { findLowerBoundX } from '../../../domain/math/sortedSearch';
 import { type LaneNetwork, type LanePath, lanePointAt } from '../../../domain/road/laneNetwork';
 import { VEHICLES } from '../constants';
 import { isOtherLevel } from '../systems/vehicle/VehicleLevels';
-import type { VehicleActor } from '../WorldTypes';
+import type { VehicleActor } from '../VehicleActor';
 
 /**
  * 右折時の対向直進車両優先（npc_vehicle_ai.md §7.4）

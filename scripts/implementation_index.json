@@ -7,6 +7,7 @@
     "specs": "[試合ルール](../specs/game_rules_and_master_data.md)・[対戦設定](../specs/multiplayer_and_ui_controls.md)",
     "rows": [
       ["ロビーの設定項目", "@LobbyScreens.readHostLobbySettings", "参加者に共有する値は @LobbyState、端末に保存する値は @StorageService", "ui_host_lobby storage"],
+      ["ワールドの生成設定・依存関係", "@WorldState.WorldStateOptions", "各システムの契約は @WorldTypes.IWorldState と @WorldTypes.INpcVehicleManager、車両型は @VehicleActor", "world_imports world_state_wiring"],
       ["試合の初期化", "@GameApp.createMatchWorld", "ホストとゲストで参加順・初期値が変わるなら @GameApp.startMatchAsHost と @GameApp.startMatchAsGuest を比較", "gameapp_match_start_flow"],
       ["時間切れ・勝敗", "@GameRules.tick", "終了情報の配信は @PeerSync.buildMatchEndPayload、画面遷移は @GameApp.handleMatchEndIfFinished", "game_rules game_rules_boundaries"],
       ["撃破・自滅の得点", "@GameRules.recordKill", "手配度倍率は @GameRules.wantedKillMultiplier。死因と攻撃者の確定は @DamageAndCrimeResolver.killPlayer", "game_rules_wanted_bounty world_state_player_rules"],

@@ -1,5 +1,6 @@
 import { VEHICLES } from '../../constants';
-import type { VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState } from '../../WorldTypes';
 import { isOtherLevel } from './VehicleLevels';
 import { applyVehicleQuadrantDamage, computeVehicleObbContact } from './VehicleObbGeometry';
 
@@ -60,7 +61,7 @@ export class VehicleBuildingCollider {
    * 建物衝突ソルバの初期化。
    * @param world ワールド状態インターフェース
    */
-  constructor(private readonly world: WorldState) {}
+  constructor(private readonly world: IWorldState) {}
 
   /**
    * 単一車両からのアクター押し出し処理。

@@ -3,7 +3,8 @@ import { packOpfsMapAsTarGz } from '../../map/opfsMapStorage';
 import type { AudioEngine } from '../engine/audio/AudioEngine';
 import { PLAYER_COLORS } from '../game/constants';
 import type { MatchConfig } from '../game/rules/GameRules';
-import type { ScorePopupCategory, WorldState } from '../game/WorldState';
+import type { WorldState } from '../game/WorldState';
+import type { ScorePopupCategory } from '../game/WorldTypes';
 import {
   decodeInputPacket,
   decodeRadarPositionsPacket,

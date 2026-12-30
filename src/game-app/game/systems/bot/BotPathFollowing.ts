@@ -1,5 +1,6 @@
 import { VEHICLES } from '../../constants';
-import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState, PlayerEntity } from '../../WorldTypes';
 import { findLaneGraphPath } from '../BotLaneRouter';
 import { BotPathfinder, PATHFIND_MAX_TARGET_DIST, type PathPoint } from '../BotPathfinder';
 import { footBrakePower } from '../vehicle/VehicleBraking';
@@ -98,7 +99,7 @@ export abstract class BotPathFollowing extends BotWorldSense {
   /**
    * @param world ワールド状態インターフェース
    */
-  constructor(world: WorldState) {
+  constructor(world: IWorldState) {
     super(world);
     this.pathfinder = new BotPathfinder(world);
   }

@@ -1,7 +1,8 @@
 import type { BiomeSpawnConfig, HansyaZone, MapZone } from '../../../map/MapData';
 import { PEDESTRIAN_CORPSE_DURATION_SEC } from '../config/npcConfig';
 import type { VehicleCategory, WeaponId } from '../constants';
-import type { NpcPedestrian, VehicleActor, IWorldState as WorldState } from '../WorldTypes';
+import type { VehicleActor } from '../VehicleActor';
+import type { IWorldState, NpcPedestrian } from '../WorldTypes';
 import { EmergencyServiceManager } from './EmergencyServiceManager';
 import { HansyaSystem } from './HansyaSystem';
 import { NpcPedestrianManager } from './NpcPedestrianManager';
@@ -32,7 +33,7 @@ export class NpcVehicleManager {
    * 理由: 外部から単一のファサード経由でNPC関連のすべての機能へアクセスできるようにするため
    * @param world - ワールド状態
    */
-  constructor(world: WorldState) {
+  constructor(world: IWorldState) {
     this.hansyaSystem = new HansyaSystem(world);
     this.emergencyManager = new EmergencyServiceManager(world, this);
     this.policeSystem = new PoliceDispatchSystem(world, this);

@@ -1,4 +1,5 @@
-import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../WorldTypes';
+import type { VehicleActor } from '../VehicleActor';
+import type { IWorldState, PlayerEntity } from '../WorldTypes';
 import type { NpcDriverAI, PoliceTacticalState } from './NpcTypes';
 import type { PoliceWantedProfile } from './PoliceWantedProfile';
 
@@ -40,7 +41,7 @@ export interface PlayerBasis {
 
 /** 戦術ステップ評価に共通の入力 */
 export interface TacticalContext {
-  world: WorldState;
+  world: IWorldState;
   v: VehicleActor;
   ai: NpcDriverAI;
   target: PlayerEntity;

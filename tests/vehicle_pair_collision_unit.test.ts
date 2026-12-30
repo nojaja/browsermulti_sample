@@ -15,8 +15,8 @@ import {
   isVehicleObbWithinDist,
 } from '../src/game-app/game/systems/vehicle/VehicleObbGeometry';
 import { VehicleCombatAndPairResolver } from '../src/game-app/game/systems/vehicle/VehiclePairCollisionAndExplosion';
-import { createVehicleActor } from '../src/game-app/game/VehicleActor';
-import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../src/game-app/game/WorldTypes';
+import { createVehicleActor, type VehicleActor } from '../src/game-app/game/VehicleActor';
+import type { IWorldState, PlayerEntity } from '../src/game-app/game/WorldTypes';
 
 /** 平面のベクトル */
 type Vec = readonly [number, number];
@@ -401,7 +401,7 @@ function setup(vehicles: VehicleActor[] = [], players: PlayerEntity[] = []) {
   };
   const building = vi.fn();
   const collider = { resolveVehicleBuildingCollisions: building } as unknown as VehicleBuildingCollider;
-  return { world, building, resolver: new VehicleCombatAndPairResolver(world as unknown as WorldState, collider) };
+  return { world, building, resolver: new VehicleCombatAndPairResolver(world as unknown as IWorldState, collider) };
 }
 
 describe('車とプレイヤーの接触', () => {

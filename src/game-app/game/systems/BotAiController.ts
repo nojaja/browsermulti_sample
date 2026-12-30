@@ -1,6 +1,7 @@
 import { InputAction, type PlayerInputState } from '../../input/InputManager';
 import { PLAYER_CONFIG, WEAPONS, type WeaponId } from '../constants';
-import type { PickupEntity, PlayerEntity, VehicleActor, IWorldState as WorldState } from '../WorldTypes';
+import type { VehicleActor } from '../VehicleActor';
+import type { IWorldState, PickupEntity, PlayerEntity } from '../WorldTypes';
 import { BotFootMovement } from './bot/BotFootMovement';
 import { FLEE_RULES } from './bot/BotGoalStack';
 import { computeMissionApproach } from './bot/BotMissionApproach';
@@ -185,7 +186,7 @@ export class BotAiController extends BotFootMovement {
    * BOT制御ロジックをワールド状態本体から分離するため。
    * @param world ワールド状態インターフェース
    */
-  constructor(world: WorldState) {
+  constructor(world: IWorldState) {
     super(world);
     this.scoreStrategist = new BotScoreStrategist(world);
   }

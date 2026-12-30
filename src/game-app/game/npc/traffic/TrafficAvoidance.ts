@@ -4,7 +4,8 @@ import { VEHICLES } from '../../constants';
 import { steerNpcByFrontWheel } from '../../systems/vehicle/FrontWheelSteering';
 import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
 import { isVehicleObbWithinDist } from '../../systems/VehiclePhysicsSystem';
-import type { VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState } from '../../WorldTypes';
 import { angleDiff, chooseNextDirectionAngle, getSameDirectionLaneInfo } from '../RoadNavigation';
 import { applyBrakingStop, isStaticRoadBlockedAt, steerTowards, type TrafficFrameCaches } from './TrafficSteering';
 
@@ -29,7 +30,7 @@ export class TrafficAvoidance {
    * @param caches - フレーム共有アクターキャッシュ
    */
   constructor(
-    private readonly world: WorldState,
+    private readonly world: IWorldState,
     private readonly caches: TrafficFrameCaches,
   ) {}
 

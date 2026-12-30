@@ -2,13 +2,9 @@ import { CoherentXSorter } from '../../../domain/math/coherentSort';
 import type { MapZone } from '../../../map/MapData';
 import type { VehicleCategory } from '../constants';
 import { isAboveStreet } from '../systems/vehicle/VehicleLevels';
+import type { VehicleActor } from '../VehicleActor';
 import { createOccupant, pedRoleOfDriver, placeOutside, seatNpcDriver, takePassengers } from '../VehicleOccupants';
-import type {
-  NpcPedestrian,
-  INpcVehicleManager as NpcVehicleManager,
-  VehicleActor,
-  IWorldState as WorldState,
-} from '../WorldTypes';
+import type { INpcVehicleManager, IWorldState, NpcPedestrian } from '../WorldTypes';
 import { createCivilianDriverAi } from './civilianDriverAi';
 import { expresswaySpeed, isOnExpressway } from './ExpresswayDriving';
 import { LaneDriver, snapToLane } from './LaneDriving';
@@ -62,8 +58,8 @@ export class NpcTrafficManager {
    * @param manager - NPC車両マネージャー
    */
   constructor(
-    private readonly world: WorldState,
-    private readonly manager: NpcVehicleManager,
+    private readonly world: IWorldState,
+    private readonly manager: INpcVehicleManager,
   ) {
     // 車線走行はオーバーシュートしない減衰追従で操舵する（§2.2 の高精度レーン追従）
     this.laneDriver = new LaneDriver(world, (v, angle, speed, dt) => steerTowards(v, angle, speed, dt, 1.4, false));
@@ -113,7 +109,7 @@ export class NpcTrafficManager {
   }
 
   /** 前ティックの並びを使って歩行者を X 座標順に並べる */
-  private readonly pedSorter = new CoherentXSorter<NpcVehicleManager['pedestrians'][number]>((ped) => ped.x);
+  private readonly pedSorter = new CoherentXSorter<INpcVehicleManager['pedestrians'][number]>((ped) => ped.x);
 
   /** 前ティックの並びを使って車両を X 座標順に並べる */
   private readonly vehicleSorter = new CoherentXSorter<VehicleActor>((v) => v.x);

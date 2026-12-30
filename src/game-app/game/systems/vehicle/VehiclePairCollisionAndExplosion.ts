@@ -3,7 +3,8 @@ import { CRASH_DEBRIS_MIN_SPEED } from '../../../../domain/vfx/collisionDebris';
 import { isBoardingVehicle } from '../../BoardingState';
 import { CRIME_SCORE_WEIGHTS, type ExplosionClass, VEHICLES } from '../../constants';
 import { KillCause } from '../../rules/GameRules';
-import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState, PlayerEntity } from '../../WorldTypes';
 import { tryAttachTrailerOnContact } from './TrailerArticulation';
 import type { VehicleBuildingCollider } from './VehicleBuildingCollision';
 import { isOtherLevel } from './VehicleLevels';
@@ -57,7 +58,7 @@ export class VehicleCombatAndPairResolver {
    * @param buildingCollider 車両対建物衝突ソルバ
    */
   constructor(
-    private readonly world: WorldState,
+    private readonly world: IWorldState,
     private readonly buildingCollider: VehicleBuildingCollider,
   ) {}
 

@@ -1,14 +1,8 @@
 import { type CharacterActor, PlayerActor } from '../../CharacterActor';
 import { EXPLOSION_SPECS, type ExplosionClass, VEHICLES } from '../../constants';
 import { KillCause } from '../../rules/GameRules';
-import type {
-  ExplosionEvent,
-  FireZone,
-  NpcPedestrian,
-  PlayerEntity,
-  VehicleActor,
-  IWorldState as WorldState,
-} from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { ExplosionEvent, FireZone, IWorldState, NpcPedestrian, PlayerEntity } from '../../WorldTypes';
 import { isAboveStreet, isOtherLevel, reachesLevel } from '../vehicle/VehicleLevels';
 import type { DamageAndCrimeResolver } from './DamageAndCrimeResolver';
 
@@ -51,7 +45,7 @@ export class FireAndExplosionSystem {
    * @param damageResolver ダメージ・犯罪リゾルバ
    */
   constructor(
-    private readonly world: WorldState,
+    private readonly world: IWorldState,
     private readonly damageResolver: DamageAndCrimeResolver,
   ) {}
 

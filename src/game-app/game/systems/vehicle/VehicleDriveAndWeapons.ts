@@ -7,7 +7,8 @@ import {
   stepAutoTransmission,
 } from '../../config/vehicleDrivetrainConfig';
 import { VEHICLES, WANTED_LEVELS, WEAPONS } from '../../constants';
-import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState, PlayerEntity } from '../../WorldTypes';
 import { frontWheelAngle, pullVelocityByFrontWheel, turnAroundRearAxle, yawFromFrontWheel } from './FrontWheelSteering';
 import { laneAssistSteer } from './LaneAssist';
 import { updateTankTurretAngle } from './TankTurret';
@@ -33,7 +34,7 @@ export class VehicleDriveController {
    * 車両運転コントローラの初期化。
    * @param world ワールド状態インターフェース
    */
-  constructor(private readonly world: WorldState) {}
+  constructor(private readonly world: IWorldState) {}
 
   /**
    * 指定車両のドリフト残時間を1ティック分減算し、残時間を返す。

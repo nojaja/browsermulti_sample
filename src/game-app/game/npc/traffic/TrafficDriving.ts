@@ -13,7 +13,7 @@ import { nearestPopulationAnchor, type WorldObserver } from '../../PopulationAnc
 import { steerNpcByFrontWheel } from '../../systems/vehicle/FrontWheelSteering';
 import { beginEnter, beginExit } from '../../systems/vehicle/VehicleBoarding';
 import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
-import { TransitVehicle } from '../../VehicleActor';
+import { TransitVehicle, type VehicleActor } from '../../VehicleActor';
 import {
   createOccupant,
   passengerRoomOf,
@@ -21,11 +21,7 @@ import {
   seatPassenger,
   takePassengers,
 } from '../../VehicleOccupants';
-import type {
-  INpcVehicleManager as NpcVehicleManager,
-  VehicleActor,
-  IWorldState as WorldState,
-} from '../../WorldTypes';
+import type { INpcVehicleManager, IWorldState } from '../../WorldTypes';
 import { expresswaySpeed, isOnExpressway } from '../ExpresswayDriving';
 import type { LaneDriver } from '../LaneDriving';
 import { deployCrewMember, letPassengerOut } from '../OccupantExit';
@@ -120,8 +116,8 @@ export class TrafficDriving {
    * @param avoidance - 障害物回避制御
    */
   constructor(
-    private readonly world: WorldState,
-    private readonly manager: NpcVehicleManager,
+    private readonly world: IWorldState,
+    private readonly manager: INpcVehicleManager,
     private readonly laneDriver: LaneDriver,
     private readonly caches: TrafficFrameCaches,
     private readonly avoidance: TrafficAvoidance,

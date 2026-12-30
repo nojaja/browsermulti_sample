@@ -6,7 +6,8 @@ import { ACTOR_COLLISION_RADIUS } from '../config/actorConfig';
 import { computeVehicleInertia, resolveVehicleDriveType } from '../config/vehicleDrivetrainConfig';
 import { type ExplosionClass, VEHICLES } from '../constants';
 import type { VehicleSpec } from '../GameTypes';
-import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../WorldTypes';
+import type { VehicleActor } from '../VehicleActor';
+import type { IWorldState, PlayerEntity } from '../WorldTypes';
 import { followHullWithTurret } from './vehicle/TankTurret';
 import { detachTrailerPair, stepAttachedTrailer } from './vehicle/TrailerArticulation';
 import { TrainRailController } from './vehicle/TrainRailController';
@@ -61,7 +62,7 @@ export class VehiclePhysicsSystem {
    * 車両関連の物理計算をワールド状態本体から分離するため。
    * @param world ワールド状態インターフェース
    */
-  constructor(private readonly world: WorldState) {
+  constructor(private readonly world: IWorldState) {
     this.buildingCollider = new VehicleBuildingCollider(world);
     this.driveController = new VehicleDriveController(world);
     this.pairAndExplosionResolver = new VehicleCombatAndPairResolver(world, this.buildingCollider);

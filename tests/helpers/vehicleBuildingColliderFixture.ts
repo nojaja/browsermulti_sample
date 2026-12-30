@@ -1,6 +1,7 @@
 import type { BarrierZones } from '../../src/domain/road/barrierZones';
 import { VehicleBuildingCollider } from '../../src/game-app/game/systems/vehicle/VehicleBuildingCollision';
-import type { VehicleActor, IWorldState as WorldState } from '../../src/game-app/game/WorldTypes';
+import type { VehicleActor } from '../../src/game-app/game/VehicleActor';
+import type { IWorldState } from '../../src/game-app/game/WorldTypes';
 import type { BuildingCollisionBox } from '../../src/map/MapTypes';
 
 /** 建物衝突ソルバ単体テスト用フィクスチャの初期条件 */
@@ -130,6 +131,6 @@ export function createColliderFixture(opts: ColliderFixtureOptions = {}) {
       },
     },
   };
-  const collider = new VehicleBuildingCollider(world as unknown as WorldState);
+  const collider = new VehicleBuildingCollider(world as unknown as IWorldState);
   return { collider, world, log, recentSparks };
 }

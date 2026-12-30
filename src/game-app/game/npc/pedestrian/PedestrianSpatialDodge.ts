@@ -13,12 +13,8 @@ import {
   findVehicleTopInList,
   isVehicleObbWithinDist,
 } from '../../systems/VehiclePhysicsSystem';
-import type {
-  NpcPedestrian,
-  INpcVehicleManager as NpcVehicleManager,
-  VehicleActor,
-  IWorldState as WorldState,
-} from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { INpcVehicleManager, IWorldState, NpcPedestrian } from '../../WorldTypes';
 import { angleDiff } from '../RoadNavigation';
 
 const COS_ACTOR_CONE = Math.cos(Math.PI * 0.42);
@@ -106,8 +102,8 @@ export class PedestrianSpatialDodge {
    * @param damagePedestrian - 歩行者ダメージ適用コールバック
    */
   constructor(
-    private readonly world: WorldState,
-    private readonly manager: NpcVehicleManager,
+    private readonly world: IWorldState,
+    private readonly manager: INpcVehicleManager,
     private readonly pedestrians: NpcPedestrian[],
     private readonly damagePedestrian: (ped: NpcPedestrian, amount: number, attackerId?: string | null) => void,
   ) {}

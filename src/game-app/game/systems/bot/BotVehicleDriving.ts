@@ -1,5 +1,6 @@
 import { InputAction, type PlayerInputState } from '../../../input/InputManager';
-import type { PlayerEntity, VehicleActor } from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { PlayerEntity } from '../../WorldTypes';
 import { missionArrivalRadius } from './BotMissionApproach';
 import { BotPathFollowing } from './BotPathFollowing';
 import { isInsideTurningCircle } from './BotPursuit';

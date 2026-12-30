@@ -1,6 +1,6 @@
 import { vectorLength } from '../../../../domain/math/scalar';
 import { VEHICLES } from '../../constants';
-import type { VehicleActor } from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
 
 export const VEHICLE_WRECK_DURATION_SEC = 20.0;
 

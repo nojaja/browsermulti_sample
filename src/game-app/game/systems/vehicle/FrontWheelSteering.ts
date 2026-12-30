@@ -1,6 +1,6 @@
 import { VEHICLES } from '../../constants';
 import type { VehicleSpec } from '../../GameTypes';
-import type { VehicleActor } from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
 
 /** 車体中心から前輪軸までの距離（全長に対する比率。タイヤ痕の前輪位置と共通） */
 export const FRONT_AXLE_RATIO = 0.32;

@@ -2,7 +2,8 @@ import { vectorLength } from '../../../domain/math/scalar';
 import { type LaneHit, type LaneNetwork, type LanePath, projectOnLane } from '../../../domain/road/laneNetwork';
 import { VEHICLES, type VehicleCategory } from '../constants';
 import { isAboveStreet } from '../systems/vehicle/VehicleLevels';
-import type { VehicleActor, IWorldState as WorldState } from '../WorldTypes';
+import type { VehicleActor } from '../VehicleActor';
+import type { IWorldState } from '../WorldTypes';
 
 /**
  * 高速道路（高架）を走る一般車の決まり（npc_vehicle_ai.md §7.7）
@@ -19,7 +20,7 @@ const MERGE_ZONE = 45;
 /** 合流で前に入る車との車間 [m] */
 const MERGE_GAP = 3;
 
-type DrivingWorld = Pick<WorldState, 'expresswayLanes' | 'laneNetwork' | 'getGroundElevationAt'>;
+type DrivingWorld = Pick<IWorldState, 'expresswayLanes' | 'laneNetwork' | 'getGroundElevationAt'>;
 
 /**
  * 一般車の走行に使う車線網（高速道路のあるマップでは、一般道と出入口でつないだもの）

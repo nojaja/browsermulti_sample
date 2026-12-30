@@ -1,14 +1,11 @@
 import type { LaneNetwork } from '../../../../domain/road/laneNetwork';
+import type { RoadSurfaceQuery } from '../../../../domain/road/walkSurface';
 import { TileType } from '../../../../map/MapData';
 import { VEHICLES } from '../../constants';
 import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
+import type { VehicleActor } from '../../VehicleActor';
 import { removePedestrian, seatNpcDriver } from '../../VehicleOccupants';
-import type {
-  NpcPedestrian,
-  INpcVehicleManager as NpcVehicleManager,
-  VehicleActor,
-  IWorldState as WorldState,
-} from '../../WorldTypes';
+import type { INpcVehicleManager, IWorldState, NpcPedestrian } from '../../WorldTypes';
 import { canStartCrossing, decidePedestrianRoadWalk, turnAlongSidewalk } from '../PedestrianRoadRules';
 import { hasLineOfSightInMap } from '../PoliceDispatchSystem';
 import { angleDiff, findTrafficLightAt, getTrafficLightState } from '../RoadNavigation';
@@ -73,8 +70,8 @@ export class PedestrianWalkAndCarTheft {
    * @param ejectDriverForCarjack - カージャック時のドライバー強制降車コールバック
    */
   constructor(
-    private readonly world: WorldState,
-    private readonly manager: NpcVehicleManager,
+    private readonly world: IWorldState,
+    private readonly manager: INpcVehicleManager,
     private readonly pedestrians: NpcPedestrian[],
     private readonly dodge: PedestrianSpatialDodge,
     private readonly ejectDriverForCarjack: (
@@ -620,8 +617,8 @@ export class PedestrianWalkAndCarTheft {
    */
   private resolveV3RoadWalk(
     ped: NpcPedestrian,
-    net: NonNullable<WorldState['laneNetwork']>,
-    surfaces: NonNullable<WorldState['roadSurfaces']>,
+    net: LaneNetwork,
+    surfaces: RoadSurfaceQuery,
     nextX?: number,
     nextY?: number,
   ): boolean {

@@ -14,7 +14,8 @@ import type { TrafficLightZone } from '../../../map/MapData';
 import { VEHICLES, type VehicleCategory } from '../constants';
 import { aimFromRearAxle, REAR_AXLE_RATIO } from '../systems/vehicle/FrontWheelSteering';
 import { isOtherLevel } from '../systems/vehicle/VehicleLevels';
-import type { VehicleActor, IWorldState as WorldState } from '../WorldTypes';
+import type { VehicleActor } from '../VehicleActor';
+import type { IWorldState } from '../WorldTypes';
 import { canUseExpressway, drivingNetwork, mergeYieldSpeed, nearestDrivingLane } from './ExpresswayDriving';
 import { rightTurnYieldSpeed } from './RightTurnYield';
 import { findTrafficLightAt, getTrafficLightState } from './RoadNavigation';
@@ -299,7 +300,7 @@ export class LaneDriver {
    * @param steer 操舵（向き・速度を車両へ反映する）
    */
   constructor(
-    private readonly world: WorldState,
+    private readonly world: IWorldState,
     private readonly steer: (v: VehicleActor, angle: number, speed: number, dt: number) => void,
   ) {}
 

@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { type TireCoatCode, VEHICLES, type VehicleCategory } from '../../game/constants';
+import type { VehicleActor } from '../../game/VehicleActor';
+import type { IWorldState } from '../../game/WorldTypes';
 
 export type { TireCoatCode };
 
 import { TileType } from '../../../map/MapData';
 import { RENDER_LAYERS } from '../../../shared/LightingShadowSystem';
 import { FRONT_AXLE_RATIO, REAR_AXLE_RATIO } from '../../game/systems/vehicle/FrontWheelSteering';
-import type { VehicleActor, IWorldState as WorldState } from '../../game/WorldTypes';
 
 export type SurfaceType = 'ASPHALT' | 'GRASS_DIRT' | 'WATER_PUDDLE' | 'BLOOD_POOL' | 'OIL_SLICK';
 export type SkidColorType = 'GREY' | 'BROWN' | 'RED' | 'WHITE' | 'OIL_BLACK';
@@ -458,7 +459,7 @@ export class SkidMarkSystem {
    * @param world ワールド状態
    * @param nowSec 現在時刻（秒）
    */
-  updateVehicleTrails(v: VehicleActor, world: WorldState, nowSec: number): void {
+  updateVehicleTrails(v: VehicleActor, world: IWorldState, nowSec: number): void {
     const states = this.getOrCreateWheelStates(v.id);
     const speedSq = v.vx * v.vx + v.vy * v.vy;
     if (speedSq < 1e-4 && v.tireCoat === 0) {
@@ -497,7 +498,7 @@ export class SkidMarkSystem {
    */
   private updateActiveVehicleWheelTrails(
     v: VehicleActor,
-    world: WorldState,
+    world: IWorldState,
     nowSec: number,
     states: WheelTrailState[],
     speedSq: number,
@@ -582,7 +583,7 @@ export class SkidMarkSystem {
    */
   private updateSingleWheelTrailFast(
     v: VehicleActor,
-    world: WorldState,
+    world: IWorldState,
     nowSec: number,
     w: WheelTrailState,
     wpX: number,
@@ -726,7 +727,7 @@ export class SkidMarkSystem {
    * @param left 左端（書き換える）
    * @param right 右端（書き換える）
    */
-  private drapeRibbonEdges(world: WorldState, vehicleZ: number, left: Vec3, right: Vec3): void {
+  private drapeRibbonEdges(world: IWorldState, vehicleZ: number, left: Vec3, right: Vec3): void {
     left.y = world.getGroundElevationAt(left.x, left.z, vehicleZ) + SKID_MARK_LIFT;
     right.y = world.getGroundElevationAt(right.x, right.z, vehicleZ) + SKID_MARK_LIFT;
   }
@@ -751,7 +752,7 @@ export class SkidMarkSystem {
    */
   private emitWheelSegment(
     vehicleZ: number,
-    world: WorldState,
+    world: IWorldState,
     w: WheelTrailState,
     currPos: Vec3,
     dx: number,

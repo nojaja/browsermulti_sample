@@ -1,7 +1,8 @@
 import { PLAYER_CONFIG, VEHICLES, WANTED_LEVELS, type WeaponId } from '../../constants';
 import { KillCause } from '../../rules/GameRules';
 import { formatKillMessage } from '../../rules/KillMessageFormatter';
-import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState, PlayerEntity } from '../../WorldTypes';
 import { beginEjected } from '../vehicle/VehicleBoarding';
 
 export const PLAYER_CORPSE_DURATION_SEC = 20.0;
@@ -14,7 +15,7 @@ export class DamageAndCrimeResolver {
    * ダメージ・犯罪リゾルバの初期化。
    * @param world ワールド状態インターフェース
    */
-  constructor(private readonly world: WorldState) {}
+  constructor(private readonly world: IWorldState) {}
 
   /**
    * 乗車中車両へのダメージ転送。

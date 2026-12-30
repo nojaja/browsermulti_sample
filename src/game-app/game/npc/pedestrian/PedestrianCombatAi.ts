@@ -3,7 +3,8 @@ import { PLAYER_CONFIG, type WeaponId } from '../../constants';
 import { KillCause } from '../../rules/GameRules';
 import { deckLevelOf, isOffFloor, isOtherLevel } from '../../systems/vehicle/VehicleLevels';
 import { computeVehicleObbContact } from '../../systems/VehiclePhysicsSystem';
-import type { NpcPedestrian, PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState, NpcPedestrian, PlayerEntity } from '../../WorldTypes';
 import type { NpcPedRole } from '../NpcTypes';
 import { hasLineOfSightInMap } from '../PoliceDispatchSystem';
 import type { PedestrianSpatialDodge } from './PedestrianSpatialDodge';
@@ -47,7 +48,7 @@ export class PedestrianCombatAi {
    * @param damagePedestrian - 歩行者ダメージ適用コールバック
    */
   constructor(
-    private readonly world: WorldState,
+    private readonly world: IWorldState,
     private readonly pedestrians: NpcPedestrian[],
     private readonly dodge: PedestrianSpatialDodge,
     private readonly damagePedestrian: (ped: NpcPedestrian, amount: number, attackerId?: string | null) => void,

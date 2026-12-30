@@ -1,16 +1,19 @@
 import { isVehicleBurningOut } from '../../../domain/vfx/vehicleDamageVfx';
-import { ROAD_ARROW_DOWN, ROAD_ARROW_LEFT, ROAD_ARROW_RIGHT, ROAD_ARROW_UP, TileType } from '../../../map/MapData';
+import {
+  type CityMapData,
+  ROAD_ARROW_DOWN,
+  ROAD_ARROW_LEFT,
+  ROAD_ARROW_RIGHT,
+  ROAD_ARROW_UP,
+  TileType,
+} from '../../../map/MapData';
 import { POLICE_DESPAWN_DISTANCE } from '../config/npcConfig';
 import { PLAYER_VISIBILITY_RADIUS, type VehicleCategory, WANTED_LEVELS, type WeaponId } from '../constants';
 import { KillCause } from '../rules/GameRules';
 import { steerNpcByFrontWheel } from '../systems/vehicle/FrontWheelSteering';
 import { beginExit } from '../systems/vehicle/VehicleBoarding';
-import type {
-  INpcVehicleManager as NpcVehicleManager,
-  PlayerEntity,
-  VehicleActor,
-  IWorldState as WorldState,
-} from '../WorldTypes';
+import type { VehicleActor } from '../VehicleActor';
+import type { INpcVehicleManager, IWorldState, PlayerEntity } from '../WorldTypes';
 import { snapToLane } from './LaneDriving';
 import type { NpcDriverRole, NpcPedRole } from './NpcTypes';
 import { deployCrewMember } from './OccupantExit';
@@ -37,7 +40,7 @@ const CREW_EXIT_INTERVAL_SEC = 0.2;
  * @param y2 - 終点Y座標
  * @returns 建物に遮蔽されず視線が通っていれば true
  */
-export function hasLineOfSightInMap(map: WorldState['map'], x1: number, y1: number, x2: number, y2: number): boolean {
+export function hasLineOfSightInMap(map: CityMapData, x1: number, y1: number, x2: number, y2: number): boolean {
   const dist = Math.hypot(x2 - x1, y2 - y1);
   const steps = Math.max(1, Math.ceil(dist / (map.tileSize * 0.5)));
   for (let i = 1; i < steps; i++) {
@@ -61,7 +64,7 @@ export function hasLineOfSightInMap(map: WorldState['map'], x1: number, y1: numb
  * @param y - 判定Y座標
  * @returns 制限エリアであれば true
  */
-export function isRestrictedRoadArea(map: WorldState['map'], x: number, y: number): boolean {
+export function isRestrictedRoadArea(map: CityMapData, x: number, y: number): boolean {
   const tx = Math.floor(x / map.tileSize);
   const ty = Math.floor(y / map.tileSize);
   if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return true;
@@ -119,8 +122,8 @@ export class PoliceDispatchSystem {
    * @param manager - NPC車両マネージャー
    */
   constructor(
-    private readonly world: WorldState,
-    private readonly manager: NpcVehicleManager,
+    private readonly world: IWorldState,
+    private readonly manager: INpcVehicleManager,
   ) {}
 
   /**

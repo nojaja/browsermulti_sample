@@ -31,7 +31,9 @@ import {
 } from '../../../shared/LightingShadowSystem';
 import { computePaletteUnit } from '../../game/ActorLook';
 import { VEHICLES, type VehicleCategory } from '../../game/constants';
-import { getVehicleDamageStage, type WorldState } from '../../game/WorldState';
+import { getVehicleDamageStage } from '../../game/systems/vehicle/VehicleObbGeometry';
+import type { RailVehicle, VehicleActor } from '../../game/VehicleActor';
+import type { WorldState } from '../../game/WorldState';
 import type { DynamicLightPool } from '../lighting/DynamicLightPool';
 import { resolveVehicleLightLayout, type VehicleLightLayout } from '../lighting/VehicleLights';
 import type { CombatVfxPool } from '../vfx/CombatVfxPool';
@@ -525,7 +527,7 @@ export class VehicleStackVisuals {
    */
   private updateVehicleShadow(
     shadow: THREE.Mesh,
-    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
+    v: VehicleActor,
     size: { lengthMeters: number; widthMeters: number; heightMeters?: number },
     groundZ: number,
   ): void {
@@ -604,11 +606,7 @@ export class VehicleStackVisuals {
    * @param dt 経過時間（秒）
    * @remarks 1台の車両のメッシュ生成・ダメージ差分・灯火・ドア・影・スキッド更新を行う。
    */
-  private syncSingleVehicle(
-    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
-    world: WorldState,
-    dt: number,
-  ): void {
+  private syncSingleVehicle(v: VehicleActor, world: WorldState, dt: number): void {
     let mesh = this.vehicleMeshes.get(v.id);
     let shadow = this.vehicleShadows.get(v.id);
     if (!mesh) {
@@ -697,11 +695,7 @@ export class VehicleStackVisuals {
    * @param dt 経過時間（秒）
    * @remarks 車両の損傷段階に応じて差分テクスチャを切り替え、被弾発光やエンジン煙を発生させる。
    */
-  private updateVehicleDamageVisuals(
-    mesh: THREE.Group,
-    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
-    dt: number,
-  ): void {
+  private updateVehicleDamageVisuals(mesh: THREE.Group, v: VehicleActor, dt: number): void {
     const stackMesh = mesh.userData.stackMesh as THREE.Mesh | undefined;
     if (stackMesh) {
       this.syncVehicleDamageTexture(mesh, stackMesh, v);
@@ -723,11 +717,7 @@ export class VehicleStackVisuals {
    * @param v 車両エンティティ
    * @remarks 車両の破損・炎上状態に応じて通常/損傷/黒焦げテクスチャを切り替える。
    */
-  private syncVehicleDamageTexture(
-    mesh: THREE.Group,
-    stackMesh: THREE.Mesh,
-    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
-  ): void {
+  private syncVehicleDamageTexture(mesh: THREE.Group, stackMesh: THREE.Mesh, v: VehicleActor): void {
     if (!this.assets.ready) return;
     // 走行中の損傷は凹みシェーダと煤で表し、破損差分テクスチャは使わない（§8.4）。爆発後だけ黒焦げ差分にする
     const desiredState: 'burned' | 'normal' = v.exploded ? 'burned' : 'normal';
@@ -770,11 +760,7 @@ export class VehicleStackVisuals {
    * @param stackMesh SpriteStack メッシュ
    * @param v 車両エンティティ
    */
-  private syncVehicleDents(
-    mesh: THREE.Group,
-    stackMesh: THREE.Mesh,
-    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
-  ): void {
+  private syncVehicleDents(mesh: THREE.Group, stackMesh: THREE.Mesh, v: VehicleActor): void {
     const uniforms = (stackMesh.material as THREE.Material).userData.dentUniforms as VehicleDentUniforms | undefined;
     const size = mesh.userData.displaySize as StackDisplaySize | undefined;
     if (!uniforms || !size) return;
@@ -803,11 +789,7 @@ export class VehicleStackVisuals {
    * @param v 車両エンティティ
    * @param hpRatio 耐久度比（0〜1）
    */
-  private syncVehicleTurretDents(
-    mesh: THREE.Group,
-    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
-    hpRatio: number,
-  ): void {
+  private syncVehicleTurretDents(mesh: THREE.Group, v: VehicleActor, hpRatio: number): void {
     const turretPivot = mesh.userData.turretPivot as THREE.Group | undefined;
     const turretMesh = turretPivot?.userData.turretMesh as THREE.Mesh | undefined;
     const tSize = turretPivot?.userData.turretSize as StackDisplaySize | undefined;
@@ -826,10 +808,7 @@ export class VehicleStackVisuals {
    * @param v 車両エンティティ
    * @remarks 被弾フラッシュタイマーまたは爆発状態に応じてマテリアルの発光色と乗算色を更新する。
    */
-  private syncVehicleDamageEmissive(
-    stackMesh: THREE.Mesh,
-    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
-  ): void {
+  private syncVehicleDamageEmissive(stackMesh: THREE.Mesh, v: VehicleActor): void {
     if (!(stackMesh.material instanceof THREE.MeshLambertMaterial)) return;
     // 黒焦げ差分の画像が無い車種だけ、爆発後に暗い色を掛ける（画像を調べるのは爆発後だけ）
     const darken = v.exploded && !this.assets.getTexture(`vehicles/${v.category}_burned`);
@@ -852,11 +831,7 @@ export class VehicleStackVisuals {
    * @param dt 経過時間（秒）
    * @remarks ダメージ段階 2〜4 の未爆発車両のボンネット位置から煙または多層炎上VFX・動的ライトを発生させる。
    */
-  private emitVehicleDamageVfx(
-    mesh: THREE.Group,
-    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
-    dt: number,
-  ): void {
+  private emitVehicleDamageVfx(mesh: THREE.Group, v: VehicleActor, dt: number): void {
     // 耐久度 1/3 未満でタイヤ付近の火花、1/4 未満で煙、0 か火が付くと炎上（§8.4）
     const fx = vehicleDamageEffects(v, this.vehicleDamageFx);
     if (fx.tireSparks) this.emitVehicleTireSparks(mesh, v, dt);
@@ -887,11 +862,7 @@ export class VehicleStackVisuals {
    * @param v 車両エンティティ
    * @param dt 経過時間（秒）
    */
-  private emitVehicleTireSparks(
-    mesh: THREE.Group,
-    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
-    dt: number,
-  ): void {
+  private emitVehicleTireSparks(mesh: THREE.Group, v: VehicleActor, dt: number): void {
     const prev = typeof mesh.userData.tireSparkAccum === 'number' ? mesh.userData.tireSparkAccum : 0;
     const accum = prev + dt * tireSparkRate(Math.hypot(v.vx, v.vy));
     if (!Number.isFinite(accum)) return;
@@ -955,12 +926,7 @@ export class VehicleStackVisuals {
    * @param dt 経過時間（秒）
    * @remarks ブレーキランプ、緊急車両サイレン灯、損傷マーカーおよび運転席ドアの開閉角を更新する。
    */
-  private updateVehicleLightsAndDoor(
-    mesh: THREE.Group,
-    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
-    elapsedSec: number,
-    dt: number,
-  ): void {
+  private updateVehicleLightsAndDoor(mesh: THREE.Group, v: VehicleActor, elapsedSec: number, dt: number): void {
     for (const brake of (mesh.userData.brakeLights as THREE.Mesh[] | undefined) ?? []) brake.visible = v.braking;
 
     this.updateVehicleSirenAndMarker(mesh, v, elapsedSec);
@@ -974,11 +940,7 @@ export class VehicleStackVisuals {
    * @param elapsedSec ワールド経過秒
    * @remarks サイレン点滅色と発煙/炎上マーカーの可視性・色を更新する。
    */
-  private updateVehicleSirenAndMarker(
-    mesh: THREE.Group,
-    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
-    elapsedSec: number,
-  ): void {
+  private updateVehicleSirenAndMarker(mesh: THREE.Group, v: VehicleActor, elapsedSec: number): void {
     const sirenLights = mesh.userData.sirenLights as THREE.Mesh[] | undefined;
     if (sirenLights && sirenLights.length > 0) {
       const wasActive = mesh.userData.lastSirenActive as boolean | undefined;
@@ -1008,11 +970,7 @@ export class VehicleStackVisuals {
    * @param dt 経過時間（秒）
    * @remarks 開閉の進みは描画側で持つ。ゲストは開いているかだけを受け取るため、ホストと同じ動きになる（player_controls.md §5.5）。
    */
-  private updateVehicleDoors(
-    mesh: THREE.Group,
-    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
-    dt: number,
-  ): void {
+  private updateVehicleDoors(mesh: THREE.Group, v: VehicleActor, dt: number): void {
     if (VEHICLES[v.category].hasDoors === false) return;
     const driverDoor = mesh.userData.driverDoor as THREE.Group | undefined;
     const prev = (mesh.userData.doorRatio as number | undefined) ?? 0;
@@ -1055,10 +1013,7 @@ export class VehicleStackVisuals {
    * @param world ワールド状態
    * @remarks スキッド中の後輪位置から一定距離ごとにタイヤスモークを生成する。
    */
-  private emitVehicleTireSmoke(
-    v: WorldState['vehicles'] extends Map<string, infer V> ? V : never,
-    world: WorldState,
-  ): void {
+  private emitVehicleTireSmoke(v: VehicleActor, world: WorldState): void {
     if (v.exploded || !v.skidding) return;
     const last = this.lastSkidPos.get(v.id);
     const dist = last ? Math.hypot(v.x - last.x, v.y - last.y) : Infinity;
@@ -1106,13 +1061,7 @@ export class VehicleStackVisuals {
    * @param camY カメラ注目 Y
    * @param hasCam カメラ対象が存在するか
    */
-  private syncTrainConsist(
-    world: WorldState,
-    train: ReturnType<WorldState['getRailVehicles']>[number],
-    camX: number,
-    camY: number,
-    hasCam: boolean,
-  ): void {
+  private syncTrainConsist(world: WorldState, train: RailVehicle, camX: number, camY: number, hasCam: boolean): void {
     const consistCategories = TRAIN_CONSIST;
     const cars = this.getOrCreateTrainConsist(train.id, consistCategories);
     const track = findRailTrackById(world.map.railTracks, world.map.trainLoopWaypoints, train.trackId);
@@ -1156,7 +1105,7 @@ export class VehicleStackVisuals {
    */
   private placeTrainConsistCars(
     world: WorldState,
-    train: ReturnType<WorldState['getRailVehicles']>[number],
+    train: RailVehicle,
     track: RailTrack,
     cars: THREE.Group[],
     categories: readonly ('train' | 'train_middle')[],

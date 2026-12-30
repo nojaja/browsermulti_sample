@@ -3,7 +3,7 @@ import { crashDebrisCount, debrisScatter, debrisSpeedFactor } from '../../../dom
 import { CRASH_SPARK_SPREAD, crashSparkCount, crashSparkSpeed } from '../../../domain/vfx/vehicleDamageVfx';
 import { RENDER_LAYERS } from '../../../shared/LightingShadowSystem';
 import { EXPLOSION_SPECS } from '../../game/constants';
-import type { ExplosionEvent } from '../../game/WorldState';
+import type { ExplosionEvent } from '../../game/WorldTypes';
 import { getSmokeShadingUniforms, SMOKE_SHADING_FRAGMENT_FUNCS } from './SmokeShading';
 
 export type VfxKind =

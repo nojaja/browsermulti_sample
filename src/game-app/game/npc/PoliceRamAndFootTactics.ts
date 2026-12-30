@@ -1,4 +1,4 @@
-import type { IWorldState as WorldState } from '../WorldTypes';
+import type { IWorldState } from '../WorldTypes';
 import {
   clamp,
   makeTacticalStep,
@@ -102,7 +102,7 @@ export function stepSideSwipeRam(ctx: TacticalContext): TacticalPursuitStep {
  * @returns 車道上の狙い点（見つからなければ元の狙い点）
  */
 export function clampAimToDrivableRoad(
-  world: WorldState,
+  world: IWorldState,
   fromX: number,
   fromY: number,
   aimX: number,

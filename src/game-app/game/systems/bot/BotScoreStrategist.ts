@@ -1,5 +1,5 @@
 import { TileType } from '../../../../map/MapData';
-import type { PlayerEntity, IWorldState as WorldState } from '../../WorldTypes';
+import type { IWorldState, PlayerEntity } from '../../WorldTypes';
 import {
   attackResponseGoal,
   type BotGoal,
@@ -85,7 +85,7 @@ export class BotScoreStrategist {
    * スコア戦の目的スタックを作る。
    * @param world ワールド状態
    */
-  constructor(private readonly world: WorldState) {}
+  constructor(private readonly world: IWorldState) {}
 
   /**
    * Bot の性格を返す（初回はシードと Bot ID から決定論的に作る）。

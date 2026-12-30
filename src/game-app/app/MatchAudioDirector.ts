@@ -36,7 +36,8 @@ import { CruiseEngines, mixOtherVehicleEngines } from '../engine/audio/VehicleEn
 import { computeVehicleMusicGain, isVehicleMusicPlaying, isVehicleRadioAllowed } from '../engine/audio/VehicleMusic';
 import type { CameraController } from '../engine/camera/CameraController';
 import { type ExplosionClass, VEHICLES } from '../game/constants';
-import type { RailVehicle, VehicleActor, WorldState } from '../game/WorldState';
+import type { RailVehicle, VehicleActor } from '../game/VehicleActor';
+import type { WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
 import { InputAction, type PlayerInputState } from '../input/InputManager';
 

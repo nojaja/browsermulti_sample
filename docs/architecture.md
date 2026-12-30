@@ -72,6 +72,18 @@ scripts/                        # 【変換・ビルド・検証 CLI 群】
 * `src/editor/` と `src/game-app/` の相互依存（`editor` ⇔ `game-app`）を禁止。
 * `src/game-app/` 内部では、`app` への逆依存禁止、`net` → (`ui`, `engine`) 禁止、`WorldActor.ts` → `CharacterActor.ts` / `VehicleActor.ts` → `VehiclePool.ts` → `WorldTypes.ts` の一方向依存を保ち、循環依存（`no-circular`）を禁止する。
 
+### ワールドと車両の型を探すとき
+
+ゲーム本体では型の名前から定義元を辿れるように、次の経路でインポートする。型だけを使う場合は `import type` または名前付きの `type` を使う。
+
+| 調べる対象 | 定義元 |
+| --- | --- |
+| 具象クラス `WorldState` と生成設定 `WorldStateOptions` | [WorldState.ts](../src/game-app/game/WorldState.ts) |
+| システムが受け取る `IWorldState`・`INpcVehicleManager`、エンティティ型・イベント型 | [WorldTypes.ts](../src/game-app/game/WorldTypes.ts) |
+| 車両 `VehicleActor` と列車 `RailVehicle` | [VehicleActor.ts](../src/game-app/game/VehicleActor.ts) |
+
+インターフェースは宣言名で参照する。具象クラスだけを調べる場合は `rg -w WorldState src/game-app`、システムへの影響を調べる場合は `rg -w IWorldState src/game-app` を使う。既存の再エクスポートは互換性のため残している。参照経路は [回帰テスト](../tests/world_imports.test.ts) で確認する。
+
 ---
 
 ## 2. 技術スタック

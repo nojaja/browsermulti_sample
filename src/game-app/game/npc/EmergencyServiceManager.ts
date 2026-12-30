@@ -1,4 +1,4 @@
-import { lanePointAt } from '../../../domain/road/laneNetwork';
+import { type LanePath, lanePointAt } from '../../../domain/road/laneNetwork';
 import { TileType } from '../../../map/MapData';
 import {
   AMBULANCE_DUPLICATE_SUPPRESS_RADIUS,
@@ -6,12 +6,8 @@ import {
   EMERGENCY_SPAWN_DIST_DEFAULT,
   EMERGENCY_SPAWN_DIST_NEAR_FACILITY,
 } from '../config/npcConfig';
-import type {
-  NpcPedestrian,
-  INpcVehicleManager as NpcVehicleManager,
-  VehicleActor,
-  IWorldState as WorldState,
-} from '../WorldTypes';
+import type { VehicleActor } from '../VehicleActor';
+import type { INpcVehicleManager, IWorldState, NpcPedestrian } from '../WorldTypes';
 import { tileIndexAtWorld } from './RoadNavigation';
 
 /** 緊急車両のスポーン位置を車線上で探す間隔 [m] */
@@ -34,8 +30,8 @@ export class EmergencyServiceManager {
    * @param manager - NPC車両マネージャー
    */
   constructor(
-    private readonly world: WorldState,
-    private readonly manager: NpcVehicleManager,
+    private readonly world: IWorldState,
+    private readonly manager: INpcVehicleManager,
   ) {}
 
   /**
@@ -168,7 +164,7 @@ export class EmergencyServiceManager {
    * @returns 更新後の最良候補ペア
    */
   private scanLaneForEmergencySpawn(
-    lane: NonNullable<WorldState['laneNetwork']>['paths'] extends Map<string, infer T> ? T : never,
+    lane: LanePath,
     targetX: number,
     targetY: number,
     spawnDist: number,
