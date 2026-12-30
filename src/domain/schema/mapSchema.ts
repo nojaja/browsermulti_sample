@@ -244,8 +244,10 @@ export interface BiomeDefinition {
   id: string;
   name: string;
   color?: string;
+  /** @deprecated 車種別台数が全て未指定の場合に限り車両プールの事前確保に使う。 */
   carDensity?: number;
   carMultiplier?: number;
+  /** @deprecated 以下の車種比率は旧データの互換用。通常交通の目標台数は各 Count で指定する。 */
   goodCarRatio?: number;
   badCarRatio?: number;
   policeCarRatio?: number;

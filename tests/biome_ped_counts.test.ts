@@ -136,12 +136,12 @@ describe('バイオーム定義 (spec.biomes) の歩行者 NPC 人数指定', ()
     expect(hansyaCars).toHaveLength(0);
     expect(hansyaPeds).toHaveLength(0);
 
-    // 実際の shibuya マップの shibuya_neon バイオーム設定でも hansyaCarRatio が 0/未設定であること
+    // 実際の shibuya マップの shibuya_neon バイオーム設定でも hansyaCarCount が 0であること
     generateCityMap('shibuya');
     const shibuya = getCachedV3MapProject('shibuya')!;
     const neon = shibuya.spec.biomes.find((b) => b.id === 'shibuya_neon');
     expect(neon?.hansyaCharCount).toBe(0);
-    expect(neon?.hansyaCarRatio ?? 0).toBe(0);
+    expect(neon?.hansyaCarCount).toBe(0);
   });
 
   it('side_by_side_walker は先行する同ロール歩行者の横に並んで同じ方向へ歩く', () => {

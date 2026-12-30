@@ -117,7 +117,7 @@
     "keywords": "出現数、車線、信号、回避、救急、歩行者",
     "specs": "[交通AI](../specs/npc_vehicle_ai.md)・[バイオーム](../specs/map_architecture_and_editor.md)",
     "rows": [
-      ["出現数・車種", "@BiomeTables.buildBiomeSpawnsFromMeta、@TrafficSpawner.manageTrafficPopulation", "地域設定は @MetaInfoPanel、初期値は @EditorSampleProject。台数から密度への変換と @VehiclePool.computeMaxPoolCapacity の参照項目を比較", "traffic_spawner_population traffic_spawner_vehicles biome_car_ratios"],
+      ["出現数・車種", "@BiomeTables.buildBiomeSpawnsFromMeta、@TrafficSpawner.manageTrafficPopulation", "初期値と台数の丸めは @biomePopulation、地域設定は @MetaInfoPanel、初期マップは @EditorSampleProject、事前確保は @VehiclePool.computeMaxPoolCapacity", "traffic_spawner_population traffic_spawner_vehicles biome_population biome_car_ratios"],
       ["通常走行・車線", "@NpcTrafficManager.stepTraffic、@TrafficDriving.updateNpcVehicle", "車線選択は @LaneDriving.drive、操舵は @TrafficSteering", "npc_traffic_driving_states lane_driver_routing"],
       ["交差点・回避", "@RoadNavigation.shouldStopAtSignalOrStopLine", "対向車は @RightTurnYield、前方の障害物は @TrafficAvoidance.isPathBlocked", "npc_road_navigation right_turn_yield_rules traffic_avoidance_unit"],
       ["高速道路", "@ExpresswaySpawner、@ExpresswayDriving", "分岐・合流を含む車線形状は @expresswayLanes", "expressway_spawner_rules expressway_driving_rules"],

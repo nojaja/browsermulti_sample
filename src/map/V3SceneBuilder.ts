@@ -287,7 +287,7 @@ async function addInitialBuildingLights(
 
 /**
  * 共通ドメイン (buildPreviewSceneDescriptor) を使って Three.js グループに
- * 25m連続地形メッシュ・4レイヤープロシージャル道路・横断歩道・停止線・v2/v3ビル・GLB 3Dアセットを構築する。
+ * 25m連続地形メッシュ・4レイヤープロシージャル道路・横断歩道・停止線・プロシージャル建物を構築する。
  * 実ゲーム (GameApp) と実ゲームプレビュー (V3PreviewRunner) で完全に同一の描画結果を生成する。
  * @param worldGroup 構築先（既存の子は取り除く）
  * @param project マッププロジェクト

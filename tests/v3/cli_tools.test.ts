@@ -135,6 +135,10 @@ describe('TypeScript 変換ツール群 (build:assets / import:map / lint:map / 
     };
 
     const baseProject = runImportMap({ osmInput: sampleOsm });
+    const [biome] = baseProject.spec.biomes;
+    expect(biome).toMatchObject({ goodCarCount: 4, badCarCount: 6, policeCarCount: 1, hansyaCarCount: 0, civilianCount: 20 });
+    expect(biome).not.toHaveProperty('carDensity');
+    expect(biome).not.toHaveProperty('pedDensity');
     expect(baseProject.nodes.length).toBeGreaterThanOrEqual(2);
     expect(baseProject.edges.length).toBeGreaterThanOrEqual(1);
     expect(baseProject.zoningAreas.length).toBeGreaterThanOrEqual(1);

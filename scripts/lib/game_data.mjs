@@ -1,9 +1,9 @@
-// ゲームパラメータ JSON の集約 (assets_src → src/game/data)
+// ゲームパラメータ JSON の集約 (assets_src → src/game-app/game/data)
 //   - 車両: assets_src/vehicles/<id>/<id>.json の spec（スプライトの 4面図・sprite 設定とセットで管理）
 //     扉の配置 (doors) は灯火マスク <id>_lights.png の塗りから求めて spec に加える
 //   - 武器: assets_src/weapons/<id>.json の spec
 //   - 全体設定: assets_src/config/game.json / npc.json（定数名をキーにした JSON）
-// ゲームはビルド時に src/game/data/*.json を import し、src/game/config/*.ts で型付きの定数へ変換して参照する。
+// ゲームはビルド時に src/game-app/game/data/*.json を import し、src/game-app/game/config/*.ts で型付きの定数へ変換して参照する。
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildVehicleDoors, readSpriteSources, resolveDisplayHeight } from './sprite_source.mjs';
