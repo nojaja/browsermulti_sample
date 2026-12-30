@@ -1,0 +1,3 @@
+@AGENTS.md
+
+実装の影響調査には [機能別索引](docs/implementation/INDEX.md) を使い、該当する入口と代表テストから確認してください。[更新手順](docs/implementation-guide.md) に従って `npm run docs` で再生成できます。

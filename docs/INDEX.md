@@ -2,6 +2,8 @@
 
 本プロジェクト（`browsermulti01`）の設計資料の検索ハブです。調査・実装・レビュー時は、まずここから該当ドキュメントを特定し、必要なファイルのみを参照してください。
 
+機能追加・修正の影響調査には [機能別の実装・テスト索引](./implementation/INDEX.md) を使えます。変更内容から、最初に読む関数、影響が及ぶ処理、関連テストを探せます。[検索例と更新手順](./implementation-guide.md) も参照してください。
+
 ---
 
 ## 1. 全体構成
@@ -14,6 +16,7 @@ docs/
 ├── domain.md           # ドメイン知識・業務ルール（コードから推測しにくい情報）
 ├── adr/                # Architecture Decision Records（設計判断・却下案の記録）
 ├── specs/              # 機能仕様書・要件・受入条件（機能単位で分割）
+├── implementation/     # 機能別の実装箇所・影響範囲・関連テスト（npm run docs で生成）
 ├── artifacts/          # Git非管理：不具合調査・修正時の作業用資料（README.md のみ管理）
 └── tsdoc-md/           # Git非管理：tsdoc-markdown 自動生成 API リファレンス（npm run docs）
 ```

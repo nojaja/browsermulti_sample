@@ -1,0 +1,46 @@
+# 機能別索引の利用と更新
+
+[機能別索引](implementation/INDEX.md) は Git 管理の生成物。各ページには宣言へのリンク、変更に応じて確認する箇所、代表テストと自動抽出した候補がある。API の引数や型を詳しく調べる場合は、`npm run docs` で生成した `docs/tsdoc-md/README.md` を関数名で検索する。
+
+## 必要な箇所だけを読む例
+
+目的地への到着判定を変更するときは、[車両ミッション](implementation/vehicle-mission.md) の「到着判定・マーカー」から関数名を拾う。リポジトリ直下で、定義の前後、呼び出し箇所、テストの期待値を順に確認できる。
+
+```sh
+rg -n -A 16 'function isAtMissionDestination' src/game-app/game/systems/MissionMarkerFrame.ts
+rg -n 'isAtMissionDestination\(' src/game-app/game/systems/VehicleMissionSystem.ts
+rg -n -C 2 'isAtMissionDestination\(' tests/mission_marker_frame.test.ts
+npm test -- tests/mission_marker_frame.test.ts
+```
+
+タクシーだけの半径調整なら `TAXI_ARRIVAL_RADIUS_METERS` の参照先を確認する。共通の判定式を変える場合は、配送・バス・広告車の呼び出しとBotの停止位置にも範囲を広げる。
+
+- テスト欄は代表例。変更する仕様の受け入れ条件も確認し、実装前に不足するケースを追加する。コード・テスト・設定の変更を終えたら [AGENTS.md](../AGENTS.md) に従い `npm run qa` を実行する。
+- 武器・車両・ゲーム設定の原本は [assets_src](../assets_src/)。パラメータを変更したら `npm run assets:data` で `src/game-app/game/data/*.json` を再生成する。
+
+## 登録方法
+
+1. **単独の入口**は、関数・メソッド・クラスなどの JSDoc に機能ページのファイル名（拡張子なし）と代表テストを記載する。[ループ音停止の例](../src/game-app/engine/audio/LoopHandle.ts) のように、説明の先頭行が変更内容になる。
+
+   ```ts
+   /**
+    * ループハンドル停止・解放
+    * @feature audio
+    * @test audio_engine_playback
+    */
+   ```
+
+2. **複数の処理を辿る変更**や新しい機能分類は [機能定義](../scripts/implementation_index.json) に記載する。同じ入口の二重登録は避ける。`rows` は「変更内容」「入口」「影響先」「代表テスト」の順。影響先は、その確認が必要になる条件と合わせて書く。
+
+   ```json
+   ["到着判定", "@MissionMarkerFrame.isAtMissionDestination", "Botの停車は @BotMissionApproach.computeMissionApproach", "mission_marker_frame bot_ai_mission_approach_and_lane"]
+   ```
+
+ソースの参照は `@ファイル名.宣言名` または `@ファイル名`。同名ファイルには `@editor/main.bootEditor` のように親ディレクトリを加える。テストは `tests/` と `.test.ts` を除き、複数なら空白で区切る。ファイル名が一意ならディレクトリを省略できる。解決できない場合はエラーに表示された分類と行の指定を修正する。
+
+## 再生成と確認
+
+- `npm run docs` で TypeScript の宣言位置とテストを読み直し、索引と API を生成する。分類を廃止した場合は該当する旧ページを確認して削除する。変更した原本と `docs/implementation/` の差分を一緒に管理する。
+- `npm run docs -- --check-index` はファイルを書き換えず、生成予定の索引と手元の索引を照合する。別環境から変更を取り込んだ後やレビュー時に使える。
+- 自動候補は通常の Vitest 対象（`tests/stretch/` を除く）から、入口のファイルを相対パスで直接 import したテストを探す。宣言指定時は同じ識別子の出現も条件にする。4件以上は別ページにまとめる。間接参照や別名を取りこぼす場合や、同名の別処理が混ざる場合がある。仕様上重要な統合テストは代表テストに指定する。
+- 関数の責務やテストの期待値が変わっても、名前が同じなら検出できない。変更箇所に対応する説明と代表テストの妥当性は差分レビューで確認する。

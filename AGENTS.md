@@ -19,7 +19,8 @@
 2. **全体像とルールの把握**: 必要に応じて [docs/overview.md](./docs/overview.md)（スコープ）、[docs/architecture.md](./docs/architecture.md)（構成・境界）、[docs/domain.md](./docs/domain.md)（ドメイン知識・正となる計算規則）を読む。
 3. **過去の設計判断の確認**: `docs/adr/`（[0001-initial-tech-stack.md](./docs/adr/0001-initial-tech-stack.md) ほか）を確認し、廃止済み仕様や却下案を誤って再導入しないようにする。
 4. **機能仕様の確認**: `docs/specs/` から対象機能の仕様書・受け入れ条件を確認する（推測で仕様を補完しない）。
-5. **不具合調査・視覚検証の運用**: 調査用スクリーンショットや原因分析メモは [docs/artifacts/README.md](./docs/artifacts/README.md) に従い `docs/artifacts/<issue-name>/` に置き、完了後にフォルダごと破棄する（永続化すべき知見は `docs/specs/`・`docs/domain.md`・`docs/adr/` へ反映する）。
+5. **実装の影響調査**: [機能別索引](./docs/implementation/INDEX.md) から該当行を選び、入口の宣言と代表テストを先に読む。必要な影響先だけを追い、仕様の受け入れ条件と照合する。別環境での変更後や行番号が合わないときは `npm run docs -- --check-index` で確認し、古い場合は `npm run docs` で再生成する。
+6. **不具合調査・視覚検証の運用**: 調査用スクリーンショットや原因分析メモは [docs/artifacts/README.md](./docs/artifacts/README.md) に従い `docs/artifacts/<issue-name>/` に置き、完了後にフォルダごと破棄する（永続化すべき知見は `docs/specs/`・`docs/domain.md`・`docs/adr/` へ反映する）。
 
 ---
 
@@ -57,12 +58,16 @@
 ### 直接編集禁止の自動生成物
 * `src/game-app/game/data/*.json`（`npm run assets:data` で `assets_src/` から生成）
 * `public/assets/`・`public/maps/v3/`（`npm run assets:generate` / `npm run build` で生成）
-* `docs/tsdoc-md/`（`npm run docs` で生成）
-* これらは直接編集せず、原本（`assets_src/`、`assets/map/v3/`、ソースコード内の JSDoc）を更新して再生成すること。
+* `docs/tsdoc-md/` と `docs/implementation/`（`npm run docs` で生成。後者は Git 管理）
+
+これらは直接編集せず、原本（`assets_src/`、`assets/map/v3/`、ソースコード内の JSDoc、機能定義）を更新して再生成すること。
 
 ---
 
 ## 5. 開発プロセス（TDD）と変更時の確認チェックリスト
+
+### 機能別索引の更新
+新しい入口・代表テストや責務の移動は [更新手順](./docs/implementation-guide.md) に従い、宣言の JSDoc（`@feature`・`@test`）または [機能定義](./scripts/implementation_index.json) の該当行に反映する。生成した索引の差分も変更に含める。
 
 ### TDD 開発サイクル
 1. **Red（テスト先行）**: `docs/specs/` の仕様と受け入れ条件に基づき、まず `tests/` 配下に失敗するテストを書く（高負荷・プロファイリング系は `tests/stretch/`）。
@@ -77,7 +82,7 @@
 | `npm test` / `npm run test:fast` | Vitest 全単体テスト / 変更関連の高速テスト |
 | `npm run type-check` / `npm run format:check` / `npm run lint` | 型チェック / Oxfmt / Oxlint |
 | `npm run depcruise` / `npm run cpd` / `npm run test:dedup` | 依存関係境界 / コード重複 / 重複テスト検査 |
-| `npm run docs` | tsdoc-markdown API リファレンス生成（`docs/tsdoc-md/`） |
+| `npm run docs` | API リファレンスと機能別の実装・テスト索引を生成 |
 | **`npm run qa`** | **作業完了時の必須一括品質ゲート**（上記＋`test:ci`・`audit:deps`・`build`・`docs` を一括実行） |
 | `npm run qa:ci` | GitHub Actions 用の抜粋版（静的検査＋重要テスト `test:ci:core`＋`build`）。全テストは実行しないため、完了判定には `npm run qa` を使う |
 
@@ -89,5 +94,6 @@
 * [ ] `src/domain/` へ DOM / Node.js API、`src/map/`・`src/shared/` へ上位レイヤー依存、`editor` ⇔ `game-app` の相互依存を持ち込んでいないか
 * [ ] ゲームロジック・マップ生成で `Math.random()` を直接使っていないか
 * [ ] 新規・変更コードに日本語 JSDoc を記載し、Lint 抑制コメントを追加していないか
-* [ ] 自動生成物（`src/game-app/game/data/*.json`, `public/assets/`, `docs/tsdoc-md/`）を直接手で編集していないか
+* [ ] 自動生成物（`src/game-app/game/data/*.json`, `public/assets/`, `docs/tsdoc-md/`, `docs/implementation/`）を直接手で編集していないか
+* [ ] 機能の入口・影響先・代表テストの変更を機能別索引に反映し、再生成後の差分を確認したか
 * [ ] コード・テスト・設定を変更した場合、設定変更・除外なしで **`npm run qa`** を全通過させたか（ドキュメント・非コード資産のみの変更時はスキップ可）

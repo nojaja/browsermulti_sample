@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { renderIndex } from '../scripts/lib/implementation_index.mjs';
+
+const feature = {
+  id: 'drive',
+  group: 'ゲーム',
+  title: '運転',
+  keywords: '操作',
+  specs: '[仕様](../specs/drive.md)',
+  rows: [['発進', '@Car.start', '停止は @Car.stop', 'scenario']],
+  note: '補足',
+};
+const car = 'export class Car {\n private start() {}\n stop() {}\n}';
+const sources = { 'src/moved/Car.ts': car };
+const tests = {
+  'tests/flow/scenario.test.ts': 'it("操作", () => {});',
+  'tests/car.test.ts': "import { Car } from '../src/moved/Car'; new Car().start();",
+  'tests/other.test.ts': "// import { Car } from '../src/moved/Car'; start()",
+};
+
+describe('機能別索引', () => {
+  it('移動後のパスと非公開メソッドの位置を解決し、代表テストと直接参照するテストを区別する', () => {
+    const pages = renderIndex([feature], sources, tests);
+    expect(pages['INDEX.md']).toContain('[運転](drive.md)');
+    expect(pages['drive.md']).toContain('../../src/moved/Car.ts#L2');
+    expect(pages['drive.md']).toContain('../../tests/flow/scenario.test.ts');
+    expect(pages['drive.md']).toContain('../../tests/car.test.ts');
+    expect(pages['drive.md']).not.toContain('other.test.ts');
+    expect(renderIndex([feature], sources, tests)).toEqual(pages);
+  });
+
+  it('コメントや呼び出しだけ残ったメソッドを定義と誤認しない', () => {
+    expect(() =>
+      renderIndex([feature], { 'src/Car.ts': 'class Car { stop(){ this.start(); } } // start' }, tests),
+    ).toThrow('Car.start');
+  });
+
+  it('同名のファイルを推測で選ばない', () => {
+    expect(() => renderIndex([feature], { ...sources, 'src/Car.ts': car }, tests)).toThrow('Car');
+  });
+
+  it('消えた代表テストを報告する', () => {
+    expect(() => renderIndex([feature], sources, {})).toThrow('scenario');
+  });
+});
+
+it('JSDocで機能と代表テストを指定した宣言は移動後も同じページに載る', () => {
+  const tagged = {
+    ...sources,
+    'src/game-app/brake/Brake.ts': '/** 減速する\n * @feature drive\n * @test scenario\n */\nexport function slow() {}',
+  };
+  const page = renderIndex([feature], tagged, tests)['drive.md'];
+  expect(page).toContain('減速する');
+  expect(page).toContain('../../src/game-app/brake/Brake.ts#L5');
+  expect(page.match(/scenario\.test\.ts/g)).toHaveLength(2);
+  expect(() => renderIndex([{ ...feature, id: 'other' }], tagged, tests)).toThrow('drive');
+});
+
+it('多数の候補は別ページにまとめ、入口の行から参照できる', () => {
+  const direct = Object.fromEntries(
+    Array.from({ length: 4 }, (_, i) => [`tests/case${i}.test.ts`, tests['tests/car.test.ts']]),
+  );
+  const pages = renderIndex([feature], sources, { ...tests, ...direct });
+  expect(pages['drive.md']).toContain('additional-tests.md#tests-0');
+  expect(pages['drive.md']).not.toContain('case1.test.ts');
+  expect(pages['additional-tests.md']).toContain('## tests-0');
+  expect(pages['additional-tests.md']).toContain('../../tests/case1.test.ts');
+});

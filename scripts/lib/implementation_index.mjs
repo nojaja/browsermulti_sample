@@ -1,0 +1,188 @@
+import { posix as path } from 'node:path';
+import ts from 'typescript';
+
+const header = '<!-- npm run docs で自動生成。分類と代表テストは scripts/implementation_index.json で編集 -->';
+
+/** 関数・型・クラスの定義位置を収集する。呼び出しとコメントは定義に含めない。 */
+function declarations(file, text, tagged) {
+  const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const lines = new Map();
+  /** 非公開メソッドと関数内のローカル関数も調べる。 */
+  function visit(node) {
+    if (
+      node.name &&
+      ts.isIdentifier(node.name) &&
+      (ts.isFunctionDeclaration(node) ||
+        ts.isMethodDeclaration(node) ||
+        ts.isVariableDeclaration(node) ||
+        ts.isClassDeclaration(node) ||
+        ts.isInterfaceDeclaration(node) ||
+        ts.isEnumDeclaration(node) ||
+        ts.isTypeAliasDeclaration(node))
+    ) {
+      const name = node.name.text;
+      const line = tree.getLineAndCharacterOfPosition(node.name.getStart(tree)).line + 1;
+      lines.set(name, lines.has(name) ? null : line);
+      if (tagged) collectFeature(node, file, name, tagged);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(tree);
+  return lines;
+}
+
+/** 機能指定のある宣言を、短い説明と代表テスト付きで収集する。 */
+function collectFeature(node, file, name, tagged) {
+  const tags = ts.getJSDocTags(node);
+  const feature = tags.find((tag) => tag.tagName.text === 'feature');
+  if (!feature) return;
+  const id = feature.comment?.trim();
+  const summary = ts.getTextOfJSDocComment(feature.parent.comment)?.split('\n')[0].trim();
+  const tests = tags
+    .filter((tag) => tag.tagName.text === 'test')
+    .map((tag) => tag.comment)
+    .join(' ')
+    .trim();
+  if (!tagged.has(id) || !summary || !tests) {
+    throw new Error(`${file} / ${name} の @feature ${id}、説明、@test を確認してください`);
+  }
+  const module = file.slice('src/'.length, -3);
+  tagged.get(id).push([summary.replaceAll('|', '&#124;'), '@' + module + '.' + name, 'JSDoc から抽出', tests]);
+}
+
+/** テストの相対 import と識別子を抽出し、コメントや文字列だけの一致を除く。 */
+function testReferences(tests) {
+  const bySource = new Map();
+  for (const file of Object.keys(tests).sort()) {
+    const tree = ts.createSourceFile(file, tests[file], ts.ScriptTarget.Latest);
+    const names = new Set();
+    /** import 以外で使う識別子を記録する。 */
+    function visit(node) {
+      if (ts.isImportDeclaration(node)) {
+        const spec = node.moduleSpecifier.text;
+        if (!spec.startsWith('.')) return;
+        const source = path.join(path.dirname(file), spec.replace(/\.[jt]s$/, '') + '.ts');
+        if (!bySource.has(source)) bySource.set(source, new Map());
+        bySource.get(source).set(file, names);
+        return;
+      }
+      if (ts.isIdentifier(node)) names.add(node.text);
+      ts.forEachChild(node, visit);
+    }
+    visit(tree);
+  }
+  return bySource;
+}
+
+/** 同名が複数ある場合はディレクトリを指定させ、誤ったリンクを防ぐ。 */
+function resolveFile(files, key, suffix) {
+  const matches = files.filter((file) => file.endsWith('/' + key + suffix));
+  if (matches.length !== 1)
+    throw new Error(`${key}${suffix} の候補が ${matches.length} 件です。 ${matches.join(', ')}`);
+  return matches[0];
+}
+
+/** 変更項目の参照を解決し、入口を直接使う追加テストを抽出する。 */
+function renderRow([label, entry, impact, testKeys], context) {
+  const { sources, tests, lines, refs } = context;
+  if (!label || !entry || !impact || !testKeys?.trim()) throw new Error('変更内容・入口・影響先・代表テストが必要です');
+  const selected = testKeys
+    .trim()
+    .split(/\s+/)
+    .map((key) => resolveFile(Object.keys(tests), key, '.test.ts'));
+  const extra = new Set();
+  /** モジュールの短縮名と宣言名をソースへのリンクに置き換える。 */
+  function link(text, primary) {
+    return text.replace(/@([\w/-]+)(?:\.(\w+))?/g, (token, module, name) => {
+      const file = resolveFile(Object.keys(sources), module, '.ts');
+      if (!lines.has(file)) lines.set(file, declarations(file, sources[file]));
+      const line = lines.get(file).get(name);
+      if (name && !line) throw new Error(`${token} の定義を一意に特定できません (${file})`);
+      if (primary) {
+        for (const [test, names] of refs.get(file) ?? []) {
+          if ((!name || names.has(name)) && !selected.includes(test)) extra.add(test);
+        }
+      }
+      return `[${path.basename(token.slice(1))}](../../${file}${line ? '#L' + line : ''})`;
+    });
+  }
+  const first = link(entry, true);
+  const next = link(impact, false);
+  /** テスト名から対象スイートを開けるようにする。 */
+  function testLink(file) {
+    return `[${file.slice(6, -8)}](../../${file})`;
+  }
+  const candidates = [...extra].sort().map(testLink);
+  let more = extra.size ? ' ／ 自動 ' + candidates.join('、') : '';
+  if (extra.size > 3) {
+    const anchor = 'tests-' + context.additional.length;
+    context.additional.push(
+      `## ${anchor}\n\n${label}\n\n` +
+        [...extra]
+          .sort()
+          .map((file) => '- ' + testLink(file))
+          .join('\n'),
+    );
+    more = ` ／ [自動 ${extra.size}件](additional-tests.md#${anchor})`;
+  }
+  return `| ${label} | ${first} | ${next} | ${selected.map(testLink).join('、')}${more} |`;
+}
+
+/** 同じ入力から常に同じ順序で、目次と各機能ページを組み立てる。 */
+export function renderIndex(features, sources, tests) {
+  if (!features.length) throw new Error('機能定義が空です');
+  const context = { sources, tests, lines: new Map(), refs: testReferences(tests), additional: [] };
+  const tagged = new Map(features.map((feature) => [feature.id, []]));
+  for (const file of Object.keys(sources).sort()) {
+    if (sources[file].includes('@feature')) context.lines.set(file, declarations(file, sources[file], tagged));
+  }
+  const pages = {};
+  const groups = new Map();
+  for (const { id, group, title, keywords, specs, rows, note } of features) {
+    if (
+      !/^[a-z][a-z0-9-]*$/.test(id) ||
+      pages[id + '.md'] ||
+      id === 'additional-tests' ||
+      !(rows.length || tagged.get(id).length)
+    )
+      throw new Error('機能IDまたは行が不正です ' + id);
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(`| [${title}](${id}.md) | ${keywords} |`);
+    const body = [...rows, ...tagged.get(id)].map((row) => {
+      try {
+        return renderRow(row, context);
+      } catch (error) {
+        throw new Error(`${id} / ${row[0]} — ${error.message}`, { cause: error });
+      }
+    });
+    pages[id + '.md'] = [
+      header,
+      '# ' + title,
+      '',
+      '[機能別索引](INDEX.md) ｜ 関連仕様 ' + specs,
+      '',
+      '| 変更内容 | 最初に読む箇所 | 変更に応じて確認する箇所 | 関連テスト |',
+      '| --- | --- | --- | --- |',
+      ...body,
+      '',
+      note,
+      '',
+    ].join('\n');
+  }
+  if (context.additional.length) {
+    pages['additional-tests.md'] =
+      [header, '# 追加テスト候補', '[機能別索引](INDEX.md)', ...context.additional].join('\n\n') + '\n';
+  }
+  const index = [
+    header,
+    '# 機能別の実装・テスト索引',
+    '',
+    '[ドキュメント目次](../INDEX.md) で仕様とADRを確認後、下の該当ページで変更内容に近い行を読む。入口のリンクは宣言位置を指す。影響先は変更に関係するものだけ辿る。',
+    '',
+    'テスト欄の先頭は代表例。「自動」は入口のファイルを直接 import し、指定した識別子を使う追加候補（ファイル指定のみなら直接 import 全件）。間接的な利用や仕様上の受け入れ条件も確認する。',
+  ];
+  for (const [group, rows] of groups)
+    index.push('', '## ' + group, '', '| 機能 | 探す内容 |', '| --- | --- |', ...rows);
+  pages['INDEX.md'] = [...index, '', '[検索例と更新方法](../implementation-guide.md)', ''].join('\n');
+  return pages;
+}

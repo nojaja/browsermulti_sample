@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { generateDocumentation } from 'tsdoc-markdown';
+import { renderIndex } from './lib/implementation_index.mjs';
 
 const SRC_DIR = path.resolve('src');
 const OUT_DIR = path.resolve('docs', 'tsdoc-md');
@@ -29,12 +30,67 @@ function collectSourceFiles(dir) {
   return results.sort();
 }
 
+const INDEX_DIR = path.resolve('docs', 'implementation');
+
+/** ソース・テストの現在の内容をリポジトリ相対パスに対応づける。 */
+function readFiles(files) {
+  return Object.fromEntries(files.map((file) => [file, fs.readFileSync(file, 'utf8')]));
+}
+
+/** 参照先の実在を確認し、索引内のリンクは今回生成するページだけを対象とする。 */
+function validateLinks(pages) {
+  for (const [name, text] of Object.entries(pages)) {
+    for (const [, link] of text.matchAll(/\]\(([^)#]+)/g)) {
+      const target = path.resolve(INDEX_DIR, link);
+      const exists =
+        path.dirname(target) === INDEX_DIR ? Object.hasOwn(pages, path.basename(target)) : fs.existsSync(target);
+      if (!exists) throw new Error(name + ' の参照先がありません ' + link);
+    }
+  }
+}
+
+/** 改行コードの違いを除いて、手元の索引と生成予定の内容を照合する。 */
+function changedPages(pages) {
+  return Object.keys(pages).filter((name) => {
+    const file = path.join(INDEX_DIR, name);
+    return !fs.existsSync(file) || fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n') !== pages[name];
+  });
+}
+
+/** 全ページを検証し、照合のみの場合を除いて変更されたページを書き込む。 */
+function generateIndex(inputFiles, checkOnly) {
+  const features = JSON.parse(fs.readFileSync('scripts/implementation_index.json', 'utf8'));
+  const tests = fs
+    .readdirSync('tests', { recursive: true })
+    .filter((file) => file.endsWith('.test.ts'))
+    .map((file) => 'tests/' + file.replaceAll('\\', '/'))
+    .filter((file) => !file.startsWith('tests/stretch/'));
+  const pages = renderIndex(features, readFiles(inputFiles), readFiles(tests));
+  validateLinks(pages);
+  if (fs.existsSync(INDEX_DIR)) {
+    const stale = fs.readdirSync(INDEX_DIR).filter((name) => name.endsWith('.md') && !Object.hasOwn(pages, name));
+    if (stale.length) throw new Error('分類にない旧ページを確認してください。対象 ' + stale.join(', '));
+  }
+  const changed = changedPages(pages);
+  if (checkOnly) {
+    if (changed.length) throw new Error('npm run docs で索引を更新してください。対象 ' + changed.join(', '));
+    console.log('機能別索引は最新です。');
+    return;
+  }
+  fs.mkdirSync(INDEX_DIR, { recursive: true });
+  for (const name of changed) fs.writeFileSync(path.join(INDEX_DIR, name), pages[name]);
+  console.log('Generated docs/implementation/INDEX.md and ' + features.length + ' feature pages.');
+}
+
 /**
  * tsdoc-markdown による API ドキュメント生成を実行する
  * @returns {void}
  */
 function main() {
   const inputFiles = collectSourceFiles(SRC_DIR);
+  const checkOnly = process.argv.includes('--check-index');
+  generateIndex(inputFiles, checkOnly);
+  if (checkOnly) return;
   fs.mkdirSync(OUT_DIR, { recursive: true });
   generateDocumentation({
     inputFiles,
@@ -51,7 +107,9 @@ function main() {
   if (stat.size === 0) {
     throw new Error(`Generated documentation is empty: ${OUT_FILE}`);
   }
-  console.log(`Generated ${path.relative(process.cwd(), OUT_FILE)} (${stat.size} bytes) from ${inputFiles.length} files.`);
+  console.log(
+    `Generated ${path.relative(process.cwd(), OUT_FILE)} (${stat.size} bytes) from ${inputFiles.length} files.`,
+  );
 }
 
 main();

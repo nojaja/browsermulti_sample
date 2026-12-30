@@ -1,5 +1,7 @@
 # browsermulti_sample
 
+[機能別の実装・テスト索引](docs/implementation/INDEX.md) で、変更したい機能から実装とテストを探せます。[更新手順](docs/implementation-guide.md) に従い、`npm run docs` で API リファレンスと索引を再生成できます。
+
 ## ゲームのミューテーションテスト
 
 `src/game-app/game` 配下を分割して実行できます。必要な範囲のコマンドを選んでください。

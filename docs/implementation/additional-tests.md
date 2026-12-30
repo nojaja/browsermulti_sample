@@ -1,0 +1,593 @@
+<!-- npm run docs で自動生成。分類と代表テストは scripts/implementation_index.json で編集 -->
+
+# 追加テスト候補
+
+[機能別索引](INDEX.md)
+
+## tests-0
+
+撃破・自滅の得点
+
+- [combat_damage_crime_resolver](../../tests/combat_damage_crime_resolver.test.ts)
+- [combat_projectile_simulator](../../tests/combat_projectile_simulator.test.ts)
+- [combat_weapon_fire](../../tests/combat_weapon_fire.test.ts)
+- [game_root_details](../../tests/game_root_details.test.ts)
+- [game_rules](../../tests/game_rules.test.ts)
+- [game_rules_boundaries](../../tests/game_rules_boundaries.test.ts)
+- [kill_messages](../../tests/kill_messages.test.ts)
+- [ui_score_hud](../../tests/ui_score_hud.test.ts)
+
+## tests-1
+
+出現・復活
+
+- [actor_collision_and_avoidance](../../tests/actor_collision_and_avoidance.test.ts)
+- [actor_light_shade](../../tests/actor_light_shade.test.ts)
+- [biome_car_ratios](../../tests/biome_car_ratios.test.ts)
+- [biome_ped_counts](../../tests/biome_ped_counts.test.ts)
+- [bot_ai_behavior](../../tests/bot_ai_behavior.test.ts)
+- [camera_elevation](../../tests/camera_elevation.test.ts)
+- [casual_controls](../../tests/casual_controls.test.ts)
+- [combat_damage_crime_resolver](../../tests/combat_damage_crime_resolver.test.ts)
+- [combat_damage_states](../../tests/combat_damage_states.test.ts)
+- [combat_explosion](../../tests/combat_explosion.test.ts)
+- [combat_vfx_renderer](../../tests/combat_vfx_renderer.test.ts)
+- [combat_weapons](../../tests/combat_weapons.test.ts)
+- [contact_ao](../../tests/contact_ao.test.ts)
+- [doppler_and_building_echo](../../tests/doppler_and_building_echo.test.ts)
+- [entrance_spawn](../../tests/entrance_spawn.test.ts)
+- [explosion_vfx](../../tests/explosion_vfx.test.ts)
+- [expressway_traffic](../../tests/expressway_traffic.test.ts)
+- [flamethrower_vfx](../../tests/flamethrower_vfx.test.ts)
+- [gameapp_frame_update](../../tests/gameapp_frame_update.test.ts)
+- [gameapp_replay_details](../../tests/gameapp_replay_details.test.ts)
+- [gameapp_three_scene](../../tests/gameapp_three_scene.test.ts)
+- [gameapp_ui_wiring](../../tests/gameapp_ui_wiring.test.ts)
+- [graphics_shadow](../../tests/graphics_shadow.test.ts)
+- [guest_leave_match](../../tests/guest_leave_match.test.ts)
+- [kickboard_parking](../../tests/kickboard_parking.test.ts)
+- [kill_messages](../../tests/kill_messages.test.ts)
+- [lane_traffic](../../tests/lane_traffic.test.ts)
+- [left_hand_traffic](../../tests/left_hand_traffic.test.ts)
+- [match_audio_details](../../tests/match_audio_details.test.ts)
+- [match_audio_director](../../tests/match_audio_director.test.ts)
+- [match_hud_updater](../../tests/match_hud_updater.test.ts)
+- [match_net_bridge](../../tests/match_net_bridge.test.ts)
+- [milestone2_gameplay](../../tests/milestone2_gameplay.test.ts)
+- [milestone4_audio_hud](../../tests/milestone4_audio_hud.test.ts)
+- [molotov_vfx](../../tests/molotov_vfx.test.ts)
+- [muzzle_vfx](../../tests/muzzle_vfx.test.ts)
+- [new_vehicle_designs](../../tests/new_vehicle_designs.test.ts)
+- [npc_door_and_world_bounds](../../tests/npc_door_and_world_bounds.test.ts)
+- [npc_interactions_and_commands](../../tests/npc_interactions_and_commands.test.ts)
+- [npc_map_zones](../../tests/npc_map_zones.test.ts)
+- [npc_special_vehicles](../../tests/npc_special_vehicles.test.ts)
+- [npc_traffic_behavior](../../tests/npc_traffic_behavior.test.ts)
+- [npc_traffic_driving_states](../../tests/npc_traffic_driving_states.test.ts)
+- [npc_traffic_lane_rules](../../tests/npc_traffic_lane_rules.test.ts)
+- [object_shadows](../../tests/object_shadows.test.ts)
+- [peer_sync](../../tests/peer_sync.test.ts)
+- [peer_world_sync_contract](../../tests/peer_world_sync_contract.test.ts)
+- [police_wanted_ai](../../tests/police_wanted_ai.test.ts)
+- [police_wanted_arrest](../../tests/police_wanted_arrest.test.ts)
+- [replay_record_and_playback](../../tests/replay_record_and_playback.test.ts)
+- [right_turn_yield](../../tests/right_turn_yield.test.ts)
+- [roadblock_placement](../../tests/roadblock_placement.test.ts)
+- [rocket_trail_vfx](../../tests/rocket_trail_vfx.test.ts)
+- [scramble_crowd](../../tests/scramble_crowd.test.ts)
+- [scramble_crowd_system](../../tests/scramble_crowd_system.test.ts)
+- [spec_fixes_phase2](../../tests/spec_fixes_phase2.test.ts)
+- [spec_fixes_phase3](../../tests/spec_fixes_phase3.test.ts)
+- [spec_fixes_slope_and_visuals](../../tests/spec_fixes_slope_and_visuals.test.ts)
+- [spec_fixes_wanted_xray_station_yield](../../tests/spec_fixes_wanted_xray_station_yield.test.ts)
+- [sprite_stack_renderer](../../tests/sprite_stack_renderer.test.ts)
+- [sprite_stack_renderer_details](../../tests/sprite_stack_renderer_details.test.ts)
+- [three_runtime_unit](../../tests/three_runtime_unit.test.ts)
+- [tire_marks](../../tests/tire_marks.test.ts)
+- [touch_control_modes](../../tests/touch_control_modes.test.ts)
+- [tutorialSystem](../../tests/tutorialSystem.test.ts)
+- [ui_world_hud](../../tests/ui_world_hud.test.ts)
+- [v3/external_assets_and_v3_runtime](../../tests/v3/external_assets_and_v3_runtime.test.ts)
+- [v3/map_and_vehicle_improvements](../../tests/v3/map_and_vehicle_improvements.test.ts)
+- [v3/map_features_expansion](../../tests/v3/map_features_expansion.test.ts)
+- [v3/spec_alignment_fixes](../../tests/v3/spec_alignment_fixes.test.ts)
+- [vehicle_collision_and_jump](../../tests/vehicle_collision_and_jump.test.ts)
+- [vehicle_damage_rules](../../tests/vehicle_damage_rules.test.ts)
+- [vehicle_occupancy_damage](../../tests/vehicle_occupancy_damage.test.ts)
+- [vehicle_occupants](../../tests/vehicle_occupants.test.ts)
+- [vehicle_physics](../../tests/vehicle_physics.test.ts)
+- [vehicle_speed_durability](../../tests/vehicle_speed_durability.test.ts)
+- [vehicle_wreck](../../tests/vehicle_wreck.test.ts)
+- [wall_slide](../../tests/wall_slide.test.ts)
+- [world_determinism](../../tests/world_determinism.test.ts)
+- [world_state_actor_collision](../../tests/world_state_actor_collision.test.ts)
+- [world_state_player_rules](../../tests/world_state_player_rules.test.ts)
+- [world_state_player_update](../../tests/world_state_player_update.test.ts)
+- [world_v2](../../tests/world_v2.test.ts)
+
+## tests-2
+
+乱数の再現性
+
+- [actor_collision_and_avoidance](../../tests/actor_collision_and_avoidance.test.ts)
+- [biome_car_ratios](../../tests/biome_car_ratios.test.ts)
+- [biome_ped_counts](../../tests/biome_ped_counts.test.ts)
+- [bot_ai_behavior](../../tests/bot_ai_behavior.test.ts)
+- [bot_lane_router_optimal](../../tests/bot_lane_router_optimal.test.ts)
+- [bus_mission](../../tests/bus_mission.test.ts)
+- [camera_elevation](../../tests/camera_elevation.test.ts)
+- [casual_controls](../../tests/casual_controls.test.ts)
+- [character_stack_visuals_details](../../tests/character_stack_visuals_details.test.ts)
+- [chase_vfx_render](../../tests/chase_vfx_render.test.ts)
+- [chunk_generation_lookup](../../tests/chunk_generation_lookup.test.ts)
+- [combat_damage_states](../../tests/combat_damage_states.test.ts)
+- [combat_event_vfx_sync](../../tests/combat_event_vfx_sync.test.ts)
+- [combat_explosion](../../tests/combat_explosion.test.ts)
+- [combat_weapons](../../tests/combat_weapons.test.ts)
+- [engine_light_and_pose_details](../../tests/engine_light_and_pose_details.test.ts)
+- [entrance_spawn](../../tests/entrance_spawn.test.ts)
+- [explosion_vfx](../../tests/explosion_vfx.test.ts)
+- [expressway_traffic](../../tests/expressway_traffic.test.ts)
+- [game_random](../../tests/game_random.test.ts)
+- [gameapp_frame_update](../../tests/gameapp_frame_update.test.ts)
+- [gameapp_three_scene](../../tests/gameapp_three_scene.test.ts)
+- [kickboard_parking](../../tests/kickboard_parking.test.ts)
+- [kill_messages](../../tests/kill_messages.test.ts)
+- [lane_traffic](../../tests/lane_traffic.test.ts)
+- [left_hand_traffic](../../tests/left_hand_traffic.test.ts)
+- [map_linter_boundaries](../../tests/map_linter_boundaries.test.ts)
+- [milestone2_gameplay](../../tests/milestone2_gameplay.test.ts)
+- [milestone4_audio_hud](../../tests/milestone4_audio_hud.test.ts)
+- [molotov_vfx](../../tests/molotov_vfx.test.ts)
+- [muzzle_vfx](../../tests/muzzle_vfx.test.ts)
+- [net_and_input_details](../../tests/net_and_input_details.test.ts)
+- [new_vehicle_designs](../../tests/new_vehicle_designs.test.ts)
+- [night_glow_details](../../tests/night_glow_details.test.ts)
+- [npc_door_and_world_bounds](../../tests/npc_door_and_world_bounds.test.ts)
+- [npc_interactions_and_commands](../../tests/npc_interactions_and_commands.test.ts)
+- [npc_map_zones](../../tests/npc_map_zones.test.ts)
+- [npc_special_vehicles](../../tests/npc_special_vehicles.test.ts)
+- [npc_traffic_behavior](../../tests/npc_traffic_behavior.test.ts)
+- [npc_traffic_lane_rules](../../tests/npc_traffic_lane_rules.test.ts)
+- [npc_walk_and_ambience](../../tests/npc_walk_and_ambience.test.ts)
+- [object_shadows](../../tests/object_shadows.test.ts)
+- [peer_sync](../../tests/peer_sync.test.ts)
+- [plateau_zoning_reference](../../tests/plateau_zoning_reference.test.ts)
+- [police_wanted_ai](../../tests/police_wanted_ai.test.ts)
+- [police_wanted_arrest](../../tests/police_wanted_arrest.test.ts)
+- [preview_mobs](../../tests/preview_mobs.test.ts)
+- [renderer_stack_visuals](../../tests/renderer_stack_visuals.test.ts)
+- [roadblock_placement](../../tests/roadblock_placement.test.ts)
+- [scramble_crowd](../../tests/scramble_crowd.test.ts)
+- [spawn_visibility](../../tests/spawn_visibility.test.ts)
+- [spec_fixes_phase2](../../tests/spec_fixes_phase2.test.ts)
+- [spec_fixes_slope_and_visuals](../../tests/spec_fixes_slope_and_visuals.test.ts)
+- [spec_fixes_wanted_xray_station_yield](../../tests/spec_fixes_wanted_xray_station_yield.test.ts)
+- [sprite_stack_renderer](../../tests/sprite_stack_renderer.test.ts)
+- [tire_marks](../../tests/tire_marks.test.ts)
+- [tutorialSystem](../../tests/tutorialSystem.test.ts)
+- [ui_world_hud](../../tests/ui_world_hud.test.ts)
+- [v3/building_collision_exact](../../tests/v3/building_collision_exact.test.ts)
+- [v3/external_assets_and_v3_runtime](../../tests/v3/external_assets_and_v3_runtime.test.ts)
+- [v3/map_and_vehicle_improvements](../../tests/v3/map_and_vehicle_improvements.test.ts)
+- [v3/map_features_expansion](../../tests/v3/map_features_expansion.test.ts)
+- [v3/spec_alignment_fixes](../../tests/v3/spec_alignment_fixes.test.ts)
+- [vehicle_boarding_scenarios](../../tests/vehicle_boarding_scenarios.test.ts)
+- [vehicle_collision_and_jump](../../tests/vehicle_collision_and_jump.test.ts)
+- [vehicle_damage_rules](../../tests/vehicle_damage_rules.test.ts)
+- [vehicle_mission](../../tests/vehicle_mission.test.ts)
+- [vehicle_occupancy_damage](../../tests/vehicle_occupancy_damage.test.ts)
+- [vehicle_pair_collision_unit](../../tests/vehicle_pair_collision_unit.test.ts)
+- [vehicle_physics](../../tests/vehicle_physics.test.ts)
+- [vehicle_speed_durability](../../tests/vehicle_speed_durability.test.ts)
+- [vehicle_wreck](../../tests/vehicle_wreck.test.ts)
+- [walk_surface](../../tests/walk_surface.test.ts)
+- [wall_slide](../../tests/wall_slide.test.ts)
+- [world_state_foot_and_boarding](../../tests/world_state_foot_and_boarding.test.ts)
+- [world_state_lifecycle](../../tests/world_state_lifecycle.test.ts)
+- [world_state_player_rules](../../tests/world_state_player_rules.test.ts)
+- [world_state_wiring](../../tests/world_state_wiring.test.ts)
+- [world_v2](../../tests/world_v2.test.ts)
+
+## tests-3
+
+入力の割り当て
+
+- [background_frames](../../tests/background_frames.test.ts)
+- [casual_controls](../../tests/casual_controls.test.ts)
+- [gameapp_frame_update](../../tests/gameapp_frame_update.test.ts)
+- [gameapp_loop_replay_debug](../../tests/gameapp_loop_replay_debug.test.ts)
+- [input_device_contract](../../tests/input_device_contract.test.ts)
+- [mobile_audio_fixes](../../tests/mobile_audio_fixes.test.ts)
+- [net_and_input_details](../../tests/net_and_input_details.test.ts)
+- [new_vehicle_designs](../../tests/new_vehicle_designs.test.ts)
+- [touch_control_modes](../../tests/touch_control_modes.test.ts)
+- [touch_control_plan_f](../../tests/touch_control_plan_f.test.ts)
+- [tutorialInput](../../tests/tutorialInput.test.ts)
+- [ui_portrait_rotation](../../tests/ui_portrait_rotation.test.ts)
+
+## tests-4
+
+タッチ配置・操作方式
+
+- [gameapp_viewport_lifecycle](../../tests/gameapp_viewport_lifecycle.test.ts)
+- [milestone5_hansya_mobile](../../tests/milestone5_hansya_mobile.test.ts)
+- [mobile_audio_fixes](../../tests/mobile_audio_fixes.test.ts)
+- [touch_control_modes](../../tests/touch_control_modes.test.ts)
+- [touch_overlay_unit](../../tests/touch_overlay_unit.test.ts)
+- [vpad_layout](../../tests/vpad_layout.test.ts)
+
+## tests-5
+
+ゲスト入力の項目追加
+
+- [bot_ai_controller_bounds_path](../../tests/bot_ai_controller_bounds_path.test.ts)
+- [bot_ai_controller_foot_decisions](../../tests/bot_ai_controller_foot_decisions.test.ts)
+- [bot_ai_controller_lane_goal](../../tests/bot_ai_controller_lane_goal.test.ts)
+- [bot_ai_controller_pickups_police](../../tests/bot_ai_controller_pickups_police.test.ts)
+- [bot_ai_controller_steering](../../tests/bot_ai_controller_steering.test.ts)
+- [bot_ai_controller_stuck_phase](../../tests/bot_ai_controller_stuck_phase.test.ts)
+- [bot_ai_controller_unit](../../tests/bot_ai_controller_unit.test.ts)
+- [bot_ai_controller_vehicle_decisions](../../tests/bot_ai_controller_vehicle_decisions.test.ts)
+- [bot_obstacle_jump_and_kickboard_switch](../../tests/bot_obstacle_jump_and_kickboard_switch.test.ts)
+- [bot_target_selection_stability](../../tests/bot_target_selection_stability.test.ts)
+- [match_audio_details](../../tests/match_audio_details.test.ts)
+- [vehicle_drive_controller_drive](../../tests/vehicle_drive_controller_drive.test.ts)
+
+## tests-6
+
+HUDの項目追加
+
+- [gameapp_input_and_shortcuts](../../tests/gameapp_input_and_shortcuts.test.ts)
+- [gameapp_screens_and_hud](../../tests/gameapp_screens_and_hud.test.ts)
+- [gameapp_ui_wiring](../../tests/gameapp_ui_wiring.test.ts)
+- [gameapp_viewport_lifecycle](../../tests/gameapp_viewport_lifecycle.test.ts)
+
+## tests-7
+
+得点・頭上表示・地図
+
+- [contact_ao](../../tests/contact_ao.test.ts)
+- [touch_control_modes](../../tests/touch_control_modes.test.ts)
+- [ui_hud_details](../../tests/ui_hud_details.test.ts)
+- [ui_overlay_reuse](../../tests/ui_overlay_reuse.test.ts)
+- [ui_world_hud](../../tests/ui_world_hud.test.ts)
+
+## tests-8
+
+乗降・座席
+
+- [kickboard](../../tests/kickboard.test.ts)
+- [renderer_stack_visuals](../../tests/renderer_stack_visuals.test.ts)
+- [vehicle_boarding](../../tests/vehicle_boarding.test.ts)
+- [vehicle_boarding_route](../../tests/vehicle_boarding_route.test.ts)
+- [vehicle_boarding_rules](../../tests/vehicle_boarding_rules.test.ts)
+
+## tests-9
+
+牽引・切り離し
+
+- [trailer_articulation_geometry](../../tests/trailer_articulation_geometry.test.ts)
+- [vehicle_boarding_route](../../tests/vehicle_boarding_route.test.ts)
+- [vehicle_pair_collision_unit](../../tests/vehicle_pair_collision_unit.test.ts)
+- [vehicle_physics_update](../../tests/vehicle_physics_update.test.ts)
+
+## tests-10
+
+対象車種・開始と中断
+
+- [bus_mission](../../tests/bus_mission.test.ts)
+- [mission_waiting_spot](../../tests/mission_waiting_spot.test.ts)
+- [vehicle_mission](../../tests/vehicle_mission.test.ts)
+- [vehicle_mission_bus_and_waiting](../../tests/vehicle_mission_bus_and_waiting.test.ts)
+
+## tests-11
+
+行動の優先順位
+
+- [bot_ai_improvements](../../tests/bot_ai_improvements.test.ts)
+- [bot_ai_lane_and_escape](../../tests/bot_ai_lane_and_escape.test.ts)
+- [bot_ai_mission_approach_and_lane](../../tests/bot_ai_mission_approach_and_lane.test.ts)
+- [bot_ai_navigation_and_combat](../../tests/bot_ai_navigation_and_combat.test.ts)
+- [bot_ai_phase123](../../tests/bot_ai_phase123.test.ts)
+- [bot_ai_police_and_proximity](../../tests/bot_ai_police_and_proximity.test.ts)
+- [bot_ai_replay_improvements](../../tests/bot_ai_replay_improvements.test.ts)
+- [bot_ai_score_strategy_integration](../../tests/bot_ai_score_strategy_integration.test.ts)
+- [bot_attack_response](../../tests/bot_attack_response.test.ts)
+- [bot_goal_debug_overlay](../../tests/bot_goal_debug_overlay.test.ts)
+- [bot_obstacle_jump_and_kickboard_switch](../../tests/bot_obstacle_jump_and_kickboard_switch.test.ts)
+- [vehicle_mission](../../tests/vehicle_mission.test.ts)
+
+## tests-12
+
+徒歩経路・障害物
+
+- [bot_ai_controller_unit](../../tests/bot_ai_controller_unit.test.ts)
+- [bot_ai_controller_vehicle_decisions](../../tests/bot_ai_controller_vehicle_decisions.test.ts)
+- [bot_ai_improvements](../../tests/bot_ai_improvements.test.ts)
+- [bot_ai_navigation_and_combat](../../tests/bot_ai_navigation_and_combat.test.ts)
+- [bot_ai_phase123](../../tests/bot_ai_phase123.test.ts)
+- [bot_ai_replay_improvements](../../tests/bot_ai_replay_improvements.test.ts)
+- [bot_pathfinder](../../tests/bot_pathfinder.test.ts)
+- [bot_pathfinder_contract](../../tests/bot_pathfinder_contract.test.ts)
+
+## tests-13
+
+頻繁に変わる位置・速度
+
+- [new_vehicles](../../tests/new_vehicles.test.ts)
+- [peer_sync](../../tests/peer_sync.test.ts)
+- [spec_fixes_phase3](../../tests/spec_fixes_phase3.test.ts)
+- [tire_marks](../../tests/tire_marks.test.ts)
+- [vehicle_boarding_scenarios](../../tests/vehicle_boarding_scenarios.test.ts)
+
+## tests-14
+
+記録対象
+
+- [gameapp_loop_replay_debug](../../tests/gameapp_loop_replay_debug.test.ts)
+- [gameapp_replay_details](../../tests/gameapp_replay_details.test.ts)
+- [net_and_input_details](../../tests/net_and_input_details.test.ts)
+- [replay_format_and_player](../../tests/replay_format_and_player.test.ts)
+
+## tests-15
+
+スプライトの積層
+
+- [actor_light_shade](../../tests/actor_light_shade.test.ts)
+- [camera_elevation](../../tests/camera_elevation.test.ts)
+- [chase_vfx_render](../../tests/chase_vfx_render.test.ts)
+- [combat_vfx_renderer](../../tests/combat_vfx_renderer.test.ts)
+- [contact_ao](../../tests/contact_ao.test.ts)
+- [explosion_vfx](../../tests/explosion_vfx.test.ts)
+- [flamethrower_vfx](../../tests/flamethrower_vfx.test.ts)
+- [graphics_shadow](../../tests/graphics_shadow.test.ts)
+- [kickboard](../../tests/kickboard.test.ts)
+- [molotov_vfx](../../tests/molotov_vfx.test.ts)
+- [muzzle_vfx](../../tests/muzzle_vfx.test.ts)
+- [npc_door_and_world_bounds](../../tests/npc_door_and_world_bounds.test.ts)
+- [object_shadows](../../tests/object_shadows.test.ts)
+- [preview_mobs_wiring](../../tests/preview_mobs_wiring.test.ts)
+- [proto_bike](../../tests/proto_bike.test.ts)
+- [rocket_trail_vfx](../../tests/rocket_trail_vfx.test.ts)
+- [spec_fixes_slope_and_visuals](../../tests/spec_fixes_slope_and_visuals.test.ts)
+- [sprite_stack_renderer](../../tests/sprite_stack_renderer.test.ts)
+- [sprite_stack_renderer_details](../../tests/sprite_stack_renderer_details.test.ts)
+- [three_runtime_unit](../../tests/three_runtime_unit.test.ts)
+- [tire_marks](../../tests/tire_marks.test.ts)
+- [vehicle_damage_vfx_render](../../tests/vehicle_damage_vfx_render.test.ts)
+- [vehicle_dent_vfx](../../tests/vehicle_dent_vfx.test.ts)
+- [vehicle_ground_pose](../../tests/vehicle_ground_pose.test.ts)
+- [vehicle_lights](../../tests/vehicle_lights.test.ts)
+- [vehicle_occupants](../../tests/vehicle_occupants.test.ts)
+- [vehicle_physics](../../tests/vehicle_physics.test.ts)
+- [vehicle_wreck](../../tests/vehicle_wreck.test.ts)
+
+## tests-16
+
+車両灯火
+
+- [engine_light_and_pose_details](../../tests/engine_light_and_pose_details.test.ts)
+- [renderer_stack_visuals](../../tests/renderer_stack_visuals.test.ts)
+- [siren_vfx_precision](../../tests/siren_vfx_precision.test.ts)
+- [vehicle_lights](../../tests/vehicle_lights.test.ts)
+
+## tests-17
+
+車体損傷・タイヤ痕
+
+- [chase_vfx_render](../../tests/chase_vfx_render.test.ts)
+- [combat_vfx_pool_spawn](../../tests/combat_vfx_pool_spawn.test.ts)
+- [domain_vfx_values](../../tests/domain_vfx_values.test.ts)
+- [renderer_stack_visuals](../../tests/renderer_stack_visuals.test.ts)
+- [vehicle_damage_rules](../../tests/vehicle_damage_rules.test.ts)
+- [vehicle_damage_vfx_render](../../tests/vehicle_damage_vfx_render.test.ts)
+- [vehicle_dent_vfx_precision](../../tests/vehicle_dent_vfx_precision.test.ts)
+
+## tests-18
+
+車両・路面
+
+- [audio_engine_dynamics](../../tests/audio_engine_dynamics.test.ts)
+- [audio_engine_effects](../../tests/audio_engine_effects.test.ts)
+- [audio_engine_lifecycle](../../tests/audio_engine_lifecycle.test.ts)
+- [audio_engine_radio_state](../../tests/audio_engine_radio_state.test.ts)
+- [audio_engine_routing](../../tests/audio_engine_routing.test.ts)
+- [audio_engine_synthesis](../../tests/audio_engine_synthesis.test.ts)
+- [doppler_and_building_echo](../../tests/doppler_and_building_echo.test.ts)
+- [milestone4_audio_hud](../../tests/milestone4_audio_hud.test.ts)
+- [spec_fixes_slope_and_visuals](../../tests/spec_fixes_slope_and_visuals.test.ts)
+- [v3/map_and_vehicle_improvements](../../tests/v3/map_and_vehicle_improvements.test.ts)
+- [v3/spec_alignment_fixes](../../tests/v3/spec_alignment_fixes.test.ts)
+- [vehicle_drivetrain_and_audio](../../tests/vehicle_drivetrain_and_audio.test.ts)
+- [vehicle_music](../../tests/vehicle_music.test.ts)
+- [vehicle_radio_music](../../tests/vehicle_radio_music.test.ts)
+
+## tests-19
+
+ゲーム用地図への変換
+
+- [barrier_zones](../../tests/barrier_zones.test.ts)
+- [map](../../tests/map.test.ts)
+- [new_vehicle_designs](../../tests/new_vehicle_designs.test.ts)
+- [procedural_traffic_signals](../../tests/procedural_traffic_signals.test.ts)
+- [river_and_bridge](../../tests/river_and_bridge.test.ts)
+- [spec_fixes_phase2](../../tests/spec_fixes_phase2.test.ts)
+- [spec_fixes_wanted_xray_station_yield](../../tests/spec_fixes_wanted_xray_station_yield.test.ts)
+- [train_stations](../../tests/train_stations.test.ts)
+- [v3/building_collision_exact](../../tests/v3/building_collision_exact.test.ts)
+- [v3/building_collision_tiles](../../tests/v3/building_collision_tiles.test.ts)
+- [v3/external_assets_and_v3_runtime](../../tests/v3/external_assets_and_v3_runtime.test.ts)
+- [v3/game_runtime_v3](../../tests/v3/game_runtime_v3.test.ts)
+- [v3/map_features_expansion](../../tests/v3/map_features_expansion.test.ts)
+- [v3/runtime_bridge_topology](../../tests/v3/runtime_bridge_topology.test.ts)
+- [v3/terrain_surface_consumers](../../tests/v3/terrain_surface_consumers.test.ts)
+- [v3/unified_preview_and_domain](../../tests/v3/unified_preview_and_domain.test.ts)
+- [v3/v3_spec_update](../../tests/v3/v3_spec_update.test.ts)
+
+## tests-20
+
+初回描画・追加読み込み
+
+- [construction_sites](../../tests/construction_sites.test.ts)
+- [deck_fittings](../../tests/deck_fittings.test.ts)
+- [editor_preview_scene_lifecycle](../../tests/editor_preview_scene_lifecycle.test.ts)
+- [expressway_signs](../../tests/expressway_signs.test.ts)
+- [japanese_signals](../../tests/japanese_signals.test.ts)
+- [object_shadows](../../tests/object_shadows.test.ts)
+- [park_trees](../../tests/park_trees.test.ts)
+- [preview_road_cache](../../tests/preview_road_cache.test.ts)
+- [scene_markers_and_tree_surfaces](../../tests/scene_markers_and_tree_surfaces.test.ts)
+- [spec_fixes_slope_and_visuals](../../tests/spec_fixes_slope_and_visuals.test.ts)
+- [street_dressing](../../tests/street_dressing.test.ts)
+- [street_lights](../../tests/street_lights.test.ts)
+- [street_trees](../../tests/street_trees.test.ts)
+- [subway_entrances](../../tests/subway_entrances.test.ts)
+- [v3/spec_alignment_fixes](../../tests/v3/spec_alignment_fixes.test.ts)
+- [v3/terrain_surface_consumers](../../tests/v3/terrain_surface_consumers.test.ts)
+- [v3_scene_builder_assets](../../tests/v3_scene_builder_assets.test.ts)
+- [v3_scene_builder_populate](../../tests/v3_scene_builder_populate.test.ts)
+- [v3_scene_builder_work_limits](../../tests/v3_scene_builder_work_limits.test.ts)
+- [world_light](../../tests/world_light.test.ts)
+- [world_shadow](../../tests/world_shadow.test.ts)
+
+## tests-21
+
+線形・交差点
+
+- [barrier_zones](../../tests/barrier_zones.test.ts)
+- [deck_profile](../../tests/deck_profile.test.ts)
+- [edge_cut_and_merge](../../tests/edge_cut_and_merge.test.ts)
+- [expressway_merge](../../tests/expressway_merge.test.ts)
+- [lane_network](../../tests/lane_network.test.ts)
+- [portal_legs](../../tests/portal_legs.test.ts)
+- [rail_elevation_and_angle_lint](../../tests/rail_elevation_and_angle_lint.test.ts)
+- [right_turn_and_yellow_markings](../../tests/right_turn_and_yellow_markings.test.ts)
+- [right_turn_guide_geometry](../../tests/right_turn_guide_geometry.test.ts)
+- [road_edge_elevation](../../tests/road_edge_elevation.test.ts)
+- [road_graph_crossings](../../tests/road_graph_crossings.test.ts)
+- [v3/road_graph_normalize](../../tests/v3/road_graph_normalize.test.ts)
+- [viaduct_pillar_junctions](../../tests/viaduct_pillar_junctions.test.ts)
+
+## tests-22
+
+地形と路面の高さ
+
+- [chunk_slopes](../../tests/chunk_slopes.test.ts)
+- [deck_profile](../../tests/deck_profile.test.ts)
+- [map_collision_query_static](../../tests/map_collision_query_static.test.ts)
+- [retaining_walls](../../tests/retaining_walls.test.ts)
+- [river_bridges_and_banks](../../tests/river_bridges_and_banks.test.ts)
+- [road_centerline_profile](../../tests/road_centerline_profile.test.ts)
+- [road_edge_elevation](../../tests/road_edge_elevation.test.ts)
+- [road_network_primitives](../../tests/road_network_primitives.test.ts)
+- [road_rail_ribbons](../../tests/road_rail_ribbons.test.ts)
+- [road_ribbons_and_junction_surfaces](../../tests/road_ribbons_and_junction_surfaces.test.ts)
+- [road_terrain_lift](../../tests/road_terrain_lift.test.ts)
+- [roadside_shape](../../tests/roadside_shape.test.ts)
+- [roadside_slopes](../../tests/roadside_slopes.test.ts)
+- [station_precinct_plan](../../tests/station_precinct_plan.test.ts)
+- [station_supports](../../tests/station_supports.test.ts)
+- [structure_block_placement](../../tests/structure_block_placement.test.ts)
+- [structure_building_footprint](../../tests/structure_building_footprint.test.ts)
+- [structure_ground_tiles](../../tests/structure_ground_tiles.test.ts)
+- [structure_station_complex](../../tests/structure_station_complex.test.ts)
+- [terrain_mesh_shapes](../../tests/terrain_mesh_shapes.test.ts)
+- [terrain_surface_details](../../tests/terrain_surface_details.test.ts)
+- [v3/map_and_vehicle_improvements](../../tests/v3/map_and_vehicle_improvements.test.ts)
+- [v3/map_features_expansion](../../tests/v3/map_features_expansion.test.ts)
+- [v3/procedural_structures_unit](../../tests/v3/procedural_structures_unit.test.ts)
+- [walk_surface](../../tests/walk_surface.test.ts)
+
+## tests-23
+
+区画・建物の配置
+
+- [building_height_cap](../../tests/building_height_cap.test.ts)
+- [building_variety](../../tests/building_variety.test.ts)
+- [chunk_road_blocks](../../tests/chunk_road_blocks.test.ts)
+- [crows](../../tests/crows.test.ts)
+- [editor_zone_editing](../../tests/editor_zone_editing.test.ts)
+- [forest_canopy](../../tests/forest_canopy.test.ts)
+- [ground_edge_and_roadside_meshes](../../tests/ground_edge_and_roadside_meshes.test.ts)
+- [ground_edges](../../tests/ground_edges.test.ts)
+- [landmark_plan](../../tests/landmark_plan.test.ts)
+- [landmark_rendering](../../tests/landmark_rendering.test.ts)
+- [night_glow_mesh](../../tests/night_glow_mesh.test.ts)
+- [park_trees](../../tests/park_trees.test.ts)
+- [parkingLots](../../tests/parkingLots.test.ts)
+- [rail_station](../../tests/rail_station.test.ts)
+- [river_and_bridge](../../tests/river_and_bridge.test.ts)
+- [rooftop_plan](../../tests/rooftop_plan.test.ts)
+- [shibuya_extra](../../tests/shibuya_extra.test.ts)
+- [shibuya_facade](../../tests/shibuya_facade.test.ts)
+- [street_dressing](../../tests/street_dressing.test.ts)
+- [street_front](../../tests/street_front.test.ts)
+- [street_trees](../../tests/street_trees.test.ts)
+- [structure_block_placement](../../tests/structure_block_placement.test.ts)
+- [subway_entrances](../../tests/subway_entrances.test.ts)
+- [three_runtime_unit](../../tests/three_runtime_unit.test.ts)
+- [v3/building_collision_tiles](../../tests/v3/building_collision_tiles.test.ts)
+- [v3/dual_grid_water](../../tests/v3/dual_grid_water.test.ts)
+- [v3/map_features_expansion](../../tests/v3/map_features_expansion.test.ts)
+- [v3/procedural_structures](../../tests/v3/procedural_structures.test.ts)
+- [v3/procedural_structures_unit](../../tests/v3/procedural_structures_unit.test.ts)
+- [v4/v4_chunk_streamer_dressing](../../tests/v4/v4_chunk_streamer_dressing.test.ts)
+- [wall_patterns](../../tests/wall_patterns.test.ts)
+
+## tests-24
+
+建物の種類・外形
+
+- [building_lot_split](../../tests/building_lot_split.test.ts)
+- [downtown_design_rules](../../tests/downtown_design_rules.test.ts)
+- [wall_patterns](../../tests/wall_patterns.test.ts)
+- [wall_relief](../../tests/wall_relief.test.ts)
+
+## tests-25
+
+外壁・屋根・看板
+
+- [building_variety](../../tests/building_variety.test.ts)
+- [procedural_mesh_details](../../tests/procedural_mesh_details.test.ts)
+- [rooftop_layer](../../tests/rooftop_layer.test.ts)
+- [shibuya_facade](../../tests/shibuya_facade.test.ts)
+- [shibuya_visual_upgrades](../../tests/shibuya_visual_upgrades.test.ts)
+- [three_runtime_unit](../../tests/three_runtime_unit.test.ts)
+- [v3/map_and_vehicle_improvements](../../tests/v3/map_and_vehicle_improvements.test.ts)
+- [v3/procedural_mesh_attributes](../../tests/v3/procedural_mesh_attributes.test.ts)
+- [v3/procedural_mesh_snapshot](../../tests/v3/procedural_mesh_snapshot.test.ts)
+- [v3_scene_builder_populate](../../tests/v3_scene_builder_populate.test.ts)
+- [wall_patterns](../../tests/wall_patterns.test.ts)
+- [wall_relief](../../tests/wall_relief.test.ts)
+- [window_glow](../../tests/window_glow.test.ts)
+
+## tests-26
+
+街路・樹木
+
+- [engine_render_details](../../tests/engine_render_details.test.ts)
+- [entrance_spawn](../../tests/entrance_spawn.test.ts)
+- [guardrail_posts_and_tree_pits](../../tests/guardrail_posts_and_tree_pits.test.ts)
+- [kickboard_parking](../../tests/kickboard_parking.test.ts)
+- [kickboard_wall_layout](../../tests/kickboard_wall_layout.test.ts)
+- [npc_spawn_points](../../tests/npc_spawn_points.test.ts)
+- [street_dressing](../../tests/street_dressing.test.ts)
+- [street_front](../../tests/street_front.test.ts)
+- [street_furniture_shapes](../../tests/street_furniture_shapes.test.ts)
+- [v3_scene_builder_helpers](../../tests/v3_scene_builder_helpers.test.ts)
+- [v4/v4_chunk_streamer_dressing](../../tests/v4/v4_chunk_streamer_dressing.test.ts)
+
+## tests-27
+
+グラフ編集
+
+- [barrier_zones](../../tests/barrier_zones.test.ts)
+- [edge_cut_and_merge](../../tests/edge_cut_and_merge.test.ts)
+- [editorTutorialLayer](../../tests/editorTutorialLayer.test.ts)
+- [editor_expressway](../../tests/editor_expressway.test.ts)
+- [editor_layer_details](../../tests/editor_layer_details.test.ts)
+- [v3/editor_layer_controller_unit](../../tests/v3/editor_layer_controller_unit.test.ts)
+- [v3/editor_layers_and_tools](../../tests/v3/editor_layers_and_tools.test.ts)
+- [v3/map_and_vehicle_improvements](../../tests/v3/map_and_vehicle_improvements.test.ts)
+- [v3/map_features_expansion](../../tests/v3/map_features_expansion.test.ts)

@@ -12,6 +12,8 @@ export interface LoopHandle {
  *
  * LoopHandle に紐づく音源・フィルタ・パンナー・ゲインノードを安全に停止および切断する。
  * チャンネル停止時の例外処理とノード解放を一元化するため。
+ * @feature audio
+ * @test audio_engine_playback
  * @param handle 停止対象のループハンドル
  */
 export function stopLoopHandle(handle: LoopHandle | null): void {
