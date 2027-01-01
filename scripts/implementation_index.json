@@ -127,6 +127,7 @@
     "keywords": "出現数、車線、信号、回避、救急、歩行者",
     "specs": "[交通AI](../specs/npc_vehicle_ai.md)・[バイオーム](../specs/map_architecture_and_editor.md)",
     "rows": [
+      ["緊急車両の現場到着・撤収", "@EmergencyDriving.handleSpecialAiStates", "@TrafficDriving.updateNpcVehicle", "traffic_driving_emergency"],
       ["車両前方の歩行者・連結車両の除外", "@TrafficObstacles.isPointInVehicleCorridor、@TrafficObstacles.isBlockingCandidate", "長い車体は @TrafficObstacles.isPointNearVehicleBody、進路の走査は @TrafficAvoidance.isPathBlocked", "traffic_obstacles traffic_avoidance_unit"],
       ["歩行者の静止と往復による停滞", "@PedestrianProgress.watchStandstill、@PedestrianProgress.watchNoProgress", "監視開始は @PedestrianProgress.startStuckWatch、復帰処理は @NpcPedestrianManager", "pedestrian_progress npc_spawn_and_stuck_recovery"],
       ["一般バス・タクシーの停車と乗降", "@TransitService.updateNpcTransitServiceStop、@TransitService.tryBoardBusPassenger", "停車中の乗客選択は @TransitService.boardNearbyCivilians、通常走行は @TrafficDriving.updateNpcVehicle", "traffic_driving_transit npc_traffic_driving_states"],
@@ -135,7 +136,7 @@
       ["交差点・回避", "@RoadNavigation.shouldStopAtSignalOrStopLine", "対向車は @RightTurnYield、前方の障害物は @TrafficAvoidance.isPathBlocked", "npc_road_navigation right_turn_yield_rules traffic_avoidance_unit"],
       ["高速道路", "@ExpresswaySpawner、@ExpresswayDriving", "分岐・合流を含む車線形状は @expresswayLanes", "expressway_spawner_rules expressway_driving_rules"],
       ["歩行者・群衆", "@NpcPedestrianManager.spawnPedestrian", "道路横断は @PedestrianRoadRules、危険回避は @PedestrianRoadEscape、交差点の群衆は @ScrambleCrowd", "biome_ped_counts pedestrian_road_escape scramble_crowd_system"],
-      ["救急車・消防車", "@EmergencyServiceManager.tryDispatchAmbulance、@EmergencyServiceManager.tryDispatchFiretruck", "現場へ向かう走行は @TrafficDriving.updateRespondingEmergencyVehicle", "npc_service_managers traffic_driving_emergency"]
+      ["救急車・消防車", "@EmergencyServiceManager.tryDispatchAmbulance、@EmergencyServiceManager.tryDispatchFiretruck", "現場へ向かう走行は @EmergencyDriving.updateRespondingEmergencyVehicle", "npc_service_managers traffic_driving_emergency"]
     ],
     "note": "信号の設置と道路形状は [道路](road.md)、警察の派遣は [警察](police.md)、対戦相手は [Bot](bot.md) を参照。"
   },

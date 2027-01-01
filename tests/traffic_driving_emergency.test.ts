@@ -8,6 +8,7 @@ import {
 } from '../src/game-app/game/config/npcConfig';
 import type { VehicleCategory } from '../src/game-app/game/constants';
 import type { NpcDriverAI } from '../src/game-app/game/npc/NpcTypes';
+import { EmergencyDriving } from '../src/game-app/game/npc/traffic/EmergencyDriving';
 import { getEffectiveMaxSpeed, steerTowards } from '../src/game-app/game/npc/traffic/TrafficSteering';
 import { createVehicleActor, type VehicleActor } from '../src/game-app/game/VehicleActor';
 import { doorExitPoint, runBoarding } from './helpers/boarding';
@@ -19,7 +20,7 @@ import {
   internals,
 } from './helpers/trafficStubWorld';
 
-/** テストから呼ぶ TrafficDriving の内部メソッド */
+/** テストから呼ぶ EmergencyDriving の内部メソッド */
 interface EmergencyInternals {
   handleSpecialAiStates(v: VehicleActor, dt: number): boolean;
 }
@@ -41,13 +42,14 @@ function steeredTwin(v: VehicleActor, angle: number, speed: number, dt: number):
   return twin;
 }
 
-describe('TrafficDriving: 撤収中の緊急車両 (leaving_scene)', () => {
+describe('EmergencyDriving: 撤収中の緊急車両 (leaving_scene)', () => {
   let h: DrivingHarness;
   let d: EmergencyInternals;
 
   beforeEach(() => {
     h = createDrivingHarness();
-    d = internals<EmergencyInternals>(h.driving);
+    expect(internals<{ emergency: EmergencyDriving }>(h.driving).emergency).toBeInstanceOf(EmergencyDriving);
+    d = internals<{ emergency: EmergencyDriving }>(h.driving).emergency;
   });
 
   /**
@@ -219,13 +221,13 @@ describe('TrafficDriving: 撤収中の緊急車両 (leaving_scene)', () => {
   });
 });
 
-describe('TrafficDriving: 緊急出動 (responding_emergency)', () => {
+describe('EmergencyDriving: 緊急出動 (responding_emergency)', () => {
   let h: DrivingHarness;
   let d: EmergencyInternals;
 
   beforeEach(() => {
     h = createDrivingHarness();
-    d = internals<EmergencyInternals>(h.driving);
+    d = internals<{ emergency: EmergencyDriving }>(h.driving).emergency;
     h.world.addPlayer('p', 70, 70);
   });
 
@@ -394,14 +396,14 @@ describe('TrafficDriving: 緊急出動 (responding_emergency)', () => {
   });
 });
 
-describe('TrafficDriving: 救急車の現場接近 (減速・展開)', () => {
+describe('EmergencyDriving: 救急車の現場接近 (減速・展開)', () => {
   let h: DrivingHarness;
   let d: EmergencyInternals;
   const SLOW = AMBULANCE_APPROACH_SLOW_DISTANCE;
 
   beforeEach(() => {
     h = createDrivingHarness();
-    d = internals<EmergencyInternals>(h.driving);
+    d = internals<{ emergency: EmergencyDriving }>(h.driving).emergency;
     h.world.addPlayer('p', 70, 70);
   });
 
@@ -474,13 +476,13 @@ describe('TrafficDriving: 救急車の現場接近 (減速・展開)', () => {
   });
 });
 
-describe('TrafficDriving: 隊員の展開位置', () => {
+describe('EmergencyDriving: 隊員の展開位置', () => {
   let h: DrivingHarness;
   let d: EmergencyInternals;
 
   beforeEach(() => {
     h = createDrivingHarness();
-    d = internals<EmergencyInternals>(h.driving);
+    d = internals<{ emergency: EmergencyDriving }>(h.driving).emergency;
     h.world.addPlayer('p', 70, 70);
   });
 

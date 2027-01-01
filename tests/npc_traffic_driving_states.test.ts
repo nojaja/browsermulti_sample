@@ -18,7 +18,7 @@ interface DrivingInternals {
   caches: TrafficFrameCaches;
   shouldYieldToNearbySiren(v: VehicleActor, dt: number): boolean;
   updateBrakingStopVehicle(v: VehicleActor, dt: number): boolean;
-  handleSpecialAiStates(v: VehicleActor, dt: number): boolean;
+  emergency: { handleSpecialAiStates(v: VehicleActor, dt: number): boolean };
   trySteerByMissionOrder(v: VehicleActor, maxSpd: number, dt: number): boolean;
   shouldSkipNormalAiDrive(v: VehicleActor, dt: number): boolean;
   canDriveOnLane(v: VehicleActor): boolean;
@@ -230,7 +230,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
     ])('消防車は現場 5.5m 以内で消防士 2 名を両側に降ろす ($dist m)', ({ dist, deploys }) => {
       const { v, ai } = responder('firetruck', dist);
       v.vx = 10;
-      expect(driving.handleSpecialAiStates(v, 0.05)).toBe(deploys);
+      expect(driving.emergency.handleSpecialAiStates(v, 0.05)).toBe(deploys);
       expect(ai.crewDeployed).toBe(deploys);
       const crew = world.npcManager.pedestrians.filter((p) => p.sourceVehicleId === v.id);
       expect(crew).toHaveLength(deploys ? 2 : 0);
@@ -253,7 +253,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
 
     it('救急車は停止距離内で救命士 2 名を現場へ向けて降ろす', () => {
       const { v, ai } = responder('ambulance', AMBULANCE_STOP_DISTANCE - 0.1);
-      expect(driving.handleSpecialAiStates(v, 0.05)).toBe(true);
+      expect(driving.emergency.handleSpecialAiStates(v, 0.05)).toBe(true);
       const crew = world.npcManager.pedestrians.filter((p) => p.sourceVehicleId === v.id);
       expect(crew).toHaveLength(2);
       for (const p of crew) {
@@ -268,11 +268,11 @@ describe('TrafficDriving: 交通の状態処理', () => {
     it('隊員が残っている間は現場に留まり、全員いなくなったら撤収する', () => {
       const { v, ai } = responder('firetruck', 1);
       v.sirenActive = true;
-      driving.handleSpecialAiStates(v, 0.05);
-      expect(driving.handleSpecialAiStates(v, 0.05)).toBe(true);
+      driving.emergency.handleSpecialAiStates(v, 0.05);
+      expect(driving.emergency.handleSpecialAiStates(v, 0.05)).toBe(true);
       expect(ai.state).toBe('responding_emergency');
       for (const p of world.npcManager.pedestrians) p.alive = false;
-      expect(driving.handleSpecialAiStates(v, 0.05)).toBe(true);
+      expect(driving.emergency.handleSpecialAiStates(v, 0.05)).toBe(true);
       expect(ai.state).toBe('leaving_scene');
       expect(v.sirenActive).toBe(false);
       expect(v.braking).toBe(false);
@@ -281,7 +281,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
     it('救急車は現場の手前で徐行し、近いほど遅くする', () => {
       const dist = AMBULANCE_STOP_DISTANCE + 2;
       const { v, ai } = responder('ambulance', dist);
-      expect(driving.handleSpecialAiStates(v, 0.1)).toBe(true);
+      expect(driving.emergency.handleSpecialAiStates(v, 0.1)).toBe(true);
       expect(ai.emergencyApproachTimer).toBeCloseTo(0.1, 9);
       expect(v.braking).toBe(true);
       expect(Math.hypot(v.vx, v.vy)).toBeCloseTo(Math.max(2, Math.min(8, 2 * 1.5 + 2)), 9);
@@ -291,23 +291,23 @@ describe('TrafficDriving: 交通の状態処理', () => {
     it('救急車は徐行が 1.8 秒続くか現場への道が塞がれていれば、その場で隊員を降ろす', () => {
       const { v, ai } = responder('ambulance', AMBULANCE_STOP_DISTANCE + 2);
       ai.emergencyApproachTimer = 1.75;
-      expect(driving.handleSpecialAiStates(v, 0.05)).toBe(true);
+      expect(driving.emergency.handleSpecialAiStates(v, 0.05)).toBe(true);
       expect(ai.crewDeployed).toBe(true);
 
       world.vehicles.clear();
       world.npcManager.pedestrians.length = 0;
       const blocked = responder('ambulance', AMBULANCE_STOP_DISTANCE + 2);
       npcCar(world, 'taxi', cx + 2.4, cy);
-      expect(driving.handleSpecialAiStates(blocked.v, 0.05)).toBe(true);
+      expect(driving.emergency.handleSpecialAiStates(blocked.v, 0.05)).toBe(true);
       expect(blocked.ai.crewDeployed).toBe(true);
     });
 
     it('救急車は徐行範囲の外では減速せず、範囲の少し外では時間だけ数える', () => {
       const far = responder('ambulance', AMBULANCE_APPROACH_SLOW_DISTANCE + 3.6);
-      expect(driving.handleSpecialAiStates(far.v, 0.1)).toBe(false);
+      expect(driving.emergency.handleSpecialAiStates(far.v, 0.1)).toBe(false);
       expect(far.ai.emergencyApproachTimer ?? 0).toBe(0);
       const near = responder('ambulance', AMBULANCE_APPROACH_SLOW_DISTANCE + 1);
-      expect(driving.handleSpecialAiStates(near.v, 0.1)).toBe(false);
+      expect(driving.emergency.handleSpecialAiStates(near.v, 0.1)).toBe(false);
       expect(near.ai.emergencyApproachTimer).toBeCloseTo(0.1, 9);
       expect(near.v.braking).toBe(false);
     });
@@ -315,7 +315,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
     it('現場の座標が無ければ緊急出動の処理をしない', () => {
       const { v, ai } = responder('firetruck', 1);
       ai.targetX = undefined;
-      expect(driving.handleSpecialAiStates(v, 0.05)).toBe(false);
+      expect(driving.emergency.handleSpecialAiStates(v, 0.05)).toBe(false);
       expect(ai.crewDeployed).toBe(false);
     });
   });
@@ -338,7 +338,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
       const v = leaving(cx, cy);
       const p = world.addPlayer('p1', 'P1', false);
       p.alive = false;
-      expect(driving.handleSpecialAiStates(v, 0.05)).toBe(true);
+      expect(driving.emergency.handleSpecialAiStates(v, 0.05)).toBe(true);
       expect(world.vehicles.has(v.id)).toBe(false);
     });
 
@@ -350,7 +350,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
       const far = world.addPlayer('p2', 'P2', false);
       far.x = cx;
       far.y = cy - 60;
-      expect(driving.handleSpecialAiStates(v, 0.05)).toBe(true);
+      expect(driving.emergency.handleSpecialAiStates(v, 0.05)).toBe(true);
       expect(world.vehicles.has(v.id)).toBe(true);
       expect(v.sirenActive).toBe(false);
       expect(v.vx).toBeGreaterThan(0);
@@ -365,7 +365,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
       const p = world.addPlayer('p1', 'P1', false);
       p.x = cx - gap;
       p.y = cy;
-      driving.handleSpecialAiStates(v, 0.05);
+      driving.emergency.handleSpecialAiStates(v, 0.05);
       expect(world.vehicles.has(v.id)).toBe(kept);
     });
 
@@ -387,7 +387,7 @@ describe('TrafficDriving: 交通の状態処理', () => {
       const p = world.addPlayer('p1', 'P1', false);
       p.x = px === 100 ? 110 : px;
       p.y = py === 100 ? 110 : py;
-      driving.handleSpecialAiStates(v, 0.001);
+      driving.emergency.handleSpecialAiStates(v, 0.001);
       expect(world.vehicles.has(v.id)).toBe(kept);
     });
   });
