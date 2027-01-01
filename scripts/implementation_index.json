@@ -197,7 +197,9 @@
     "rows": [
       ["発砲・マズル", "@CombatEventVfxSync.syncShotMuzzleEvents", "発射側の `recentShots` は @WeaponAndPickupSystem、@PedestrianCombatAi、@VehicleDriveAndWeapons。光は @MuzzleVfx", "combat_event_vfx_sync muzzle_vfx"],
       ["弾・炎・爆発", "@CombatEventVfxSync.syncProjectiles、@CombatEventVfxSync.syncExplosionEvents", "軌跡は @RocketTrailVfx、着弾・延焼は @MolotovVfx、爆発本体は @ExplosionVfx", "rocket_trail_vfx molotov_vfx explosion_vfx"],
-      ["粒子・路面の高さ", "@CombatVfxPool.resolveVfxBaseHeight", "デカールは @DecalParticlePool、傾きは @groundSlope、発生階は @CombatEventVfxSync.emitAtLevel", "combat_vfx_pool_spawn ground_slope_vfx"],
+      ["粒子の割り当て・寿命", "@ParticlePoolBuffer.allocate、@ParticlePoolBuffer.update", "生成側は @CombatVfxPool、GPU 属性への書き込みは @ParticlePoolBuffer.writeGpuSpawnAttributes", "combat_vfx_pool_buffer combat_vfx_pool_spawn"],
+      ["粒子の合成・シェーダー", "@ParticleMaterial.createParticleMaterial", "時刻は @ParticlePoolBuffer.update、煙の陰影は @SmokeShading、アトラスは @ParticlePoolBuffer.setTexture", "particle_material combat_vfx_pool_buffer"],
+      ["粒子・路面の高さ", "@ParticlePoolBuffer.resolveVfxBaseHeight", "デカールは @DecalParticlePool、傾きは @groundSlope、発生階は @CombatEventVfxSync.emitAtLevel", "combat_vfx_pool_spawn ground_slope_vfx"],
       ["車体損傷・タイヤ痕", "@vehicleDamageVfx、@VehicleDentVfx", "接地の照会は @SkidMarkSystem.updateVehicleTrails、見た目への反映は @VehicleStackVisuals.syncVehicles", "vehicle_dent_vfx tire_marks"],
       ["イベントの寿命・同期", "@WorldState.clearTickEvents、@CombatEventVfxSync.syncCombatEvents", "ホストは @GameApp.stepSimulationTick、描画は @GameSceneRuntime.updateWorldHudAndRender、配信は @PeerSync.buildVfxEventsPayload", "gameapp_frame_update combat_net_sync"]
     ],
