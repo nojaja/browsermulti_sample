@@ -9,7 +9,7 @@
       ["ロビーの設定項目", "@LobbyScreens.readHostLobbySettings", "参加者に共有する値は @LobbyState、端末に保存する値は @StorageService", "ui_host_lobby storage"],
       ["ワールドの生成設定・依存関係", "@WorldState.WorldStateOptions", "各システムの契約は @WorldTypes.IWorldState と @WorldTypes.INpcVehicleManager、車両型は @VehicleActor", "world_imports world_state_wiring"],
       ["試合の初期化", "@GameApp.createMatchWorld", "ホストとゲストで参加順・初期値が変わるなら @GameApp.startMatchAsHost と @GameApp.startMatchAsGuest を比較", "gameapp_match_start_flow"],
-      ["時間切れ・勝敗", "@GameRules.tick", "終了情報の配信は @PeerSync.buildMatchEndPayload、画面遷移は @GameApp.handleMatchEndIfFinished", "game_rules game_rules_boundaries"],
+      ["時間切れ・勝敗", "@GameRules.tick", "終了情報の配信は @MatchResultSync.buildMatchEndPayload、画面遷移は @GameApp.handleMatchEndIfFinished", "game_rules game_rules_boundaries match_result_sync"],
       ["撃破・自滅の得点", "@GameRules.recordKill", "手配度倍率は @GameRules.wantedKillMultiplier。死因と攻撃者の確定は @DamageAndCrimeResolver.killPlayer", "game_rules_wanted_bounty world_state_player_rules"],
       ["出現・復活", "@WorldState.addPlayer、@DamageAndCrimeResolver.respawnPlayer", "視界外判定は @WorldState.isOutsideAllPlayersVisibility", "spawn_visibility world_state_lifecycle"],
       ["徒歩の移動と接触", "@WorldState.moveActorOnFoot、@ActorCollisionResolver.resolve", "建物・地形の照会は @MapCollisionQuery、車両との接触は @VehiclePhysicsSystem.resolveActorVehicleBlocking", "world_state_actor_collision actor_collision_and_avoidance"],
@@ -156,7 +156,9 @@
       ["頻繁に変わる位置・速度", "@HostSnapshot.buildHostSnapshotEntities、@GuestSnapshot.applyInterpolatedSnapshot", "種別と数値IDは @SnapshotIds、桁・単位は @BinaryProtocol.encodeSnapshotPacket と @BinaryProtocol.decodeSnapshotPacket", "binary_protocol peer_snapshot_lifecycle peer_sync"],
       ["描画位置・角度の補間", "@SnapshotInterpolator.pushSnapshot、@SnapshotInterpolator.sample", "リプレイのシーク時は @SnapshotInterpolator.clear で履歴を破棄", "snapshot_interpolator peer_sync"],
       ["装備・車両・ミッションの状態", "@PeerSync.buildWorldSyncPayload、@PeerSync.applyWorldSyncPayload", "送信条件は @MatchNetBridge.broadcastPeriodicHostSync、受信は @MatchNetBridge.handleGuestWorldEvent", "peer_world_sync_contract peer_sync"],
-      ["単発の演出・通知", "@MatchNetBridge.broadcastHostCombatEvents", "VFXは @PeerSync.applyVfxEventsPayload、通知は @MatchNetBridge.handleGuestHudEvent。宛先別に @MatchNetBridge.sendToGuest と @MatchNetBridge.sendToOpenGuests を区別", "combat_net_sync match_net_bridge"],
+      ["戦績・試合終了", "@MatchResultSync.buildMatchEndPayload、@MatchResultSync.applyMatchEndPayload", "試合中の @PeerSync.applyWorldSyncPayload でも @MatchResultSync.applySyncedCombatants を使う", "match_result_sync peer_world_sync_contract"],
+      ["単発の演出・効果音", "@VfxEventSync.buildVfxEventsPayload、@VfxEventSync.applyVfxEventsPayload", "配信は @MatchNetBridge.broadcastHostCombatEvents、受信は @MatchNetBridge.handleGuestWorldEvent", "vfx_event_sync match_net_bridge"],
+      ["戦闘通知", "@MatchNetBridge.broadcastHostCombatEvents", "通知は @MatchNetBridge.handleGuestHudEvent。宛先別に @MatchNetBridge.sendToGuest と @MatchNetBridge.sendToOpenGuests を区別", "combat_net_sync match_net_bridge"],
       ["未所持マップの転送", "@MatchNetBridge.requestMapFromHost、@MapTransferProtocol.MapTransferReceiver", "送信元は @MatchNetBridge.handleHostMapRequest、受信後の保存は @opfsMapStorage", "map_transfer_protocol map_transfer_integration"]
     ],
     "note": "パケット変更時は [リプレイ](replay.md) の再生とシークも確認。接続前の設定は [ロビー](rules.md)、保存した地図の読み込みは [マップ](map-generation.md)。"
@@ -205,7 +207,7 @@
       ["粒子の合成・シェーダー", "@ParticleMaterial.createParticleMaterial", "時刻は @ParticlePoolBuffer.update、煙の陰影は @SmokeShading、アトラスは @ParticlePoolBuffer.setTexture", "particle_material combat_vfx_pool_buffer"],
       ["粒子・路面の高さ", "@ParticlePoolBuffer.resolveVfxBaseHeight", "デカールは @DecalParticlePool、傾きは @groundSlope、発生階は @CombatEventVfxSync.emitAtLevel", "combat_vfx_pool_spawn ground_slope_vfx"],
       ["車体損傷・タイヤ痕", "@vehicleDamageVfx、@VehicleDentVfx", "接地の照会は @SkidMarkSystem.updateVehicleTrails、見た目への反映は @VehicleStackVisuals.syncVehicles", "vehicle_dent_vfx tire_marks"],
-      ["イベントの寿命・同期", "@WorldState.clearTickEvents、@CombatEventVfxSync.syncCombatEvents", "ホストは @GameApp.stepSimulationTick、描画は @GameSceneRuntime.updateWorldHudAndRender、配信は @PeerSync.buildVfxEventsPayload", "gameapp_frame_update combat_net_sync"]
+      ["イベントの寿命・同期", "@WorldState.clearTickEvents、@CombatEventVfxSync.syncCombatEvents", "ホストは @GameApp.stepSimulationTick、描画は @GameSceneRuntime.updateWorldHudAndRender、配信は @VfxEventSync.buildVfxEventsPayload", "gameapp_frame_update combat_net_sync vfx_event_sync"]
     ],
     "note": "ティックと描画の回数は一致しないことがある。単発演出は1描画中の複数ティックと、更新なしの連続描画の両方で発行回数を確認。発生条件は [戦闘](weapon.md)、効果音は [音声](audio.md)。"
   },

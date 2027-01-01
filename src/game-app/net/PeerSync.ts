@@ -4,21 +4,19 @@ import { PLAYER_COLORS, type WeaponId } from '../game/constants';
 import type { VehicleMissionState } from '../game/systems/MissionTypes';
 import type { VehicleActor } from '../game/VehicleActor';
 import type { WorldState } from '../game/WorldState';
-import type {
-  BloodSparkEvent,
-  ExplosionEvent,
-  FireZone,
-  HazardEntity,
-  MeleeHitEvent,
-  NpcPedestrian,
-  ShotAudioEvent,
-  SparkEvent,
-  WaterJetEvent,
-} from '../game/WorldTypes';
+import type { FireZone, HazardEntity, NpcPedestrian } from '../game/WorldTypes';
+import { applySyncedCombatants, buildSyncedCombatants, type MatchEndCombatant } from './MatchResultSync';
 import { getPedNumericId } from './SnapshotIds';
 
 export { applyInterpolatedSnapshot } from './GuestSnapshot';
 export { buildHostSnapshotEntities } from './HostSnapshot';
+export {
+  applyMatchEndPayload,
+  buildMatchEndPayload,
+  type MatchEndCombatant,
+  type MatchEndPayload,
+} from './MatchResultSync';
+export { applyVfxEventsPayload, buildVfxEventsPayload, type VfxEventsPayload } from './VfxEventSync';
 export { SnapshotInterpolator } from './SnapshotInterpolator';
 
 export interface MatchPlayerInfo {
@@ -128,16 +126,6 @@ export interface WorldSyncPayload {
   activeMissions?: SyncedVehicleMission[];
   /** オープン車両を運転している NPC（いなければ省略） */
   openRiders?: SyncedOpenRider[];
-}
-
-export interface VfxEventsPayload {
-  explosions?: ExplosionEvent[];
-  molotovImpacts?: Array<{ x: number; y: number }>;
-  shots?: ShotAudioEvent[];
-  bloodSparks?: BloodSparkEvent[];
-  sparks?: SparkEvent[];
-  meleeHits?: MeleeHitEvent[];
-  waterJets?: WaterJetEvent[];
 }
 
 /**
@@ -495,118 +483,6 @@ export function applyWorldSyncPayload(world: WorldState, payload: WorldSyncPaylo
 }
 
 /**
- * 配列が非空の場合のみ複製して返す
- * VFXイベントペイロードで空配列の送信を省略し通信量を削減するために実装。
- * @param items 対象イベント配列
- * @returns 非空であればシャローコピー配列、空なら undefined
- */
-function cloneNonEmpty<T extends object>(items: readonly T[]): T[] | undefined {
-  return items.length > 0 ? items.map((item) => ({ ...item })) : undefined;
-}
-
-/**
- * 処理名: 単発VFX/SFXイベントペイロード構築
- * 処理概要: ホストのフレーム内で発生した爆発・火炎瓶着弾・銃撃・出血・火花・近接ヒット・放水イベントを抽出する。
- * 実装理由: バイナリスナップショットに載らない一過性のエフェクトと効果音をゲストへ確実に同期するため。
- * @param world ホスト側のワールド状態
- * @returns 送信すべきイベントが存在すればペイロード、すべて空なら null
- */
-export function buildVfxEventsPayload(world: WorldState): VfxEventsPayload | null {
-  const payload: VfxEventsPayload = {};
-  const explosions = cloneNonEmpty(world.recentExplosions);
-  const molotovImpacts = cloneNonEmpty(world.recentMolotovImpacts);
-  const shots = cloneNonEmpty(world.recentShots);
-  const bloodSparks = cloneNonEmpty(world.recentBloodSparks);
-  const sparks = cloneNonEmpty(world.recentSparks);
-  const meleeHits = cloneNonEmpty(world.recentMeleeHits);
-  const waterJets = cloneNonEmpty(world.recentWaterJets);
-
-  if (explosions) payload.explosions = explosions;
-  if (molotovImpacts) payload.molotovImpacts = molotovImpacts;
-  if (shots) payload.shots = shots;
-  if (bloodSparks) payload.bloodSparks = bloodSparks;
-  if (sparks) payload.sparks = sparks;
-  if (meleeHits) payload.meleeHits = meleeHits;
-  if (waterJets) payload.waterJets = waterJets;
-
-  return Object.keys(payload).length > 0 ? payload : null;
-}
-
-/**
- * 配列が存在する場合のみ対象配列へ追記する
- * applyVfxEventsPayloadの認知的複雑度を低く保つために実装。
- * @param target 追記先配列
- * @param incoming 受信イベント配列
- */
-function appendEvents<T extends object>(target: T[], incoming: readonly T[] | undefined): void {
-  if (!Array.isArray(incoming)) return;
-  for (const item of incoming) {
-    target.push({ ...item });
-  }
-}
-
-/**
- * 処理名: 単発VFX/SFXイベントペイロード適用
- * 処理概要: ホストから受信した爆発・火炎瓶着弾・銃撃・出血・火花・近接ヒット・放水イベントをゲスト側ワールドへ積む。
- * 実装理由: ゲストのレンダラーとオーディオ再生処理がホストと同じエフェクトを描画・再生できるようにするため。
- * @param world ゲスト側のワールド状態
- * @param payload 受信したVFXイベントペイロード
- */
-export function applyVfxEventsPayload(world: WorldState, payload: VfxEventsPayload): void {
-  appendEvents(world.recentExplosions, payload.explosions);
-  appendEvents(world.recentMolotovImpacts, payload.molotovImpacts);
-  appendEvents(world.recentShots, payload.shots);
-  appendEvents(world.recentBloodSparks, payload.bloodSparks);
-  appendEvents(world.recentSparks, payload.sparks);
-  appendEvents(world.recentMeleeHits, payload.meleeHits);
-  appendEvents(world.recentWaterJets, payload.waterJets);
-}
-
-/**
- * 処理名: 同期用戦闘員データ構築
- * 処理概要: ルール管理下の全戦闘員のスコア・キル・デス・タッグ状態を配列へ抽出する。
- * 実装理由: ワールド同期および試合終了ペイロードで共通の戦績フォーマットを使用するため。
- * @param world ワールド状態
- * @returns 同期用戦闘員データ配列
- */
-function buildSyncedCombatants(world: WorldState): MatchEndCombatant[] {
-  return world.rules.combatants.map((c) => ({
-    id: c.id,
-    score: c.score,
-    kills: c.kills,
-    deaths: c.deaths,
-    tagTimeSec: c.tagTimeSec,
-    isTagTarget: c.isTagTarget,
-  }));
-}
-
-/**
- * 処理名: 同期用戦闘員データ適用
- * 処理概要: 受信した戦闘員戦績データをゲスト側のルール戦闘員リストへ反映する。
- * 実装理由: ゲスト側HUDのランキングやリザルト表示をホストと一致させるため。
- * @param world ゲスト側のワールド状態
- * @param combatants 受信した戦闘員データ配列
- */
-function applySyncedCombatants(world: WorldState, combatants: MatchEndCombatant[]): void {
-  const activeIds = new Set(combatants.map((item) => item.id));
-  for (const existingId of Array.from(world.players.keys())) {
-    if (!activeIds.has(existingId)) {
-      world.removePlayer(existingId);
-    }
-  }
-  for (const item of combatants) {
-    const c = world.rules.combatants.find((x) => x.id === item.id);
-    if (c) {
-      c.score = item.score;
-      c.kills = item.kills;
-      c.deaths = item.deaths;
-      c.tagTimeSec = item.tagTimeSec;
-      c.isTagTarget = item.isTagTarget;
-    }
-  }
-}
-
-/**
  * 処理名: プレイヤーカラー取得
  * 処理概要: 指定プレイヤーIDに対応するカラーコード（HEX）を返す。
  * 実装理由: HUD・チャット・リザルト画面で一貫したプレイヤー識別色を表示するため。
@@ -618,51 +494,6 @@ function applySyncedCombatants(world: WorldState, combatants: MatchEndCombatant[
 export function getPlayerColorHex(world: WorldState, playerId: string, fallbackIndex = 0): string {
   const colorIndex = world.players.get(playerId)?.colorIndex ?? fallbackIndex;
   return PLAYER_COLORS[colorIndex % PLAYER_COLORS.length];
-}
-
-export interface MatchEndCombatant {
-  id: string;
-  score: number;
-  kills: number;
-  deaths: number;
-  tagTimeSec: number;
-  isTagTarget: boolean;
-}
-
-export interface MatchEndPayload {
-  combatants: MatchEndCombatant[];
-  killsMatrix?: Record<string, Record<string, number>>;
-}
-
-/**
- * 処理名: 試合終了ペイロード構築
- * 処理概要: 最終戦績と撃破マトリクスを含む試合終了通知ペイロードを生成する。
- * 実装理由: ゲスト側へ正確な最終リザルトを伝達して試合を終了させるため。
- * @param world ホスト側のワールド状態
- * @returns 試合終了ペイロード
- */
-export function buildMatchEndPayload(world: WorldState): MatchEndPayload {
-  return {
-    combatants: buildSyncedCombatants(world),
-    killsMatrix: world.rules.killsMatrix,
-  };
-}
-
-/**
- * 処理名: 試合終了ペイロード適用
- * 処理概要: 受信した最終戦績と撃破マトリクスを反映し、ゲスト側の試合を強制終了状態にする。
- * 実装理由: ホストと同時にゲスト側もリザルト画面へ遷移させるため。
- * @param world ゲスト側のワールド状態
- * @param payload ホストから受信した試合終了ペイロード
- */
-export function applyMatchEndPayload(world: WorldState, payload: MatchEndPayload): void {
-  applySyncedCombatants(world, payload.combatants);
-  if (payload.killsMatrix) {
-    for (const [k, row] of Object.entries(payload.killsMatrix)) {
-      world.rules.killsMatrix[k] = { ...row };
-    }
-  }
-  world.rules.forceFinish();
 }
 
 /**
