@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderIndex } from '../scripts/lib/implementation_index.mjs';
+import { renderIndex, searchIndex } from '../scripts/lib/implementation_index.mjs';
 
 const feature = {
   id: 'drive',
@@ -84,4 +84,25 @@ it('名前付き import の別名は利用されたモジュールにだけ対�
   );
   expect(pages['drive.md']).toContain('alias.test.ts');
   expect(pages['drive.md']).not.toMatch(/unused\.test|unrelated\.test/);
+});
+
+it('機能名と関数名を組み合わせて入口・影響先・代表テストだけを読む', () => {
+  const data = [{ ...feature, rows: [...feature.rows, ['停止', '@Car.stop', '@Car', 'scenario']] }];
+  const result = searchIndex(data, sources, tests, ['運転', 'CAR.START']);
+  expect(result).toContain('drive / 発進');
+  expect(result).toContain('src/moved/Car.ts:2');
+  expect(result).toContain('停止は Car.stop');
+  expect(result).toContain('tests/flow/scenario.test.ts');
+  expect(result).not.toMatch(/drive \/ 停止|\]\(/);
+  expect(searchIndex(data, sources, tests, ['tests/car.test.ts'])).toContain('drive / 発進');
+  expect(searchIndex(data, sources, tests, ['未登録'])).toContain('0件');
+  expect(() => searchIndex(data, sources, tests, [' '])).toThrow('検索語');
+});
+
+it('広い検索は先頭5件と総件数を表示する', () => {
+  const data = Array.from({ length: 6 }, (_, i) => ({ ...feature, id: 'drive' + i }));
+  const result = searchIndex(data, sources, tests, ['発進']);
+  expect(result).toContain('6件');
+  expect(result).toContain('drive4 / 発進');
+  expect(result).not.toContain('drive5 / 発進');
 });

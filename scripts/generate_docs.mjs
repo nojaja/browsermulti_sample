@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { generateDocumentation } from 'tsdoc-markdown';
-import { renderIndex } from './lib/implementation_index.mjs';
+import { renderIndex, searchIndex } from './lib/implementation_index.mjs';
 
 const SRC_DIR = path.resolve('src');
 const OUT_DIR = path.resolve('docs', 'tsdoc-md');
@@ -58,14 +58,20 @@ function changedPages(pages) {
 }
 
 /** 全ページを検証し、照合のみの場合を除いて変更されたページを書き込む。 */
-function generateIndex(inputFiles, checkOnly) {
+function generateIndex(inputFiles, checkOnly, terms) {
   const features = JSON.parse(fs.readFileSync('scripts/implementation_index.json', 'utf8'));
   const tests = fs
     .readdirSync('tests', { recursive: true })
     .filter((file) => file.endsWith('.test.ts'))
     .map((file) => 'tests/' + file.replaceAll('\\', '/'))
     .filter((file) => !file.startsWith('tests/stretch/'));
-  const pages = renderIndex(features, readFiles(inputFiles), readFiles(tests));
+  const sources = readFiles(inputFiles);
+  const suites = readFiles(tests);
+  if (terms) {
+    console.log(searchIndex(features, sources, suites, terms));
+    return;
+  }
+  const pages = renderIndex(features, sources, suites);
   validateLinks(pages);
   if (fs.existsSync(INDEX_DIR)) {
     const stale = fs.readdirSync(INDEX_DIR).filter((name) => name.endsWith('.md') && !Object.hasOwn(pages, name));
@@ -89,8 +95,11 @@ function generateIndex(inputFiles, checkOnly) {
 function main() {
   const inputFiles = collectSourceFiles(SRC_DIR);
   const checkOnly = process.argv.includes('--check-index');
-  generateIndex(inputFiles, checkOnly);
-  if (checkOnly) return;
+  const find = process.argv.indexOf('--find');
+  const terms = find === -1 ? undefined : process.argv.slice(find + 1);
+  if (checkOnly && terms) throw new Error('--check-index と --find は個別に指定してください');
+  generateIndex(inputFiles, checkOnly, terms);
+  if (checkOnly || terms) return;
   fs.mkdirSync(OUT_DIR, { recursive: true });
   generateDocumentation({
     inputFiles,

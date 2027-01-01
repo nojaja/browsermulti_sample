@@ -4,11 +4,19 @@
 
 ## 必要な箇所だけを読む例
 
+`npm run docs -- --find 検索語` は手元のソース・テストから索引を組み立て、該当する入口・影響先・代表テストを最大5件表示する。ファイルは更新しない。機能名、宣言名、パス、追加候補を含むテスト名を大文字・小文字を区別せず部分一致で検索できる。複数の語を渡すと、すべてを含む行に絞り込む。
+
+```sh
+npm run docs -- --find isAtMissionDestination
+npm run docs -- --find vehicle-mission 到着判定
+npm run docs -- --find tests/mission_marker_frame.test.ts
+```
+
 目的地への到着判定を変更するときは、[車両ミッション](implementation/vehicle-mission.md) の「到着判定・マーカー」から関数名を拾う。リポジトリ直下で、定義の前後、呼び出し箇所、テストの期待値を順に確認できる。
 
 ```sh
 rg -n -A 16 'function isAtMissionDestination' src/game-app/game/systems/MissionMarkerFrame.ts
-rg -n 'isAtMissionDestination\(' src/game-app/game/systems/VehicleMissionSystem.ts
+rg -n 'isAtMissionDestination\(' src/game-app/game/systems/{VehicleMissionSystem,BusMissions}.ts
 rg -n -C 2 'isAtMissionDestination\(' tests/mission_marker_frame.test.ts
 npm test -- tests/mission_marker_frame.test.ts
 ```

@@ -15,3 +15,11 @@ export function renderIndex(
   sources: Record<string, string>,
   tests: Record<string, string>,
 ): Record<string, string>;
+
+/** 最新の索引から全検索語を含む変更項目を絞り込む。 */
+export function searchIndex(
+  features: Feature[],
+  sources: Record<string, string>,
+  tests: Record<string, string>,
+  terms: string[],
+): string;

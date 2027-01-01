@@ -96,7 +96,8 @@ function resolveFile(files, key, suffix) {
 }
 
 /** 変更項目の参照を解決し、入口を直接使う追加テストを抽出する。 */
-function renderRow([label, entry, impact, testKeys], context, id) {
+function renderRow([label, entry, impact, testKeys], context, feature) {
+  const { id } = feature;
   const { sources, tests, lines, refs } = context;
   if (!label || !entry || !impact || !testKeys?.trim()) throw new Error('変更内容・入口・影響先・代表テストが必要です');
   const selected = testKeys
@@ -125,6 +126,7 @@ function renderRow([label, entry, impact, testKeys], context, id) {
   function testLink(file) {
     return `[${file.slice(6, -8)}](../../${file})`;
   }
+  context.onRow?.({ feature, label, first, next, selected, extra });
   const candidates = [...extra].sort().map(testLink);
   let more = extra.size ? ' ／ 自動 ' + candidates.join('、') : '';
   if (extra.size > 3) {
@@ -146,16 +148,25 @@ function renderRow([label, entry, impact, testKeys], context, id) {
 }
 
 /** 同じ入力から常に同じ順序で、目次と各機能ページを組み立てる。 */
-export function renderIndex(features, sources, tests) {
+export function renderIndex(features, sources, tests, onRow) {
   if (!features.length) throw new Error('機能定義が空です');
-  const context = { sources, tests, lines: new Map(), refs: testReferences(tests), additional: [], anchors: new Set() };
+  const context = {
+    onRow,
+    sources,
+    tests,
+    lines: new Map(),
+    refs: testReferences(tests),
+    additional: [],
+    anchors: new Set(),
+  };
   const tagged = new Map(features.map((feature) => [feature.id, []]));
   for (const file of Object.keys(sources).sort()) {
     if (sources[file].includes('@feature')) context.lines.set(file, declarations(file, sources[file], tagged));
   }
   const pages = {};
   const groups = new Map();
-  for (const { id, group, title, keywords, specs, rows, note } of features) {
+  for (const feature of features) {
+    const { id, group, title, keywords, specs, rows, note } = feature;
     if (
       !/^[a-z][a-z0-9-]*$/.test(id) ||
       pages[id + '.md'] ||
@@ -167,7 +178,7 @@ export function renderIndex(features, sources, tests) {
     groups.get(group).push(`| [${title}](${id}.md) | ${keywords} |`);
     const body = [...rows, ...tagged.get(id)].map((row) => {
       try {
-        return renderRow(row, context, id);
+        return renderRow(row, context, feature);
       } catch (error) {
         throw new Error(`${id} / ${row[0]} — ${error.message}`, { cause: error });
       }
@@ -202,4 +213,35 @@ export function renderIndex(features, sources, tests) {
     index.push('', '## ' + group, '', '| 機能 | 探す内容 |', '| --- | --- |', ...rows);
   pages['INDEX.md'] = [...index, '', '[検索例と更新方法](../implementation-guide.md)', ''].join('\n');
   return pages;
+}
+
+/** 宣言リンクをエディタで開けるファイル名と行番号に変換する。 */
+function compactLinks(text) {
+  return text.replace(
+    /\[([^\]]+)\]\(\.\.\/\.\.\/([^)]+)\)/g,
+    (_, label, target) => label + ' ' + target.replace('#L', ':'),
+  );
+}
+
+/** 生成途中の行を全検索語で絞り、代表テストと影響先を最大5件まで表示する。 */
+export function searchIndex(features, sources, tests, terms) {
+  const words = terms.map((term) => term.trim().toLowerCase()).filter(Boolean);
+  if (!words.length) throw new Error('--find に検索語を指定してください');
+  const hits = [];
+  renderIndex(features, sources, tests, ({ feature, label, first, next, selected, extra }) => {
+    const text = [feature.id, feature.title, feature.keywords, label, first, next, ...selected, ...extra]
+      .join(' ')
+      .toLowerCase();
+    if (!words.every((word) => text.includes(word))) return;
+    hits.push(
+      [
+        feature.id + ' / ' + label,
+        '入口  ' + compactLinks(first),
+        '影響  ' + compactLinks(next),
+        '代表  ' + selected.join(' ') + (extra.size ? '  （追加候補 ' + extra.size + '件）' : ''),
+      ].join('\n'),
+    );
+  });
+  const summary = hits.length + '件' + (hits.length > 5 ? '（先頭5件を表示。検索語を追加して絞り込めます）' : '');
+  return [summary, ...hits.slice(0, 5)].join('\n');
 }
