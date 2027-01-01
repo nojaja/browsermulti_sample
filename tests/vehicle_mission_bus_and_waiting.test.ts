@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BusStopPlacement } from '../src/domain/road/busStops';
 import type { PlayableWorldBounds } from '../src/domain/schema/mapSchema';
 import type { MissionMarkerFrame } from '../src/game-app/game/systems/MissionMarkerFrame';
+import type { MissionPassengers } from '../src/game-app/game/systems/MissionPassengers';
 import type { BusPickupStop, VehicleMissionState } from '../src/game-app/game/systems/MissionTypes';
 import { VehicleMissionSystem } from '../src/game-app/game/systems/VehicleMissionSystem';
 import { createVehicleActor, type VehicleActor } from '../src/game-app/game/VehicleActor';
@@ -35,7 +36,7 @@ interface BusStopInternals {
 /** テストから直接呼ぶ非公開の処理 */
 interface Internals {
   readonly busStops: BusStopInternals;
-  letPassengerAlight(v: VehicleActor, npc: NpcPedestrian, sideOffset: number, delaySec?: number): void;
+  readonly passengers: MissionPassengers;
   reconcileTaxiPassengers(m: VehicleMissionState, v: VehicleActor): boolean;
   resolveWaitingPosition(v: VehicleActor, dest: Dest): Point;
   resolveMarkerFrame(v: VehicleActor, dest: Dest): MissionMarkerFrame;
@@ -51,7 +52,6 @@ interface Internals {
   setMissionDestination(...args: unknown[]): void;
   ensureBusDropoff(m: VehicleMissionState, v: VehicleActor, dt: number): void;
   pickPassengerDestination(v: VehicleActor): Dest | null;
-  boardNpc(npc: NpcPedestrian, v: VehicleActor, m: VehicleMissionState, dt: number, asPassenger: boolean): boolean;
   resolveMissionEntry(id: string): [string, VehicleMissionState] | null;
 }
 
@@ -294,7 +294,7 @@ describe('バスの乗り降り', () => {
   it('大勢が降りるときは間隔を詰め、後の人ほど車から離れて降りる', () => {
     const { inner, car, mission } = setup('bus');
     seat(car, 6);
-    const alight = vi.spyOn(inner, 'letPassengerAlight').mockReturnValue(undefined);
+    const alight = vi.spyOn(inner.passengers, 'letPassengerAlight').mockReturnValue(undefined);
     inner.beginBusAlighting(mission, car);
     expect(mission.alightCount).toBe(6);
     expect(alight).toHaveBeenCalledTimes(6);
@@ -347,10 +347,10 @@ describe('バスの乗り降り', () => {
       const npc = makeCivilian('npc', car.x, car.y - 1.8);
       port.pedestrians.push(npc, ...others);
       mission.phaseElapsedSec = 0;
-      expect(inner.boardNpc(npc, car, mission, 0.01, true)).toBe(false);
+      expect(inner.passengers.boardNpc(npc, car, mission, 0.01, true)).toBe(false);
       const begun = structuredClone(npc.boarding);
       expect(begun).not.toBeNull();
-      expect(inner.boardNpc(npc, car, mission, 0.001, true)).toBe(false);
+      expect(inner.passengers.boardNpc(npc, car, mission, 0.001, true)).toBe(false);
       return begun;
     };
     const alone = start([]);
@@ -406,7 +406,7 @@ describe('乗客の降りる位置', () => {
     const { inner, car, blockedCalls } = setup('taxi', [], SLANT);
     car.passengerDoor = null;
     blockedCalls.length = 0;
-    inner.letPassengerAlight(car, makeCivilian('n', 0, 0), 3);
+    inner.passengers.letPassengerAlight(car, makeCivilian('n', 0, 0), 3);
     const expected = offsetFrom(car, SLANT, 0, -3);
     expect(blockedCalls[0].x).toBeCloseTo(expected.x, 6);
     expect(blockedCalls[0].y).toBeCloseTo(expected.y, 6);
@@ -425,7 +425,7 @@ describe('乗客の降りる位置', () => {
     const npc = makeCivilian('n', 0, 0);
     const lateralFree = vi.fn(blocked.fn);
     blocked.fn = lateralFree;
-    inner.letPassengerAlight(car, npc, 3);
+    inner.passengers.letPassengerAlight(car, npc, 3);
     expect(npc.x).toBeCloseTo(back.x, 6);
     expect(npc.y).toBeCloseTo(back.y, 6);
     expect(npc.angle).toBeCloseTo(0.4 - Math.PI, 6);

@@ -75,6 +75,7 @@
     "specs": "[目的地ミッション](../specs/game_rules_and_master_data.md)",
     "rows": [
       ["対象車種・開始と中断", "@MissionRules.resolveMissionModeForVehicle、@VehicleMissionSystem.onPlayerEnterVehicle", "降車時は @VehicleMissionSystem.onPlayerExitVehicle、継続状態は @MissionTypes.VehicleMissionState", "vehicle_mission_rules vehicle_mission_flow"],
+      ["乗客・配送運転手の乗降", "@MissionPassengers.boardNpc、@MissionPassengers.letPassengerAlight", "着席は @MissionPassengers.seatMissionPassenger、降車後の再乗車防止は @MissionPassengers.isEligibleBusPassenger、中断時は @MissionPassengers.cleanupMissionNpcs", "mission_passengers vehicle_mission_bus_and_waiting vehicle_mission_bus_flow"],
       ["タクシーの乗降", "@VehicleMissionSystem.stepTaxiMission", "乗車地点は @MissionDestinations.pickTaxiPickupPoint、待機位置は @MissionWaitingSpot、降車地点は @VehicleMissionSystem.assignTaxiDropoff", "vehicle_mission mission_waiting_spot"],
       ["バス停・乗客", "@VehicleMissionSystem.stepBusMission", "次の停留所は @MissionBusStops.pickNextBusStop、設置規則は @busStops。一般NPCのバスは @TrafficDriving.tryTriggerNpcBusStop", "vehicle_mission_bus_flow bus_stop_rules"],
       ["配送・広告車", "@VehicleMissionSystem.stepDeliveryMission、@VehicleMissionSystem.stepAdTruckMission", "目的地候補は @MissionDestinations.pickMissionDestination と @MissionDestinations.pickForwardRoadDestination", "vehicle_mission bot_delivered_vehicle"],
