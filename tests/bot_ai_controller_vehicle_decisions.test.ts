@@ -4,6 +4,7 @@ import type { PathPoint } from '../src/game-app/game/systems/BotPathfinder';
 import type { PlayerEntity, VehicleActor } from '../src/game-app/game/WorldTypes';
 import { InputAction, type PlayerInputState } from '../src/game-app/input/InputManager';
 import { addPlayer, addVehicle, type BotHarness, createBotHarness, polar } from './helpers/botAiHarness';
+import { botParts } from './helpers/botParts';
 
 /** 経路キャッシュ（BotPathState と同形）。 */
 interface PathState {
@@ -167,13 +168,13 @@ describe('BotAiController 車両運転: 既定値と最終目標フラグ', () =
     const { h, bot } = setup({ vehicleId: 'v' } as Partial<PlayerEntity>);
     addVehicle(h, 'v', 10, 20);
     h.world.blocked.push({ ...polar(10, 20, 0, 2.5), r: 0.85 });
-    expect(h.ctrl.driveBotTowards(bot, 20, 20, false, 0.1, true).moveY).toBe(-1);
-    expect(h.ctrl.driveBotTowards(bot, 20, 20, false, 0.1, false).moveY).toBe(1);
+    expect(botParts(h.ctrl).driveBotTowards(bot, 20, 20, false, 0.1, true).moveY).toBe(-1);
+    expect(botParts(h.ctrl).driveBotTowards(bot, 20, 20, false, 0.1, false).moveY).toBe(1);
   });
 
   it('徒歩で背後の目標へ向けても切り返し判定をしない', () => {
     const { h, bot } = setup();
-    expect(() => h.ctrl.driveBotTowards(bot, 0, 20, false, 0.1)).not.toThrow();
+    expect(() => botParts(h.ctrl).driveBotTowards(bot, 0, 20, false, 0.1)).not.toThrow();
   });
 
   it('最終目標フラグは 1 回だけ取り出せ、未設定なら true', () => {

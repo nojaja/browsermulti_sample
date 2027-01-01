@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BotAiController } from '../src/game-app/game/systems/BotAiController';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld } from './helpers/roadGraphWorld';
+import { botParts } from './helpers/botParts';
 
 /**
  * テスト用プレイヤーを指定座標へ配置して生成する
@@ -111,9 +112,9 @@ describe('Bot AI の警察脅威認識と近接敵対応', () => {
     vi.spyOn(world, 'isPointBlocked').mockReturnValue(false);
     const ai = new BotAiController(world);
     // A* 経由点が途中に残っている状態を強制再現
-    const anyAi = ai as unknown as {
+    const anyAi = botParts<{
       pathCache: Map<string, unknown>;
-    };
+    }>(ai);
     anyAi.pathCache.set(bot.id, {
       targetId: 'p_mid',
       goalX: C + 9,

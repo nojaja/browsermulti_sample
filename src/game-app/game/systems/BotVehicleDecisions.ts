@@ -1,10 +1,12 @@
 import { InputAction, type PlayerInputState } from '../../input/InputManager';
 import type { VehicleActor } from '../VehicleActor';
 import type { IWorldState, PlayerEntity } from '../WorldTypes';
-import { BotFootMovement } from './bot/BotFootMovement';
+import type { BotFootMovement } from './bot/BotFootMovement';
 import { computeMissionApproach } from './bot/BotMissionApproach';
+import type { BotPathFollowing } from './bot/BotPathFollowing';
 import { type BotGoalDebugInfo, type BotGoalDecision, BotScoreStrategist } from './bot/BotScoreStrategist';
-import { MISSION_WAIT_PHASES } from './bot/BotVehicleDriving';
+import { type BotVehicleDriving, MISSION_WAIT_PHASES } from './bot/BotVehicleDriving';
+import type { BotWorldSense } from './bot/BotWorldSense';
 import type { LaneBounds } from './BotLaneRouter';
 import { isAboveStreet } from './vehicle/VehicleLevels';
 import { vehicleObbSurfaceDist } from './vehicle/VehicleObbGeometry';
@@ -52,12 +54,12 @@ function isPursuitGoal(strategy: BotGoalDecision): strategy is { kind: 'hunt' | 
 }
 
 /** Bot の車両選択・乗降・追跡と乗車中の行動を決定する。 */
-export class BotVehicleDecisions extends BotFootMovement {
+export class BotVehicleDecisions {
   /** スコア戦の行動選択（性格・イレギュラー行動。game_rules_and_master_data §5.2） */
-  protected readonly scoreStrategist: BotScoreStrategist;
+  readonly scoreStrategist: BotScoreStrategist;
 
   /** 素手で相手から逃げている最中の Bot */
-  protected readonly unarmedFleeing = new Set<string>();
+  readonly unarmedFleeing = new Set<string>();
 
   /**
    * Bot の現在の目標と目的スタックを返す（隠しモードの参照モード F4 表示用。replay_and_free_camera.md §5.2）。
@@ -67,7 +69,7 @@ export class BotVehicleDecisions extends BotFootMovement {
   describeGoals(botId: string): BotGoalDebugInfo | null {
     const info = this.scoreStrategist.debugInfoOf(botId);
     if (!info) return null;
-    return { ...info, pathTargetId: this.pathCache.get(botId)?.targetId ?? null };
+    return { ...info, pathTargetId: this.path.pathCache.get(botId)?.targetId ?? null };
   }
 
   /**
@@ -98,7 +100,7 @@ export class BotVehicleDecisions extends BotFootMovement {
    * @param dt 経過時間（秒）
    * @returns 車両確保・奪取入力（狩り中・不要時は null）
    */
-  protected tryComputeMissionVehicleSeekInputUnlessHunting(
+  tryComputeMissionVehicleSeekInputUnlessHunting(
     bot: PlayerEntity,
     strategy: BotGoalDecision,
     nearest: { player: PlayerEntity; dist: number },
@@ -128,13 +130,19 @@ export class BotVehicleDecisions extends BotFootMovement {
   }
 
   /**
-   * BOT AIコントローラの初期化。
-   * ワールド状態への参照を保持してBOTの周辺探索と入力生成を行えるようにする。
-   * BOT制御ロジックをワールド状態本体から分離するため。
    * @param world ワールド状態インターフェース
+   * @param sense 周囲の把握
+   * @param path 経路の追従
+   * @param driving 車の運転
+   * @param foot 徒歩の移動
    */
-  constructor(world: IWorldState) {
-    super(world);
+  constructor(
+    private readonly world: IWorldState,
+    private readonly sense: BotWorldSense,
+    private readonly path: BotPathFollowing,
+    private readonly driving: BotVehicleDriving,
+    private readonly foot: BotFootMovement,
+  ) {
     this.scoreStrategist = new BotScoreStrategist(world);
   }
 
@@ -150,8 +158,15 @@ export class BotVehicleDecisions extends BotFootMovement {
     bot.botTargetTimer = Math.max(bot.botTargetTimer ?? 0, 1.0);
     bot.botVehiclePhase = 'ram';
     const dist = Math.hypot(target.x - bot.x, target.y - bot.y);
-    const moveTarget = this.resolveMoveTargetPoint(bot, target, dist, dt);
-    return this.driveBotTowards(bot, moveTarget.x, moveTarget.y, false, dt, this.shouldSuppressRamReverse(bot, dist));
+    const moveTarget = this.path.resolveMoveTargetPoint(bot, target, dist, dt);
+    return this.driving.driveBotTowards(
+      bot,
+      moveTarget.x,
+      moveTarget.y,
+      false,
+      dt,
+      this.driving.shouldSuppressRamReverse(bot, dist),
+    );
   }
 
   /**
@@ -159,7 +174,7 @@ export class BotVehicleDecisions extends BotFootMovement {
    * @param bot 対象BOTプレイヤー
    * @param strategy 目的
    */
-  protected lockHuntTarget(bot: PlayerEntity, strategy: BotGoalDecision): void {
+  lockHuntTarget(bot: PlayerEntity, strategy: BotGoalDecision): void {
     if (!isPursuitGoal(strategy)) return;
     if (bot.botTargetId !== strategy.targetId) bot.botTargetTimer = 0;
     bot.botTargetId = strategy.targetId;
@@ -184,7 +199,7 @@ export class BotVehicleDecisions extends BotFootMovement {
     allowNpcOccupied = false,
     skipIds?: ReadonlySet<string>,
   ): VehicleActor | null {
-    const bounds = this.getBotBounds();
+    const bounds = this.sense.getBotBounds();
     let best: VehicleActor | null = null;
     let bestDist = maxDist;
     let bestKickboard: VehicleActor | null = null;
@@ -217,7 +232,7 @@ export class BotVehicleDecisions extends BotFootMovement {
     const summary = this.world.vehicleMissions?.getMissionSummaryForVehicle?.(currentVeh.id);
     if (summary && MISSION_WAIT_PHASES.has(summary.phase)) return false;
     if (!this.hasKickboardUpgradeNear(bot)) return false;
-    this.botStuckVehicleBlacklist.set(currentVeh.id, KICKBOARD_SWITCH_BLACKLIST_SEC);
+    this.driving.botStuckVehicleBlacklist.set(currentVeh.id, KICKBOARD_SWITCH_BLACKLIST_SEC);
     return true;
   }
 
@@ -228,7 +243,7 @@ export class BotVehicleDecisions extends BotFootMovement {
    * @returns 乗り換え先があれば true
    */
   private hasKickboardUpgradeNear(bot: PlayerEntity): boolean {
-    const bounds = this.getBotBounds();
+    const bounds = this.sense.getBotBounds();
     for (const v of this.world.vehicles.values()) {
       if (v.category === 'kickboard' || KICKBOARD_UPGRADE_EXCLUDED.has(v.category)) continue;
       if (Math.hypot(v.x - bot.x, v.y - bot.y) >= KICKBOARD_UPGRADE_SEARCH_DIST) continue;
@@ -247,11 +262,11 @@ export class BotVehicleDecisions extends BotFootMovement {
    * @returns 候補なら true
    */
   private isVehicleAvailableForBot(v: VehicleActor, bounds: LaneBounds | null, allowNpcOccupied: boolean): boolean {
-    if (v.exploded || v.category === 'train' || this.isVehicleDangerous(v)) return false;
-    if ((this.botStuckVehicleBlacklist.get(v.id) ?? 0) > 0) return false;
+    if (v.exploded || v.category === 'train' || this.sense.isVehicleDangerous(v)) return false;
+    if ((this.driving.botStuckVehicleBlacklist.get(v.id) ?? 0) > 0) return false;
     // 高架の上の車へは、下の道を走る Bot からはたどり着けない
     if (isAboveStreet(this.world, v)) return false;
-    return this.isInsideOptionalBounds(v.x, v.y, bounds) && this.isVehicleClaimable(v, allowNpcOccupied);
+    return this.sense.isInsideOptionalBounds(v.x, v.y, bounds) && this.sense.isVehicleClaimable(v, allowNpcOccupied);
   }
 
   /**
@@ -262,14 +277,14 @@ export class BotVehicleDecisions extends BotFootMovement {
    * @param bot 対象BOTプレイヤー
    * @returns 目指す車両（候補なしなら null）
    */
-  protected pickStickyMissionVehicle(bot: PlayerEntity): VehicleActor | null {
+  pickStickyMissionVehicle(bot: PlayerEntity): VehicleActor | null {
     const delivered = bot.deliveredVehicleIds;
     const nearest = this.findNearestAvailableVehicle(bot.x, bot.y, MISSION_VEHICLE_SEARCH_DIST, true, delivered);
     const keptId = this.botSeekVehicleId.get(bot.id);
     const kept = keptId && !delivered?.has(keptId) ? this.world.vehicles.get(keptId) : undefined;
     const keepValid =
       kept !== undefined &&
-      this.isVehicleAvailableForBot(kept, this.getBotBounds(), true) &&
+      this.isVehicleAvailableForBot(kept, this.sense.getBotBounds(), true) &&
       // 電動キックボードは、他の車両が見つかるまでのつなぎ
       (kept.category !== 'kickboard' || nearest?.category === 'kickboard') &&
       Math.hypot(kept.x - bot.x, kept.y - bot.y) <= MISSION_VEHICLE_SEARCH_DIST;
@@ -340,7 +355,7 @@ export class BotVehicleDecisions extends BotFootMovement {
    * @returns 離脱運転入力（不要時は null）
    */
   private tryComputeVehiclePoliceEvade(bot: PlayerEntity, dt: number): PlayerInputState | null {
-    const policeEvade = this.findNearestPoliceVehicleThreat(bot);
+    const policeEvade = this.sense.findNearestPoliceVehicleThreat(bot);
     if (!policeEvade) return null;
     return this.driveAwayFrom(bot, policeEvade.x, policeEvade.y, 'police_evade', dt);
   }
@@ -360,7 +375,7 @@ export class BotVehicleDecisions extends BotFootMovement {
     const len = Math.hypot(dx, dy) || 1;
     let awayX = bot.x + (dx / len) * 40;
     let awayY = bot.y + (dy / len) * 40;
-    const bounds = this.getBotBounds();
+    const bounds = this.sense.getBotBounds();
     if (bounds && (awayX < bounds.minX || awayX > bounds.maxX || awayY < bounds.minY || awayY > bounds.maxY)) {
       const centerX = (bounds.minX + bounds.maxX) * 0.5;
       const centerY = (bounds.minY + bounds.maxY) * 0.5;
@@ -370,10 +385,10 @@ export class BotVehicleDecisions extends BotFootMovement {
       awayX = bot.x + (cx / cLen) * 40;
       awayY = bot.y + (cy / cLen) * 40;
     }
-    const clamped = this.clampToBotBounds(awayX, awayY);
+    const clamped = this.sense.clampToBotBounds(awayX, awayY);
     const evadeDist = Math.hypot(clamped.x - bot.x, clamped.y - bot.y);
-    const wp = this.resolvePathWaypoint(bot, goalId, clamped.x, clamped.y, evadeDist, dt, bot.vehicleId);
-    return this.driveBotTowards(bot, wp.x, wp.y, false, dt);
+    const wp = this.path.resolvePathWaypoint(bot, goalId, clamped.x, clamped.y, evadeDist, dt, bot.vehicleId);
+    return this.driving.driveBotTowards(bot, wp.x, wp.y, false, dt);
   }
 
   /**
@@ -399,7 +414,7 @@ export class BotVehicleDecisions extends BotFootMovement {
     if (!summary.hasDestination) return null;
     if (nearestPlayerDist <= MISSION_COMBAT_INTERRUPT_DIST) return null;
     const destDist = Math.hypot(summary.destX - bot.x, summary.destY - bot.y);
-    const wp = this.resolvePathWaypoint(
+    const wp = this.path.resolvePathWaypoint(
       bot,
       `mission_${currentVeh.id}`,
       summary.destX,
@@ -408,7 +423,7 @@ export class BotVehicleDecisions extends BotFootMovement {
       dt,
       currentVeh.id,
     );
-    const driveInput = this.driveBotTowards(bot, wp.x, wp.y, false, dt);
+    const driveInput = this.driving.driveBotTowards(bot, wp.x, wp.y, false, dt);
     return this.applyMissionApproach(bot, currentVeh, summary.mode, destDist, driveInput);
   }
 
@@ -455,10 +470,10 @@ export class BotVehicleDecisions extends BotFootMovement {
     if (evadeInput) return evadeInput;
     const missionInput = this.tryComputeVehicleMissionInput(bot, Infinity, dt);
     if (missionInput) return missionInput;
-    const roamTarget = this.getOrCreateRoamGoal(bot);
+    const roamTarget = this.foot.getOrCreateRoamGoal(bot);
     const roamDist = Math.hypot(roamTarget.x - bot.x, roamTarget.y - bot.y);
-    const wp = this.resolvePathWaypoint(bot, 'roam_veh', roamTarget.x, roamTarget.y, roamDist, dt, bot.vehicleId);
-    return this.driveBotTowards(bot, wp.x, wp.y, false, dt);
+    const wp = this.path.resolvePathWaypoint(bot, 'roam_veh', roamTarget.x, roamTarget.y, roamDist, dt, bot.vehicleId);
+    return this.driving.driveBotTowards(bot, wp.x, wp.y, false, dt);
   }
 
   /**
@@ -470,18 +485,18 @@ export class BotVehicleDecisions extends BotFootMovement {
    * @param dt 経過時間（秒）
    * @returns BOTの入力状態
    */
-  protected computeVehicleBotInput(
+  computeVehicleBotInput(
     bot: PlayerEntity,
     others: Array<{ player: PlayerEntity; dist: number }>,
     hasWeapon: boolean,
     dt: number,
   ): PlayerInputState {
-    if (this.shouldForceExitCurrentVehicle(bot, hasWeapon, dt)) {
+    if (this.driving.shouldForceExitCurrentVehicle(bot, hasWeapon, dt)) {
       this.botVehicleExitCooldown.set(bot.id, VEHICLE_EXIT_COOLDOWN_SEC);
-      return this.driveBotTowards(bot, bot.x, bot.y, true, dt);
+      return this.driving.driveBotTowards(bot, bot.x, bot.y, true, dt);
     }
     if (this.shouldExitKickboardForUpgrade(bot)) {
-      return this.driveBotTowards(bot, bot.x, bot.y, true, dt);
+      return this.driving.driveBotTowards(bot, bot.x, bot.y, true, dt);
     }
 
     if (others.length === 0) return this.computeIdleVehicleBotInput(bot, dt);
@@ -499,13 +514,13 @@ export class BotVehicleDecisions extends BotFootMovement {
     if (missionInput) return missionInput;
     this.updateBotVehiclePhase(bot, target, dist, hasWeapon, dt);
 
-    const moveTarget = this.resolveMoveTargetPoint(bot, target, dist, dt);
+    const moveTarget = this.path.resolveMoveTargetPoint(bot, target, dist, dt);
     const shouldExit = this.shouldExitVehicleForCombat(bot, target, dist, hasWeapon);
     if (shouldExit) {
       this.botVehicleExitCooldown.set(bot.id, VEHICLE_EXIT_COOLDOWN_SEC);
     }
-    const suppressWallReverse = this.shouldSuppressRamReverse(bot, dist);
-    return this.driveBotTowards(bot, moveTarget.x, moveTarget.y, shouldExit, dt, suppressWallReverse);
+    const suppressWallReverse = this.driving.shouldSuppressRamReverse(bot, dist);
+    return this.driving.driveBotTowards(bot, moveTarget.x, moveTarget.y, shouldExit, dt, suppressWallReverse);
   }
 
   /**
@@ -525,7 +540,7 @@ export class BotVehicleDecisions extends BotFootMovement {
     if (
       hasWeapon &&
       target.vehicleId === null &&
-      this.isCachedPathUnreachable(bot.id, target.x, target.y, dist <= 25.0, target.id, Boolean(bot.vehicleId))
+      this.path.isCachedPathUnreachable(bot.id, target.x, target.y, dist <= 25.0, target.id, Boolean(bot.vehicleId))
     ) {
       return true;
     }
@@ -534,7 +549,7 @@ export class BotVehicleDecisions extends BotFootMovement {
     return bot.botVehiclePhase === 'exit_attack' && dist <= exitRange;
   }
 
-  protected botVehicleExitCooldown = new Map<string, number>();
+  botVehicleExitCooldown = new Map<string, number>();
 
   private botSeekVehicleId = new Map<string, string>();
 
@@ -556,7 +571,7 @@ export class BotVehicleDecisions extends BotFootMovement {
     if (exitCooldown > 0) return null;
     if (
       nearest.dist <= MISSION_FOOT_THREAT_DIST &&
-      this.hasClearShotLine(bot.x, bot.y, nearest.player.x, nearest.player.y, bot.z)
+      this.sense.hasClearShotLine(bot.x, bot.y, nearest.player.x, nearest.player.y, bot.z)
     ) {
       return null;
     }
@@ -574,7 +589,7 @@ export class BotVehicleDecisions extends BotFootMovement {
    * @param pinned 現在のターゲットに固定するか（反撃中は近くの別の相手へ切り替えない。§5.2 4.）
    * @returns 選択されたターゲットプレイヤー
    */
-  protected selectBotTarget(
+  selectBotTarget(
     bot: PlayerEntity,
     others: Array<{ player: PlayerEntity; dist: number }>,
     dt: number,
@@ -590,7 +605,7 @@ export class BotVehicleDecisions extends BotFootMovement {
         nearest.player.id !== currentTarget.id &&
         nearest.dist + TARGET_SWITCH_DIST_DELTA < currentDist &&
         nearest.dist <= 16.0 &&
-        this.hasClearShotLine(bot.x, bot.y, nearest.player.x, nearest.player.y, bot.z);
+        this.sense.hasClearShotLine(bot.x, bot.y, nearest.player.x, nearest.player.y, bot.z);
       if (!shouldSwitchToCloser) {
         return currentTarget;
       }
@@ -615,7 +630,7 @@ export class BotVehicleDecisions extends BotFootMovement {
   private isUnwantedVehicleCloser(bot: PlayerEntity, car: VehicleActor): boolean {
     for (const v of this.world.vehicles.values()) {
       if (v.id === car.id || v.exploded) continue;
-      const isExcluded = (this.botStuckVehicleBlacklist.get(v.id) ?? 0) > 0;
+      const isExcluded = (this.driving.botStuckVehicleBlacklist.get(v.id) ?? 0) > 0;
       const isSpareKickboard = v.category === 'kickboard' && car.category !== 'kickboard';
       if (!isExcluded && !isSpareKickboard) continue;
       if (vehicleObbSurfaceDist(bot.x, bot.y, v) < vehicleObbSurfaceDist(bot.x, bot.y, car)) return true;
@@ -632,15 +647,15 @@ export class BotVehicleDecisions extends BotFootMovement {
    * @param dt 経過時間（秒）
    * @returns 生成されたプレイヤー入力状態
    */
-  protected buildEnterVehicleInput(bot: PlayerEntity, car: VehicleActor, dt: number): PlayerInputState {
+  buildEnterVehicleInput(bot: PlayerEntity, car: VehicleActor, dt: number): PlayerInputState {
     const carDist = Math.hypot(car.x - bot.x, car.y - bot.y);
-    const wp = this.resolvePathWaypoint(bot, car.id, car.x, car.y, carDist, dt, car.id);
+    const wp = this.path.resolvePathWaypoint(bot, car.id, car.x, car.y, carDist, dt, car.id);
     const angleToWp = Math.atan2(wp.y - bot.y, wp.x - bot.x);
     const canEnter = carDist <= ENTER_VEHICLE_DIST && !this.isUnwantedVehicleCloser(bot, car);
     const enterAction = canEnter && !bot.lastEnterExitPressed ? InputAction.ENTER_EXIT : 0;
     // 乗り込む車両の手前では、その車両を跳び越えない（§17-10）
     const allowHop = carDist > VEHICLE_HOP_ENTER_SUPPRESS_DIST;
-    return this.buildFootMoveInput(
+    return this.foot.buildFootMoveInput(
       bot,
       angleToWp,
       angleToWp,

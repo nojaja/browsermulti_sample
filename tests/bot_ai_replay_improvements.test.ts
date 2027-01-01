@@ -6,6 +6,7 @@ import { BotPathfinder } from '../src/game-app/game/systems/BotPathfinder';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld } from './helpers/roadGraphWorld';
+import { botParts } from './helpers/botParts';
 
 /**
  * テスト用プレイヤーを指定座標に配置して生成する。
@@ -47,11 +48,11 @@ describe('Bot AI リプレイ調査に基づく改善要件', () => {
     const ai = new BotAiController(world);
 
     // 誤差 0.03 rad（デッドゾーン ±0.05 rad 以内）は直進維持
-    const deadzoneInput = ai.driveBotTowards(bot, C + 30, C + Math.tan(0.03) * 30, false, 1 / 60);
+    const deadzoneInput = botParts(ai).driveBotTowards(bot, C + 30, C + Math.tan(0.03) * 30, false, 1 / 60);
     expect(deadzoneInput.moveX).toBe(0);
 
     // 高速 (22m/s) で誤差 0.4 rad の場合、旧 P制御(gain=1.5 -> 0.6)より穏やかに操舵する
-    const highSpeedInput = ai.driveBotTowards(bot, C + 20, C + Math.tan(0.4) * 20, false, 1 / 60);
+    const highSpeedInput = botParts(ai).driveBotTowards(bot, C + 20, C + Math.tan(0.4) * 20, false, 1 / 60);
     expect(Math.abs(highSpeedInput.moveX)).toBeLessThan(0.5);
   });
 
@@ -234,7 +235,7 @@ describe('Bot AI リプレイ調査に基づく改善要件', () => {
     });
 
     const ai = new BotAiController(world);
-    const internals = ai as unknown as { steerAroundBuilding: (b: typeof bot, a: number, dt: number) => number };
+    const internals = botParts<{ steerAroundBuilding: (b: typeof bot, a: number, dt: number) => number }>(ai);
     const first = internals.steerAroundBuilding(bot, 0, 0.05);
     // 前方遮蔽を回避するため直進 (0 rad) から大きく回避する
     expect(Math.abs(Math.sin(first))).toBeGreaterThan(0.3);
@@ -267,9 +268,9 @@ describe('Bot AI リプレイ調査に基づく改善要件', () => {
 
     const ai = new BotAiController(world);
     // 既定では無人車のみ
-    expect(ai.findNearestAvailableVehicle(bot.x, bot.y, 40)).toBeNull();
+    expect(botParts(ai).findNearestAvailableVehicle(bot.x, bot.y, 40)).toBeNull();
     // allowNpcOccupied=true では通常 NPC 車のみ選ばれる
-    expect(ai.findNearestAvailableVehicle(bot.x, bot.y, 40, true)?.id).toBe(npcCar.id);
+    expect(botParts(ai).findNearestAvailableVehicle(bot.x, bot.y, 40, true)?.id).toBe(npcCar.id);
   });
 
   it('武装・徒歩 Bot は他プレイヤー生存中でも至近脅威がいなければ近傍車両の確保・奪取へ向かう', () => {
@@ -305,16 +306,16 @@ describe('Bot AI リプレイ調査に基づく改善要件', () => {
     const ai = new BotAiController(world);
 
     // 1回目の遮蔽: 保持開始(0.45s) -> 0.5s経過で解除
-    ai.driveBotTowards(bot, C + 30, C, false, 0.05);
+    botParts(ai).driveBotTowards(bot, C + 30, C, false, 0.05);
     blocked = false;
-    ai.driveBotTowards(bot, C + 30, C, false, 0.5);
+    botParts(ai).driveBotTowards(bot, C + 30, C, false, 0.5);
 
     // すぐ2回目の遮蔽: 連続スタック扱いで 0.85s 保持へ延長
     blocked = true;
-    ai.driveBotTowards(bot, C + 30, C, false, 0.05);
+    botParts(ai).driveBotTowards(bot, C + 30, C, false, 0.05);
     blocked = false;
     // 0.6s 経過してもまだ後退（moveY > 0）を継続している
-    const stillReversing = ai.driveBotTowards(bot, C + 30, C, false, 0.6);
+    const stillReversing = botParts(ai).driveBotTowards(bot, C + 30, C, false, 0.6);
     expect(stillReversing.moveY).toBeGreaterThan(0);
   });
 });

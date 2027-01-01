@@ -5,6 +5,7 @@ import type { IWorldState, PickupEntity, PlayerEntity, VehicleActor } from '../s
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import { createMinimalTestWorld } from './helpers/testMapProject';
+import { botParts } from './helpers/botParts';
 
 type FindPathMock = (
   sx: number,
@@ -97,7 +98,7 @@ function makeHarness(
       }),
   };
   const ctrl = new BotAiController(world as unknown as IWorldState);
-  const access = ctrl as unknown as BotAiTestAccess;
+  const access = botParts<BotAiTestAccess>(ctrl);
   const findPath = vi.fn<FindPathMock>(() => (opts.path ?? []).map((p) => ({ ...p })));
   access.pathfinder = { findPath };
   return { world, ctrl, access, findPath };
@@ -224,7 +225,7 @@ describe('Bot AI 改善仕様 (P0): 車両スタック・緊急降車・ミッ�
     addVehicle(world, 'chain', 2, 0, { hp: 100, maxHp: 100, chainExplosionTimer: 1.0 });
     addVehicle(world, 'bomb', 3, 0, { hp: 100, maxHp: 100, bombTimer: 1.0 });
     const safe = addVehicle(world, 'safe', 6, 0, { hp: 100, maxHp: 100 });
-    expect(ctrl.findNearestAvailableVehicle(0, 0, 10)).toBe(safe);
+    expect(botParts(ctrl).findNearestAvailableVehicle(0, 0, 10)).toBe(safe);
   });
 
   it('前方が塞がれている場合は目標が正面方向であってもバック＋切返し操舵を行う', () => {
@@ -239,7 +240,7 @@ describe('Bot AI 改善仕様 (P0): 車両スタック・緊急降車・ミッ�
     });
     const v = addVehicle(world, 'v1', 0, 0, { angle: 0, driverId: 'bot' });
     const bot = addPlayer(world, 'bot', 0, 0, { vehicleId: v.id, angle: 0 });
-    const input = ctrl.driveBotTowards(bot, 10, 0, false);
+    const input = botParts(ctrl).driveBotTowards(bot, 10, 0, false);
     expect(input.moveY).toBe(1);
     expect(Math.abs(input.moveX)).toBeGreaterThan(0);
   });

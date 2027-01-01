@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BotAiController } from '../src/game-app/game/systems/BotAiController';
 import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld } from './helpers/roadGraphWorld';
+import { botParts } from './helpers/botParts';
 
 type TestWorld = ReturnType<typeof makeRoadGraphWorld>['world'];
 
@@ -52,7 +53,7 @@ describe('Bot は目的地へ届けた車両に再び乗らない（game_rules_a
     bot.deliveredVehicleIds = new Set([delivered.id]);
     const ai = new BotAiController(world);
 
-    const chosen = (ai as unknown as SeekView).pickStickyMissionVehicle(bot);
+    const chosen = botParts<SeekView>(ai).pickStickyMissionVehicle(bot);
 
     expect(chosen?.id).toBe(other.id);
   });

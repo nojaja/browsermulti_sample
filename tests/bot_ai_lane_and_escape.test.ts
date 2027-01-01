@@ -4,6 +4,7 @@ import { BotAiController } from '../src/game-app/game/systems/BotAiController';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld } from './helpers/roadGraphWorld';
+import { botParts } from './helpers/botParts';
 
 /**
  * テスト用プレイヤーを指定座標へ配置して生成する。
@@ -183,7 +184,7 @@ describe('Bot AI 低手配度逃走優先・L字壁脱出・車線グラフ走�
 
       // さらに 0.9s 経過（合計 0.9s < 1.4s）でも脱出角を維持し、A* 進行角には戻らない
       const st = (
-        ai as unknown as { botStuckState: Map<string, { escapeTimer: number; escapeAngle: number }> }
+        botParts<{ botStuckState: Map<string, { escapeTimer: number; escapeAngle: number }> }>(ai)
       ).botStuckState.get(bot.id);
       expect(st).toBeDefined();
       expect(st!.escapeTimer).toBeGreaterThan(1.0);
@@ -216,9 +217,9 @@ describe('Bot AI 低手配度逃走優先・L字壁脱出・車線グラフ走�
       ai.computeBotInput(bot, 1 / 60);
 
       const cache = (
-        ai as unknown as {
+        botParts<{
           pathCache: Map<string, { waypoints: Array<{ x: number; y: number }>; repathTimer: number }>;
-        }
+        }>(ai)
       ).pathCache.get(bot.id);
       expect(cache).toBeDefined();
       expect(cache!.waypoints.length).toBeGreaterThan(0);
@@ -243,7 +244,7 @@ describe('Bot AI 低手配度逃走優先・L字壁脱出・車線グラフ走�
 
       vi.spyOn(world, 'isPointBlocked').mockReturnValue(false);
       const ai = new BotAiController(world);
-      const input = ai.driveBotTowards(bot, C + 20, C + Math.tan(0.35) * 20, false, 1 / 60);
+      const input = botParts(ai).driveBotTowards(bot, C + 20, C + Math.tan(0.35) * 20, false, 1 / 60);
 
       expect(input.moveY).toBe(-1);
     });

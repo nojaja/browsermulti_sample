@@ -6,6 +6,7 @@ import { BotScoreStrategist } from '../src/game-app/game/systems/bot/BotScoreStr
 import { STANDARD_BOT_PERSONALITY } from '../src/game-app/game/systems/bot/BotScoreStrategy';
 import { BotAiController } from '../src/game-app/game/systems/BotAiController';
 import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld } from './helpers/roadGraphWorld';
+import { botParts } from './helpers/botParts';
 
 type TestWorld = ReturnType<typeof makeRoadGraphWorld>['world'];
 
@@ -219,7 +220,7 @@ describe('被弾時の第一目標（BotAiController）', () => {
 
     ai.computeBotInput(bot, DT);
 
-    expect((ai as unknown as PathCacheView).pathCache.get(bot.id)?.targetId).toBe(car.id);
+    expect(botParts<PathCacheView>(ai).pathCache.get(bot.id)?.targetId).toBe(car.id);
   });
 
   it('素手の Bot は近くに車両が無ければ攻撃者と反対方向へ走る', () => {

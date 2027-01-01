@@ -6,6 +6,7 @@ import { TileType } from '../src/map/MapData';
 import { stepUntil } from './helpers/boarding';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 import { createWorldWithStepAndRamp, paveArea } from './helpers/v3Terrain';
+import { botParts } from './helpers/botParts';
 
 /**
  * BOT の行動検証に使う平坦なワールドを生成する。
@@ -326,9 +327,9 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     occupied.driverId = 'driver';
     const nearest = world.spawnVehicle('compact', 100, 102, 0);
 
-    expect(world.botAi.findNearestAvailableVehicle(100, 100, 5)).toBe(nearest);
-    expect(world.botAi.findNearestAvailableVehicle(100, 100, 2)).toBeNull();
-    expect(world.botAi.findNearestAvailableVehicle(104, 100, 2)).toBe(far);
+    expect(botParts(world.botAi).findNearestAvailableVehicle(100, 100, 5)).toBe(nearest);
+    expect(botParts(world.botAi).findNearestAvailableVehicle(100, 100, 2)).toBeNull();
+    expect(botParts(world.botAi).findNearestAvailableVehicle(104, 100, 2)).toBe(far);
   });
 
   it('武器所有BOTは60m以内のターゲットとの間に建物壁があってもA*で迂回して到達できる', () => {
@@ -606,7 +607,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
     bot.botTargetId = target.id;
     bot.botTargetTimer = 30.0;
 
-    const pathfinder = (world.botAi as unknown as { pathfinder: { findPath: (...args: unknown[]) => unknown[] } })
+    const pathfinder = (botParts<{ pathfinder: { findPath: (...args: unknown[]) => unknown[] } }>(world.botAi))
       .pathfinder;
     const spy = vi.spyOn(pathfinder, 'findPath');
 

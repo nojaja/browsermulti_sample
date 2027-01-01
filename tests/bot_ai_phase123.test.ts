@@ -4,6 +4,7 @@ import { BotPathfinder, type PathPoint } from '../src/game-app/game/systems/BotP
 import type { IWorldState, PickupEntity, PlayerEntity, VehicleActor } from '../src/game-app/game/WorldTypes';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
+import { botParts } from './helpers/botParts';
 
 type FindPathMock = (
   sx: number,
@@ -68,7 +69,7 @@ function makeHarness(
     map: { width: 100, height: 100, tileSize: 4 },
   };
   const ctrl = new BotAiController(world as unknown as IWorldState);
-  const access = ctrl as unknown as BotAiTestAccess;
+  const access = botParts<BotAiTestAccess>(ctrl);
   const findPath = vi.fn<FindPathMock>(() => (opts.path ?? []).map((p) => ({ ...p })));
   access.pathfinder = { findPath };
   return { world, ctrl, access, findPath };
@@ -193,7 +194,7 @@ describe('Phase 1: 車両後退ヒステリシス・高度判定・往復スタ�
     const { world, ctrl } = makeHarness({ isPointBlocked });
     const v = addVehicle(world, 'v1', 0, 0, { z: 10, angle: 0, driverId: 'bot' });
     const bot = addPlayer(world, 'bot', 0, 0, { z: 10, vehicleId: v.id });
-    ctrl.driveBotTowards(bot, 20, 0, false);
+    botParts(ctrl).driveBotTowards(bot, 20, 0, false);
     expect(isPointBlocked).toHaveBeenCalled();
     expect(isPointBlocked.mock.calls[0][3]).toBe(10);
   });
@@ -232,13 +233,13 @@ describe('Phase 1: 車両後退ヒステリシス・高度判定・往復スタ�
       activeWeaponIndex: 0,
     } as unknown as Partial<PlayerEntity>);
 
-    const slowSmallTurn = ctrl.driveBotTowards(bot, 10, 2, false);
+    const slowSmallTurn = botParts(ctrl).driveBotTowards(bot, 10, 2, false);
     v.vx = 30;
-    const fastSmallTurn = ctrl.driveBotTowards(bot, 10, 2, false);
+    const fastSmallTurn = botParts(ctrl).driveBotTowards(bot, 10, 2, false);
     expect(Math.abs(fastSmallTurn.moveX)).toBeLessThan(Math.abs(slowSmallTurn.moveX));
 
     // §16-1: Bot は交差点・カーブで徐行せずフルスロットル(-1)を維持する
-    const fastSharpTurn = ctrl.driveBotTowards(bot, 0, 20, false);
+    const fastSharpTurn = botParts(ctrl).driveBotTowards(bot, 0, 20, false);
     expect(fastSharpTurn.moveY).toBe(-1);
   });
 

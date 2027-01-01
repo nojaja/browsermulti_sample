@@ -4,6 +4,7 @@ import type { PathPoint } from '../src/game-app/game/systems/BotPathfinder';
 import type { IWorldState, PickupEntity, PlayerEntity, VehicleActor } from '../src/game-app/game/WorldTypes';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
+import { botParts } from './helpers/botParts';
 
 interface MissionSummaryStub {
   mode: 'delivery' | 'taxi' | 'adtruck' | 'bus';
@@ -215,10 +216,10 @@ describe('Bot AI 改善（路地脱出・不在時自律・ミッション・自
     bot.botTargetId = 'p_unreachable';
     bot.botTargetTimer = 3.5;
 
-    const anyCtrl = ctrl as unknown as {
+    const anyCtrl = botParts<{
       pathCache: Map<string, Record<string, unknown>>;
       pathfinder: { findPath: ReturnType<typeof vi.fn<() => PathPoint[]>> };
-    };
+    }>(ctrl);
     anyCtrl.pathfinder = {
       findPath: vi.fn(() => [{ x: 110, y: 100 }]),
     };

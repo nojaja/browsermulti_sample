@@ -1,8 +1,10 @@
 import { TileType } from '../../../../map/MapData';
 import { InputAction, type PlayerInputState } from '../../../input/InputManager';
-import type { PlayerEntity } from '../../WorldTypes';
+import type { IWorldState, PlayerEntity } from '../../WorldTypes';
 import type { PathPoint } from '../BotPathfinder';
-import { BotVehicleDriving } from './BotVehicleDriving';
+import type { BotPathFollowing } from './BotPathFollowing';
+import type { BotVehicleDriving } from './BotVehicleDriving';
+import type { BotWorldSense } from './BotWorldSense';
 
 const AVOID_SIDE_LOCK_SEC = 1.6;
 
@@ -61,7 +63,20 @@ const OBSTACLE_HOP_CLEAR_HEIGHT_METERS = 2.8;
 /**
  * 徒歩の移動（障害物の回避・立ち往生からの脱出・徘徊）。
  */
-export abstract class BotFootMovement extends BotVehicleDriving {
+export class BotFootMovement {
+  /**
+   * @param world ワールド状態インターフェース
+   * @param sense 周囲の把握
+   * @param path 経路の追従
+   * @param driving 車の運転
+   */
+  constructor(
+    private readonly world: IWorldState,
+    private readonly sense: BotWorldSense,
+    private readonly path: BotPathFollowing,
+    private readonly driving: BotVehicleDriving,
+  ) {}
+
   /**
    * 素手BOTの行動入力生成。
    * 近くの脅威からの逃走（近隣車両への乗車を含む）および武器ピックアップ探索を行う。
@@ -73,7 +88,7 @@ export abstract class BotFootMovement extends BotVehicleDriving {
    */
   private botAvoidSide = new Map<string, 1 | -1>();
 
-  protected botAvoidSideLock = new Map<string, number>();
+  botAvoidSideLock = new Map<string, number>();
 
   private botAvoidHold = new Map<string, { timer: number; angle: number }>();
 
@@ -121,8 +136,13 @@ export abstract class BotFootMovement extends BotVehicleDriving {
     let bestCand: number | null = null;
     let bestScore = -1;
     for (const cand of candidates) {
-      if (this.isFootPosBlocked(bot.x + Math.cos(cand) * 1.4, bot.y + Math.sin(cand) * 1.4, 0.5, bot.z)) continue;
-      const clear2 = !this.isFootPosBlocked(bot.x + Math.cos(cand) * 2.8, bot.y + Math.sin(cand) * 2.8, 0.5, bot.z);
+      if (this.sense.isFootPosBlocked(bot.x + Math.cos(cand) * 1.4, bot.y + Math.sin(cand) * 1.4, 0.5, bot.z)) continue;
+      const clear2 = !this.sense.isFootPosBlocked(
+        bot.x + Math.cos(cand) * 2.8,
+        bot.y + Math.sin(cand) * 2.8,
+        0.5,
+        bot.z,
+      );
       const score = clear2 ? 2 : 1;
       if (score > bestScore) {
         bestScore = score;
@@ -141,12 +161,7 @@ export abstract class BotFootMovement extends BotVehicleDriving {
    * @param desiredAngle 本来の目標進行角
    * @returns 脱出動作中の場合は脱出角、通常時は null
    */
-  protected updateStuckRecovery(
-    bot: PlayerEntity,
-    dt: number,
-    wantsMove: boolean,
-    desiredAngle: number,
-  ): number | null {
+  updateStuckRecovery(bot: PlayerEntity, dt: number, wantsMove: boolean, desiredAngle: number): number | null {
     let st = this.botStuckState.get(bot.id);
     if (!st) {
       st = { x: bot.x, y: bot.y, timer: 0, escapeTimer: 0, escapeAngle: desiredAngle };
@@ -167,7 +182,7 @@ export abstract class BotFootMovement extends BotVehicleDriving {
 
     st.timer = 0;
     st.escapeTimer = SHORT_STUCK_ESCAPE_SEC;
-    this.pathCache.delete(bot.id);
+    this.path.pathCache.delete(bot.id);
     const side = this.botAvoidSide.get(bot.id) ?? 1;
     this.botAvoidSide.set(bot.id, side === 1 ? -1 : 1);
     st.escapeAngle = this.pickStuckEscapeAngle(bot, desiredAngle, side);
@@ -191,8 +206,8 @@ export abstract class BotFootMovement extends BotVehicleDriving {
       const angle = (i * Math.PI * 2) / ROAD_ESCAPE_DIRECTIONS;
       const cx = bot.x + Math.cos(angle) * radius;
       const cy = bot.y + Math.sin(angle) * radius;
-      if (getTile(cx, cy) !== TileType.ROAD || this.isFootPosBlocked(cx, cy, 0.5, bot.z)) continue;
-      if (this.hasClearShotLine(bot.x, bot.y, cx, cy, bot.z)) {
+      if (getTile(cx, cy) !== TileType.ROAD || this.sense.isFootPosBlocked(cx, cy, 0.5, bot.z)) continue;
+      if (this.sense.hasClearShotLine(bot.x, bot.y, cx, cy, bot.z)) {
         return { x: cx, y: cy };
       }
       if (!fallback) fallback = { x: cx, y: cy };
@@ -227,7 +242,7 @@ export abstract class BotFootMovement extends BotVehicleDriving {
       const angle = (i * Math.PI) / 4;
       let clearDist = 0;
       for (let d = 2; d <= 14; d += 2) {
-        if (this.isFootPosBlocked(bot.x + Math.cos(angle) * d, bot.y + Math.sin(angle) * d, 0.5, bot.z)) break;
+        if (this.sense.isFootPosBlocked(bot.x + Math.cos(angle) * d, bot.y + Math.sin(angle) * d, 0.5, bot.z)) break;
         clearDist = d;
       }
       if (clearDist > bestClearDist) {
@@ -265,7 +280,7 @@ export abstract class BotFootMovement extends BotVehicleDriving {
   ): PlayerInputState {
     if (!allowShortRecovery) {
       const dist = Math.hypot(goalX - bot.x, goalY - bot.y);
-      const wp = this.resolvePathWaypoint(bot, 'road_escape', goalX, goalY, dist, dt);
+      const wp = this.path.resolvePathWaypoint(bot, 'road_escape', goalX, goalY, dist, dt);
       const moveAngle = Math.atan2(wp.y - bot.y, wp.x - bot.x);
       return this.buildFootMoveInput(bot, moveAngle, moveAngle, InputAction.SPRINT, true, false, dt);
     }
@@ -306,7 +321,7 @@ export abstract class BotFootMovement extends BotVehicleDriving {
    * @param wantsMove 移動中かどうか
    * @returns 脱出入力（通常時は null）
    */
-  protected tryUpdateLongStuckEscape(bot: PlayerEntity, dt: number, wantsMove: boolean): PlayerInputState | null {
+  tryUpdateLongStuckEscape(bot: PlayerEntity, dt: number, wantsMove: boolean): PlayerInputState | null {
     const st = this.getOrCreateAreaStuckState(bot);
     if (st.escapeTimer > 0) {
       st.escapeTimer = Math.max(0, st.escapeTimer - dt);
@@ -327,7 +342,7 @@ export abstract class BotFootMovement extends BotVehicleDriving {
       }
       return this.buildRoadEscapeInput(bot, st.escapeGoalX, st.escapeGoalY, dt, false);
     }
-    const oscillating = wantsMove && this.updateOscillationCheck(bot, st, dt);
+    const oscillating = wantsMove && this.driving.updateOscillationCheck(bot, st, dt);
     if (!oscillating) {
       if (!wantsMove || Math.hypot(bot.x - st.anchorX, bot.y - st.anchorY) >= LONG_STUCK_RADIUS_METERS) {
         st.anchorX = bot.x;
@@ -344,7 +359,7 @@ export abstract class BotFootMovement extends BotVehicleDriving {
     st.escapeGoalY = goal.y;
     st.escapeTimer = ROAD_ESCAPE_DURATION_SEC;
     st.timer = 0;
-    this.pathCache.delete(bot.id);
+    this.path.pathCache.delete(bot.id);
     this.botStuckState.delete(bot.id);
     return this.buildRoadEscapeInput(bot, goal.x, goal.y, dt, false);
   }
@@ -356,7 +371,7 @@ export abstract class BotFootMovement extends BotVehicleDriving {
    * @returns クランプ後の座標
    */
   private clampRoamGoal(x: number, y: number): PathPoint {
-    if (this.getBotBounds()) return this.clampToBotBounds(x, y);
+    if (this.sense.getBotBounds()) return this.sense.clampToBotBounds(x, y);
     const mapWidth = this.world.map ? this.world.map.width * this.world.map.tileSize : 0;
     const mapHeight = this.world.map ? this.world.map.height * this.world.map.tileSize : 0;
     if (mapWidth <= 20 || mapHeight <= 20) return { x, y };
@@ -368,7 +383,7 @@ export abstract class BotFootMovement extends BotVehicleDriving {
    * @param bot 対象BOTプレイヤー
    * @returns 巡回目標座標
    */
-  protected getOrCreateRoamGoal(bot: PlayerEntity): PathPoint {
+  getOrCreateRoamGoal(bot: PlayerEntity): PathPoint {
     const existing = this.botRoamGoal.get(bot.id);
     if (existing && Math.hypot(existing.x - bot.x, existing.y - bot.y) > ROAM_WAYPOINT_REACH_METERS) {
       return existing;
@@ -377,7 +392,7 @@ export abstract class BotFootMovement extends BotVehicleDriving {
       const angle = this.world.random.next() * Math.PI * 2;
       const dist = ROAM_MIN_DIST_METERS + this.world.random.next() * (ROAM_MAX_DIST_METERS - ROAM_MIN_DIST_METERS);
       const { x: gx, y: gy } = this.clampRoamGoal(bot.x + Math.cos(angle) * dist, bot.y + Math.sin(angle) * dist);
-      if (!this.isFootPosBlocked(gx, gy, 0.6, bot.z)) {
+      if (!this.sense.isFootPosBlocked(gx, gy, 0.6, bot.z)) {
         const pt = { x: gx, y: gy };
         this.botRoamGoal.set(bot.id, pt);
         return pt;
@@ -397,15 +412,9 @@ export abstract class BotFootMovement extends BotVehicleDriving {
    * @param dt 経過時間（秒）
    * @returns 移動入力状態
    */
-  protected buildPathSprintInput(
-    bot: PlayerEntity,
-    goalId: string,
-    goalX: number,
-    goalY: number,
-    dt: number,
-  ): PlayerInputState {
+  buildPathSprintInput(bot: PlayerEntity, goalId: string, goalX: number, goalY: number, dt: number): PlayerInputState {
     const dist = Math.hypot(goalX - bot.x, goalY - bot.y);
-    const wp = this.resolvePathWaypoint(bot, goalId, goalX, goalY, dist, dt);
+    const wp = this.path.resolvePathWaypoint(bot, goalId, goalX, goalY, dist, dt);
     const rawMoveAngle = Math.atan2(wp.y - bot.y, wp.x - bot.x);
     const recovery = this.updateStuckRecovery(bot, dt, true, rawMoveAngle);
     const moveAngle = recovery ?? rawMoveAngle;
@@ -418,7 +427,7 @@ export abstract class BotFootMovement extends BotVehicleDriving {
    * @param dt 経過時間（秒）
    * @returns 巡回入力状態
    */
-  protected computeRoamInput(bot: PlayerEntity, dt: number): PlayerInputState {
+  computeRoamInput(bot: PlayerEntity, dt: number): PlayerInputState {
     const goal = this.getOrCreateRoamGoal(bot);
     return this.buildPathSprintInput(bot, 'roam', goal.x, goal.y, dt);
   }
@@ -475,13 +484,13 @@ export abstract class BotFootMovement extends BotVehicleDriving {
    * @returns 回避後の進行角
    */
   private steerAroundBuilding(bot: PlayerEntity, rawAngle: number, dt: number): number {
-    const frontNear = this.isFootPosBlocked(
+    const frontNear = this.sense.isFootPosBlocked(
       bot.x + Math.cos(rawAngle) * 0.85,
       bot.y + Math.sin(rawAngle) * 0.85,
       0.5,
       bot.z,
     );
-    const frontFar = this.isFootPosBlocked(
+    const frontFar = this.sense.isFootPosBlocked(
       bot.x + Math.cos(rawAngle) * 1.4,
       bot.y + Math.sin(rawAngle) * 1.4,
       0.55,
@@ -496,7 +505,7 @@ export abstract class BotFootMovement extends BotVehicleDriving {
     const offsets = this.buildAvoidOffsets(pref, locked);
     for (const off of offsets) {
       const cand = rawAngle + off;
-      if (this.isFootPosBlocked(bot.x + Math.cos(cand) * 1.3, bot.y + Math.sin(cand) * 1.3, 0.45, bot.z)) {
+      if (this.sense.isFootPosBlocked(bot.x + Math.cos(cand) * 1.3, bot.y + Math.sin(cand) * 1.3, 0.45, bot.z)) {
         continue;
       }
       this.botAvoidSide.set(bot.id, off >= 0 ? 1 : -1);
@@ -513,7 +522,7 @@ export abstract class BotFootMovement extends BotVehicleDriving {
    * @param dt 経過時間（秒）
    * @returns クランプ済み旋回入力（-1〜1）
    */
-  protected computeType1MoveX(diff: number, dt: number): number {
+  computeType1MoveX(diff: number, dt: number): number {
     const absDiff = Math.abs(diff);
     if (absDiff < TYPE1_STEER_DEADZONE_RAD) return 0;
     const maxTurn = dt > 0 ? absDiff / (TYPE1_TURN_RATE_RAD_PER_SEC * dt) : 1;
@@ -578,7 +587,7 @@ export abstract class BotFootMovement extends BotVehicleDriving {
    * @param allowVehicleHop 進路をふさぐ車両をジャンプで越えてよいか（乗り込む車両の手前では false。§17-10）
    * @returns 生成されたプレイヤー入力状態
    */
-  protected buildFootMoveInput(
+  buildFootMoveInput(
     bot: PlayerEntity,
     rawMoveAngle: number,
     aimAngle: number,
@@ -672,7 +681,7 @@ export abstract class BotFootMovement extends BotVehicleDriving {
    * @param dt 経過時間（秒）
    * @returns 入力状態
    */
-  protected buildSprintAwayInput(bot: PlayerEntity, awayAngle: number, dt: number): PlayerInputState {
+  buildSprintAwayInput(bot: PlayerEntity, awayAngle: number, dt: number): PlayerInputState {
     const recovery = this.updateStuckRecovery(bot, dt, true, awayAngle);
     const fleeAngle = recovery ?? awayAngle;
     return this.buildFootMoveInput(bot, fleeAngle, fleeAngle, InputAction.SPRINT, true, Boolean(recovery));

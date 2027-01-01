@@ -10,6 +10,7 @@ import {
   createBotHarness,
   polar,
 } from './helpers/botAiHarness';
+import { botParts } from './helpers/botParts';
 
 /** BotAiController の非公開状態・処理へテストからアクセスするための型。 */
 interface BotAiInternals {
@@ -124,7 +125,7 @@ describe('BotAiController 単体仕様: 車両運転入力', () => {
   it('前方が塞がれ目標が背後にあるときは後退しながら逆ハンドルを切る', () => {
     const { h, bot } = blockedDriver();
     const goal = polar(bot.x, bot.y, vehicleAngle + 2.5, 10);
-    const input = h.ctrl.driveBotTowards(bot, goal.x, goal.y);
+    const input = botParts(h.ctrl).driveBotTowards(bot, goal.x, goal.y);
     expect(input.moveY).toBe(1);
     expect(input.moveX).toBe(-1);
     expect(input.actions).toBe(0);
@@ -134,7 +135,7 @@ describe('BotAiController 単体仕様: 車両運転入力', () => {
   it('前方が塞がれている場合は目標が前方寄りでも後退し、切返し操舵する', () => {
     const { h, bot } = blockedDriver();
     const goal = polar(bot.x, bot.y, vehicleAngle + 0.3, 10);
-    const input = h.ctrl.driveBotTowards(bot, goal.x, goal.y, false);
+    const input = botParts(h.ctrl).driveBotTowards(bot, goal.x, goal.y, false);
     expect(input.moveY).toBe(1);
     expect(input.moveX).toBeCloseTo(-0.6, 9);
   });
@@ -142,12 +143,12 @@ describe('BotAiController 単体仕様: 車両運転入力', () => {
   it('降車入力時は後退せず停止し、乗降ボタンは押しっぱなし中は再送しない', () => {
     const { h, bot } = blockedDriver();
     const goal = polar(bot.x, bot.y, vehicleAngle + 2.5, 10);
-    const input = h.ctrl.driveBotTowards(bot, goal.x, goal.y, true);
+    const input = botParts(h.ctrl).driveBotTowards(bot, goal.x, goal.y, true);
     expect(input.moveY).toBe(0);
     expect(input.moveX).toBe(1);
     expect(input.actions).toBe(InputAction.ENTER_EXIT);
     bot.lastEnterExitPressed = true;
-    expect(h.ctrl.driveBotTowards(bot, goal.x, goal.y, true).actions).toBe(0);
+    expect(botParts(h.ctrl).driveBotTowards(bot, goal.x, goal.y, true).actions).toBe(0);
   });
 
   it('前方が空いていれば、切り返し速度（6m/s）以上では目標が背後でも後退しない（§14-4）', () => {
@@ -159,7 +160,7 @@ describe('BotAiController 単体仕様: 車両運転入力', () => {
     } as Partial<VehicleActor>);
     const bot = addPlayer(h, 'bot', 5, 7, { vehicleId: 'car' } as Partial<PlayerEntity>);
     const goal = polar(bot.x, bot.y, vehicleAngle + 2.5, 10);
-    const input = h.ctrl.driveBotTowards(bot, goal.x, goal.y);
+    const input = botParts(h.ctrl).driveBotTowards(bot, goal.x, goal.y);
     expect(input.moveY).toBe(-1);
     expect(input.moveX).toBe(1);
   });
@@ -179,7 +180,7 @@ describe('BotAiController 単体仕様: 探索ヘルパ', () => {
     const h = createHarness();
     addVehicle(h, 'train', 1, 0, { category: 'train' } as Partial<VehicleActor>);
     const car = addVehicle(h, 'car', 3, 0);
-    expect(h.ctrl.findNearestAvailableVehicle(0, 0, 10)).toBe(car);
+    expect(botParts(h.ctrl).findNearestAvailableVehicle(0, 0, 10)).toBe(car);
   });
 
   it('対戦相手は自分と死亡者を除いて距離昇順に並ぶ', () => {

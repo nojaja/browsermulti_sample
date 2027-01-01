@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 import { BotAiController } from '../../src/game-app/game/systems/BotAiController';
 import type { PathPoint } from '../../src/game-app/game/systems/BotPathfinder';
 import type { IWorldState, PickupEntity, PlayerEntity, VehicleActor } from '../../src/game-app/game/WorldTypes';
+import { botParts } from './botParts';
 
 /** 障害物判定で塞ぐ座標（半径を指定した場合は半径も一致した問い合わせのみ塞ぐ）。 */
 export interface BlockedPoint {
@@ -90,7 +91,7 @@ export function createBotHarness<I>(options: BotHarnessOptions = {}): BotHarness
     },
   };
   const ctrl = new BotAiController(world as unknown as IWorldState);
-  const internals = ctrl as unknown as I;
+  const internals = botParts<I>(ctrl);
   const findPath = vi.fn(() => (options.path ?? []).map((p) => ({ ...p })));
   (internals as unknown as { pathfinder: unknown }).pathfinder = { findPath };
   return { world, ctrl, internals, findPath };

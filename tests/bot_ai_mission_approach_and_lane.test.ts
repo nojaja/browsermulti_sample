@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { computeMissionApproach, missionArrivalRadius } from '../src/game-app/game/systems/bot/BotMissionApproach';
 import { BotAiController } from '../src/game-app/game/systems/BotAiController';
 import { findLaneGraphPath } from '../src/game-app/game/systems/BotLaneRouter';
-import { BotVehicleDecisions } from '../src/game-app/game/systems/BotVehicleDecisions';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import {
@@ -15,6 +14,7 @@ import {
   makeRoadGraphWorld,
   runWorld,
 } from './helpers/roadGraphWorld';
+import { botParts } from './helpers/botParts';
 
 type TestWorld = ReturnType<typeof makeRoadGraphWorld>['world'];
 
@@ -182,7 +182,7 @@ describe('§14-2 警官検知のヒステリシスと車両確保の維持', () 
     const { world } = makeRoadGraphWorld(crossRoads(true));
     const bot = spawnAt(world, 'bot_1', C, C + 3, true);
     const first = world.spawnVehicle('taxi', C + 20, C + 3, 0);
-    const ai = new BotVehicleDecisions(world) as unknown as BotAiInternals;
+    const ai = botParts<BotAiInternals>(new BotAiController(world));
     expect(ai.pickStickyMissionVehicle(bot)?.id).toBe(first.id);
     const slightlyCloser = world.spawnVehicle('taxi', C - 17, C + 3, 0);
     expect(ai.pickStickyMissionVehicle(bot)?.id).toBe(first.id);
@@ -215,7 +215,7 @@ describe('§14-3 乗車時の車線グラフ経路の実用化', () => {
     vi.spyOn(world, 'isPointBlocked').mockReturnValue(false);
     const ai = new BotAiController(world);
     ai.computeBotInput(bot, 1 / 60);
-    const cache = (ai as unknown as BotAiInternals).pathCache.get(bot.id);
+    const cache = botParts<BotAiInternals>(ai).pathCache.get(bot.id);
     expect(cache?.goalX).toBeCloseTo(C + 100, 0);
     const ln = world.laneNetwork!;
     for (const wp of cache!.waypoints.slice(0, -1)) {
@@ -230,7 +230,7 @@ describe('§14-3 乗車時の車線グラフ経路の実用化', () => {
     vi.spyOn(world, 'isPointBlocked').mockReturnValue(false);
     const ai = new BotAiController(world);
     ai.computeBotInput(bot, 1 / 60);
-    const internals = ai as unknown as BotAiInternals;
+    const internals = botParts<BotAiInternals>(ai);
     const first = internals.pathCache.get(bot.id)!.waypoints;
     expect(first.length).toBeGreaterThan(2);
     // 再探索間隔（最大 1.3s）を超えて経過しても、経路上にいれば同じ経路を使い続ける
@@ -253,7 +253,7 @@ describe('§14-3 乗車時の車線グラフ経路の実用化', () => {
     vi.spyOn(world, 'getTileAtWorld').mockReturnValue(TileType.SIDEWALK);
     const ai = new BotAiController(world);
     ai.computeBotInput(bot, 1 / 60);
-    const cache = (ai as unknown as BotAiInternals).pathCache.get(bot.id);
+    const cache = botParts<BotAiInternals>(ai).pathCache.get(bot.id);
     const ln = world.laneNetwork!;
     expect(cache!.waypoints.length).toBeGreaterThan(2);
     for (const wp of cache!.waypoints.slice(0, -1)) {
@@ -266,7 +266,7 @@ describe('§14-4 乗車時の運転改善', () => {
   it('車体後方 8m 以内のウェイポイントは次点があれば飛ばす', () => {
     const { world } = makeRoadGraphWorld(crossRoads(true));
     const { bot } = seatBotInCar(world, 'taxi', 3);
-    const ai = new BotAiController(world) as unknown as BotAiInternals;
+    const ai = botParts<BotAiInternals>(new BotAiController(world));
     const cache = {
       waypoints: [
         { x: bot.x - 4, y: bot.y },
@@ -285,7 +285,7 @@ describe('§14-4 乗車時の運転改善', () => {
     vi.spyOn(world, 'isPointBlocked').mockImplementation((x) => x < car.x - 1.5);
     const ai = new BotAiController(world);
     const ang = Math.PI * 0.8;
-    const input = ai.driveBotTowards(bot, bot.x + Math.cos(ang) * 20, bot.y + Math.sin(ang) * 20, false, 1 / 60);
+    const input = botParts(ai).driveBotTowards(bot, bot.x + Math.cos(ang) * 20, bot.y + Math.sin(ang) * 20, false, 1 / 60);
     expect(input.moveY).toBeLessThan(0);
   });
 
@@ -297,9 +297,9 @@ describe('§14-4 乗車時の運転改善', () => {
     const ang = Math.PI * 0.8;
     const tx = bot.x + Math.cos(ang) * 20;
     const ty = bot.y + Math.sin(ang) * 20;
-    expect(ai.driveBotTowards(bot, tx, ty, false, 1 / 60).moveY).toBeGreaterThan(0);
-    ai.driveBotTowards(bot, tx, ty, false, 0.9); // 後退保持 0.8s を終える
-    expect(ai.driveBotTowards(bot, tx, ty, false, 1 / 60).moveY).toBeLessThan(0);
+    expect(botParts(ai).driveBotTowards(bot, tx, ty, false, 1 / 60).moveY).toBeGreaterThan(0);
+    botParts(ai).driveBotTowards(bot, tx, ty, false, 0.9); // 後退保持 0.8s を終える
+    expect(botParts(ai).driveBotTowards(bot, tx, ty, false, 1 / 60).moveY).toBeLessThan(0);
   });
 
   it('目標が後方かつ低速のときは全開旋回せず反対操舵で後退して切り返す', () => {
@@ -308,7 +308,7 @@ describe('§14-4 乗車時の運転改善', () => {
     vi.spyOn(world, 'isPointBlocked').mockReturnValue(false);
     const ai = new BotAiController(world);
     const ang = Math.PI * 0.8; // 左後方（diff > 0）
-    const input = ai.driveBotTowards(bot, bot.x + Math.cos(ang) * 20, bot.y + Math.sin(ang) * 20, false, 1 / 60);
+    const input = botParts(ai).driveBotTowards(bot, bot.x + Math.cos(ang) * 20, bot.y + Math.sin(ang) * 20, false, 1 / 60);
     expect(input.moveY).toBeGreaterThan(0);
     expect(input.moveX).toBeLessThan(0);
   });
@@ -318,7 +318,7 @@ describe('§14-5 車両の往復ループ検知', () => {
   it('乗車中に 8s 以上その場で往復（正味変位 < 10m・累積移動 >= 20m）するとスタック判定になる', () => {
     const { world } = makeRoadGraphWorld(crossRoads(true));
     const { bot } = seatBotInCar(world, 'taxi', 0);
-    const ai = new BotAiController(world) as unknown as BotAiInternals;
+    const ai = botParts<BotAiInternals>(new BotAiController(world));
     const baseX = bot.x;
     let stuck = false;
     for (let i = 0; i < 100 && !stuck; i++) {
@@ -379,7 +379,7 @@ describe('§15-1 プレイ可能境界の遵守', () => {
     vi.spyOn(world, 'isPointBlocked').mockReturnValue(false);
     const ai = new BotAiController(world);
     ai.computeBotInput(bot, 1 / 60);
-    const cache = (ai as unknown as BotAiBoundsInternals).pathCache.get(bot.id)!;
+    const cache = botParts<BotAiBoundsInternals>(ai).pathCache.get(bot.id)!;
     expect(cache.waypoints.length).toBeGreaterThan(2);
     expect(cache.waypoints.every(insideEastCut)).toBe(true);
   });
@@ -388,7 +388,7 @@ describe('§15-1 プレイ可能境界の遵守', () => {
     const { world } = makeRoadGraphWorld(crossRoads(true));
     world.map.playableBounds = EAST_CUT_BOUNDS;
     const bot = spawnAt(world, 'bot_1', C + 44, C - 3, true);
-    const ai = new BotAiController(world) as unknown as BotAiBoundsInternals;
+    const ai = botParts<BotAiBoundsInternals>(new BotAiController(world));
     for (let i = 0; i < 20; i++) {
       ai.botRoamGoal.delete(bot.id);
       expect(insideEastCut(ai.getOrCreateRoamGoal(bot))).toBe(true);
@@ -402,7 +402,7 @@ describe('§15-2 車線経路の先読み追従', () => {
     const { world } = makeRoadGraphWorld(crossRoads(true));
     const { bot } = seatBotInCar(world, 'taxi', 20);
     bot.y += 0.8; // 経路から横にずれている
-    const ai = new BotAiController(world) as unknown as BotAiBoundsInternals;
+    const ai = botParts<BotAiBoundsInternals>(new BotAiController(world));
     const waypoints = Array.from({ length: 8 }, (_, i) => ({ x: C - 38 + i * 6, y: C + 3 }));
     const cache = { waypoints, waypointIndex: 0, laneRoute: true };
     const target = ai.pickActiveWaypoint(bot, cache, true, C + 20, C + 3);
@@ -413,7 +413,7 @@ describe('§15-2 車線経路の先読み追従', () => {
   it('先読みの途中で 6m より先に急な折れ点があれば折れ点を狙う', () => {
     const { world } = makeRoadGraphWorld(crossRoads(true));
     const { bot } = seatBotInCar(world, 'taxi', 20);
-    const ai = new BotAiController(world) as unknown as BotAiBoundsInternals;
+    const ai = botParts<BotAiBoundsInternals>(new BotAiController(world));
     const cx = bot.x + 9;
     const waypoints = [
       { x: bot.x + 3, y: bot.y },
@@ -430,7 +430,7 @@ describe('§15-2 車線経路の先読み追従', () => {
     const { bot } = seatBotInCar(world, 'taxi', 40);
     vi.spyOn(world, 'isPointBlocked').mockReturnValue(false);
     const ai = new BotAiController(world);
-    const internals = ai as unknown as BotAiBoundsInternals;
+    const internals = botParts<BotAiBoundsInternals>(ai);
     const straight = Array.from({ length: 16 }, (_, i) => ({ x: bot.x + 3 + i * 6, y: bot.y }));
     const corner = [
       ...straight.slice(0, 3),
@@ -443,11 +443,11 @@ describe('§15-2 車線経路の先読み追従', () => {
       0,
       0,
     );
-    expect(ai.driveBotTowards(bot, t1.x, t1.y, false, 1 / 60).moveY).toBe(-1);
+    expect(botParts(ai).driveBotTowards(bot, t1.x, t1.y, false, 1 / 60).moveY).toBe(-1);
     const t2 = internals.pickActiveWaypoint(bot, { waypoints: corner, waypointIndex: 0, laneRoute: true }, true, 0, 0);
-    expect(ai.driveBotTowards(bot, t2.x, t2.y, false, 1 / 60).moveY).toBe(1);
+    expect(botParts(ai).driveBotTowards(bot, t2.x, t2.y, false, 1 / 60).moveY).toBe(1);
     // 上限は経路を選んだティックだけに効く
-    expect(ai.driveBotTowards(bot, bot.x + 40, bot.y, false, 1 / 60).moveY).toBe(-1);
+    expect(botParts(ai).driveBotTowards(bot, bot.x + 40, bot.y, false, 1 / 60).moveY).toBe(-1);
   });
 
   it.each([
@@ -462,7 +462,7 @@ describe('§15-2 車線経路の先読み追従', () => {
       value: { isRoad: vi.fn(() => onRoad), isSidewalk: vi.fn(() => false) },
     });
     const ai = new BotAiController(world);
-    const internals = ai as unknown as BotAiBoundsInternals;
+    const internals = botParts<BotAiBoundsInternals>(ai);
     const waypoints = [
       { x: bot.x + 60, y: bot.y },
       { x: bot.x + 90, y: bot.y },
@@ -470,7 +470,7 @@ describe('§15-2 車線経路の先読み追従', () => {
     const cache = { waypoints, waypointIndex: 0, laneRoute: lane };
     const target = internals.pickActiveWaypoint(bot, cache, true, bot.x + 90, bot.y);
     expect(target.x - bot.x).toBeCloseTo(reach, 6);
-    expect(ai.driveBotTowards(bot, target.x, target.y, false, 1 / 60).moveY).toBe(moveY);
+    expect(botParts(ai).driveBotTowards(bot, target.x, target.y, false, 1 / 60).moveY).toBe(moveY);
   });
 });
 
@@ -478,7 +478,7 @@ describe('§15-3 ウェイポイント周回の防止', () => {
   it('最小旋回円の内側にあるウェイポイントは次点があれば通過済みとして飛ばす', () => {
     const { world } = makeRoadGraphWorld(crossRoads(true));
     const { bot } = seatBotInCar(world, 'taxi', 8);
-    const ai = new BotAiController(world) as unknown as BotAiBoundsInternals;
+    const ai = botParts<BotAiBoundsInternals>(new BotAiController(world));
     const waypoints = [
       { x: bot.x + 1, y: bot.y + 4 },
       { x: bot.x + 20, y: bot.y + 4 },
@@ -492,7 +492,7 @@ describe('§15-3 ウェイポイント周回の防止', () => {
     const { bot } = seatBotInCar(world, 'taxi', 8);
     vi.spyOn(world, 'isPointBlocked').mockReturnValue(false);
     const ai = new BotAiController(world);
-    const input = ai.driveBotTowards(bot, bot.x + 1, bot.y + 4, false, 1 / 60);
+    const input = botParts(ai).driveBotTowards(bot, bot.x + 1, bot.y + 4, false, 1 / 60);
     expect(input.moveY).toBeGreaterThan(0);
   });
 });
@@ -504,7 +504,7 @@ describe('§16 ミッションループ防止とエリア外スタック補修',
     vi.spyOn(world, 'isPointBlocked').mockReturnValue(false);
     const ai = new BotAiController(world);
     const ang = 0.5;
-    const input = ai.driveBotTowards(bot, bot.x + Math.cos(ang) * 40, bot.y + Math.sin(ang) * 40, false, 1 / 60);
+    const input = botParts(ai).driveBotTowards(bot, bot.x + Math.cos(ang) * 40, bot.y + Math.sin(ang) * 40, false, 1 / 60);
     expect(input.moveY).toBe(-1);
   });
 
@@ -525,7 +525,7 @@ describe('§16 ミッションループ防止とエリア外スタック補修',
     // 降車後のクールダウン中・直後は同じ車両を選ばない
     car.driverId = null;
     bot.vehicleId = null;
-    expect(ai.findNearestAvailableVehicle(bot.x, bot.y, 48, true)).toBeNull();
+    expect(botParts(ai).findNearestAvailableVehicle(bot.x, bot.y, 48, true)).toBeNull();
   });
 
   it('車両ミッションの目的地への最短到達距離が 25s 間改善しない場合に強制降車判定される', () => {
@@ -553,12 +553,12 @@ describe('§16 ミッションループ防止とエリア外スタック補修',
     const bot = spawnAt(world, 'bot_1', C + 40, C + 3, true);
     world.spawnVehicle('taxi', C + 55, C + 3, 0); // 境界 maxX = C + 50 の外側
     const ai = new BotAiController(world);
-    expect(ai.findNearestAvailableVehicle(bot.x, bot.y, 48, true)).toBeNull();
+    expect(botParts(ai).findNearestAvailableVehicle(bot.x, bot.y, 48, true)).toBeNull();
   });
 
   it('BotPathfinder は playableBounds が指定されたとき境界外を通る経路を返さない', () => {
     const { world } = makeRoadGraphWorld(crossRoads(true));
-    const pathfinder = (new BotAiController(world) as unknown as { pathfinder: { findPath: Function } }).pathfinder;
+    const pathfinder = (botParts<{ pathfinder: { findPath: Function } }>(new BotAiController(world))).pathfinder;
     const b = { minX: 3, maxX: C + 47, minY: 3, maxY: 397 };
     const path: Array<{ x: number; y: number }> = pathfinder.findPath(C + 35, C + 3, C + 65, C + 3, {
       clearanceRadius: 1.6,
@@ -584,7 +584,7 @@ describe('§16 ミッションループ防止とエリア外スタック補修',
     vi.spyOn(world, 'isPointBlocked').mockReturnValue(false);
     const ai = new BotAiController(world);
     ai.computeBotInput(bot, 1 / 60);
-    const cache = (ai as unknown as BotAiBoundsInternals).pathCache.get(bot.id);
+    const cache = botParts<BotAiBoundsInternals>(ai).pathCache.get(bot.id);
     expect(cache).toBeDefined();
     expect(cache!.goalX).toBeLessThan(C + 42);
   });
@@ -667,7 +667,7 @@ describe('§17-1 目的地ミッションの交差点では車線に関係なく
     const ai = new BotAiController(world);
     ai.computeBotInput(bot, 1 / 60);
     const cache = (
-      ai as unknown as { pathCache: Map<string, { laneRoute: boolean; waypoints: Array<{ x: number; y: number }> }> }
+      botParts<{ pathCache: Map<string, { laneRoute: boolean; waypoints: Array<{ x: number; y: number }> }> }>(ai)
     ).pathCache.get(bot.id)!;
     // グリッド A* への退避ではなく車線経路で右折する
     expect(cache.laneRoute).toBe(true);
@@ -740,7 +740,7 @@ describe('§17-10 徒歩の Bot は進路をふさぐ車両をジャンプで越
     bot.angle = 0;
     const car = world.spawnVehicle('taxi' as never, bot.x + carDx, bot.y, Math.PI / 2);
     const ai = new BotAiController(world);
-    return { world, bot, car, internals: ai as unknown as FootInternals };
+    return { world, bot, car, internals: botParts<FootInternals>(ai) };
   }
 
   it('進む向きのすぐ先が車両ならジャンプを押し、前のティックで押していれば押さない', () => {

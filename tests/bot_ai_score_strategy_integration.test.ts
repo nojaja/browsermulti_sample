@@ -6,6 +6,7 @@ import { STANDARD_BOT_PERSONALITY } from '../src/game-app/game/systems/bot/BotSc
 import { BotAiController } from '../src/game-app/game/systems/BotAiController';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld } from './helpers/roadGraphWorld';
+import { botPartOwner, botParts } from './helpers/botParts';
 
 type TestWorld = ReturnType<typeof makeRoadGraphWorld>['world'];
 
@@ -59,7 +60,7 @@ describe('スコア戦の Bot の行動選択（game_rules_and_master_data §5.2
     const rich = spawnAt(world, 'rich', C + 60, C + 3, false);
     rich.score = 3000;
     const ai = new BotAiController(world);
-    const seek = vi.spyOn(ai as unknown as PathCacheView, 'pickStickyMissionVehicle');
+    const seek = vi.spyOn(botPartOwner<PathCacheView>(ai, 'pickStickyMissionVehicle'), 'pickStickyMissionVehicle');
 
     ai.computeBotInput(bot, 1 / 60);
 
@@ -75,7 +76,7 @@ describe('スコア戦の Bot の行動選択（game_rules_and_master_data §5.2
     spawnAt(world, 'p2', C + 70, C + 3, false);
     spawnAt(world, 'p3', C + 80, C + 3, false).score = 3000;
     const ai = new BotAiController(world);
-    const seek = vi.spyOn(ai as unknown as PathCacheView, 'pickStickyMissionVehicle');
+    const seek = vi.spyOn(botPartOwner<PathCacheView>(ai, 'pickStickyMissionVehicle'), 'pickStickyMissionVehicle');
 
     ai.computeBotInput(bot, 1 / 60);
 
@@ -101,7 +102,7 @@ describe('スコア戦の Bot の行動選択（game_rules_and_master_data §5.2
 
     ai.computeBotInput(bot, 1 / 60);
 
-    const cache = (ai as unknown as PathCacheView).pathCache.get(bot.id);
+    const cache = botParts<PathCacheView>(ai).pathCache.get(bot.id);
     expect(cache?.targetId.startsWith('mission_') ?? false).toBe(false);
     expect(bot.botTargetId).toBe('rich');
   });
@@ -125,7 +126,7 @@ describe('スコア戦の Bot の行動選択（game_rules_and_master_data §5.2
 
     const input = ai.computeBotInput(bot, 1 / 60);
 
-    const cache = (ai as unknown as PathCacheView).pathCache.get(bot.id);
+    const cache = botParts<PathCacheView>(ai).pathCache.get(bot.id);
     expect(cache?.targetId).toBe('walker');
     expect(bot.botTargetId).toBe('walker');
     expect(input.actions & InputAction.ENTER_EXIT).toBe(0);
@@ -137,7 +138,7 @@ describe('スコア戦の Bot の行動選択（game_rules_and_master_data §5.2
     bot.weapons = [{ id: 'pistol', ammo: 50 }];
     spawnAt(world, 'rich', C + 60, C + 3, false).score = 3000;
     const ai = new BotAiController(world);
-    const seek = vi.spyOn(ai as unknown as PathCacheView, 'pickStickyMissionVehicle');
+    const seek = vi.spyOn(botPartOwner<PathCacheView>(ai, 'pickStickyMissionVehicle'), 'pickStickyMissionVehicle');
     ai.computeBotInput(bot, 1 / 60);
     expect(seek).toHaveBeenCalled();
   });
