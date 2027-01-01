@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { dayBlendAt } from '../src/domain/vfx/dayCycle';
@@ -49,12 +48,5 @@ describe('夜の路面標示の明るさ（visual_update_daytime_tokyo_spec §10
     const noon = getRoadLineMaterial().color.r;
     expect(night).toBeLessThan(noon * 0.3);
     expect(noon).toBeGreaterThan(0.9);
-  });
-
-  it('シーン構築は区画線・路面標示に共有マテリアルを使う（ソース検査）', () => {
-    const src = readFileSync('src/map/scene/RoadLayers.ts', 'utf8');
-    expect(src).toContain('getRoadLineMaterial()');
-    expect(src).toContain('getRoadDecalMaterial()');
-    expect(src).not.toMatch(/MeshBasicMaterial\(\{ color: 0xf8fafc/);
   });
 });

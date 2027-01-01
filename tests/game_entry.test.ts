@@ -164,7 +164,7 @@ describe('実ゲームプレビューの入口', () => {
     for (const [search, quality] of [
       ['', 'high'],
       ['&quality=low', 'low'],
-      ['&gfx=pigeons:0,bloom:0,heightHaze:0', 'high'],
+      ['&gfx=pigeons:off,bloom:off,heightHaze:off', 'high'],
     ]) {
       mocks.startPreview.mockClear();
       mocks.mobs.mockClear();

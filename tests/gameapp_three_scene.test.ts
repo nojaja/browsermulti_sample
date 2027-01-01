@@ -29,6 +29,10 @@ const fakes = vi.hoisted(() => ({
   initAtGate: null as null | Promise<void>,
   applyWorldLight: [] as unknown[][],
   applySeeThrough: [] as unknown[][],
+  /** シェーダを差し込んだ順 */
+  attachOrder: [] as string[],
+  daylightArgs: [] as unknown[][],
+  postFxArgs: [] as unknown[][],
   postFx: null as unknown,
 }));
 
@@ -90,9 +94,11 @@ vi.mock('../src/shared/DaylightScene', async (importOriginal) => {
      * 環境マップを作らずに空と光だけ置く
      * @param _r レンダラー
      * @param scene シーン
+     * @param rest 時間帯・高さのかすみの有無
      * @returns 半球光・太陽光
      */
-    setupDaylightScene: (_r: unknown, scene: InstanceType<typeof T.Scene>) => {
+    setupDaylightScene: (_r: unknown, scene: InstanceType<typeof T.Scene>, ...rest: unknown[]) => {
+      fakes.daylightArgs.push(rest);
       scene.fog = new T.Fog(0xffffff, 10, 100);
       return { hemi: new T.HemisphereLight(), sun: new T.DirectionalLight(), envRenderTarget: null };
     },
@@ -101,10 +107,15 @@ vi.mock('../src/shared/DaylightScene', async (importOriginal) => {
 vi.mock('../src/shared/PostFxPipeline', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   /**
-   * ポストエフェクトの代役を返す
+   * 引数を記録し、ポストエフェクトの代役を返す
+   * @param _r レンダラー
+   * @param rest 描画オプション・時間帯
    * @returns 代役（null ならポストエフェクトなし）
    */
-  createPostFxPipeline: () => fakes.postFx,
+  createPostFxPipeline: (_r: unknown, ...rest: unknown[]) => {
+    fakes.postFxArgs.push(rest);
+    return fakes.postFx;
+  },
 }));
 vi.mock('../src/game-app/engine/sprite/SpriteStackRenderer', async () => {
   const T = await import('three');
@@ -237,6 +248,7 @@ vi.mock('../src/map/WorldLightShader', async (importOriginal) => ({
    */
   applyWorldLightToGroup: (...args: unknown[]) => {
     fakes.applyWorldLight.push(args);
+    fakes.attachOrder.push('worldLight');
   },
 }));
 vi.mock('../src/map/SeeThroughShader', async (importOriginal) => ({
@@ -247,6 +259,7 @@ vi.mock('../src/map/SeeThroughShader', async (importOriginal) => ({
    */
   applySeeThroughToGroup: (...args: unknown[]) => {
     fakes.applySeeThrough.push(args);
+    fakes.attachOrder.push('seeThrough');
   },
 }));
 
@@ -256,6 +269,7 @@ const { CameraController } = await import('../src/game-app/engine/camera/CameraC
 const { VehicleLightPoolRenderer } = await import('../src/game-app/engine/lighting/VehicleLightPoolRenderer');
 const { SearchlightRenderer } = await import('../src/game-app/engine/lighting/SearchlightRenderer');
 const { ChunkRenderer } = await import('../src/game-app/engine/world/ChunkRenderer');
+const features = await import('../src/shared/GraphicsFeatures');
 afterAll(() => {
   vi.resetModules();
 });
@@ -349,6 +363,9 @@ beforeEach(() => {
   fakes.initAtGate = null;
   fakes.applyWorldLight.length = 0;
   fakes.applySeeThrough.length = 0;
+  fakes.attachOrder.length = 0;
+  fakes.daylightArgs.length = 0;
+  fakes.postFxArgs.length = 0;
   fakes.postFx = null;
 });
 
@@ -535,12 +552,34 @@ describe('GameApp.initThreeScene（v3 マップ）', () => {
     expect(fakes.applyWorldLight[0]![0]).toBe(group);
     expect(fakes.applyWorldLight[0]![2]).toEqual({ cloudShadows: true, dappledLight: true });
     expect(fakes.applySeeThrough).toEqual([[group, app.v3SeeThrough]]);
+    // 透かし窓は影・木漏れ日を差し込んだ後のシェーダへ重ねる
+    expect(fakes.attachOrder).toEqual(['worldLight', 'seeThrough']);
     expect(aviation).toHaveBeenCalledTimes(1);
     expect(app.spriteRenderer.setShadowField).toHaveBeenCalledWith(shadowField);
     expect(app.spriteRenderer.setUnderDeckField).toHaveBeenCalledWith(underDeck);
     expect(app.spriteRenderer.setCloudShade).toHaveBeenCalledWith(app.actorCloudShade);
     expect(crows).toHaveBeenCalledWith(group, 77);
     expect(app.signalLights).toBe(signal);
+  });
+
+  it.each([
+    ['high', ''],
+    ['low', ''],
+    ['high', '?gfx=heightHaze:off,bloom:off,footprintAo:off,streetDressing:off'],
+  ])('品質 %s・指定「%s」の描画機能を、空と光・ポストエフェクト・車両と人物・シーン構築へ渡す', async (quality, search) => {
+    fakes.cachedProject = { spec: { seed: 1 } };
+    saveSettings({ quality });
+    window.history.replaceState(null, '', `/${search}`);
+    const populate = vi.fn((..._args: unknown[]) => Promise.resolve());
+    fakes.populate = populate;
+    const app = createApp();
+    app.initThreeScene(createMinimalTestWorld({ chunksX: 1, chunksY: 1 }));
+    await app.v3SceneReadyPromise;
+    const f = features.resolveGraphicsFeatures(quality, features.parseGfxOverrides(search));
+    expect(fakes.daylightArgs).toEqual([['noon', f.heightHaze]]);
+    expect(fakes.postFxArgs).toEqual([[features.toPostFxOptions(f), 'noon']]);
+    expect(fakes.sprites[0]!.args[2]).toEqual(features.toSpriteRendererOptions(f));
+    expect(populate.mock.calls[0]![2]).toMatchObject(features.toSceneFeatureOptions(f, quality));
   });
 
   it('一括構築にはピックアップの目印を含めず、影・信号が無ければ null を渡す', async () => {

@@ -18,6 +18,7 @@ interface UiAccess {
   isGuest: boolean;
   isSpectator: boolean;
   isReplay: boolean;
+  hiddenMode: boolean;
   paused: boolean;
   matchInProgress: boolean;
   matchSeed: number | null;
@@ -604,6 +605,17 @@ describe('GameApp の設定の反映', () => {
     saveSettingsWith(app, quality as string);
     expect(renderer.setPixelRatio).toHaveBeenLastCalledWith(expected);
     expect(postFx.setSize).toHaveBeenCalled();
+  });
+
+  it('隠しモードの設定画面で夜の見え方を動かすと、保存を待たずに時刻の見た目へ反映する', () => {
+    const app = createApp();
+    app.hiddenMode = true;
+    const tune = vi.spyOn(app, 'applyNightTuning');
+    app.showSettingsScreen(() => undefined);
+    const fog = document.querySelector<HTMLInputElement>('#inp-night-fog')!;
+    fog.value = '1.5';
+    fog.dispatchEvent(new Event('input'));
+    expect(tune).toHaveBeenCalledWith(expect.objectContaining({ fog: 1.5 }));
   });
 
   it('タッチ操作の方式・配置・ホットバーの署名を更新する', () => {

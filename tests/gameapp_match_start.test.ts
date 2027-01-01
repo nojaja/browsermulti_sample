@@ -38,6 +38,7 @@ interface MatchStartAccess {
   paused: boolean;
   matchEndedSent: boolean;
   matchSeed: number | null;
+  matchStartTime: string;
   lastMatchConfig: { mapId: string } | null;
   activeMatchConfig: { mapId: string } | null;
   lastBotCount: number;
@@ -74,14 +75,14 @@ interface MatchStartAccess {
   waitForSpriteAssetsReady: () => Promise<void>;
   startGameLoop: () => void;
   startMatchAsGuest: (
-    cfg: { mapId: string; mode: 'ffa'; durationSec: number; botCount: number; startTime: 'noon' },
+    cfg: { mapId: string; mode: 'ffa'; durationSec: number; botCount: number; startTime: 'night' },
     assignedId: string,
     guestCount: number,
     players?: Array<{ id: string; name: string; isBot: boolean; colorIndex: number }>,
     isSpectator?: boolean,
   ) => Promise<void>;
   startMatchAsHost: (
-    cfg: { mapId: string; mode: 'ffa'; durationSec: number; botCount: number; startTime: 'noon' },
+    cfg: { mapId: string; mode: 'ffa'; durationSec: number; botCount: number; startTime: 'night' },
     botCount: number,
     hostSpectator?: boolean,
     recordReplay?: boolean,
@@ -129,7 +130,7 @@ describe('GameApp の試合開始 (ホスト/ゲスト) と設定画面反映', 
     app.guestEventChannel = { readyState: 'open', send: sendMock };
     app.isReplay = true;
 
-    const cfg = { mapId: 'shibuya', mode: 'ffa' as const, durationSec: 120, botCount: 0, startTime: 'noon' as const };
+    const cfg = { mapId: 'shibuya', mode: 'ffa' as const, durationSec: 120, botCount: 0, startTime: 'night' as const };
     await app.startMatchAsGuest(
       cfg,
       'guest_1',
@@ -143,6 +144,7 @@ describe('GameApp の試合開始 (ホスト/ゲスト) と設定画面反映', 
 
     expect(app.matchInProgress).toBe(true);
     expect(app.localPlayerId).toBe('guest_1');
+    expect(app.matchStartTime).toBe('night');
     expect(world.players.get('guest_1')?.loading).toBe(false);
     expect(snapMock).toHaveBeenCalledTimes(1);
     expect(sendMock).toHaveBeenCalledWith(JSON.stringify({ type: 'player_ready', peerId: 'guest_1' }));
@@ -203,7 +205,7 @@ describe('GameApp の試合開始 (ホスト/ゲスト) と設定画面反映', 
     app.isGuest = true;
     app.matchEndedSent = true;
 
-    const cfg = { mapId: 'shibuya', mode: 'ffa' as const, durationSec: 120, botCount: 1, startTime: 'noon' as const };
+    const cfg = { mapId: 'shibuya', mode: 'ffa' as const, durationSec: 120, botCount: 1, startTime: 'night' as const };
     await app.startMatchAsHost(cfg, 1, false, false);
 
     expect(app.matchInProgress).toBe(true);
@@ -211,6 +213,7 @@ describe('GameApp の試合開始 (ホスト/ゲスト) と設定画面反映', 
     expect(app.isGuest).toBe(false);
     expect(app.matchEndedSent).toBe(false);
     expect(app.lastMatchConfig).toEqual(cfg);
+    expect(app.matchStartTime).toBe('night');
     expect(app.activeMatchConfig).toEqual(cfg);
     expect(app.lastBotCount).toBe(1);
     expect(app.lastHostSpectator).toBe(false);

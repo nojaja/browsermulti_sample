@@ -29,14 +29,12 @@ import {
   vehicleCoversPoint,
 } from '../src/domain/vfx/pigeons';
 import type { BirdActorSource } from '../src/game-app/app/CrowActorSource';
-import disposal from '../src/game-app/app/SceneDisposal.ts?raw';
 import {
   createPigeonTextureData,
   PIGEON_TEXTURE_CELL,
   PIGEON_TEXTURE_FRAMES,
   PigeonFlockRenderer,
 } from '../src/game-app/engine/world/PigeonFlockRenderer';
-import { checkWiring, readGameAppSource } from './helpers/gameAppSource';
 
 const ROOSTS: CrowRoost[] = [
   { x: 0, y: 0, z: 1, groundZ: 1 },
@@ -361,24 +359,5 @@ describe('ハトの描画（§9.5）', () => {
     for (let i = 0; i < 100; i++) r.update(0.05, source(false), true);
     expect(r.birdMesh.count).toBeGreaterThan(0);
     r.dispose();
-  });
-});
-
-describe('ゲーム本体への組み込み（§9.1・§9.5。ソース検査）', () => {
-  const src = readGameAppSource();
-
-  it('ハトは機能が有効なときだけ置き、時刻で出る時間かを渡して毎フレーム進め、破棄する', () => {
-    checkWiring(src, /graphicsFeatures\.pigeons/);
-    checkWiring(src, /new PigeonFlockRenderer\(/);
-    checkWiring(
-      src,
-      /pigeonRenderer\?\.update\(rawDt, this\.crowActors, isBirdActive\('pigeon', this\.dayClockHours\)\)/,
-    );
-    checkWiring(src, /disposeThreeResources\(this/);
-    checkWiring(disposal, /'pigeonRenderer'/);
-  });
-
-  it('カラスにも出る時間か（午前）を渡す', () => {
-    checkWiring(src, /crowRenderer\?\.update\(rawDt, this\.crowActors, isBirdActive\('crow', this\.dayClockHours\)\)/);
   });
 });

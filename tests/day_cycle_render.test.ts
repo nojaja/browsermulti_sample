@@ -75,26 +75,14 @@ describe('昼だけの演出の強さ（§10.1。雲の影・照り返しを時�
   });
 });
 
-describe('ゲーム本体の配線（§10.1）', () => {
+describe('開始時間の置き場所（§10.1）', () => {
   const game = readGameAppSource();
   const storage = fs.readFileSync('src/game-app/app/StorageService.ts', 'utf8');
 
-  it('従来の「時間帯ライティング」は無く、開始時間は試合の設定（ホストロビー設定に保存。既定はなし）', () => {
+  it('従来の「時間帯ライティング」は無く、設定の保存にも残っていない', () => {
     checkWiring(game, '時間帯ライティング</label>', false);
     checkWiring(game, 'sel-tod', false);
-    expect(storage).toContain('startTime: DEFAULT_START_TIME');
     expect(storage).not.toContain('timeOfDay');
-    // シーンの時計は試合の設定の開始時間から決める
-    checkWiring(game, 'startClockHours(normalizeStartTime(this.matchStartTime))');
-  });
-
-  it('毎フレーム時計を進めて時間帯を反映する', () => {
-    checkWiring(game, 'this.updateDayCycle(rawDt)');
-    checkWiring(game, 'advanceDayClock(');
-    checkWiring(game, 'computeDayLook(');
-    checkWiring(game, 'applyDayLookToScene(');
-    checkWiring(game, 'applyDayLookToShared(');
-    checkWiring(game, 'this.postFx?.setDayBlend(');
   });
 });
 
@@ -208,25 +196,5 @@ describe('時刻の見た目の計算と反映（§10.1・§10.6・§10.7。ゲ�
     expect(look.nightTuneWeight).toBe(0);
     expect(dayLookNightTone(look)).toEqual({ exposure: 1, gamma: 1 });
     setNightGlowGains(1, 1);
-  });
-});
-
-describe('夜の見え方の調整の配線（§10.11）', () => {
-  const game = `${readGameAppSource()}\n${fs.readFileSync('src/game-app/app/screens/SettingsAndResultScreens.ts', 'utf8')}`;
-  const storage = fs.readFileSync('src/game-app/app/StorageService.ts', 'utf8');
-
-  it('設定画面に 5 つのスライダーを置き、動かしたら時刻の見た目を強制的に反映し直して保存する', () => {
-    checkWiring(game, 'buildNightTuningFieldsHtml(');
-    checkWiring(game, 'bindNightTuningSliders(');
-    checkWiring(game, 'readNightTuning(');
-    checkWiring(game, 'this.applyNightTuning(');
-    checkWiring(game, 'this.applyDayBlend(true)');
-    checkWiring(game, 'nightTuning');
-    expect(storage).toContain('normalizeNightTuning(');
-  });
-
-  it('色調と露出はポストエフェクトへ渡す', () => {
-    checkWiring(game, 'dayLookNightTone(look)');
-    checkWiring(game, 'this.postFx?.setNightTone(');
   });
 });

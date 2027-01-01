@@ -1,5 +1,4 @@
 ﻿// @vitest-environment happy-dom
-import fs from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatDayClock } from '../src/domain/vfx/dayCycle';
 import { mountDayTimeSlider } from '../src/map/DayTimeSlider';
@@ -51,14 +50,5 @@ describe('3D 簡易プレビューの時刻スライダー（§10.7）', () => {
     const ui = mountDayTimeSlider(host, () => {});
     ui.element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     expect(onHostDown).not.toHaveBeenCalled();
-  });
-
-  it('エディタの 3D 簡易プレビューに置き、ゲーム本体と同じ反映を使う', () => {
-    const editor = fs.readFileSync('src/editor/main.ts', 'utf8');
-    expect(editor).toContain('mountDayTimeSlider(container3d');
-    expect(editor).toContain('computeDayLook(');
-    expect(editor).toContain('applyDayLookToScene(');
-    expect(editor).toContain('applyDayLookToShared(');
-    expect(editor).toContain('postFx3d?.setDayBlend(');
   });
 });

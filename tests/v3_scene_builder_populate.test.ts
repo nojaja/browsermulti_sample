@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { collectCrowRoostCandidates, collectGapRoosts } from '../src/domain/placement/crowRoosts';
 import type { ShadowCaster, ShadowField } from '../src/domain/placement/projectedShadow';
 import { sampleSidewalkFrontage } from '../src/domain/placement/sidewalkFrontage';
+import type { StreetDressingPlan } from '../src/domain/placement/streetDressing';
 import { elevatedTriangleCasters } from '../src/domain/placement/sunShadowField';
 import { viaductPillarShadowCasters } from '../src/domain/road/viaductShade';
 import { getProjectRoadSurfaces } from '../src/domain/road/walkSurface';
@@ -726,6 +727,30 @@ describe('範囲を絞った信号機・夜の光・環境', () => {
     addSceneLights(world, project, buildings, flatGround, options, [], entries, front);
     expect(lit.nightGlow?.quads.length).toBeGreaterThan(0);
     expect(dark.nightGlow).toBeUndefined();
+  });
+
+  it('店先の明かりは、日除けを描くなら日除けの数だけ、描かないなら入口の数だけ置く', () => {
+    const project = parkProject(1);
+    const at = { x: 50, y: 50, angle: 0, width: 3 };
+    const awning = { ...at, depth: 1, groundZ: 0 } as StreetDressingPlan['awnings'][number];
+    const entrance = at as StreetDressingPlan['entrances'][number];
+    const front = { awnings: [awning, awning, awning], entrances: [entrance], flags: [], signs: [], kickboards: [] };
+    /**
+     * 光る板の頂点の数を数える
+     * @param plan 通り沿いの配置
+     * @param streetDressing 日除けを描くか
+     * @returns 頂点の数
+     */
+    function glowVertices(plan: StreetDressingPlan, streetDressing: boolean): number {
+      const world = new THREE.Group();
+      addSceneLights(world, project, [], flatGround, { nightLights: true, streetDressing }, [], undefined, plan);
+      const glow = world.getObjectByName('nightGlow') as THREE.Mesh | undefined;
+      return glow?.geometry.getAttribute('position').count ?? 0;
+    }
+    const perEntrance = glowVertices(front, false);
+    expect(perEntrance).toBeGreaterThan(0);
+    expect(glowVertices(front, true)).toBe(perEntrance * 3);
+    expect(glowVertices({ ...front, awnings: [] }, true)).toBe(0);
   });
 
   it('環境は対象チャンクにだけ作り、中断済みなら何も作らない', async () => {

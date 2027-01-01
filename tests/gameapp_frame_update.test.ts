@@ -32,6 +32,10 @@ const { CameraController } = await import('../src/game-app/engine/camera/CameraC
 const { TileType } = await import('../src/map/MapData');
 const { DESTINATION_MARKER_COLORS } = await import('../src/game-app/engine/vfx/DestinationMarkerVfx');
 const { PLAYER_COLORS } = await import('../src/game-app/game/constants');
+const { CLOUD_SHADOW_DEPTH, cloudOffsetAt } = await import('../src/domain/placement/cloudShadow');
+const { getNightGlowMaterial } = await import('../src/map/NightGlowMesh');
+const { getWorldLightUniforms } = await import('../src/map/WorldLightShader');
+const { getTimeOfDayPalette } = await import('../src/shared/LightingShadowSystem');
 const { MISSION_MARKER_SIZE_METERS } = await import('../src/game-app/game/systems/MissionMarkerFrame');
 afterAll(() => {
   vi.resetModules();
@@ -101,7 +105,13 @@ interface FrameAccess {
   };
   input: { sampleState: () => Input };
   audio: { playMatchStartApplause: () => void; stopAllGameLoops: () => void };
-  audioDirector: { reset: () => void; updatePlayerAudio: (...a: unknown[]) => void };
+  audioDirector: {
+    reset: () => void;
+    updatePlayerAudio: (...a: unknown[]) => void;
+    processHostAudioEvents: (...a: unknown[]) => void;
+    processHostCombatAudio: (...a: unknown[]) => void;
+  };
+  triggerPostFxShock: (...a: unknown[]) => void;
   netBridge: {
     broadcastHostCombatEvents: () => void;
     broadcastPeriodicHostSync: (t: number) => void;
@@ -164,7 +174,7 @@ function installRenderStubs(app: FrameAccess) {
     dispose: vi.fn(),
     getDrawingBufferSize: vi.fn((v: THREE.Vector2) => v.set(800, 600)),
   };
-  const sprite = { sync: vi.fn(), dispose: vi.fn() };
+  const sprite = { sync: vi.fn(), setTimeOfDay: vi.fn(), dispose: vi.fn() };
   app.renderer = renderer;
   app.spriteRenderer = sprite;
   app.scene = new THREE.Scene();
@@ -364,6 +374,27 @@ describe('GameApp.stepSimulationTick', () => {
     vi.spyOn(app.netBridge, 'broadcastPeriodicHostSync').mockImplementation(() => undefined);
     expect(app.stepSimulationTick(1 / 60, 1)).toBe(sampled);
     expect(apply).toHaveBeenCalledWith('p1', sampled);
+  });
+
+  it.each([
+    ['ホスト', 'processHostAudioEvents'],
+    ['ゲスト', 'processHostCombatAudio'],
+  ] as const)('%s は爆発の効果音の通知（%s）から画面の衝撃を起こす', (role, method) => {
+    const app = createApp();
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const p = world.addPlayer('p1', 'P', false);
+    app.world = world;
+    app.localPlayerId = 'p1';
+    installRenderStubs(app);
+    const blast = [1, 2, 3, 'EXPLODE_LARGE', 4, 5];
+    vi.spyOn(app.audioDirector, method).mockImplementation((...args) => {
+      (args[5] as (...a: unknown[]) => void)(...blast);
+    });
+    const shock = vi.spyOn(app, 'triggerPostFxShock').mockImplementation(() => undefined);
+    app.isGuest = role === 'ゲスト';
+    if (app.isGuest) app.updateWorldHudAndRender(p, 0.01);
+    else app.stepSimulationTick(1 / 60, 1);
+    expect(shock.mock.calls).toEqual([blast]);
   });
 });
 
@@ -849,6 +880,41 @@ describe('GameApp.updateWorldHudAndRender', () => {
     expect(clearTick).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [9, true, false],
+    [15, false, true],
+    [22, false, false],
+  ])('%s 時のカラスの出番は %s、ハトの出番は %s', (hours, crow, pigeon) => {
+    const app = createApp();
+    app.world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    installRenderStubs(app);
+    const parts = installFrameParts(app);
+    app.dayClockHours = hours;
+    app.updateWorldHudAndRender(undefined, 0.05);
+    expect(parts.crow.update.mock.calls[0]![2]).toBe(crow);
+    expect(parts.pigeon.update.mock.calls[0]![2]).toBe(pigeon);
+  });
+
+  it('毎フレーム時計を進め、空・灯り・雲の影をその時刻の見た目にする', () => {
+    const app = createApp();
+    app.world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    installRenderStubs(app);
+    const light = getWorldLightUniforms();
+    for (const [hours, tod, cloudDepth] of [
+      [12, 'noon', CLOUD_SHADOW_DEPTH],
+      [22, 'night', 0],
+    ] as const) {
+      app.dayClockHours = hours;
+      app.worldLightTime = 100;
+      app.updateWorldHudAndRender(undefined, 0.05);
+      expect(app.dayClockHours).toBeGreaterThan(hours);
+      expect((app.scene!.background as THREE.Color).getHex()).toBe(getTimeOfDayPalette(tod).skyHex);
+      expect(getNightGlowMaterial().visible).toBe(tod === 'night');
+      expect(light.uCloudDepth.value).toBeCloseTo(cloudDepth, 9);
+      expect(light.uCloudOffset.value.x).toBeCloseTo(cloudOffsetAt(100.05, 'x'), 9);
+    }
+  });
+
   it('時計が無くても毎フレーム空気遠近を更新する', () => {
     const app = createApp();
     app.world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
@@ -888,8 +954,12 @@ describe('GameApp の灯り・空気遠近', () => {
     const pools = { update: vi.fn(), dispose: vi.fn() };
     app.vehicleLightPools = pools;
     app.nightStrength = 0.9;
+    app.dayClockHours = 20.5;
+    world.elapsedSec = 7;
     app.updateNightLights(undefined);
     expect(pools.update.mock.calls[0]![1]).toBe(0.9);
+    // 点灯状態（ロービーム・パッシング）は時刻と経過時間で決まる
+    expect(pools.update.mock.calls[0]!.slice(4, 6)).toEqual([20.5, 7]);
     expect(pools.update.mock.calls[0]![2]).toBe(app.cameraCtrl!.getCenterX());
     app.nightStrength = 0;
     app.updateNightLights(undefined);
@@ -899,6 +969,18 @@ describe('GameApp の灯り・空気遠近', () => {
     app.updateNightLights(undefined);
     expect(pools.update.mock.calls[2]![2]).toBe(c.x);
     expect(pools.update.mock.calls[2]![3]).toBe(c.y);
+  });
+
+  it('霧の範囲をカメラの高度に比例させる', () => {
+    const app = createApp();
+    installRenderStubs(app);
+    const fog = new THREE.Fog(0xffffff, 1, 2);
+    app.scene!.fog = fog;
+    vi.spyOn(app.cameraCtrl!, 'getHeight').mockReturnValue(50);
+    app.updateHeightHaze();
+    const noon = getTimeOfDayPalette('noon');
+    expect(fog.near).toBeCloseTo(50 * noon.hazeNearRatio, 9);
+    expect(fog.far).toBeCloseTo(50 * noon.hazeFarRatio, 9);
   });
 
   it('フリーカメラ中はフリーカメラの高度でかすませる', () => {

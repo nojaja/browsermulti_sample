@@ -620,6 +620,7 @@ HUDの項目追加
 - [street_front](../../tests/street_front.test.ts)
 - [street_furniture_shapes](../../tests/street_furniture_shapes.test.ts)
 - [v3_scene_builder_helpers](../../tests/v3_scene_builder_helpers.test.ts)
+- [v3_scene_builder_populate](../../tests/v3_scene_builder_populate.test.ts)
 - [v4/v4_chunk_streamer_dressing](../../tests/v4/v4_chunk_streamer_dressing.test.ts)
 
 ## tests-buildings-facade-shapefacadering

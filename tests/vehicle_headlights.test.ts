@@ -8,7 +8,6 @@ import {
   LOW_BEAM_HOURS,
   vehicleHeadlightMode,
 } from '../src/domain/vfx/vehicleHeadlights';
-import { checkWiring, readGameAppSource } from './helpers/gameAppSource';
 
 /**
  * 灯火を決める車両
@@ -83,22 +82,14 @@ describe('ヘッドライトの点灯状態（visual_update_daytime_tokyo_spec �
   });
 });
 
-describe('ヘッドライトの点灯状態の配線（§10.4）', () => {
+describe('廃止したヘッドライトの表現（§10.4）', () => {
   const ssr =
     fs.readFileSync('src/game-app/engine/sprite/SpriteStackRenderer.ts', 'utf8') +
     fs.readFileSync('src/game-app/engine/sprite/VehicleStackVisuals.ts', 'utf8');
-  const pool = fs.readFileSync('src/game-app/engine/lighting/VehicleLightPoolRenderer.ts', 'utf8');
-  const game = readGameAppSource();
 
-  it('車体の扇状グレアや円錐は作らず、路面照射で点灯状態を切り替える', () => {
+  it('車体の扇状グレアや円錐は作らない', () => {
     expect(ssr).not.toContain('ConeGeometry');
     expect(ssr).not.toContain('HEADLIGHT_CONE');
     expect(ssr).not.toContain('getHeadlightFanGeometry');
-    expect(pool).toContain('vehicleHeadlightMode(');
-    expect(pool).toContain('HEADLIGHT_MODE_LOOK[');
-  });
-
-  it('ゲーム本体は時刻と日中の最小強さを車両の路面照射へ渡す', () => {
-    checkWiring(game, /this\.vehicleLightPools\?\.update\([\s\S]*?this\.dayClockHours,\s*this\.world\.elapsedSec/);
   });
 });

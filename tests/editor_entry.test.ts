@@ -878,7 +878,7 @@ describe('3D 簡易プレビュー', () => {
     for (const [search, quality] of [
       ['', 'high'],
       ['?quality=low', 'low'],
-      ['?gfx=windowGlow:0,heightHaze:0,bloom:0', 'high'],
+      ['?gfx=windowGlow:off,heightHaze:off,bloom:off', 'high'],
     ]) {
       await openEditor(search);
       const f = features.resolveGraphicsFeatures(quality, features.parseGfxOverrides(search));
@@ -956,6 +956,8 @@ describe('3D 簡易プレビュー', () => {
     expect(document.querySelector<HTMLInputElement>('.day-time-slider input')!.value).toBe('1290');
     expect(mocks.scene.setNightLighting.mock.calls).toEqual([[true]]);
     expect(mocks.postFx.setDayBlend).toHaveBeenCalled();
+    const { getNightGlowMaterial } = await import('../src/map/NightGlowMesh');
+    expect(getNightGlowMaterial().visible).toBe(true);
     expect(query().time).toBe('21.5');
     mocks.scene.setNightLighting.mockClear();
     await openEditor('?view=3d&time=12');

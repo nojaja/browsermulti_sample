@@ -35,7 +35,6 @@ import {
   updateWorldLightUniforms,
 } from '../src/map/WorldLightShader';
 import { getVegetationShadowMaterial, getWorldShadowMaterial } from '../src/map/WorldShadowBuilder';
-import { checkWiring, readGameAppSource } from './helpers/gameAppSource';
 
 /**
  * マテリアルの onBeforeCompile を、ShaderLib の素のシェーダで実行する
@@ -226,37 +225,6 @@ describe('窓ガラスの照り返しの描画（§7.3）', () => {
     setGlassGlareTimeOfDay(tod);
     expect(getGlassGlareMaterial().visible).toBe(visible);
     setGlassGlareTimeOfDay('noon');
-  });
-});
-
-describe('ゲーム本体・実ゲームプレビュー・エディタの配線（§7）', () => {
-  const game = readGameAppSource();
-  it('ゲーム本体: 透かし窓より前（事前コンパイルより前）に差し込み、高架下・雲の影を車両・人物へ渡し、毎フレーム更新する', () => {
-    expect(game.indexOf('applyWorldLightToGroup(targetGroup')).toBeGreaterThan(0);
-    expect(game.indexOf('applyWorldLightToGroup(targetGroup')).toBeLessThan(
-      game.indexOf('applySeeThroughToGroup(targetGroup'),
-    );
-    checkWiring(game, 'setUnderDeckField(');
-    checkWiring(game, 'setCloudShade(worldLight.cloudShadows ? this.actorCloudShade : null)');
-    checkWiring(game, 'updateWorldLightUniforms(getWorldLightUniforms(), this.worldLightTime, this.cloudStrength)');
-    // 照り返しの強さは時刻の見た目の共有の反映で設定する（§10.1）
-    checkWiring(game, 'applyDayLookToShared(');
-    expect(fs.readFileSync('src/shared/DayLook.ts', 'utf8')).toContain('setGlassGlareStrength(look.cloudStrength)');
-  });
-
-  it.each([
-    ['src/game-app/main.ts', 'worldLight: toWorldLightOptions(previewFeatures)'],
-    [
-      'src/game-app/app/V3PreviewRunner.ts',
-      'applyWorldLightToGroup(worldGroup, getWorldLightUniforms(), options.worldLight)',
-    ],
-    ['src/game-app/app/V3PreviewRunner.ts', 'updateWorldLightUniforms(getWorldLightUniforms(), worldLightTime'],
-    [
-      'src/editor/main.ts',
-      'applyWorldLightToGroup(previewGroup, getWorldLightUniforms(), toWorldLightOptions(editorFeatures))',
-    ],
-  ])('%s: %s', (file, snippet) => {
-    expect(fs.readFileSync(file, 'utf8')).toContain(snippet);
   });
 });
 

@@ -36,47 +36,18 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
     expect(blockMatch![0]).toContain('#ffffff');
   });
 
-  it('GameApp.ts のリザルト画面・ロビーUI・テキスト入力・スマホ縦画面90度回転表示が新仕様に準拠している', () => {
+  it('廃止した名前変更ボタンと横表示の強制オーバーレイを置かない', () => {
     const src = readAppSources();
     const css = readFileSync(resolve(process.cwd(), 'src/game-app/ui/styles.css'), 'utf8');
 
-    // 名前変更ボタンを廃止し、フォーカスアウト (blur) で反映
+    // 名前はフォーカスアウトで反映するので、変更ボタンは置かない
     expect(src).not.toContain('btn-host-rename');
     expect(src).not.toContain('btn-guest-rename');
-    expect(src).toContain("addEventListener('blur'");
-
-    // テキストボックス内での矢印キー保護
-    expect(src).toContain('isTextInputElement');
-
-    // マッチ設定・ルーム参加画面のキー操作説明
-    expect(src).toContain('buildKeyControlsHelpHtml');
 
     // スマホ縦画面時は横表示強制オーバーレイを出さず、90度回転表示にする
     expect(src).not.toContain('orientation-lock-overlay');
     expect(css).not.toContain('orientation-lock-overlay');
-    expect(src).toContain('is-portrait-rotated');
     expect(css).toContain('is-portrait-rotated');
-
-    // リザルト画面: ホスト3ボタン + 1分タイムアウト、ゲスト2ボタン
-    expect(src).toContain('btn-again');
-    expect(src).toContain('btn-lobby');
-    expect(src).toContain('btn-quit');
-    expect(src).toContain('return_to_lobby');
-    expect(src).toContain('60');
-    expect(src).toContain('hud-spectate-banner');
-    expect(src).toContain('loadHostLobbySettings');
-    expect(src).toContain('saveHostLobbySettings');
-
-    // ポーズメニューから設定画面を開ける & Escキー開閉 & BGM/SE個別音量スライダー
-    expect(src).toContain('btn-pause-settings');
-    expect(src).toContain("e.code === 'Escape'");
-    expect(src).toContain('inp-bgm-vol');
-    expect(src).toContain('inp-se-vol');
-    expect(src).toContain('setBgmVolume');
-    expect(src).toContain('setSeVolume');
-
-    // 操作方式・モバイル操作の即時反映
-    expect(src).toContain("addEventListener('change'");
   });
 
   describe('開始時間はマッチ設定・ホストロビー設定に置く（visual_update_daytime_tokyo_spec §10.1）', () => {
@@ -120,13 +91,10 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
       expect((ov.querySelector('#sel-start-time') as HTMLSelectElement).value).toBe('none');
     });
 
-    it('ゲーム中の設定画面には開始時間を置かず、試合の設定（MatchConfig.startTime）でゲストへ送る', () => {
+    it('ゲーム中の設定画面には開始時間を置かない', () => {
       const html = buildSettingsHtml(new StorageService().loadSettings());
       expect(html).not.toContain('開始時間');
       expect(html).not.toContain('sel-start');
-      const src = readAppSources();
-      expect(src).toContain('maxWantedLevel: 4, startTime }');
-      expect(src).toContain('this.session.matchStartTime = config.startTime');
     });
   });
 

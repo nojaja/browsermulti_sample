@@ -516,6 +516,7 @@ describe('LobbyScreens', () => {
       renderLobbyScreen(ctx, false);
       expect(state.isMultiplayerHost).toBe(false);
       expect(storage.loadHostLobbySettings).not.toHaveBeenCalled();
+      expect(document.querySelector('#key-help')).not.toBeNull();
       await flushAsync();
       expect(mockLoadMapCatalog).toHaveBeenCalled();
       expect((document.querySelector(SEL_MAP) as HTMLSelectElement).innerHTML).not.toContain(STRYKER_MARKER);
@@ -556,11 +557,18 @@ describe('LobbyScreens', () => {
       // 正常開始（Tag 2体）
       (document.querySelector('#sel-mode') as HTMLSelectElement).value = 'tag';
       (document.querySelector(SEL_BOTS) as HTMLSelectElement).value = '2';
+      (document.querySelector('#sel-start-time') as HTMLSelectElement).value = 'morning';
       (document.querySelector(SEL_START_MATCH) as HTMLButtonElement).click();
       expect(storage.saveProfile).toHaveBeenCalled();
       expect(storage.saveHostLobbySettings).not.toHaveBeenCalled();
       expect(spies.startMatchAsHost).toHaveBeenLastCalledWith(
-        expect.objectContaining({ mode: 'tag', mapId: 'shibuya', copsEnabled: true, maxWantedLevel: 4 }),
+        expect.objectContaining({
+          mode: 'tag',
+          mapId: 'shibuya',
+          copsEnabled: true,
+          maxWantedLevel: 4,
+          startTime: 'morning',
+        }),
         2,
         false,
         false,
@@ -896,6 +904,7 @@ describe('LobbyScreens', () => {
       const guestPanelEl = document.querySelector('#guest-lobby-panel') as HTMLDivElement;
       const settingsEl = document.querySelector('#guest-room-settings') as HTMLDivElement;
 
+      expect(document.querySelector('#key-help')).not.toBeNull();
       expect(roomInp.readOnly).toBe(false);
       expect(joinBtn.hidden).toBe(false);
       expect(statusEl.innerHTML).toBe('');
