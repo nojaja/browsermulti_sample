@@ -161,7 +161,8 @@
       ["戦績・試合終了", "@MatchResultSync.buildMatchEndPayload、@MatchResultSync.applyMatchEndPayload", "試合中の @PeerSync.applyWorldSyncPayload でも @MatchResultSync.applySyncedCombatants を使う", "match_result_sync peer_world_sync_contract"],
       ["単発の演出・効果音", "@VfxEventSync.buildVfxEventsPayload、@VfxEventSync.applyVfxEventsPayload", "配信は @MatchNetBridge.broadcastHostCombatEvents、受信は @MatchNetBridge.handleGuestWorldEvent", "vfx_event_sync match_net_bridge"],
       ["戦闘通知", "@MatchNetBridge.broadcastHostCombatEvents", "通知は @MatchNetBridge.handleGuestHudEvent。宛先別に @MatchNetBridge.sendToGuest と @MatchNetBridge.sendToOpenGuests を区別", "combat_net_sync match_net_bridge"],
-      ["未所持マップの転送", "@MatchNetBridge.requestMapFromHost、@MapTransferProtocol.MapTransferReceiver", "送信元は @MatchNetBridge.handleHostMapRequest、受信後の保存は @opfsMapStorage", "map_transfer_protocol map_transfer_integration"]
+      ["未所持マップの要求・受信", "@MatchMapTransfer.requestMapFromHost、@MatchMapTransfer.prefetchGuestMapIfAvailable", "窓口は @MatchNetBridge.requestMapFromHost、受信は @MapTransferProtocol.MapTransferReceiver、保存は @opfsMapStorage", "match_map_transfer map_transfer_protocol map_transfer_integration match_net_bridge"],
+      ["ホストのマップ配布・待機通知", "@MatchMapTransfer.handleHostMapRequest", "配布元は @MatchMapTransfer.resolveMapTarGzForHost、分割は @MapTransferProtocol.encodeMapTransferMessages。仕様は試合中の配布禁止だが、現行実装の試合中の待機対象は途中参加者のみ", "match_net_bridge map_transfer_integration"]
     ],
     "note": "パケット変更時は [リプレイ](replay.md) の再生とシークも確認。接続前の設定は [ロビー](rules.md)、保存した地図の読み込みは [マップ](map-generation.md)。"
   },

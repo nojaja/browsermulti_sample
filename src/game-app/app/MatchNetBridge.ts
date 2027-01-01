@@ -1,5 +1,3 @@
-import { loadV4MapProject } from '../../map/MapData';
-import { packOpfsMapAsTarGz } from '../../map/opfsMapStorage';
 import type { AudioEngine } from '../engine/audio/AudioEngine';
 import { PLAYER_COLORS } from '../game/constants';
 import type { MatchConfig } from '../game/rules/GameRules';
@@ -14,7 +12,6 @@ import {
   filterEntitiesByAOI,
 } from '../net/BinaryProtocol';
 import { applyGuestProfileUpdate, type LobbyMatchSettings } from '../net/LobbyState';
-import { encodeMapTransferMessages, MapTransferReceiver } from '../net/MapTransferProtocol';
 import {
   applyMatchEndPayload,
   applyRadarPositions,
@@ -35,8 +32,11 @@ import { parseMatchSeedMessage } from '../net/SeedSync';
 import type { FloatingScorePool } from '../ui/FloatingScorePool';
 import type { LobbyChatMessage, LobbyParticipant, LobbyRoomPanel } from '../ui/LobbyRoomPanel';
 import type { NotificationStack } from '../ui/NotificationStack';
+import { MatchMapTransfer } from './MatchMapTransfer';
 import type { HostSessionEntry } from './screens/LobbyScreens';
 import type { StorageService } from './StorageService';
+
+export { MapWaitLobbyError } from './MatchMapTransfer';
 
 /**
  * MatchNetBridge が GameApp の状態へアクセスするためのコンテキスト
@@ -79,51 +79,27 @@ export interface MatchNetContext {
   getReplayRecorder?: () => ReplayRecorder | null;
 }
 
-/** 試合中のためホストがマップ配布を拒否し、ロビー待機を指示した場合のエラー */
-export class MapWaitLobbyError extends Error {
-  readonly mapId: string;
-  readonly reason: string;
-
-  /**
-   * MapWaitLobbyError を生成する
-   * @param mapId 対象マップ ID
-   * @param reason ロビー待機となった理由
-   */
-  constructor(mapId: string, reason: string) {
-    super(`Map "${mapId}" transfer deferred (${reason}); waiting in lobby.`);
-    this.name = 'MapWaitLobbyError';
-    this.mapId = mapId;
-    this.reason = reason;
-  }
-}
-
 /**
  * ホスト・ゲスト間の P2P メッセージ処理および定期スナップショット配信を担当するブリッジ
  */
 export class MatchNetBridge {
-  private readonly mapTransferReceiver = new MapTransferReceiver();
+  private readonly mapTransfer: MatchMapTransfer;
 
   /**
    * ネットブリッジを初期化する。
    * @param ctx GameApp 状態アクセスコンテキスト
    */
-  constructor(private readonly ctx: MatchNetContext) {}
+  constructor(private readonly ctx: MatchNetContext) {
+    this.mapTransfer = new MatchMapTransfer(ctx);
+  }
 
   /**
-   * ゲスト側: ホストへ map_request を送り tar.gz データを取得する（試合中は MapWaitLobbyError）
+   * ゲスト側: ホストへ map_request を送り tar.gz データを取得する（待機通知を受けた場合は MapWaitLobbyError）
    * @param mapId マップ ID
    * @returns tar.gz バイト列
    */
-  async requestMapFromHost(mapId: string): Promise<Uint8Array> {
-    const ch = this.ctx.getGuestEventChannel();
-    if (!ch || ch.readyState !== 'open') {
-      throw new Error('Guest event channel is not open for map transfer');
-    }
-    const result = await this.mapTransferReceiver.waitForMap(mapId, (json) => ch.send(json));
-    if (result.waitLobby) {
-      throw new MapWaitLobbyError(mapId, result.reason);
-    }
-    return result.data;
+  requestMapFromHost(mapId: string): Promise<Uint8Array> {
+    return this.mapTransfer.requestMapFromHost(mapId);
   }
 
   /**
@@ -230,7 +206,7 @@ export class MatchNetBridge {
       } else if (msg.type === 'guest_left_game') {
         this.handleGuestMatchDeparture(hostSession);
       } else if (msg.type === 'map_request' && typeof msg.mapId === 'string') {
-        void this.handleHostMapRequest(hostSession, msg.mapId);
+        void this.mapTransfer.handleHostMapRequest(hostSession, msg.mapId);
       } else if (msg.type === 'lobby_chat' && typeof msg.text === 'string' && msg.text.trim()) {
         const gColorIdx = hostSession.guestColorIndex ?? 1;
         broadcastLobbyChat({
@@ -352,55 +328,8 @@ export class MatchNetBridge {
    * ゲスト受信イベントメッセージ振り分け
    * @param msg パース済みJSONメッセージオブジェクト
    */
-  /**
-   * ホスト側でゲストからの map_request を処理し、開始前のみ tar.gz を配布する
-   * @param hostSession 要求元ゲストのセッション
-   * @param mapId 要求されたマップ ID
-   */
-  private async handleHostMapRequest(hostSession: HostSessionEntry, mapId: string): Promise<void> {
-    const ch = hostSession.session.eventChannel;
-    if (ch.readyState !== 'open') return;
-    if (this.ctx.getMatchInProgress() && hostSession.joinedMidGame) {
-      ch.send(JSON.stringify({ type: 'map_wait_lobby', mapId, reason: 'match_in_progress' }));
-      return;
-    }
-    const tarGz = await this.resolveMapTarGzForHost(mapId);
-    if (!tarGz) {
-      if (ch.readyState === 'open') {
-        ch.send(JSON.stringify({ type: 'map_wait_lobby', mapId, reason: 'not_found' }));
-      }
-      return;
-    }
-    for (const payload of encodeMapTransferMessages(mapId, tarGz)) {
-      if (ch.readyState !== 'open') return;
-      ch.send(payload);
-    }
-  }
-
-  /**
-   * ホスト配布用に OPFS または静的配信から tar.gz を解決する
-   * @param mapId マップ ID
-   * @returns tar.gz バイト列（未存在時は null）
-   */
-  private async resolveMapTarGzForHost(mapId: string): Promise<Uint8Array | null> {
-    try {
-      let tarGz = await packOpfsMapAsTarGz(mapId);
-      if (!tarGz) {
-        await loadV4MapProject(mapId).catch(() => null);
-        tarGz = await packOpfsMapAsTarGz(mapId);
-      }
-      return tarGz;
-    } catch {
-      return null;
-    }
-  }
-
-  /**
-   * ゲスト受信イベントメッセージ振り分け
-   * @param msg パース済みJSONメッセージオブジェクト
-   */
   private handleGuestEventMessage(msg: Record<string, unknown>): void {
-    if (this.mapTransferReceiver.handleMessage(msg)) return;
+    if (this.mapTransfer.handleGuestMessage(msg)) return;
     const type = msg.type as string;
     if (this.handleGuestLobbyEvent(type, msg)) return;
     if (this.handleGuestWorldEvent(type, msg)) return;
@@ -421,7 +350,7 @@ export class MatchNetBridge {
     if (type === 'lobby_settings' && msg.settings) {
       const settings = msg.settings as LobbyMatchSettings;
       this.ctx.onGuestSettingsReceived(settings);
-      this.prefetchGuestMapIfAvailable(settings.mapId);
+      this.mapTransfer.prefetchGuestMapIfAvailable(settings.mapId);
       return true;
     }
     if (type === 'kicked' || type === 'room_full') {
@@ -464,22 +393,6 @@ export class MatchNetBridge {
       return true;
     }
     return false;
-  }
-
-  /**
-   * ロビー設定で通知されたマップを試合開始前に事前取得する
-   * @param mapId マップ ID
-   */
-  private prefetchGuestMapIfAvailable(mapId?: string): void {
-    if (!mapId || typeof fetch !== 'function') return;
-    void loadV4MapProject(mapId, {
-      /**
-       * 404 時にホストへマップ配布を要求する
-       * @param id マップ ID
-       * @returns tar.gz バイト列
-       */
-      onNotFound: (id) => this.requestMapFromHost(id),
-    }).catch(() => {});
   }
 
   /**
