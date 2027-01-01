@@ -206,4 +206,4 @@
 | §3 | `tests/ground_edges.test.ts`: 公園と広場の境の形、境界の地面の振り分け、レンガの縁の連続、チャンク単位の生成の一致。`tests/v3/dual_grid_water.test.ts`: マスク・距離の形状、共有辺での連続性（ランダム格子）、チャンク境界をまたぐ水域、全面水セル、擁壁線分の端点が辺の中点 |
 | §3・§4 | 同上: 水面・岸メッシュの属性とシェーダの注入 |
 | §5 | `tests/vehicle_lights.test.ts`: 回転数・左右交互ダブルフラッシュ・`intensity`・`computeSirenFlare`、路面照射とフレアの生成 |
-| §6 | `tests/vehicle_radio_music.test.ts`: ラジオ車から降りて専用 BGM 車に乗ってもラジオが再生されない（`tests/milestone4_audio_hud.test.ts` のゲイン経路テストは乗車を明示） |
+| §6 | `tests/vehicle_radio_music.test.ts`: ラジオ車から降りて専用 BGM 車に乗ってもラジオが再生されない（`tests/audio_gain_routing.test.ts` のゲイン経路テストは乗車を明示） |
