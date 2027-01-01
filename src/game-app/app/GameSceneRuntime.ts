@@ -30,7 +30,7 @@ import {
 import { setShadowSun } from '../../map/SunShadow';
 import type { TrafficSignalLights } from '../../map/TrafficSignalMesh';
 import { getCachedV3MapProject } from '../../map/V3RuntimeBridge';
-import { populateV3SceneGroup, releaseGpuGeometry, updateV3SceneCulling } from '../../map/V3SceneBuilder';
+import { populateV3SceneGroup, updateV3SceneCulling } from '../../map/V3SceneBuilder';
 import { type ExtraLoadArea, V4ChunkSceneStreamer } from '../../map/v4ChunkStreamer';
 import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../../map/WorldLightShader';
 import { SPAWN_ZOOM_DURATION_SEC } from '../../shared/BaseCameraController';
@@ -100,6 +100,8 @@ import { GameViewport } from './GameViewport';
 import { HIDDEN_MODE_PARAM, isHiddenModeEnabled } from './HiddenMode';
 import { MatchAudioDirector } from './MatchAudioDirector';
 import { MOBILE_BASE_ZOOM, StorageService } from './StorageService';
+export { type ThreeResourceHolder, disposeThreeResources } from './SceneDisposal';
+import { type ThreeResourceHolder, disposeThreeResources } from './SceneDisposal';
 
 /** v3 マップの See-Through 遮蔽判定（レイキャスト）の間隔 [秒] */
 const V3_OCCLUSION_CHECK_INTERVAL_SEC = 0.1;
@@ -142,53 +144,6 @@ const QUALITY_MAX_DECALS: Record<string, number> = {
   medium: 1024,
   high: 2048,
 };
-
-/** 破棄して null に戻す項目（WebGLRenderer は最後） */
-const DISPOSABLE_KEYS = [
-  'spriteRenderer',
-  'crowRenderer',
-  'pigeonRenderer',
-  'knockableRenderer',
-  'vehicleLightPools',
-  'searchlight',
-  'envRenderTarget',
-  'postFx',
-  'renderer',
-] as const;
-
-export interface ThreeResourceHolder {
-  spriteRenderer: { dispose(): void } | null;
-  crowRenderer?: { dispose(): void } | null;
-  pigeonRenderer?: { dispose(): void } | null;
-  knockableRenderer?: { dispose(): void } | null;
-  vehicleLightPools?: { dispose(): void } | null;
-  searchlight?: { dispose(): void } | null;
-  renderer: { dispose(): void; forceContextLoss?(): void } | null;
-  envRenderTarget?: { dispose(): void } | null;
-  postFx?: { dispose(): void } | null;
-  scene: THREE.Scene | null;
-  v3WorldGroup: THREE.Group | null;
-  chunkRenderer: ChunkRenderer | null;
-}
-
-/**
- * 保持中の Three.js リソース（SpriteStackRenderer・シーンの頂点データ・WebGLRenderer）を解放し参照をクリアする
- * 使い回すマテリアルが前の試合の描画コンテキストを参照し続けるため、コンテキストごと明示して手放す
- * （手放さないと、試合を重ねるたびに前の試合の頂点データとテクスチャが GPU に残り、スマホのメモリ上限を超える）。
- * @param target 解放対象のリソース保持オブジェクト
- */
-export function disposeThreeResources(target: ThreeResourceHolder): void {
-  const { renderer } = target;
-  if (target.scene) releaseGpuGeometry(target.scene);
-  for (const key of DISPOSABLE_KEYS) {
-    target[key]?.dispose();
-    target[key] = null;
-  }
-  renderer?.forceContextLoss?.();
-  target.scene = null;
-  target.v3WorldGroup = null;
-  target.chunkRenderer = null;
-}
 
 /**
  * 3D シーンの構築・破棄と、昼夜・カメラ・ワールド HUD の毎フレームの描画。

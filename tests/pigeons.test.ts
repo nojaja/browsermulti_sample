@@ -29,6 +29,7 @@ import {
   vehicleCoversPoint,
 } from '../src/domain/vfx/pigeons';
 import type { BirdActorSource } from '../src/game-app/app/CrowActorSource';
+import disposal from '../src/game-app/app/SceneDisposal.ts?raw';
 import {
   createPigeonTextureData,
   PIGEON_TEXTURE_CELL,
@@ -373,7 +374,8 @@ describe('ゲーム本体への組み込み（§9.1・§9.5。ソース検査）
       src,
       /pigeonRenderer\?\.update\(rawDt, this\.crowActors, isBirdActive\('pigeon', this\.dayClockHours\)\)/,
     );
-    checkWiring(src, /'pigeonRenderer'/);
+    checkWiring(src, /disposeThreeResources\(this/);
+    checkWiring(disposal, /'pigeonRenderer'/);
   });
 
   it('カラスにも出る時間か（午前）を渡す', () => {

@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { disposeThreeResources, GameApp, type ThreeResourceHolder } from '../src/game-app/app/GameApp';
+import { GameApp } from '../src/game-app/app/GameApp';
+import { disposeThreeResources, type ThreeResourceHolder } from '../src/game-app/app/SceneDisposal';
 import { ExplosionVfxManager } from '../src/game-app/engine/vfx/ExplosionVfx';
 import { ChunkRenderer } from '../src/game-app/engine/world/ChunkRenderer';
 import { resolveGraphicsFeatures, type GraphicsFeatures } from '../src/shared/GraphicsFeatures';

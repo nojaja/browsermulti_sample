@@ -1,3 +1,4 @@
+import disposal from '../src/game-app/app/SceneDisposal.ts?raw';
 import { describe, expect, it } from 'vitest';
 import editor from '../src/editor/main.ts?raw';
 import runner from '../src/game-app/app/V3PreviewRunner.ts?raw';
@@ -20,8 +21,8 @@ describe('ポストエフェクトの配線（ゲーム本体・実ゲームプ�
     checkWiring(game, /this\.postFx\?\.setDayBlend\(look\.blend\)/);
     checkWiring(game, /this\.postFx\.warmUp\(/);
     // 破棄は DISPOSABLE_KEYS の各項目の dispose() で行う
-    checkWiring(game, /'postFx',/);
-    checkWiring(game, /target\[key\]\?\.dispose\(\)/);
+    checkWiring(disposal, /'postFx',/);
+    checkWiring(disposal, /target\[key\]\?\.dispose\(\)/);
   });
 
   it('GameApp は爆発・火炎瓶の着弾で衝撃（陽炎・色収差）を起こす', () => {
