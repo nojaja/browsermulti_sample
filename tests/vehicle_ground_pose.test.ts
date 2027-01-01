@@ -92,7 +92,7 @@ describe('車両は坂道で地面の傾きに合わせて描く（車体の四�
       const car = world.spawnVehicle('taxi', x, y, angle);
       car.z = world.getGroundElevationAt(x, y);
       renderer.sync(world, 1 / 60, 'none');
-      const g = (renderer as unknown as { vehicleMeshes: Map<string, THREE.Group> }).vehicleMeshes.get(
+      const g = renderer.vehicleVisuals.vehicleMeshes.get(
         car.id,
       ) as THREE.Group;
       g.updateMatrixWorld(true);

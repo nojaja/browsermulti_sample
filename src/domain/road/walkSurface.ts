@@ -12,7 +12,6 @@ import { buildSurfaceKindGrid } from '../placement/proceduralStructures';
 import { collectRetainingWalls } from '../placement/structures/RetainingWalls';
 import { type MapProject, PLACEMENT_BLOCK_METERS, type RetainingWallDescriptor } from '../schema/mapSchema';
 import { getRiverNetwork } from '../water/riverNetwork';
-import { type GroundFootprint, getRoadFootprint } from './groundFootprint';
 import type { ProceduralRoadMeshData } from './network/NetworkTypes';
 import { type RoadProject, buildProjectRoadGeometry, isFullProject } from './projectRoads';
 import { getProjectTerrainSurface } from './roadCorridor';
@@ -646,7 +645,6 @@ interface CacheEntry {
   tileRoles?: MapProject['tileRoles'];
   index: WalkSurfaceIndex;
   surfaces: RoadSurfaceQuery;
-  footprint: GroundFootprint;
 }
 const cache = new WeakMap<object, CacheEntry>();
 
@@ -668,15 +666,6 @@ export function getProjectWalkSurface(project: WalkProject): WalkSurfaceIndex {
  */
 export function getProjectRoadSurfaces(project: WalkProject): RoadSurfaceQuery {
   return projectSurfaces(project).surfaces;
-}
-
-/**
- * プロジェクトの地上の道路・歩道・道路脇の斜面が覆う範囲（キャッシュ付き）
- * @param project プロジェクト（terrainCells が空でないこと）
- * @returns 覆う範囲
- */
-export function getProjectRoadFootprint(project: WalkProject): GroundFootprint {
-  return projectSurfaces(project).footprint;
 }
 
 /**
@@ -807,7 +796,6 @@ function projectSurfaces(project: WalkProject): CacheEntry {
     tileRoles: project.tileRoles,
     index,
     surfaces,
-    footprint: getRoadFootprint(road),
   };
   cache.set(project, entry);
   return entry;

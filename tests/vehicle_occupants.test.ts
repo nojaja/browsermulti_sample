@@ -87,13 +87,13 @@ describe('電動キックボードの乗員', () => {
     for (let i = 0; i < 4; i++) {
       const { kb, rider } = kickboardWithNpc(world);
       renderer.sync(world, 1 / 60, 'p1');
-      const riding = renderer.openRiderMeshes.get(kb.id);
+      const riding = renderer.characterVisuals.openRiderMeshes.get(kb.id);
       const looks = [riding?.userData.paletteUnit, riding?.userData.baseKey];
       expect(riding?.userData.paletteUnit).toBeTypeOf('number');
 
       expect(world.npcManager.pedManager.ejectDriverAsPedestrian(kb, 'walk', null)).toBe(rider);
       renderer.sync(world, 1 / 60, 'p1');
-      const walking = renderer.pedestrianMeshes.get(rider.id);
+      const walking = renderer.characterVisuals.pedestrianMeshes.get(rider.id);
       expect([walking?.userData.paletteUnit, walking?.userData.baseKey]).toEqual(looks);
       world.vehicles.delete(kb.id);
       world.npcManager.pedestrians.length = 0;
@@ -107,12 +107,12 @@ describe('電動キックボードの乗員', () => {
     const { kb } = kickboardWithNpc(world);
     const renderer = new SpriteStackRenderer();
     renderer.sync(world, 1 / 60, 'p1');
-    const before = renderer.openRiderMeshes.get(kb.id);
+    const before = renderer.characterVisuals.openRiderMeshes.get(kb.id);
     renderer.sync(world, 1 / 60, 'p1');
-    expect(renderer.openRiderMeshes.get(kb.id)).toBe(before);
+    expect(renderer.characterVisuals.openRiderMeshes.get(kb.id)).toBe(before);
     kb.npcDriver = createOccupant(kb, 77, 'driver');
     renderer.sync(world, 1 / 60, 'p1');
-    const after = renderer.openRiderMeshes.get(kb.id);
+    const after = renderer.characterVisuals.openRiderMeshes.get(kb.id);
     expect(after).not.toBe(before);
     expect(before?.parent).toBeNull();
     renderer.dispose();

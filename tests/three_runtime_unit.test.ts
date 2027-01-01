@@ -138,71 +138,64 @@ describe('Three.js ランタイム最適化ユニットテスト', () => {
     const p1 = world.addPlayer('p1', 'Alice', false);
     const renderer = new SpriteStackRenderer('noon', 64);
 
-    const rAny = renderer as unknown as {
-      oilHazardInstanced: THREE.InstancedMesh;
-      mineHazardInstanced: THREE.InstancedMesh;
-      projectileSphereInstanced: THREE.InstancedMesh;
-      projectileGroup: THREE.Group;
-    };
-
     // コンストラクタ直後の初期状態検証
-    expect(rAny.oilHazardInstanced.frustumCulled).toBe(false);
-    expect(rAny.oilHazardInstanced.visible).toBe(false);
-    expect(rAny.oilHazardInstanced.count).toBe(0);
-    expect(rAny.oilHazardInstanced.renderOrder).toBe(RENDER_LAYERS.DECAL.renderOrder);
-    expect((rAny.oilHazardInstanced.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0x09090b);
+    expect(renderer.combatVfxSync.oilHazardInstanced.frustumCulled).toBe(false);
+    expect(renderer.combatVfxSync.oilHazardInstanced.visible).toBe(false);
+    expect(renderer.combatVfxSync.oilHazardInstanced.count).toBe(0);
+    expect(renderer.combatVfxSync.oilHazardInstanced.renderOrder).toBe(RENDER_LAYERS.DECAL.renderOrder);
+    expect((renderer.combatVfxSync.oilHazardInstanced.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0x09090b);
 
-    expect(rAny.mineHazardInstanced.frustumCulled).toBe(false);
-    expect(rAny.mineHazardInstanced.visible).toBe(false);
-    expect((rAny.mineHazardInstanced.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xef4444);
+    expect(renderer.combatVfxSync.mineHazardInstanced.frustumCulled).toBe(false);
+    expect(renderer.combatVfxSync.mineHazardInstanced.visible).toBe(false);
+    expect((renderer.combatVfxSync.mineHazardInstanced.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xef4444);
 
-    expect(rAny.projectileSphereInstanced.frustumCulled).toBe(false);
-    expect(rAny.projectileSphereInstanced.visible).toBe(false);
-    expect((rAny.projectileSphereInstanced.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xffffff);
-    expect(rAny.projectileSphereInstanced.parent).toBeNull();
+    expect(renderer.combatVfxSync.projectileSphereInstanced.frustumCulled).toBe(false);
+    expect(renderer.combatVfxSync.projectileSphereInstanced.visible).toBe(false);
+    expect((renderer.combatVfxSync.projectileSphereInstanced.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xffffff);
+    expect(renderer.combatVfxSync.projectileSphereInstanced.parent).toBeNull();
 
     // オイル1・地雷1・弾丸2発 (grenade + electro_gun) を同期
-    const prevOilVer = rAny.oilHazardInstanced.instanceMatrix.version;
-    const prevProjMatVer = rAny.projectileSphereInstanced.instanceMatrix.version;
+    const prevOilVer = renderer.combatVfxSync.oilHazardInstanced.instanceMatrix.version;
+    const prevProjMatVer = renderer.combatVfxSync.projectileSphereInstanced.instanceMatrix.version;
     addHazards(world, p1.x, p1.y, 1, 1);
     addSphereProjectiles(world, p1.x, p1.y, 2);
     renderer.sync(world, 1 / 60, 'p1');
 
-    expect(rAny.oilHazardInstanced.visible).toBe(true);
-    expect(rAny.oilHazardInstanced.count).toBe(1);
-    expect(rAny.oilHazardInstanced.instanceMatrix.version).toBeGreaterThan(prevOilVer);
-    expect(rAny.mineHazardInstanced.visible).toBe(true);
-    expect(rAny.mineHazardInstanced.count).toBe(1);
+    expect(renderer.combatVfxSync.oilHazardInstanced.visible).toBe(true);
+    expect(renderer.combatVfxSync.oilHazardInstanced.count).toBe(1);
+    expect(renderer.combatVfxSync.oilHazardInstanced.instanceMatrix.version).toBeGreaterThan(prevOilVer);
+    expect(renderer.combatVfxSync.mineHazardInstanced.visible).toBe(true);
+    expect(renderer.combatVfxSync.mineHazardInstanced.count).toBe(1);
 
     const mat = new THREE.Matrix4();
     const pos = new THREE.Vector3();
     const scl = new THREE.Vector3();
-    rAny.oilHazardInstanced.getMatrixAt(0, mat);
+    renderer.combatVfxSync.oilHazardInstanced.getMatrixAt(0, mat);
     pos.setFromMatrixPosition(mat);
     expect(pos.x).toBeCloseTo(p1.x, 3);
     expect(pos.y).toBeCloseTo(world.getGroundElevationAt(p1.x, p1.y) + RENDER_LAYERS.DECAL.yOffset + 0.02, 3);
     expect(pos.z).toBeCloseTo(p1.y, 3);
 
-    rAny.mineHazardInstanced.getMatrixAt(0, mat);
+    renderer.combatVfxSync.mineHazardInstanced.getMatrixAt(0, mat);
     pos.setFromMatrixPosition(mat);
     expect(pos.x).toBeCloseTo(p1.x - 1, 3);
 
-    expect(rAny.projectileSphereInstanced.parent).toBe(rAny.projectileGroup);
-    expect(rAny.projectileSphereInstanced.visible).toBe(true);
-    expect(rAny.projectileSphereInstanced.count).toBe(2);
-    expect(rAny.projectileSphereInstanced.instanceMatrix.version).toBeGreaterThan(prevProjMatVer);
+    expect(renderer.combatVfxSync.projectileSphereInstanced.parent).toBe(renderer.combatVfxSync.projectileGroup);
+    expect(renderer.combatVfxSync.projectileSphereInstanced.visible).toBe(true);
+    expect(renderer.combatVfxSync.projectileSphereInstanced.count).toBe(2);
+    expect(renderer.combatVfxSync.projectileSphereInstanced.instanceMatrix.version).toBeGreaterThan(prevProjMatVer);
 
-    rAny.projectileSphereInstanced.getMatrixAt(0, mat);
+    renderer.combatVfxSync.projectileSphereInstanced.getMatrixAt(0, mat);
     scl.setFromMatrixScale(mat);
     expect(scl.x).toBeCloseTo(0.35, 3);
-    rAny.projectileSphereInstanced.getMatrixAt(1, mat);
+    renderer.combatVfxSync.projectileSphereInstanced.getMatrixAt(1, mat);
     scl.setFromMatrixScale(mat);
     expect(scl.x).toBeCloseTo(0.16, 3);
 
     const c0 = new THREE.Color();
     const c1 = new THREE.Color();
-    rAny.projectileSphereInstanced.getColorAt(0, c0);
-    rAny.projectileSphereInstanced.getColorAt(1, c1);
+    renderer.combatVfxSync.projectileSphereInstanced.getColorAt(0, c0);
+    renderer.combatVfxSync.projectileSphereInstanced.getColorAt(1, c1);
     expect(c0.getHex()).toBe(0xf97316);
     expect(c1.getHex()).toBe(0x38bdf8);
 
@@ -212,17 +205,17 @@ describe('Three.js ランタイム最適化ユニットテスト', () => {
     addHazards(world, p1.x, p1.y, 260, 260);
     addSphereProjectiles(world, p1.x, p1.y, 260);
     renderer.sync(world, 1 / 60, 'p1');
-    expect(rAny.oilHazardInstanced.count).toBe(256);
-    expect(rAny.mineHazardInstanced.count).toBe(256);
-    expect(rAny.projectileSphereInstanced.count).toBe(256);
+    expect(renderer.combatVfxSync.oilHazardInstanced.count).toBe(256);
+    expect(renderer.combatVfxSync.mineHazardInstanced.count).toBe(256);
+    expect(renderer.combatVfxSync.projectileSphereInstanced.count).toBe(256);
 
     // 0 件に戻すと非表示になること
     world.hazards.length = 0;
     world.projectiles.length = 0;
     renderer.sync(world, 1 / 60, 'p1');
-    expect(rAny.oilHazardInstanced.visible).toBe(false);
-    expect(rAny.mineHazardInstanced.visible).toBe(false);
-    expect(rAny.projectileSphereInstanced.visible).toBe(false);
+    expect(renderer.combatVfxSync.oilHazardInstanced.visible).toBe(false);
+    expect(renderer.combatVfxSync.mineHazardInstanced.visible).toBe(false);
+    expect(renderer.combatVfxSync.projectileSphereInstanced.visible).toBe(false);
     renderer.dispose();
   });
 
@@ -250,30 +243,16 @@ describe('Three.js ランタイム最適化ユニットテスト', () => {
     renderer.sync(world, 1 / 60, 'p1');
 
     const rAny = renderer as unknown as {
-      oilHazardGeo: THREE.BufferGeometry;
-      mineHazardGeo: THREE.BufferGeometry;
-      oilHazardMat: THREE.Material;
-      mineHazardMat: THREE.Material;
-      projectileSphereGeo: THREE.BufferGeometry;
-      projectileSphereSharedMat: THREE.Material;
-      smokeMesh: THREE.InstancedMesh;
-      smokeMat: THREE.Material;
-      vehicleMeshes: Map<string, THREE.Group>;
-      playerMeshes: Map<string, THREE.Group>;
-      pedestrianMeshes: Map<string, THREE.Group>;
       pickupMeshes: Map<string, THREE.Object3D>;
-      vehicleShadows: Map<string, THREE.Mesh>;
-      playerShadows: Map<string, THREE.Mesh>;
-      pedestrianShadows: Map<string, THREE.Mesh>;
     };
 
-    const pMesh = rAny.playerMeshes.get('p1')!;
+    const pMesh = renderer.characterVisuals.playerMeshes.get('p1')!;
     let pChildMesh: THREE.Mesh | undefined;
     pMesh.traverse((c) => {
       if (!pChildMesh && c instanceof THREE.Mesh) pChildMesh = c;
     });
     expect(pChildMesh).toBeDefined();
-    const pShadow = rAny.playerShadows.get('p1')!;
+    const pShadow = renderer.characterVisuals.playerShadows.get('p1')!;
 
     const spies = [
       vi.spyOn(renderer.explosionVfx, 'dispose'),
@@ -290,14 +269,14 @@ describe('Three.js ランタイム最適化ユニットテスト', () => {
       vi.spyOn(renderer.decals.mesh.material as THREE.Material, 'dispose'),
       vi.spyOn(renderer.skidMarks.mesh.geometry, 'dispose'),
       vi.spyOn(renderer.skidMarks.mesh.material as THREE.Material, 'dispose'),
-      vi.spyOn(rAny.oilHazardGeo, 'dispose'),
-      vi.spyOn(rAny.mineHazardGeo, 'dispose'),
-      vi.spyOn(rAny.oilHazardMat, 'dispose'),
-      vi.spyOn(rAny.mineHazardMat, 'dispose'),
-      vi.spyOn(rAny.projectileSphereGeo, 'dispose'),
-      vi.spyOn(rAny.projectileSphereSharedMat, 'dispose'),
-      vi.spyOn(rAny.smokeMesh.geometry, 'dispose'),
-      vi.spyOn(rAny.smokeMat, 'dispose'),
+      vi.spyOn(renderer.combatVfxSync.oilHazardGeo, 'dispose'),
+      vi.spyOn(renderer.combatVfxSync.mineHazardGeo, 'dispose'),
+      vi.spyOn(renderer.combatVfxSync.oilHazardMat, 'dispose'),
+      vi.spyOn(renderer.combatVfxSync.mineHazardMat, 'dispose'),
+      vi.spyOn(renderer.combatVfxSync.projectileSphereGeo, 'dispose'),
+      vi.spyOn(renderer.combatVfxSync.projectileSphereSharedMat, 'dispose'),
+      vi.spyOn(renderer.vehicleVisuals.smokeMesh.geometry, 'dispose'),
+      vi.spyOn(renderer.vehicleVisuals.smokeMat, 'dispose'),
       vi.spyOn(pChildMesh!.geometry, 'dispose'),
       vi.spyOn(pChildMesh!.material as THREE.Material, 'dispose'),
       vi.spyOn(pShadow.geometry, 'dispose'),
@@ -310,13 +289,13 @@ describe('Three.js ランタイム最適化ユニットテスト', () => {
       expect(s).toHaveBeenCalledTimes(1);
     }
     expect(sharedShadowSpy).not.toHaveBeenCalled();
-    expect(rAny.vehicleMeshes.size).toBe(0);
-    expect(rAny.playerMeshes.size).toBe(0);
-    expect(rAny.pedestrianMeshes.size).toBe(0);
+    expect(renderer.vehicleVisuals.vehicleMeshes.size).toBe(0);
+    expect(renderer.characterVisuals.playerMeshes.size).toBe(0);
+    expect(renderer.characterVisuals.pedestrianMeshes.size).toBe(0);
     expect(rAny.pickupMeshes.size).toBe(0);
-    expect(rAny.vehicleShadows.size).toBe(0);
-    expect(rAny.playerShadows.size).toBe(0);
-    expect(rAny.pedestrianShadows.size).toBe(0);
+    expect(renderer.vehicleVisuals.vehicleShadows.size).toBe(0);
+    expect(renderer.characterVisuals.playerShadows.size).toBe(0);
+    expect(renderer.characterVisuals.pedestrianShadows.size).toBe(0);
     sharedShadowSpy.mockRestore();
   });
 });

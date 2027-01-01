@@ -119,7 +119,7 @@ describe('VFX は路面の高さから出る（渋谷の路面は標高 1.62m。
     car.skidding = true;
     car.hp = car.maxHp * 0.2;
     renderer.sync(world, 1 / 60, 'none');
-    const origins = (renderer as unknown as { smokeOrigins: Float32Array }).smokeOrigins;
+    const origins = renderer.vehicleVisuals.smokeOrigins;
     expect(origins[1]).toBeCloseTo(car.z + RENDER_LAYERS.VFX.yOffset, 5);
     const smoke = renderer.vfxPool.alphaPool.slots.find((s) => s.active && s.kind === 'smoke_plume');
     expect(smoke?.groundY).toBeCloseTo(car.z, 5);

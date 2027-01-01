@@ -45,16 +45,16 @@ describe('電動キックボード (kickboard)', () => {
     const renderer = new SpriteStackRenderer();
     renderer.sync(world, 1 / 60, 'p1');
 
-    const pMesh = renderer.playerMeshes.get('p1');
+    const pMesh = renderer.characterVisuals.playerMeshes.get('p1');
     expect(pMesh).toBeDefined();
     expect(pMesh?.visible).toBe(true);
     expect(pMesh?.position.x).toBeCloseTo(kb.x - 0.12, 3);
     expect(pMesh?.position.z).toBeCloseTo(kb.y, 3);
     expect(pMesh?.position.y).toBeGreaterThan(kb.z + 0.17);
     // 実体プレイヤーが乗っているため仮想ライダーは重複生成されない
-    expect(renderer.openRiderMeshes.has(kb.id)).toBe(false);
+    expect(renderer.characterVisuals.openRiderMeshes.has(kb.id)).toBe(false);
     // 扉のない車両なので運転席ドアピボットを持たない
-    expect(renderer.vehicleMeshes.get(kb.id)?.userData.driverDoor).toBeUndefined();
+    expect(renderer.vehicleVisuals.vehicleMeshes.get(kb.id)?.userData.driverDoor).toBeUndefined();
     renderer.dispose();
   });
 
@@ -79,18 +79,18 @@ describe('電動キックボード (kickboard)', () => {
     const renderer = new SpriteStackRenderer();
     renderer.sync(world, 1 / 60, 'p1');
 
-    const npcRider = renderer.openRiderMeshes.get(npcKb.id);
+    const npcRider = renderer.characterVisuals.openRiderMeshes.get(npcKb.id);
     expect(npcRider?.visible).toBe(true);
     expect(npcRider?.position.x).toBeCloseTo(npcKb.x, 3);
     expect(npcRider?.position.z).toBeCloseTo(npcKb.y - 0.12, 3);
 
-    expect(renderer.openRiderMeshes.get(guestKb.id)?.visible).toBe(true);
-    expect(renderer.openRiderMeshes.has(emptyKb.id)).toBe(false);
+    expect(renderer.characterVisuals.openRiderMeshes.get(guestKb.id)?.visible).toBe(true);
+    expect(renderer.characterVisuals.openRiderMeshes.has(emptyKb.id)).toBe(false);
 
     // 爆発したらライダーも消える
     npcKb.exploded = true;
     renderer.sync(world, 1 / 60, 'p1');
-    expect(renderer.openRiderMeshes.has(npcKb.id)).toBe(false);
+    expect(renderer.characterVisuals.openRiderMeshes.has(npcKb.id)).toBe(false);
     renderer.dispose();
   });
 

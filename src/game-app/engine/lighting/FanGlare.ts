@@ -46,17 +46,7 @@ export function createFanGlareGeometry(
   return geo;
 }
 
-let headlightFan: THREE.BufferGeometry | null = null;
 let sirenFan: THREE.BufferGeometry | null = null;
-
-/**
- * 前照灯の扇（全車両で共有）
- * @returns ジオメトリ
- */
-export function getHeadlightFanGeometry(): THREE.BufferGeometry {
-  headlightFan ??= createFanGlareGeometry(HEADLIGHT_FAN_RADIUS, HEADLIGHT_FAN_HALF_ANGLE);
-  return headlightFan;
-}
 
 /**
  * 回転灯の扇（全車両で共有）

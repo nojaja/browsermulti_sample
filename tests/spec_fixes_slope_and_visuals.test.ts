@@ -639,7 +639,7 @@ describe('10項目の不具合修正・機能追加検証', () => {
     // 3タイル登坂後（x > 70）まで到達し、描画メッシュの姿勢角と底面が斜面に沿っていること
     expect(car.x).toBeGreaterThan(70);
     renderer.sync(world, 1 / 60, 'p1');
-    const carMesh = (renderer as unknown as { vehicleMeshes: Map<string, THREE.Group> }).vehicleMeshes.get(car.id)!;
+    const carMesh = renderer.vehicleVisuals.vehicleMeshes.get(car.id)!;
     expect(carMesh.rotation.z).toBeCloseTo(Math.atan(30 / 25), 2);
     carMesh.updateMatrixWorld(true);
     for (const [f, r] of [
@@ -681,7 +681,7 @@ describe('10項目の不具合修正・機能追加検証', () => {
       world.applyInput('p1', { seq: i + 1, moveX: 0, moveY: -1, aimAngle: 0, actions: 0 });
       world.step(1 / 60);
       renderer.sync(world, 1 / 60, 'p1');
-      const carMesh = (renderer as unknown as { vehicleMeshes: Map<string, THREE.Group> }).vehicleMeshes.get(car.id)!;
+      const carMesh = renderer.vehicleVisuals.vehicleMeshes.get(car.id)!;
       carMesh.updateMatrixWorld(true);
       // 車体中央底面と四隅底面が地面に埋まらないこと
       const centerWorld = new THREE.Vector3(0, 0, 0).applyMatrix4(carMesh.matrixWorld);

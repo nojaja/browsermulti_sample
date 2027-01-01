@@ -66,9 +66,9 @@ export class SpriteStackRenderer {
   private readonly pickupMeshes = new Map<string, THREE.Object3D>();
   private readonly geoCache: StackGeometryCache;
   private readonly shadeTracker = new ActorShadeTracker();
-  private readonly characterVisuals: CharacterStackVisuals;
-  private readonly vehicleVisuals: VehicleStackVisuals;
-  private readonly combatVfxSync: CombatEventVfxSync;
+  readonly characterVisuals: CharacterStackVisuals;
+  readonly vehicleVisuals: VehicleStackVisuals;
+  readonly combatVfxSync: CombatEventVfxSync;
   private elevQueryWorld: WorldState | null = null;
   /**
    * 地形高度クエリの事前バインド関数（クロージャ生成回避用）
@@ -356,111 +356,6 @@ export class SpriteStackRenderer {
    */
   getVehicleDoorAngle(vehicleId: string): number {
     return this.vehicleVisuals.getVehicleDoorAngle(vehicleId);
-  }
-
-  /** @returns 弾丸グループ（テスト互換用） */
-  get projectileGroup(): THREE.Group {
-    return this.combatVfxSync.projectileGroup;
-  }
-
-  /** @returns ハザードグループ（テスト互換用） */
-  get hazardGroup(): THREE.Group {
-    return this.combatVfxSync.hazardGroup;
-  }
-
-  /** @returns オイルハザード InstancedMesh（テスト互換用） */
-  get oilHazardInstanced(): THREE.InstancedMesh {
-    return this.combatVfxSync.oilHazardInstanced;
-  }
-
-  /** @returns 地雷ハザード InstancedMesh（テスト互換用） */
-  get mineHazardInstanced(): THREE.InstancedMesh {
-    return this.combatVfxSync.mineHazardInstanced;
-  }
-
-  /** @returns 弾丸球 InstancedMesh（テスト互換用） */
-  get projectileSphereInstanced(): THREE.InstancedMesh {
-    return this.combatVfxSync.projectileSphereInstanced;
-  }
-
-  /** @returns オイルハザードジオメトリ（テスト互換用） */
-  get oilHazardGeo(): THREE.BufferGeometry {
-    return this.combatVfxSync.oilHazardGeo;
-  }
-
-  /** @returns 地雷ハザードジオメトリ（テスト互換用） */
-  get mineHazardGeo(): THREE.BufferGeometry {
-    return this.combatVfxSync.mineHazardGeo;
-  }
-
-  /** @returns オイルハザードマテリアル（テスト互換用） */
-  get oilHazardMat(): THREE.Material {
-    return this.combatVfxSync.oilHazardMat;
-  }
-
-  /** @returns 地雷ハザードマテリアル（テスト互換用） */
-  get mineHazardMat(): THREE.Material {
-    return this.combatVfxSync.mineHazardMat;
-  }
-
-  /** @returns 弾丸球ジオメトリ（テスト互換用） */
-  get projectileSphereGeo(): THREE.BufferGeometry {
-    return this.combatVfxSync.projectileSphereGeo;
-  }
-
-  /** @returns 弾丸球共有マテリアル（テスト互換用） */
-  get projectileSphereSharedMat(): THREE.Material {
-    return this.combatVfxSync.projectileSphereSharedMat;
-  }
-
-  /** @returns タイヤ煙メッシュ（テスト互換用） */
-  get smokeMesh(): THREE.InstancedMesh {
-    return this.vehicleVisuals.smokeMesh;
-  }
-
-  /** @returns タイヤ煙マテリアル（テスト互換用） */
-  get smokeMat(): THREE.ShaderMaterial {
-    return this.vehicleVisuals.smokeMat;
-  }
-
-  /** @returns タイヤ煙発生座標バッファ（テスト互換用） */
-  get smokeOrigins(): Float32Array {
-    return this.vehicleVisuals.smokeOrigins;
-  }
-
-  /** @returns 車両メッシュマップ（テスト互換用） */
-  get vehicleMeshes(): Map<string, THREE.Group> {
-    return this.vehicleVisuals.vehicleMeshes;
-  }
-
-  /** @returns 車両影マップ（テスト互換用） */
-  get vehicleShadows(): Map<string, THREE.Mesh> {
-    return this.vehicleVisuals.vehicleShadows;
-  }
-
-  /** @returns プレイヤーメッシュマップ（テスト互換用） */
-  get playerMeshes(): Map<string, THREE.Group> {
-    return this.characterVisuals.playerMeshes;
-  }
-
-  /** @returns プレイヤー影マップ（テスト互換用） */
-  get playerShadows(): Map<string, THREE.Mesh> {
-    return this.characterVisuals.playerShadows;
-  }
-
-  /** @returns 歩行者メッシュマップ（テスト互換用） */
-  get pedestrianMeshes(): Map<string, THREE.Group> {
-    return this.characterVisuals.pedestrianMeshes;
-  }
-
-  /** @returns 歩行者影マップ（テスト互換用） */
-  get pedestrianShadows(): Map<string, THREE.Mesh> {
-    return this.characterVisuals.pedestrianShadows;
-  }
-
-  /** @returns オープン車両搭乗者メッシュマップ（テスト互換用） */
-  get openRiderMeshes(): Map<string, THREE.Group> {
-    return this.characterVisuals.openRiderMeshes;
   }
 
   /**

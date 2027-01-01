@@ -137,16 +137,12 @@ describe('Three.js ランタイムパフォーマンス負荷テスト (tests/st
     const syncMs = performance.now() - t0;
 
     // ハザード＋弾丸の可視メッシュ数を計測
-    const rAny = renderer as unknown as {
-      hazardGroup: THREE.Group;
-      projectileGroup: THREE.Group;
-    };
     let visibleHazardDrawables = 0;
-    for (const c of rAny.hazardGroup.children) {
+    for (const c of renderer.combatVfxSync.hazardGroup.children) {
       if (c.visible) visibleHazardDrawables++;
     }
     let visibleProjSphereDrawables = 0;
-    for (const c of rAny.projectileGroup.children) {
+    for (const c of renderer.combatVfxSync.projectileGroup.children) {
       if (c.visible && (c as THREE.Mesh).isMesh) visibleProjSphereDrawables++;
     }
 

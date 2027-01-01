@@ -52,7 +52,7 @@ describe('試験型高速二輪車 (proto_bike)', () => {
 
     const renderer = new SpriteStackRenderer();
     renderer.sync(world, 1 / 60, 'p1');
-    expect(renderer.openRiderMeshes.get(bike.id)?.visible).toBe(true);
+    expect(renderer.characterVisuals.openRiderMeshes.get(bike.id)?.visible).toBe(true);
     renderer.dispose();
   });
 
@@ -165,9 +165,9 @@ describe('試験型高速二輪車 (proto_bike)', () => {
     const renderer = new SpriteStackRenderer();
     renderer.sync(world, 1 / 60, 'p1');
 
-    const bikeMesh = renderer.vehicleMeshes.get(bike.id);
-    const pMesh = renderer.playerMeshes.get(p.id);
-    const npcRiderMesh = renderer.openRiderMeshes.get(npcBike.id);
+    const bikeMesh = renderer.vehicleVisuals.vehicleMeshes.get(bike.id);
+    const pMesh = renderer.characterVisuals.playerMeshes.get(p.id);
+    const npcRiderMesh = renderer.characterVisuals.openRiderMeshes.get(npcBike.id);
 
     expect(bikeMesh?.rotation.x).toBeCloseTo(0.3, 4);
     expect(pMesh?.visible).toBe(true);

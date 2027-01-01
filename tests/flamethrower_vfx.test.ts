@@ -144,7 +144,7 @@ describe('GTA2風 火炎放射器 連続リボンVFX (FlamethrowerVfx)', () => {
     expect(renderer.flamethrowerVfx.getActiveParticleCount()).toBeGreaterThanOrEqual(2);
     expect(renderer.flamethrowerVfx.mesh.geometry.drawRange.count).toBeGreaterThan(0);
 
-    const projectileGroup = (renderer as unknown as { projectileGroup: THREE.Group }).projectileGroup;
+    const projectileGroup = renderer.combatVfxSync.projectileGroup;
     expect(projectileGroup.children).toHaveLength(0);
   });
 });

@@ -30,8 +30,6 @@ import {
 export const SIREN_SWEEP_OPACITY = 0.35;
 /** 夜間・夕方の強さの倍率（光の板と路面照射） */
 export const SIREN_POOL_NIGHT_FACTOR = 1.3;
-/** 路面照射の半径 [m]（domain と同じ） */
-export const SIREN_GROUND_WASH_RADIUS = SIREN_WASH_RADIUS;
 /** 路面照射の昼の不透明度 */
 const SIREN_GROUND_WASH_OPACITY = 0.2;
 /** 扇状のグレアの不透明度（回転式・点滅式） */

@@ -19,17 +19,6 @@ const DIR_ANGLES: Array<{ bit: number; angle: number }> = [
 ];
 
 /**
- * 角度の正規化
- * 概要: 任意の角度を -π〜+π の範囲に正規化する
- * 理由: 角度比較や差分計算での周回誤差を防ぐため
- * @param a - 入力角度（ラジアン）
- * @returns 正規化された角度（-π〜+π）
- */
-export function normalizeAngle(a: number): number {
-  return Math.atan2(Math.sin(a), Math.cos(a));
-}
-
-/**
  * 2角度間の最短差分角算出
  * 概要: 角度 a から b への符号付き最短角度差（-π〜+π）を返す
  * 理由: NPC車両の旋回方向や直進判定を正確に行うため

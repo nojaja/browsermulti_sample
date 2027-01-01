@@ -203,15 +203,6 @@ export interface TerrainCell {
   slopeWest?: boolean;
 }
 
-export interface ManualStamp {
-  id: string;
-  x: number;
-  y: number;
-  z: number;
-  rotationRad: number;
-  assetId: string;
-}
-
 export type MapObjectKind =
   | 'pickup_weapon'
   | 'pickup_health'

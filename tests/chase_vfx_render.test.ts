@@ -241,14 +241,14 @@ describe('衝突時の破片（CombatVfxPool。visual_update_daytime_tokyo_spec 
 describe('SpriteStackRenderer の Phase 6 配線', () => {
   it('煙の指定でタイヤ煙と爆発煙の両方に SMOKE_SHADING を定義する（省略時は従来どおり）', () => {
     const on = new SpriteStackRenderer('noon', 256, ALL_ON);
-    const tire = (on as unknown as { smokeMat: THREE.ShaderMaterial }).smokeMat;
+    const tire = on.vehicleVisuals.smokeMat;
     expect(tire.defines).toHaveProperty('SMOKE_SHADING');
     expect(tire.uniforms.uSmokeNoise).toBe(getSmokeShadingUniforms().uSmokeNoise);
     expect(tire.fragmentShader).toContain('smokeShadeAlpha(vSmokeQ, vSmokeSeed, vSmokeLife)');
     expect(on.vfxPool.alphaPool.material.defines).toHaveProperty('SMOKE_SHADING');
 
     const off = new SpriteStackRenderer('noon', 256);
-    const tireOff = (off as unknown as { smokeMat: THREE.ShaderMaterial }).smokeMat;
+    const tireOff = off.vehicleVisuals.smokeMat;
     expect(tireOff.defines).not.toHaveProperty('SMOKE_SHADING');
     expect(off.vfxPool.alphaPool.material.defines ?? {}).not.toHaveProperty('SMOKE_SHADING');
   });
