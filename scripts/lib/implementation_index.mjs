@@ -96,7 +96,7 @@ function resolveFile(files, key, suffix) {
 }
 
 /** 変更項目の参照を解決し、入口を直接使う追加テストを抽出する。 */
-function renderRow([label, entry, impact, testKeys], context) {
+function renderRow([label, entry, impact, testKeys], context, id) {
   const { sources, tests, lines, refs } = context;
   if (!label || !entry || !impact || !testKeys?.trim()) throw new Error('変更内容・入口・影響先・代表テストが必要です');
   const selected = testKeys
@@ -128,7 +128,11 @@ function renderRow([label, entry, impact, testKeys], context) {
   const candidates = [...extra].sort().map(testLink);
   let more = extra.size ? ' ／ 自動 ' + candidates.join('、') : '';
   if (extra.size > 3) {
-    const anchor = 'tests-' + context.additional.length;
+    const key = entry.match(/@([\w/-]+(?:\.\w+)?)/)?.[1] ?? 'entry';
+    const base = 'tests-' + id + '-' + key.toLowerCase().replace(/[./]/g, '-');
+    let anchor = base;
+    for (let n = 2; context.anchors.has(anchor); n++) anchor = base + '-' + n;
+    context.anchors.add(anchor);
     context.additional.push(
       `## ${anchor}\n\n${label}\n\n` +
         [...extra]
@@ -144,7 +148,7 @@ function renderRow([label, entry, impact, testKeys], context) {
 /** 同じ入力から常に同じ順序で、目次と各機能ページを組み立てる。 */
 export function renderIndex(features, sources, tests) {
   if (!features.length) throw new Error('機能定義が空です');
-  const context = { sources, tests, lines: new Map(), refs: testReferences(tests), additional: [] };
+  const context = { sources, tests, lines: new Map(), refs: testReferences(tests), additional: [], anchors: new Set() };
   const tagged = new Map(features.map((feature) => [feature.id, []]));
   for (const file of Object.keys(sources).sort()) {
     if (sources[file].includes('@feature')) context.lines.set(file, declarations(file, sources[file], tagged));
@@ -163,7 +167,7 @@ export function renderIndex(features, sources, tests) {
     groups.get(group).push(`| [${title}](${id}.md) | ${keywords} |`);
     const body = [...rows, ...tagged.get(id)].map((row) => {
       try {
-        return renderRow(row, context);
+        return renderRow(row, context, id);
       } catch (error) {
         throw new Error(`${id} / ${row[0]} — ${error.message}`, { cause: error });
       }

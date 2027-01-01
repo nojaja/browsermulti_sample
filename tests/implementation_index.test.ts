@@ -60,11 +60,15 @@ it('多数の候補は別ページにまとめ、入口の行から参照でき�
   const direct = Object.fromEntries(
     Array.from({ length: 4 }, (_, i) => [`tests/case${i}.test.ts`, tests['tests/car.test.ts']]),
   );
-  const pages = renderIndex([feature], sources, { ...tests, ...direct });
-  expect(pages['drive.md']).toContain('additional-tests.md#tests-0');
+  const many = { ...tests, ...direct };
+  const pages = renderIndex([feature], sources, many);
+  expect(pages['drive.md']).toContain('additional-tests.md#tests-drive-car-start');
   expect(pages['drive.md']).not.toContain('case1.test.ts');
-  expect(pages['additional-tests.md']).toContain('## tests-0');
+  expect(pages['additional-tests.md']).toContain('## tests-drive-car-start');
   expect(pages['additional-tests.md']).toContain('../../tests/case1.test.ts');
+  const after = renderIndex([{ ...feature, id: 'other' }, feature], sources, many);
+  expect(after['drive.md']).toBe(pages['drive.md']);
+  expect(after['other.md']).toContain('#tests-other-car-start');
 });
 
 it('名前付き import の別名は利用されたモジュールにだけ対応付ける', () => {
