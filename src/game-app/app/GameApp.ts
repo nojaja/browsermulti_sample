@@ -40,6 +40,7 @@ import { PlayerPointerOverlay } from '../ui/ScreenPointer';
 import { TutorialHud } from '../ui/TutorialHud';
 import { BackgroundFrames } from './BackgroundFrames';
 import { buildSeedReproUrl, resolveMatchSeed } from './DebugSeed';
+import { exposeDebugConsoleApi } from './GameDebug';
 import { GameReplayControls } from './GameReplayControls';
 import { QUALITY_MAX_DPR } from './GameSceneRuntime';
 import { MapWaitLobbyError, MatchNetBridge } from './MatchNetBridge';
@@ -285,89 +286,16 @@ export class GameApp extends GameReplayControls {
     this.touchOverlay.setControlMode(normalizeTouchControlMode(this.storage.loadSettings().touchControlMode));
     this.updateViewportRotation();
     this.bindGlobalInputs();
-    this.exposeDebugConsoleApi();
-  }
-
-  /**
-   * 処理名: デバッグコンソール API 公開
-   * 処理概要: ブラウザのデバッグコンソールから window.gameDebug.seed() / reproUrl() で現在の試合シードと再現用 URL を取得できるようにする。
-   * 実装理由: 表示不具合などが起きたときに、その試合を ?seed= で再現するため（読み取り専用でゲーム状態は変更しない）。
-   */
-  private exposeDebugConsoleApi(): void {
-    Object.defineProperty(window, 'gameDebug', {
-      configurable: true,
-      value: Object.freeze({
-        /**
-         * 現在の試合シード
-         * @returns シード（試合外は null）
-         */
-        seed: () => this.matchSeed,
-        /**
-         * 再現用 URL
-         * @returns ?seed= を付けた現在の URL（試合外は null）
-         */
-        reproUrl: () => (this.matchSeed === null ? null : buildSeedReproUrl(window.location.href, this.matchSeed)),
-        /**
-         * 自機状態のスナップショット
-         * @returns 座標・接地高さ・状態（試合外は null）
-         */
-        localPlayer: () => this.describeLocalPlayerForDebug(),
-        /**
-         * 自機の瞬間移動（場所に依存する表示不具合の再現用。ソロ・ホストのみ）
-         * @param x - ワールド X [m]
-         * @param y - ワールド Y [m]
-         * @returns 移動後の自機状態（ゲスト・試合外は null）
-         */
-        teleport: (x: number, y: number) => this.teleportLocalPlayerForDebug(x, y),
+    exposeDebugConsoleApi(
+      () => this.matchSeed,
+      () => ({
+        world: this.world,
+        localPlayerId: this.localPlayerId,
+        isGuest: this.isGuest,
+        occluded: this.v3Occluded,
+        seeThroughFactor: this.v3SeeThrough?.uOccludedFactor.value ?? 0,
       }),
-    });
-  }
-
-  /**
-   * 処理名: 自機の瞬間移動（デバッグ）
-   * 処理概要: 自機（乗車中は降車させて）を指定座標の接地面へ移動する。ワールドを持つソロ・ホストだけで有効。
-   * 実装理由: 坂道・高台など特定の場所でだけ起きる表示不具合を、その場所へ直接移動して再現・確認するため。
-   * @param x ワールド X [m]
-   * @param y ワールド Y [m]
-   * @returns 移動後の自機状態（ゲスト・試合外は null）
-   */
-  private teleportLocalPlayerForDebug(x: number, y: number): Record<string, unknown> | null {
-    const p = this.world?.players.get(this.localPlayerId);
-    if (this.isGuest || !this.world || !p || !Number.isFinite(x) || !Number.isFinite(y)) return null;
-    if (p.vehicleId) this.world.forceExitVehicle(p.id, 0);
-    p.boarding = null;
-    p.x = x;
-    p.y = y;
-    p.z = this.world.getGroundElevationAt(x, y);
-    p.vx = 0;
-    p.vy = 0;
-    p.vz = 0;
-    return this.describeLocalPlayerForDebug();
-  }
-
-  /**
-   * 処理名: 自機状態のデバッグ取得
-   * 処理概要: 自機の座標・高さ・接地高さ・生存/乗車/ダウン状態・See-Through の遮蔽判定のコピーを返す（ゲーム状態は変更しない）。
-   * 実装理由: 表示不具合の発生時に、自機が地面に対してどこにいるかをデバッグコンソールから確認するため。
-   * @returns 自機状態のスナップショット（試合外・観戦時は null）
-   */
-  private describeLocalPlayerForDebug(): Record<string, unknown> | null {
-    const p = this.world?.players.get(this.localPlayerId);
-    if (!this.world || !p) return null;
-    return {
-      id: p.id,
-      x: p.x,
-      y: p.y,
-      z: p.z,
-      groundZ: this.world.getGroundElevationAt(p.x, p.y),
-      alive: p.alive,
-      downed: p.downed,
-      vehicleId: p.vehicleId,
-      hp: p.hp,
-      // See-Through の遮蔽判定（v3 マップ: カメラ→自機のレイキャスト結果）と透かしの強さ
-      occluded: this.v3Occluded,
-      seeThroughFactor: this.v3SeeThrough?.uOccludedFactor.value ?? 0,
-    };
+    );
   }
 
   /**
