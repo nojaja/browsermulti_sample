@@ -302,6 +302,7 @@
     "keywords": "2D入力、レイヤー、履歴、保存、3D表示、実ゲームプレビュー",
     "specs": "[編集と保存](../specs/map_architecture_and_editor.md)・[境界条件](../specs/map_e2e_and_edge_cases.md)",
     "rows": [
+      ["クリック位置の選択判定", "@EditorSelectionHit.findElevationCellAt、@EditorSelectionHit.findObjectAt、@EditorSelectionHit.findGraphItemAt", "レイヤーによる切り替えは @EditorLayerController.selectAtWorld", "editor_selection_hit editor_layer_controller_unit"],
       ["画面・入力", "@editor/main.bootEditor、@Editor2DInput.onDown", "選択や描画の分岐は @Editor2DInput.startSelect と @Editor2DInput.startDraw、表示は @Editor2DRenderer.drawEditor2D", "editor_entry editor_2d_input editor_2d_renderer"],
       ["グラフ編集", "@EditorLayerController.dragCreateEdge、@EditorLayerController.dragEdgeHandle", "ハンドル形状は @GraphEditOps.edgeHandles、接続後の整形は @graphNormalize", "editor_graph_connectors road_graph_normalize"],
       ["区画・配置物", "@ZoneEditing.ZoneEditor、@EditorLayerController.placeObject", "プロパティは @SelectionDetailPanel と @ZoneDetailPanel", "editor_zone_editing editor_layer_details editor_detail_panels"],
