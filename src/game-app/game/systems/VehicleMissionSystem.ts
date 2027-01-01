@@ -12,22 +12,15 @@ import {
 import type { HudNoticeEvent, NpcPedestrian, PlayerEntity } from '../WorldTypes';
 import { BUS_STOP_STOP_RADIUS_METERS, busStopDestination, MissionBusStops } from './MissionBusStops';
 import {
-  isInsidePlayableArea,
   MISSION_MIN_DISTANCE_METERS,
   pickForwardRoadDestination,
   pickMissionDestination,
   pickTaxiPickupPoint,
-  resolvePlayableBounds,
-  resolveSafeSidePosition,
 } from './MissionDestinations';
-import {
-  isAtMissionDestination,
-  type MissionMarkerFrame,
-  missionVehicleLength,
-  resolveMissionMarkerFrame,
-} from './MissionMarkerFrame';
+import { isAtMissionDestination } from './MissionMarkerFrame';
 import { MISSION_NPC_BOARD_INTERVAL_SEC, MissionPassengers } from './MissionPassengers';
 import { computeVehicleMissionReward, resolveMissionModeForVehicle } from './MissionRules';
+import { MissionStopPlacement } from './MissionStopPlacement';
 import type {
   BusPickupStop,
   MissionDestinationCandidate,
@@ -37,7 +30,6 @@ import type {
   VehicleMissionPhase,
   VehicleMissionState,
 } from './MissionTypes';
-import { findOffRoadSpot, findSidewalkSpot, type WaitingSpotQuery } from './MissionWaitingSpot';
 
 /** 通常車両の目的地到達とみなす判定半径（m） */
 export const MISSION_ARRIVAL_RADIUS_METERS = 5.5;
@@ -119,12 +111,14 @@ export class VehicleMissionSystem {
   readonly alightedTaxiNpcIds: Set<string>;
   /** 停留所の一覧と探索 */
   private readonly busStops: MissionBusStops;
+  private readonly placement: MissionStopPlacement;
 
   /**
    * @param port ワールド状態アクセスポート
    */
   constructor(private readonly port: MissionWorldPort) {
     this.busStops = new MissionBusStops(port);
+    this.placement = new MissionStopPlacement(port);
     this.passengers = new MissionPassengers(port);
     this.alightedTaxiNpcIds = this.passengers.alightedIds;
   }
@@ -322,7 +316,7 @@ export class VehicleMissionSystem {
     if (!dest) return;
 
     const destZ = this.port.getGroundElevationAt(dest.x, dest.y);
-    const standPos = this.resolveWaitingPosition(vehicle, dest);
+    const standPos = this.placement.resolveWaitingPosition(vehicle, dest);
     const standZ = this.port.getGroundElevationAt(standPos.x, standPos.y, destZ);
     const npcId = this.port.nextEntityId('mission_npc');
     const npc = new NpcPedestrianActor({
@@ -428,7 +422,7 @@ export class VehicleMissionSystem {
       destZ,
       destYaw: dest.yaw,
       destKind: dest.kind,
-      marker: this.resolveMarkerFrame(vehicle, dest),
+      marker: this.placement.resolveMarkerFrame(vehicle, dest),
       distanceMeters: Math.hypot(dest.x - vehicle.x, dest.y - vehicle.y),
       npcId,
       phase: 'driving',
@@ -616,7 +610,7 @@ export class VehicleMissionSystem {
       return;
     }
     const destZ = this.port.getGroundElevationAt(pick.x, pick.y);
-    const standPos = this.resolveWaitingPosition(vehicle, pick);
+    const standPos = this.placement.resolveWaitingPosition(vehicle, pick);
     const npcId = this.port.nextEntityId('taxi_passenger');
     this.port.pedestrians.push(
       new NpcPedestrianActor({
@@ -641,69 +635,6 @@ export class VehicleMissionSystem {
   }
 
   /**
-   * 目的地マーカーの枠を決める。
-   * @param vehicle 対象車両
-   * @param dest 目的地
-   * @returns 枠
-   */
-  private resolveMarkerFrame(vehicle: VehicleActor, dest: MissionDestinationCandidate): MissionMarkerFrame {
-    return resolveMissionMarkerFrame(this.port, dest, missionVehicleLength(vehicle, this.port.vehicles));
-  }
-
-  /**
-   * 待機NPCの立ち位置を決める。車道の目的地では近くの歩道、それ以外は枠のすぐ外にし、車道の上には立たせない。
-   * @param vehicle 対象車両
-   * @param dest 目的地
-   * @returns 立ち位置
-   */
-  private resolveWaitingPosition(vehicle: VehicleActor, dest: MissionDestinationCandidate): { x: number; y: number } {
-    const frame = this.resolveMarkerFrame(vehicle, dest);
-    const query = this.waitingSpotQuery();
-    if (!query) return this.resolveBesideFrame(frame, dest);
-    if (dest.kind !== 'road') {
-      const beside = this.resolveBesideFrame(frame, dest);
-      if (!query.surfaces.isRoad(beside.x, beside.y)) return beside;
-    }
-    return (
-      findSidewalkSpot(query, frame, dest) ?? findOffRoadSpot(query, frame) ?? this.resolveBesideFrame(frame, dest)
-    );
-  }
-
-  /**
-   * NPC の立ち位置を探すための、路面と障害物の情報を返す。
-   * @returns 路面と障害物（路面の情報が無いマップでは null）
-   */
-  private waitingSpotQuery(): WaitingSpotQuery | null {
-    const surfaces = this.port.roadSurfaces;
-    if (!surfaces) return null;
-    const bounds = resolvePlayableBounds(this.port);
-    const margin = bounds?.hasBorder ? 1.5 : 0;
-    return {
-      surfaces,
-      /**
-       * プレイ範囲の中で、障害物に当たらない地点か
-       * @param x X座標
-       * @param y Y座標
-       * @returns 立てるなら true
-       */
-      canStand: (x, y) => isInsidePlayableArea(x, y, bounds, margin) && !this.port.isPointBlocked(x, y, 0.5),
-    };
-  }
-
-  /**
-   * 目的地マーカーの枠のすぐ外（目的地に近い側）の地点を返す。
-   * @param frame 枠
-   * @param dest 目的地
-   * @returns 地点
-   */
-  private resolveBesideFrame(frame: MissionMarkerFrame, dest: MissionDestinationCandidate): { x: number; y: number } {
-    const { x, y, yaw, size } = frame;
-    // 車道いっぱいの枠では、目的地の車線がある側の歩道で待たせる（反対側だと車道を渡り切れない）
-    const across = (dest.y - y) * Math.cos(yaw) - (dest.x - x) * Math.sin(yaw);
-    return resolveSafeSidePosition(this.port, x, y, across < -0.01 ? yaw + Math.PI : yaw, size * 0.5 + 1.2);
-  }
-
-  /**
    * ミッションの目的地（マーカー）を設定する。
    * @param mission ミッション状態
    * @param vehicle 対象車両
@@ -723,7 +654,7 @@ export class VehicleMissionSystem {
     mission.destZ = destZ;
     mission.destYaw = dest.yaw;
     mission.destKind = dest.kind;
-    mission.marker = this.resolveMarkerFrame(vehicle, dest);
+    mission.marker = this.placement.resolveMarkerFrame(vehicle, dest);
     mission.distanceMeters = Math.hypot(dest.x - vehicle.x, dest.y - vehicle.y);
     mission.phaseElapsedSec = 0;
     mission.hasDestination = true;
@@ -957,7 +888,7 @@ export class VehicleMissionSystem {
       y: dest.y,
       z: this.port.getGroundElevationAt(dest.x, dest.y),
       yaw: dest.yaw,
-      marker: this.resolveMarkerFrame(vehicle, dest),
+      marker: this.placement.resolveMarkerFrame(vehicle, dest),
     };
   }
 

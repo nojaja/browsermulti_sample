@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BusStopPlacement } from '../src/domain/road/busStops';
 import type { PlayableWorldBounds } from '../src/domain/schema/mapSchema';
-import type { MissionMarkerFrame } from '../src/game-app/game/systems/MissionMarkerFrame';
 import type { MissionPassengers } from '../src/game-app/game/systems/MissionPassengers';
+import { MissionStopPlacement } from '../src/game-app/game/systems/MissionStopPlacement';
 import type { BusPickupStop, VehicleMissionState } from '../src/game-app/game/systems/MissionTypes';
 import { VehicleMissionSystem } from '../src/game-app/game/systems/VehicleMissionSystem';
 import { createVehicleActor, type VehicleActor } from '../src/game-app/game/VehicleActor';
@@ -38,10 +38,6 @@ interface Internals {
   readonly busStops: BusStopInternals;
   readonly passengers: MissionPassengers;
   reconcileTaxiPassengers(m: VehicleMissionState, v: VehicleActor): boolean;
-  resolveWaitingPosition(v: VehicleActor, dest: Dest): Point;
-  resolveMarkerFrame(v: VehicleActor, dest: Dest): MissionMarkerFrame;
-  resolveBesideFrame(frame: MissionMarkerFrame, dest: Dest): Point;
-  waitingSpotQuery(): { canStand(x: number, y: number): boolean } | null;
   stepBusCruise(m: VehicleMissionState, v: VehicleActor): void;
   stepBusWaitingPassenger(m: VehicleMissionState, v: VehicleActor, dt: number): void;
   beginBusAlighting(m: VehicleMissionState, v: VehicleActor): void;
@@ -363,7 +359,9 @@ describe('バスの乗り降り', () => {
   it('乗客を乗せたバスに乗ると、次の停留所へ運ぶよう知らせる', () => {
     const fx = makeMissionPort();
     const sys = new VehicleMissionSystem(fx.port);
-    vi.spyOn((sys as unknown as Internals).busStops, 'getBusStops').mockReturnValue([makeStop('next', BUS_X + 100, BUS_Y)]);
+    vi.spyOn((sys as unknown as Internals).busStops, 'getBusStops').mockReturnValue([
+      makeStop('next', BUS_X + 100, BUS_Y),
+    ]);
     const bus = createVehicleActor('bus', 'car1', undefined, BUS_X, BUS_Y, 0);
     seat(bus, 1);
     const player = makePlayer('p1', BUS_X, BUS_Y);
@@ -443,8 +441,13 @@ describe('待ち合わせの立ち位置', () => {
    * @param isSidewalk 歩道か
    * @returns 立ち位置と枠の脇の位置
    */
-  function waitAt(kind: string, isRoad: boolean, isSidewalk: boolean): { spot: Point; beside: Point; dest: Dest } {
-    const { inner, car, port } = setup('taxi');
+  function waitAt(
+    kind: 'parking' | 'road',
+    isRoad: boolean,
+    isSidewalk: boolean,
+  ): { spot: Point; beside: Point; dest: Dest } {
+    const { car, port } = setup('taxi');
+    const placement = new MissionStopPlacement(port);
     const surfaces = {
       /** @returns 車道か */
       isRoad: () => isRoad,
@@ -453,8 +456,12 @@ describe('待ち合わせの立ち位置', () => {
     };
     Object.assign(port, { roadSurfaces: surfaces });
     const dest = { x: 200, y: 90, yaw: 0, kind };
-    const frame = inner.resolveMarkerFrame(car, dest);
-    return { spot: inner.resolveWaitingPosition(car, dest), beside: inner.resolveBesideFrame(frame, dest), dest };
+    const frame = placement.resolveMarkerFrame(car, dest);
+    return {
+      spot: placement.resolveWaitingPosition(car, dest),
+      beside: placement.resolveBesideFrame(frame, dest),
+      dest,
+    };
   }
 
   it('道路以外の目的地は、枠の脇が車道でなければそこで待つ', () => {
@@ -473,9 +480,10 @@ describe('待ち合わせの立ち位置', () => {
   it('立てるのはプレイ範囲の内側で、壁があれば 1.5m 離れた塞がれていない場所', () => {
     const area = { minX: 0, maxX: 400, minY: 0, maxY: 400 };
     for (const hasBorder of [true, false]) {
-      const { inner, port, blocked } = setup('taxi', [], 0, { ...area, hasBorder });
+      const { port, blocked } = setup('taxi', [], 0, { ...area, hasBorder });
+      const placement = new MissionStopPlacement(port);
       Object.assign(port, { roadSurfaces: {} });
-      const query = inner.waitingSpotQuery();
+      const query = placement.waitingSpotQuery();
       expect(query?.canStand(1, 200)).toBe(!hasBorder);
       expect(query?.canStand(2, 200)).toBe(true);
       expect(query?.canStand(-1, 200)).toBe(false);
@@ -486,12 +494,13 @@ describe('待ち合わせの立ち位置', () => {
   });
 
   it('枠の脇は、目的地の車線がある側を選ぶ', () => {
-    const { inner } = setup('taxi');
+    const { port } = setup('taxi');
+    const placement = new MissionStopPlacement(port);
     const frame = { x: 30, y: 20, yaw: 1.2, size: 6 };
     for (const along of [-3, 0, 3]) {
       for (const across of [-1, 1]) {
-        const dest = { ...offsetFrom(frame, frame.yaw, along, across), yaw: frame.yaw, kind: 'road' };
-        const spot = inner.resolveBesideFrame(frame, dest);
+        const dest = { ...offsetFrom(frame, frame.yaw, along, across), yaw: frame.yaw, kind: 'road' as const };
+        const spot = placement.resolveBesideFrame(frame, dest);
         const expected = offsetFrom(frame, frame.yaw, 0, across * 4.2);
         expect(spot.x).toBeCloseTo(expected.x, 6);
         expect(spot.y).toBeCloseTo(expected.y, 6);
