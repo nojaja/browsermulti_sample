@@ -100,6 +100,34 @@
 - [world_state_wiring](../../tests/world_state_wiring.test.ts)
 - [world_v2](../../tests/world_v2.test.ts)
 
+## tests-rules-characteractor-playeractor
+
+人物の状態・所持武器
+
+- [bus_mission](../../tests/bus_mission.test.ts)
+- [character_actor_z_physics](../../tests/character_actor_z_physics.test.ts)
+- [character_stack_visuals_details](../../tests/character_stack_visuals_details.test.ts)
+- [combat_weapon_fire](../../tests/combat_weapon_fire.test.ts)
+- [map_collision_query_static](../../tests/map_collision_query_static.test.ts)
+- [npc_pedestrian_manager](../../tests/npc_pedestrian_manager.test.ts)
+- [occupant_exit](../../tests/occupant_exit.test.ts)
+- [pedestrian_walk_and_car_theft](../../tests/pedestrian_walk_and_car_theft.test.ts)
+- [peer_snapshot_lifecycle](../../tests/peer_snapshot_lifecycle.test.ts)
+- [player_weapon_input](../../tests/player_weapon_input.test.ts)
+- [renderer_stack_visuals](../../tests/renderer_stack_visuals.test.ts)
+- [sprite_palette](../../tests/sprite_palette.test.ts)
+- [tutorialSystem](../../tests/tutorialSystem.test.ts)
+- [vehicle_boarding](../../tests/vehicle_boarding.test.ts)
+- [vehicle_boarding_route](../../tests/vehicle_boarding_route.test.ts)
+- [vehicle_boarding_route_rules](../../tests/vehicle_boarding_route_rules.test.ts)
+- [vehicle_boarding_rules](../../tests/vehicle_boarding_rules.test.ts)
+- [vehicle_doors](../../tests/vehicle_doors.test.ts)
+- [vehicle_mission](../../tests/vehicle_mission.test.ts)
+- [vehicle_occupants](../../tests/vehicle_occupants.test.ts)
+- [vehicle_occupants_rules](../../tests/vehicle_occupants_rules.test.ts)
+- [wall_slide](../../tests/wall_slide.test.ts)
+- [world_and_vehicle_actor](../../tests/world_and_vehicle_actor.test.ts)
+
 ## tests-input-hud-inputmanager-samplestate
 
 入力の割り当て
@@ -282,6 +310,18 @@ HUDの項目追加
 - [siren_vfx_precision](../../tests/siren_vfx_precision.test.ts)
 - [vehicle_lights](../../tests/vehicle_lights.test.ts)
 
+## tests-rendering-lightingshadowsystem-gettimeofdaypalette
+
+時間帯の配色・もや・影のずれ
+
+- [chunk_renderer_layers_precision](../../tests/chunk_renderer_layers_precision.test.ts)
+- [day_cycle_render](../../tests/day_cycle_render.test.ts)
+- [day_look_values](../../tests/day_look_values.test.ts)
+- [daylight_scene](../../tests/daylight_scene.test.ts)
+- [rooftop_layer](../../tests/rooftop_layer.test.ts)
+- [visual_brushup_shibuya](../../tests/visual_brushup_shibuya.test.ts)
+- [visual_update_lighting](../../tests/visual_update_lighting.test.ts)
+
 ## tests-combat-vfx-vehicledamagevfx
 
 車体損傷・タイヤ痕
@@ -357,6 +397,90 @@ HUDの項目追加
 - [v3_scene_builder_work_limits](../../tests/v3_scene_builder_work_limits.test.ts)
 - [world_light](../../tests/world_light.test.ts)
 - [world_shadow](../../tests/world_shadow.test.ts)
+
+## tests-map-generation-mapschema-mapedge
+
+マップのデータ定義
+
+- [area_expressway](../../tests/area_expressway.test.ts)
+- [barrier_zones](../../tests/barrier_zones.test.ts)
+- [bus_stop_rules](../../tests/bus_stop_rules.test.ts)
+- [chunk_block_placement](../../tests/chunk_block_placement.test.ts)
+- [construction_sites](../../tests/construction_sites.test.ts)
+- [crows](../../tests/crows.test.ts)
+- [deck_fitting_plan](../../tests/deck_fitting_plan.test.ts)
+- [deck_fittings](../../tests/deck_fittings.test.ts)
+- [deck_profile](../../tests/deck_profile.test.ts)
+- [edge_cut_and_merge](../../tests/edge_cut_and_merge.test.ts)
+- [editor_2d_renderer](../../tests/editor_2d_renderer.test.ts)
+- [editor_expressway](../../tests/editor_expressway.test.ts)
+- [editor_graph_picking](../../tests/editor_graph_picking.test.ts)
+- [expressway_fork_markings](../../tests/expressway_fork_markings.test.ts)
+- [expressway_lanes](../../tests/expressway_lanes.test.ts)
+- [expressway_marking_shapes](../../tests/expressway_marking_shapes.test.ts)
+- [expressway_merge](../../tests/expressway_merge.test.ts)
+- [expressway_traffic](../../tests/expressway_traffic.test.ts)
+- [junction_poles_and_decals](../../tests/junction_poles_and_decals.test.ts)
+- [landmark_plan](../../tests/landmark_plan.test.ts)
+- [landmark_sites](../../tests/landmark_sites.test.ts)
+- [lane_assist](../../tests/lane_assist.test.ts)
+- [lane_network](../../tests/lane_network.test.ts)
+- [lane_network_crosswalks](../../tests/lane_network_crosswalks.test.ts)
+- [lane_network_rules](../../tests/lane_network_rules.test.ts)
+- [minimap](../../tests/minimap.test.ts)
+- [minimap_drawing](../../tests/minimap_drawing.test.ts)
+- [placement_road_query](../../tests/placement_road_query.test.ts)
+- [procedural_traffic_signals](../../tests/procedural_traffic_signals.test.ts)
+- [rail_branch_barriers](../../tests/rail_branch_barriers.test.ts)
+- [rail_elevation_and_angle_lint](../../tests/rail_elevation_and_angle_lint.test.ts)
+- [rail_graph_details](../../tests/rail_graph_details.test.ts)
+- [rail_joint_geometry](../../tests/rail_joint_geometry.test.ts)
+- [rail_station](../../tests/rail_station.test.ts)
+- [right_turn_and_yellow_markings](../../tests/right_turn_and_yellow_markings.test.ts)
+- [right_turn_guide_geometry](../../tests/right_turn_guide_geometry.test.ts)
+- [river_and_bridge](../../tests/river_and_bridge.test.ts)
+- [river_bridges_and_banks](../../tests/river_bridges_and_banks.test.ts)
+- [river_cutout](../../tests/river_cutout.test.ts)
+- [river_network_rules](../../tests/river_network_rules.test.ts)
+- [road_centerline_profile](../../tests/road_centerline_profile.test.ts)
+- [road_edge_elevation](../../tests/road_edge_elevation.test.ts)
+- [road_graph_crossings](../../tests/road_graph_crossings.test.ts)
+- [road_lane_and_junction_marks](../../tests/road_lane_and_junction_marks.test.ts)
+- [road_layout_rules](../../tests/road_layout_rules.test.ts)
+- [road_rail_ribbons](../../tests/road_rail_ribbons.test.ts)
+- [road_ribbons_and_junction_surfaces](../../tests/road_ribbons_and_junction_surfaces.test.ts)
+- [road_small_rules](../../tests/road_small_rules.test.ts)
+- [sidewalk_facilities](../../tests/sidewalk_facilities.test.ts)
+- [station_precinct_plan](../../tests/station_precinct_plan.test.ts)
+- [station_rail_directions](../../tests/station_rail_directions.test.ts)
+- [station_sites](../../tests/station_sites.test.ts)
+- [station_supports](../../tests/station_supports.test.ts)
+- [steep_road_grounding](../../tests/steep_road_grounding.test.ts)
+- [street_light_layout](../../tests/street_light_layout.test.ts)
+- [street_lights](../../tests/street_lights.test.ts)
+- [street_trees](../../tests/street_trees.test.ts)
+- [structure_ground_tiles](../../tests/structure_ground_tiles.test.ts)
+- [structure_road_clearance](../../tests/structure_road_clearance.test.ts)
+- [structure_station_complex](../../tests/structure_station_complex.test.ts)
+- [train_run_audio](../../tests/train_run_audio.test.ts)
+- [v3/domain_architecture](../../tests/v3/domain_architecture.test.ts)
+- [v3/e2e_and_edge_cases](../../tests/v3/e2e_and_edge_cases.test.ts)
+- [v3/editor_graph_connectors](../../tests/v3/editor_graph_connectors.test.ts)
+- [v3/elevated_network_restore](../../tests/v3/elevated_network_restore.test.ts)
+- [v3/game_runtime_v3](../../tests/v3/game_runtime_v3.test.ts)
+- [v3/map_features_expansion](../../tests/v3/map_features_expansion.test.ts)
+- [v3/procedural_structures_unit](../../tests/v3/procedural_structures_unit.test.ts)
+- [v3/road_geometry_junction](../../tests/v3/road_geometry_junction.test.ts)
+- [v3/road_graph_normalize](../../tests/v3/road_graph_normalize.test.ts)
+- [v3/road_terrain_draping](../../tests/v3/road_terrain_draping.test.ts)
+- [v3/runtime_bridge_contract](../../tests/v3/runtime_bridge_contract.test.ts)
+- [v3/runtime_bridge_tile_raster](../../tests/v3/runtime_bridge_tile_raster.test.ts)
+- [v3/runtime_bridge_topology](../../tests/v3/runtime_bridge_topology.test.ts)
+- [v3/v3_spec_update](../../tests/v3/v3_spec_update.test.ts)
+- [viaduct_height_and_crossing](../../tests/viaduct_height_and_crossing.test.ts)
+- [viaduct_pillar_junctions](../../tests/viaduct_pillar_junctions.test.ts)
+- [viaduct_shade](../../tests/viaduct_shade.test.ts)
+- [wall_slide](../../tests/wall_slide.test.ts)
 
 ## tests-road-centerline-evaluateedgecenterline
 
@@ -484,3 +608,31 @@ HUDの項目追加
 - [street_furniture_shapes](../../tests/street_furniture_shapes.test.ts)
 - [v3_scene_builder_helpers](../../tests/v3_scene_builder_helpers.test.ts)
 - [v4/v4_chunk_streamer_dressing](../../tests/v4/v4_chunk_streamer_dressing.test.ts)
+
+## tests-buildings-facade-shapefacadering
+
+壁面の模様と配色
+
+- [shibuya_city_finish](../../tests/shibuya_city_finish.test.ts)
+- [shibuya_facade](../../tests/shibuya_facade.test.ts)
+- [wall_patterns](../../tests/wall_patterns.test.ts)
+- [wall_relief](../../tests/wall_relief.test.ts)
+
+## tests-buildings-crows-updatecrowflock
+
+カラス・ハトの群れ
+
+- [bird_schedule](../../tests/bird_schedule.test.ts)
+- [crows](../../tests/crows.test.ts)
+- [pigeons](../../tests/pigeons.test.ts)
+- [spec_fixes_slope_and_visuals](../../tests/spec_fixes_slope_and_visuals.test.ts)
+
+## tests-editor-previewcamerarig
+
+3Dプレビューのカメラ
+
+- [game_entry](../../tests/game_entry.test.ts)
+- [preview_camera_pose](../../tests/preview_camera_pose.test.ts)
+- [preview_camera_rig_values](../../tests/preview_camera_rig_values.test.ts)
+- [preview_mobs](../../tests/preview_mobs.test.ts)
+- [shared_module_boundaries](../../tests/shared_module_boundaries.test.ts)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderIndex, searchIndex } from '../scripts/lib/implementation_index.mjs';
+import { findUnlistedSources, renderIndex, searchIndex } from '../scripts/lib/implementation_index.mjs';
 
 const feature = {
   id: 'drive',
@@ -105,4 +105,27 @@ it('広い検索は先頭5件と総件数を表示する', () => {
   expect(result).toContain('6件');
   expect(result).toContain('drive4 / 発進');
   expect(result).not.toContain('drive5 / 発進');
+});
+
+it('索引に無い語は宣言とパスから探し、位置・利用元・直接参照するテストを示す', () => {
+  const withUser = {
+    ...sources,
+    'src/moved/Wheel.ts': '/** 車輪 */\nexport function spinWheel() {}\nexport const HUB = 1;',
+    'src/moved/Axle.ts': "import { spinWheel } from './Wheel';\nspinWheel();",
+  };
+  const suites = { ...tests, 'tests/wheel.test.ts': "import { HUB } from '../src/moved/Wheel'; HUB;" };
+  const byName = searchIndex([feature], withUser, suites, ['SPINWHEEL']);
+  expect(byName).toContain('索引は0件');
+  expect(byName).toContain('src/moved/Wheel.ts');
+  expect(byName).toContain('spinWheel:2');
+  expect(byName).not.toContain('HUB');
+  expect(byName).toContain('利用元 1件  src/moved/Axle.ts');
+  expect(byName).toContain('tests/wheel.test.ts');
+  expect(searchIndex([feature], withUser, suites, ['moved/wheel'])).toContain('HUB:3');
+});
+
+it('索引から辿れない大きなソースだけを挙げる', () => {
+  const big = { ...sources, 'src/moved/Big.ts': 'x'.repeat(50), 'src/moved/Small.ts': 'x' };
+  const pages = renderIndex([feature], big, tests);
+  expect(findUnlistedSources(pages, big, 50)).toEqual(['src/moved/Big.ts']);
 });

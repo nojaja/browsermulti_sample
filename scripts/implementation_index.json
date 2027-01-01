@@ -17,7 +17,9 @@
       ["撃破・自滅の得点", "@GameRules.recordKill", "手配度倍率は @GameRules.wantedKillMultiplier。死因と攻撃者の確定は @DamageAndCrimeResolver.killPlayer", "game_rules_wanted_bounty world_state_player_rules"],
       ["出現・復活", "@WorldEntities.addPlayer、@DamageAndCrimeResolver.respawnPlayer", "視界外判定は @WorldEntities.isOutsideAllPlayersVisibility", "spawn_visibility world_state_lifecycle"],
       ["徒歩の移動と接触", "@WorldEntities.moveActorOnFoot、@ActorCollisionResolver.resolve", "建物・地形の照会は @MapCollisionQuery、車両との接触は @VehiclePhysicsSystem.resolveActorVehicleBlocking", "world_state_actor_collision actor_collision_and_avoidance"],
-      ["乱数の再現性", "@GameRandom、@WorldState.step", "ホストのシード配布は @SeedSync.buildMatchSeedMessage。交通用 `trafficRandom` と他の抽選の呼び出し順を区別", "world_determinism seed_sync"]
+      ["乱数の再現性", "@GameRandom、@WorldState.step", "ホストのシード配布は @SeedSync.buildMatchSeedMessage。交通用 `trafficRandom` と他の抽選の呼び出し順を区別", "world_determinism seed_sync"],
+      ["設定画面・結果画面", "@SettingsAndResultScreens.renderSettingsScreen、@SettingsAndResultScreens.renderResultScreen", "保存する値は @StorageService、操作説明は @controlHelp", "settings_and_result_screens settings_zoom_and_map_links"],
+      ["人物の状態・所持武器", "@CharacterActor.PlayerActor、@CharacterActor.NpcPedestrianActor", "壁ずりの移動は @CharacterActor.moveWithSliding、同期する項目は @PeerSync", "character_actor character_actor_state_contract character_actor_sliding_step"]
     ],
     "note": "得点表示や入力は [操作とHUD](input-hud.md)、警察による逮捕・手配度は [警察](police.md) を参照。"
   },
@@ -68,7 +70,9 @@
       ["加速・旋回・変速", "@VehicleDriveAndWeapons.driveVehicle", "ブレーキは @VehicleBraking、前輪は @FrontWheelSteering、変速設定は @vehicleDrivetrainConfig", "vehicle_drive_controller_drive vehicle_drivetrain_steps"],
       ["滑り・接地", "@VehiclePhysicsSystem.updateVehicle", "横滑りは @VehiclePhysicsSystem.computeLateralDamping、段差は @VehiclePhysicsSystem.applyVehicleSlopeOrJump、描画姿勢は @VehicleGroundPose", "vehicle_skid_and_damping vehicle_ground_pose"],
       ["衝突・破壊", "@VehiclePairCollisionAndExplosion.resolveVehiclePair、@VehicleBuildingCollision", "高架との分離は @VehicleLevels.isOtherLevel、損傷の配信は @VehicleStateSync.syncVehicleDamage", "vehicle_pair_collision_unit vehicle_building_collision_unit"],
-      ["牽引・切り離し", "@TrailerArticulation、@VehicleDriveAndWeapons.handleTrailerCouplingInput", "連結車両の削除は @WorldEntities.unlinkTrailerConnections、NPCの回避は @TrafficAvoidance", "trailer_articulation trailer_avoidance_and_spawn_clearance"]
+      ["牽引・切り離し", "@TrailerArticulation、@VehicleDriveAndWeapons.handleTrailerCouplingInput", "連結車両の削除は @WorldEntities.unlinkTrailerConnections、NPCの回避は @TrafficAvoidance", "trailer_articulation trailer_avoidance_and_spawn_clearance"],
+      ["車体の矩形と接触の幾何", "@VehicleObbGeometry.computeVehicleObbContact、@VehicleObbGeometry.computeVehicleObbObbCollision", "建物との衝突は @VehicleBuildingCollision、乗車距離は @VehicleObbGeometry.vehicleObbSurfaceDist", "vehicle_boarding_route vehicle_drive_controller_entry"],
+      ["乗降の姿勢・ドアの動き", "@vehicleBoardingMotion.sampleBoardingPose、@vehicleBoardingMotion.buildDoorPath", "進行の管理は @VehicleBoarding、人物の表示は @CharacterStackVisuals", "vehicle_boarding_motion vehicle_boarding_motion_values"]
     ],
     "note": "車体の見た目は [描画](rendering.md)、エンジン音は [音声](audio.md)、乗車時の仕事は [ミッション](vehicle-mission.md)、列車は [鉄道](rail.md) を参照。"
   },
@@ -86,7 +90,8 @@
       ["バス停・乗客", "@BusMissions.stepBusMission", "次の停留所は @MissionBusStops.pickNextBusStop、設置規則は @busStops。一般NPCのバスは @TransitService.tryTriggerNpcBusStop", "vehicle_mission_bus_flow bus_stop_rules"],
       ["配送・広告車", "@VehicleMissionSystem.stepDeliveryMission、@VehicleMissionSystem.stepAdTruckMission", "目的地候補は @MissionDestinations.pickMissionDestination と @MissionDestinations.pickForwardRoadDestination", "vehicle_mission bot_delivered_vehicle"],
       ["到着判定・マーカー", "@MissionMarkerFrame.isAtMissionDestination", "枠の計算は @MissionMarkerFrame.resolveMissionMarkerFrame、描画は @GameSceneRuntime.syncDestinationMarkerVfx、Botは @BotMissionApproach", "mission_marker_frame destination_marker_vfx bot_ai_mission_approach_and_lane"],
-      ["報酬・成功音", "@MissionRules.computeVehicleMissionReward、@BusMissions.grantReward", "本人宛の音は @MatchNetBridge.deliverMissionCompleteSfx、進行状態の配信は @VehicleMissionSync.syncVehicleMissions", "vehicle_mission_rules match_net_bridge vehicle_mission_sync"]
+      ["報酬・成功音", "@MissionRules.computeVehicleMissionReward、@BusMissions.grantReward", "本人宛の音は @MatchNetBridge.deliverMissionCompleteSfx、進行状態の配信は @VehicleMissionSync.syncVehicleMissions", "vehicle_mission_rules match_net_bridge vehicle_mission_sync"],
+      ["目的地マーカーの描画", "@DestinationMarkerVfx", "表示位置は @MissionMarkerFrame、地面の傾きは @groundSlope", "destination_marker_vfx ground_slope_vfx"]
     ],
     "note": "乗客の共通動作は [車両](vehicle.md)、Botの目標変更は [Bot](bot.md)、成功音の素材と再生は [音声](audio.md) を参照。"
   },
@@ -116,7 +121,9 @@
       ["スコア戦・個体差", "@BotScoreStrategy.decideScoreStrategy", "目標の保持は @BotScoreStrategist、攻撃への反応は @BotGoalStack.attackResponseGoal", "bot_score_strategy bot_ai_score_strategy_integration bot_attack_response"],
       ["徒歩経路・障害物", "@BotPathfinder.findPath", "見通しは @BotPathfinder.hasLineOfSight、実際の移動は @BotFootMovement", "bot_pathfinder_search_contract bot_pathfinder_prune"],
       ["車線・追跡", "@BotLaneRouter.findLaneGraphPath", "操舵は @BotVehicleDriving、対象への接近は @BotPursuit", "bot_lane_router_optimal bot_pursuit_unit"],
-      ["ミッション・乗り換え", "@BotVehicleDecisions.tryComputeVehicleMissionInput", "停車は @BotMissionApproach.computeMissionApproach、乗車候補は @BotVehicleDecisions.isVehicleAvailableForBot", "bot_ai_mission_approach_and_lane bot_delivered_vehicle"]
+      ["ミッション・乗り換え", "@BotVehicleDecisions.tryComputeVehicleMissionInput", "停車は @BotMissionApproach.computeMissionApproach、乗車候補は @BotVehicleDecisions.isVehicleAvailableForBot", "bot_ai_mission_approach_and_lane bot_delivered_vehicle"],
+      ["周囲の把握（射線・警察・アイテム）", "@BotWorldSense", "武器の選択は @BotAiController、高低差の区別は @VehicleLevels", "bot_ai_controller_pickups_police bot_ai_police_and_proximity"],
+      ["経路の追従・再計算", "@BotPathFollowing", "経路の探索は @BotPathfinder、車線の経路は @BotLaneRouter", "bot_ai_controller_bounds_path bot_ai_navigation_and_combat"]
     ],
     "note": "一般の交通参加者は [NPC](npc-traffic.md)。Botもプレイヤー入力を使うため、操作の意味を変えるときは [入力](input-hud.md) と照合。"
   },
@@ -137,7 +144,10 @@
       ["交差点・回避", "@RoadNavigation.shouldStopAtSignalOrStopLine", "対向車は @RightTurnYield、前方の障害物は @TrafficAvoidance.isPathBlocked", "npc_road_navigation right_turn_yield_rules traffic_avoidance_unit"],
       ["高速道路", "@ExpresswaySpawner、@ExpresswayDriving", "分岐・合流を含む車線形状は @expresswayLanes", "expressway_spawner_rules expressway_driving_rules"],
       ["歩行者・群衆", "@NpcPedestrianManager.spawnPedestrian", "道路横断は @PedestrianRoadRules、危険回避は @PedestrianRoadEscape、交差点の群衆は @ScrambleCrowd", "biome_ped_counts pedestrian_road_escape scramble_crowd_system"],
-      ["救急車・消防車", "@EmergencyServiceManager.tryDispatchAmbulance、@EmergencyServiceManager.tryDispatchFiretruck", "現場へ向かう走行は @EmergencyDriving.updateRespondingEmergencyVehicle", "npc_service_managers traffic_driving_emergency"]
+      ["救急車・消防車", "@EmergencyServiceManager.tryDispatchAmbulance、@EmergencyServiceManager.tryDispatchFiretruck", "現場へ向かう走行は @EmergencyDriving.updateRespondingEmergencyVehicle", "npc_service_managers traffic_driving_emergency"],
+      ["NPC管理の窓口", "@NpcVehicleManager", "各システムへ公開する範囲は @WorldTypes.INpcVehicleManager、車両は @NpcTrafficManager、歩行者は @NpcPedestrianManager", "npc_vehicle_manager_facade"],
+      ["歩行者の回避・車両への接近", "@PedestrianSpatialDodge", "呼び出し元は @NpcPedestrianManager と @PedestrianCombatAi", "pedestrian_spatial_dodge"],
+      ["歩行者の巡回・横断・車両窃盗", "@PedestrianWalkAndCarTheft", "信号と歩道の判定は @PedestrianRoadRules、回避は @PedestrianSpatialDodge", "pedestrian_walk_and_car_theft"]
     ],
     "note": "信号の設置と道路形状は [道路](road.md)、警察の派遣は [警察](police.md)、対戦相手は [Bot](bot.md) を参照。"
   },
@@ -210,7 +220,10 @@
       ["カメラ・遮蔽", "@GameSceneRuntime.updateCameraAndSeeThrough", "距離と追跡は @BaseCameraController、建物の透過は @SeeThroughShader.computeSeeThroughFade、人物は @ActorSeeThrough", "base_camera_controller see_through see_through_actors"],
       ["昼夜・影", "@GameSceneLighting.updateDayCycle、@DaylightScene.setupDaylightScene", "太陽は @sunPath、影は @SceneShadows.buildSceneShadowField、夜の光は @NightGlowMesh", "day_cycle_render sun_shadow_field night_glow_mesh"],
       ["車両灯火", "@VehicleStackVisuals.placeVehicleLights、@VehicleLights", "前照灯は @vehicleHeadlights、光源の再利用は @VehicleLightPoolRenderer、緊急灯は @SirenVfx", "vehicle_headlights vehicle_light_pools siren_vfx"],
-      ["画質・後処理", "@GraphicsFeatures.resolveGraphicsFeatures、@PostFxPipeline.createPostFxPipeline", "URL指定は @GraphicsFeatures.parseGfxOverrides、ゲームへの適用は @GameSceneLighting.updatePostFx、色調は @PostFxGrade", "graphics_features post_fx_pipeline post_fx_wiring"]
+      ["画質・後処理", "@GraphicsFeatures.resolveGraphicsFeatures、@PostFxPipeline.createPostFxPipeline", "URL指定は @GraphicsFeatures.parseGfxOverrides、ゲームへの適用は @GameSceneLighting.updatePostFx、色調は @PostFxGrade", "graphics_features post_fx_pipeline post_fx_wiring"],
+      ["画面の向き・大きさ・重ね表示", "@GameViewport", "試合中の描画は @GameSceneRuntime、縦持ち時の座標は @orientation", "gameapp_viewport_lifecycle"],
+      ["時間帯の配色・もや・影のずれ", "@LightingShadowSystem.getTimeOfDayPalette、@LightingShadowSystem.applyHeightHaze", "画面全体の見え方は @DayLook", "lighting_shadow_values graphics_shadow"],
+      ["夜間の灯り（窓・街灯・車両）", "@nightLights.nightLightStrength", "光だまりの描画は @NightGlowMesh、調整値は @nightTuning", "night_lights night_light_shapes"]
     ],
     "note": "共通設定は [エディタのプレビュー](editor.md) とゲームの両方を確認。路面や建物の生成は [道路](road.md)・[建物](buildings.md)、単発演出は [戦闘VFX](combat-vfx.md) へ。"
   },
@@ -230,7 +243,8 @@
       ["粒子の合成・シェーダー", "@ParticleMaterial.createParticleMaterial", "時刻は @ParticlePoolBuffer.update、煙の陰影は @SmokeShading、アトラスは @ParticlePoolBuffer.setTexture", "particle_material combat_vfx_pool_buffer"],
       ["粒子・路面の高さ", "@ParticlePoolBuffer.resolveVfxBaseHeight", "デカールは @DecalParticlePool、傾きは @groundSlope、発生階は @CombatEventVfxSync.emitAtLevel", "combat_vfx_pool_spawn ground_slope_vfx"],
       ["車体損傷・タイヤ痕", "@vehicleDamageVfx、@VehicleDentVfx", "接地の照会は @SkidMarkSystem.updateVehicleTrails、見た目への反映は @VehicleStackVisuals.syncVehicles", "vehicle_dent_vfx tire_marks"],
-      ["イベントの寿命・同期", "@WorldState.clearTickEvents、@CombatEventVfxSync.syncCombatEvents", "ホストは @GameApp.stepSimulationTick、描画は @GameSceneRuntime.updateWorldHudAndRender、配信は @VfxEventSync.buildVfxEventsPayload", "gameapp_frame_update combat_net_sync vfx_event_sync"]
+      ["イベントの寿命・同期", "@WorldState.clearTickEvents、@CombatEventVfxSync.syncCombatEvents", "ホストは @GameApp.stepSimulationTick、描画は @GameSceneRuntime.updateWorldHudAndRender、配信は @VfxEventSync.buildVfxEventsPayload", "gameapp_frame_update combat_net_sync vfx_event_sync"],
+      ["火炎放射器の炎", "@FlamethrowerVfx", "放出の契機は @CombatEventVfxSync", "flamethrower_vfx flamethrower_vfx_precision"]
     ],
     "note": "ティックと描画の回数は一致しないことがある。単発演出は1描画中の複数ティックと、更新なしの連続描画の両方で発行回数を確認。発生条件は [戦闘](weapon.md)、効果音は [音声](audio.md)。"
   },
@@ -250,7 +264,9 @@
       ["他車のエンジン音・路面", "@VehicleEngineMix.mixOtherVehicleEngines", "車輪位置と音源選択は @MatchAudioDirector、路面別の音量は @RoadNoiseMix", "vehicle_engine_mix road_noise"],
       ["列車・駅", "@MatchAudioDirector.updateStationChimes、@MatchAudioDirector.findNearestTrain", "走行音は @TrainRunAudio、駅の音は @TrainChimeAudio", "match_audio_nearest_train train_run_audio train_chime_synth"],
       ["空間音響", "@MatchAudioDirector.updateSpatialAmbienceForPlayer", "相対速度は @Doppler、反響は @BuildingEcho", "doppler_and_building_echo"],
-      ["車載ラジオ", "@CarRadio.selectStation、@CarRadio.update", "操作の入口は @AudioPlayback.selectRadioStation", "audio_engine_radio_state radio_stations"]
+      ["車載ラジオ", "@CarRadio.selectStation、@CarRadio.update", "操作の入口は @AudioPlayback.selectRadioStation", "audio_engine_radio_state radio_stations"],
+      ["歩行者信号の誘導音", "@PedestrianSignalAudio.PedestrianSignalScheduler", "信号の周期は @signalTiming、再生は @AudioEngine", "pedestrian_signal_audio pedestrian_signal_synth"],
+      ["列車の走行音の計算", "@TrainRunModel.resolveTrainDrive、@TrainRunModel.computeTrainRunGain", "音源の接続は @MatchAudioDirector", "train_run_model_values train_run_audio"]
     ],
     "note": "効果音の配信範囲を変える場合は [同期](multiplayer.md) で、本人宛・全員宛・リプレイ記録を分けて確認。"
   },
@@ -268,7 +284,14 @@
       ["ゲーム用地図への変換", "@V3RuntimeBridge.compileV3ProjectToCityMap", "基礎タイルは @MapCompiler.compileCityMap、道路は @RoadTopologyBuilder.pushEdgeRoads、建物は @BuildingTileRaster.applyBlockCollisions", "runtime_bridge_contract runtime_bridge_tile_raster"],
       ["出現地点・地域設定", "@SpawnPointPlacement、@BiomeTables.buildBiomeSpawnsFromMeta", "配置物は @WorldObjectPlacement、チャンク割当は @BiomeTables.applyChunkBiomes、ゲーム内照会は @MapSurfaceQuery.getBiomeAtWorld", "runtime_bridge_spawn_points biome_ped_counts"],
       ["初回描画・追加読み込み", "@V3SceneBuilder.populateV3SceneGroup、@V3SceneBuilder.appendV3SceneChunks", "@v4ChunkStreamer.update、描画範囲は @chunkStreamRadii。全域の標高・区画・配置物は `wholeMap` を確認", "v4_chunk_stream_parity v4_chunk_streamer_slope v4_chunk_streamer_dressing"],
-      ["解放・再利用", "@V3SceneBuilder.disposeV3ChunkEntry", "共有する `v3ChunkEntries` は @v4ChunkStreamer、@ChunkCulling、@EditorPreviewScene でも検索", "v4_chunk_stream_order editor_preview_scene_lifecycle"]
+      ["解放・再利用", "@V3SceneBuilder.disposeV3ChunkEntry", "共有する `v3ChunkEntries` は @v4ChunkStreamer、@ChunkCulling、@EditorPreviewScene でも検索", "v4_chunk_stream_order editor_preview_scene_lifecycle"],
+      ["マップのデータ定義", "@mapSchema.MapEdge、@mapSchema.getPlayableWorldBounds", "実行時の型は @MapTypes、変換は @MapCompiler.compileCityMap", "map_topology_rules"],
+      ["既定の道路網の生成", "@MapTopology.generateDefaultTopology", "道路種別の割り当ては @MapTopology.assignRoadProfilesByPercentile", "map_topology_layout map_topology_rules"],
+      ["道路のタイル化", "@RoadRasterizer.rasterizeAllRoads", "呼び出し順は @MapCompiler.compileCityMap", "road_rasterizer"],
+      ["施設・出現地点・駅の配置", "@FacilityAndSpawnPlacer.placeFacilitiesAndSpawns、@FacilityAndSpawnPlacer.buildTrainStations", "呼び出し順は @MapCompiler.compileCityMap", "facility_and_spawn_placer"],
+      ["描画用データの組み立て", "@PreviewSceneDescriptor.buildPreviewSceneDescriptor", "分割して作る版は @PreviewSceneDescriptor.buildPreviewSceneDescriptorInSlices", "runtime_bridge_topology chunk_wall_reuse"],
+      ["チャンクごとのメッシュ分割・道路の層", "@ChunkMeshes.addChunkedTriangleMesh、@RoadLayers.addRoadLayers", "全体の組み立ては @V3SceneBuilder.populateV3SceneGroup", "v3_scene_builder_helpers road_layers"],
+      ["信号・標識・建物の灯りの配置", "@SceneLights.addTrafficSignals、@SceneLights.addChunkBuildingLights", "信号機の形は @TrafficSignalMesh、灯りの計算は @nightLights", "ground_edge_and_roadside_meshes"]
     ],
     "note": "V4は配布・保存形式、V3名の処理も変換や描画で使う。形状の変更は [道路](road.md)・[建物](buildings.md)・[鉄道](rail.md)、相手からの取得は [通信](multiplayer.md) へ。"
   },
@@ -284,7 +307,13 @@
       ["白線・停止線・信号", "@roadMarkings.planEdgeMarkings、@trafficSignals.collectTrafficSignalJunctions", "信号の現示は @signalTiming.vehicleLampAt、表示は @TrafficSignalMesh、停止判断は @RoadNavigation.shouldStopAtSignalOrStopLine", "road_markings signal_timing_schedule procedural_traffic_signals"],
       ["地形と路面の高さ", "@terrainSurface.TerrainSurface、@walkSurface.buildWalkSurfaceIndex", "三角形の密着は @terrainDrape.drapeTriangle、ゲーム側の高さは @MapSurfaceQuery.getGroundElevationAt。地表と上層の床を区別", "road_terrain_draping walk_surface_collision map_collision_terrain"],
       ["高架・首都高", "@viaductHeight、@DeckProfile", "合流形状は @ExpresswayMerge、走行経路は @expresswayLanes、支柱の判定は @PillarBoxGrid", "viaduct_height_and_crossing expressway_merge pillar_box_grid"],
-      ["川・護岸・橋", "@riverNetwork.getRiverNetwork、@RiverBridges.emitRiverBridgesAndBanks", "水面は @riverSurface、地形の切り抜きは @riverCutout、ゲーム用タイルは @BuildingTileRaster.markRiverTiles", "river_network_rules river_bridges_and_banks river_cutout"]
+      ["川・護岸・橋", "@riverNetwork.getRiverNetwork、@RiverBridges.emitRiverBridgesAndBanks", "水面は @riverSurface、地形の切り抜きは @riverCutout、ゲーム用タイルは @BuildingTileRaster.markRiverTiles", "river_network_rules river_bridges_and_banks river_cutout"],
+      ["高架の床版・側壁・橋脚", "@viaductStructure.emitViaductDeckAndBarriers、@viaductStructure.emitDeckUnderside", "高さは @viaductHeight、防音壁と照明は @deckFittings.planDeckFittings", "viaduct_ramp_and_pillars deck_fittings"],
+      ["高速道路の標示・標識", "@expressway.planExpresswayMarkings、@expressway.planExpresswaySigns", "標識の描画は @ExpresswaySignMesh", "expressway_marking_shapes expressway_sign_mesh"],
+      ["車線の標示・右折の標示", "@LaneMarkings.buildEdgeMarkings、@RightTurnMarkings.planRightTurnMarkings", "全体の組み立ては @roadNetwork.buildRoadNetworkGeometry", "road_lane_and_junction_marks right_turn_guide_geometry"],
+      ["道路の中心線の高さ・道路脇の斜面", "@CenterlineProfile.buildEdgeCenterlineEntry、@Roadside.buildRoadside", "道路が覆う範囲は @groundFootprint.getRoadFootprint", "road_centerline_profile roadside_slopes roadside_shape"],
+      ["路面の質感・濡れ", "@RoadDetailShader.setRoadWetness、@RoadDetailShader.generateRoadDetailData", "道路の層は @RoadSurfaceLayers", "road_detail"],
+      ["水面の描画", "@WaterSurfaceBuilder.buildDualGridWaterMeshes、@WaterSurfaceBuilder.buildRiverWaterMeshes", "川の形は @riverNetwork", "water_surface_builder_contract river_and_bridge"]
     ],
     "note": "設計判断は [ADR 0005](../adr/0005-road-geometry-and-terrain-draping.md)。線形を変えるときは [NPC走行](npc-traffic.md) と [編集画面](editor.md) で同じ線を使う箇所も確認。"
   },
@@ -304,7 +333,17 @@
       ["草の描画・間引き", "@GrassShellMesh.buildGrassClumpGroup、@GrassShellMesh.selectGrassInstancesForBudget", "チャンク分割は @ChunkEnvironment.buildChunkGrassGroup、影は @WorldShadowBuilder.buildGrassShadowMesh、描画距離は @ChunkCulling", "grass_shell_budget grass_shadow_fit"],
       ["草・樹木・のぼりの風揺れ", "@ShellWindShader.attachShellWindShader", "シェーダーの合成は @ShaderChain.chainShaderInjection、材質は @GrassShellMesh.getSharedGrassMaterial、@ParkTreeMesh.getParkTreeMaterial、@StreetDressingMesh.getFlagClothMaterial", "shell_wind_shader grass_shell_budget park_tree_rendering street_dressing"],
       ["街路・樹木", "@streetDressing、@streetTrees", "公園の樹木は @parkTrees、描画は @StreetDressingMesh と @ParkTreeMesh、チャンク分配は @ChunkEnvironment", "street_dressing_rules street_trees park_tree_rendering"],
-      ["チャンク表示", "@ChunkEnvironment.buildChunkEnvGroup", "区画をまたぐ建物は @ChunkEnvironment.splitBuildingsByChunk、路面や装飾を含む全体の組み立ては @V3SceneBuilder.populateV3SceneGroup", "v3_scene_builder_populate v4_chunk_stream_parity"]
+      ["チャンク表示", "@ChunkEnvironment.buildChunkEnvGroup", "区画をまたぐ建物は @ChunkEnvironment.splitBuildingsByChunk、路面や装飾を含む全体の組み立ては @V3SceneBuilder.populateV3SceneGroup", "v3_scene_builder_populate v4_chunk_stream_parity"],
+      ["街区の建物の割り当て", "@BlockArchetypeBuilder.compileCityBlocks", "呼び出し順は @MapCompiler.compileCityMap", "block_archetype_layout"],
+      ["PLATEAUの用途・高さの反映", "@plateauZoning.applyPlateauZoning", "区画の型は @mapSchema", "plateau_zoning plateau_zoning_reference"],
+      ["壁面の模様と配色", "@Facade.shapeFacadeRing、@Facade.facadeStyle", "模様の種類は @FacadePatterns", "facade_ring_shapes"],
+      ["屋上面の質感", "@RoofDetailShader.applyRoofDetails", "屋上の描画は @RooftopLayer", "roof_detail_shader"],
+      ["大型ビジョン", "@GiantVisionMesh.updateGiantVisions、@GiantVisionPrograms.drawGiantVisionFrame", "明るさは @GiantVisionMesh.setGiantVisionDayTime", "signage_orientation day_look_values"],
+      ["電波塔の骨組み", "@latticeTower.latticeTowerMembers", "描画は @LatticeTowerMesh", "lattice_tower_shape landmark_rendering"],
+      ["駐車場の区画と描画", "@parkingLots.buildParkingLotDescriptor、@ParkingLotMesh.buildParkingLotsMesh", "停める車は @WorldEntities.initParkedVehiclesInLots", "parkingLots parking_lot_layout"],
+      ["建物の影の形", "@projectedShadow.computeProjectedShadowPolygon、@projectedShadow.buildingShadowCasters", "メッシュ化は @WorldShadowBuilder", "projected_shadow_shapes world_shadow_geometry"],
+      ["歩道・緑地の縁取り", "@GroundEdges.smoothGroundEdges、@GroundEdgeMesh.buildGroundEdgeMesh", "地面の面は @GroundPadMesh", "ground_edges ground_edge_and_roadside_meshes"],
+      ["カラス・ハトの群れ", "@crows.updateCrowFlock、@pigeons.updatePigeonFlock", "描画は @CrowFlockRenderer と @PigeonFlockRenderer", "crow_motion_rules pigeon_motion_rules"]
     ],
     "note": "外観の生成方式は [ADR 0003](../adr/0003-procedural-buildings-and-visual-unification.md)。影や透過は [描画](rendering.md)、駅ビルは [鉄道](rail.md) を参照。"
   },
@@ -318,7 +357,8 @@
       ["駅の範囲", "@railEdge.isRailEdge、@railStations.collectStationSpans", "列車の停車位置の候補は @railStations.resolveStationSites、編集画面の線表示は @Editor2DRenderer.drawGraph", "rail_station station_sites"],
       ["ホーム・駅舎", "@stationStructure.buildStationStructure、@StationMesh.buildStationGroup", "駅前は @StationPrecinct、複合ビルは @StationComplex、支持構造は @StationSupports", "station_structure_layout station_mesh station_supports"],
       ["線路と運行経路", "@railLines.buildRailLineTracks、@RailNetworkRestore.buildRailEdgeTracks", "列車の初期配置は @WorldEntities.initTrainAtBorder、経路の接続は @trainTracks", "rail_lines train_tracks_and_chime"],
-      ["停車・再発車", "@trainStations.placeTrainStations、@TrainRailController.updateTrainStationPhase", "速度は @TrainRailController.advanceTrainSpeed、停車中は @TrainRailController.tickPlatformStop、音の発行は @MatchAudioDirector.updateStationChimes", "train_stations train_rail_controller train_chime_synth"]
+      ["停車・再発車", "@trainStations.placeTrainStations、@TrainRailController.updateTrainStationPhase", "速度は @TrainRailController.advanceTrainSpeed、停車中は @TrainRailController.tickPlatformStop、音の発行は @MatchAudioDirector.updateStationChimes", "train_stations train_rail_controller train_chime_synth"],
+      ["線路の帯と高架の接続", "@RailRibbons.buildRailEdgeRibbons、@RailRibbons.emitRailNodeJoint", "全体の組み立ては @roadNetwork.buildRoadNetworkGeometry", "road_rail_ribbons"]
     ],
     "note": "[ADR 0006](../adr/0006-rail-station-on-edge.md) に従い、駅の範囲は `station` の線から求める。駅ビルの拡張範囲は区画で指定。走行音は [音声](audio.md) を参照。"
   },
@@ -338,7 +378,8 @@
       ["地形ブラシ", "@ElevationBrush.paint", "形状ごとの強さは @ElevationBrush.factorAt、履歴への反映は @EditorLayerController.applyElevationBrushCells", "elevation_brush editor_2d_input"],
       ["操作履歴", "@MapEditorStore.applyCommand", "ドラッグは @MapEditorStore.beginDragTransaction から @MapEditorStore.commitDragTransaction までをまとめる。履歴の戻し・やり直しを確認", "map_editor editor_layer_controller_unit"],
       ["保存・読み込み", "@EditorMapFiles.bindEditorMapFiles、@EditorOpfsController.saveEditorOpfsMap", "JSONは @MapEditorStore.exportJson と @MapEditorStore.importJson、一時保存は @MapEditorStore.saveDraftToIndexedDb", "editor_map_files editor_opfs editor_draft_storage"],
-      ["3Dと実ゲームの比較", "@EditorPreviewScene.update、@V3PreviewRunner.startV3PreviewMode", "別画面への通知は @MapEditorStore.broadcastPreview、受信は @EditorDraftBridge.receiveEditorPreviewSync。共通の描画入口は @V3SceneBuilder", "editor_preview_scene_streaming v3_preview_runner unified_preview_and_domain"]
+      ["3Dと実ゲームの比較", "@EditorPreviewScene.update、@V3PreviewRunner.startV3PreviewMode", "別画面への通知は @MapEditorStore.broadcastPreview、受信は @EditorDraftBridge.receiveEditorPreviewSync。共通の描画入口は @V3SceneBuilder", "editor_preview_scene_streaming v3_preview_runner unified_preview_and_domain"],
+      ["3Dプレビューのカメラ", "@PreviewCameraRig", "視点の方式は @PreviewCameraRig.parsePreviewCameraMode、共通の追従は @BaseCameraController", "preview_camera_mode editor_url_and_screenshot"]
     ],
     "note": "編集画面とゲームの間で共有する計算は [マップ](map-generation.md) の共通層へ。チュートリアル専用の編集は [チュートリアル](tutorial.md) を参照。"
   }

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { generateDocumentation } from 'tsdoc-markdown';
-import { renderIndex, searchIndex } from './lib/implementation_index.mjs';
+import { findUnlistedSources, renderIndex, searchIndex } from './lib/implementation_index.mjs';
 
 const SRC_DIR = path.resolve('src');
 const OUT_DIR = path.resolve('docs', 'tsdoc-md');
@@ -31,6 +31,9 @@ function collectSourceFiles(dir) {
 }
 
 const INDEX_DIR = path.resolve('docs', 'implementation');
+
+/** 索引への登録を促すソースの文字数。これより小さいファイルは --find の宣言検索で補う */
+const UNLISTED_MIN_LENGTH = 9000;
 
 /** ソース・テストの現在の内容をリポジトリ相対パスに対応づける。 */
 function readFiles(files) {
@@ -73,6 +76,8 @@ function generateIndex(inputFiles, checkOnly, terms) {
   }
   const pages = renderIndex(features, sources, suites);
   validateLinks(pages);
+  const unlisted = findUnlistedSources(pages, sources, UNLISTED_MIN_LENGTH);
+  if (unlisted.length) console.warn('索引に未掲載の大きなソースがあります。対象 ' + unlisted.join(', '));
   if (fs.existsSync(INDEX_DIR)) {
     const stale = fs.readdirSync(INDEX_DIR).filter((name) => name.endsWith('.md') && !Object.hasOwn(pages, name));
     if (stale.length) throw new Error('分類にない旧ページを確認してください。対象 ' + stale.join(', '));

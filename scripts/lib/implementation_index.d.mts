@@ -16,10 +16,17 @@ export function renderIndex(
   tests: Record<string, string>,
 ): Record<string, string>;
 
-/** 最新の索引から全検索語を含む変更項目を絞り込む。 */
+/** 最新の索引から全検索語を含む変更項目を絞り込む。0件なら宣言名とパスから探す。 */
 export function searchIndex(
   features: Feature[],
   sources: Record<string, string>,
   tests: Record<string, string>,
   terms: string[],
 ): string;
+
+/** 索引のどのページからも辿れない、指定文字数以上のソースを挙げる。 */
+export function findUnlistedSources(
+  pages: Record<string, string>,
+  sources: Record<string, string>,
+  minLength: number,
+): string[];

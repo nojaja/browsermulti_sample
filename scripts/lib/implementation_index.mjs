@@ -223,6 +223,63 @@ function compactLinks(text) {
   );
 }
 
+/** ソース間の相対 import を逆引きし、利用元のファイルを集める。 */
+function importersOf(sources, target) {
+  return Object.keys(sources)
+    .sort()
+    .filter((file) =>
+      [...sources[file].matchAll(/(?:from|import)\s*\(?\s*'(\.[^']+)'/g)].some(
+        ([, spec]) => path.join(path.dirname(file), spec.replace(/\.[jt]s$/, '')) + '.ts' === target,
+      ),
+    );
+}
+
+/** 一覧の先頭だけを示し、残りは件数にまとめる。 */
+function shorten(items, limit) {
+  return items.slice(0, limit).join(' ') + (items.length > limit ? ' ほか' + (items.length - limit) + '件' : '');
+}
+
+/** 公開宣言とクラスのメンバーの行（関数内のローカル変数を除く）。 */
+const OUTLINE = /^(?:export | {2}(?!const |let |var )\S)/;
+
+/** 索引に無い語を宣言名とパスから探し、利用元と直接参照するテストを最大5ファイルまで示す。 */
+function searchDeclarations(sources, tests, words) {
+  const found = [];
+  for (const file of Object.keys(sources).sort()) {
+    const inPath = words.every((word) => file.toLowerCase().includes(word));
+    const lines = sources[file].split('\n');
+    if (!inPath && !words.every((word) => (file + sources[file]).toLowerCase().includes(word))) continue;
+    const names = [...declarations(file, sources[file])].filter(
+      ([name, line]) => line && (inPath ? OUTLINE.test(lines[line - 1]) : words.every((word) => (file + '.' + name).toLowerCase().includes(word))),
+    );
+    if (inPath || names.length) found.push({ file, names });
+  }
+  if (!found.length) return '0件';
+  const exact = ({ file }) => words.includes(path.basename(file, '.ts').toLowerCase());
+  found.sort((a, b) => Number(exact(b)) - Number(exact(a)));
+  const refs = testReferences(tests);
+  const blocks = found.slice(0, 5).map(({ file, names }) => {
+    const users = importersOf(sources, file);
+    const suites = [...(refs.get(file)?.keys() ?? [])];
+    return [
+      file,
+      '宣言  ' + shorten(names.map(([name, line]) => name + ':' + line), 8),
+      '利用元 ' + users.length + '件  ' + shorten(users, 5),
+      'テスト ' + suites.length + '件  ' + shorten(suites, 5),
+    ].join('\n');
+  });
+  const more = found.length > 5 ? '（先頭5件を表示。検索語を追加して絞り込めます）' : '';
+  return ['索引は0件。宣言・パスの一致 ' + found.length + '件' + more, ...blocks].join('\n');
+}
+
+/** 索引のどのページからも辿れない、指定文字数以上のソースを挙げる。 */
+export function findUnlistedSources(pages, sources, minLength) {
+  const text = Object.values(pages).join('\n');
+  return Object.keys(sources)
+    .sort()
+    .filter((file) => sources[file].length >= minLength && !new RegExp('/' + file.replaceAll('.', '\\.') + '[)#]').test(text));
+}
+
 /** 生成途中の行を全検索語で絞り、代表テストと影響先を最大5件まで表示する。 */
 export function searchIndex(features, sources, tests, terms) {
   const words = terms.map((term) => term.trim().toLowerCase()).filter(Boolean);
@@ -242,6 +299,7 @@ export function searchIndex(features, sources, tests, terms) {
       ].join('\n'),
     );
   });
+  if (!hits.length) return searchDeclarations(sources, tests, words);
   const summary = hits.length + '件' + (hits.length > 5 ? '（先頭5件を表示。検索語を追加して絞り込めます）' : '');
   return [summary, ...hits.slice(0, 5)].join('\n');
 }
