@@ -10,6 +10,7 @@ import { MISSION_WAIT_PHASES } from './bot/BotVehicleDriving';
 import { SHOT_LOS_RADIUS } from './bot/BotWorldSense';
 import type { LaneBounds } from './BotLaneRouter';
 import { type PathPoint } from './BotPathfinder';
+import { WEAPON_RANK, computeLeadAimAngle, scoreWeaponPickup } from './BotWeaponChoice';
 import { isAboveStreet } from './vehicle/VehicleLevels';
 import { vehicleObbSurfaceDist } from './vehicle/VehicleObbGeometry';
 
@@ -44,8 +45,6 @@ const FIRE_HOLD_SEC = 0.28;
 
 const LOW_HP_SEEK_RATIO = 0.4;
 
-const WEAPON_UPGRADE_SEARCH_DIST = 15.0;
-
 const LOW_AMMO_RATIO = 0.3;
 
 const CLOSE_COMBAT_INTERRUPT_DIST = 12.0;
@@ -72,26 +71,7 @@ const MISSION_VEHICLE_SEARCH_DIST = 48.0;
 /** 確保中の車両から乗り換える最小の距離短縮（m。§14-2） */
 const MISSION_VEHICLE_SWITCH_DELTA = 6.0;
 
-const DEFAULT_BULLET_SPEED = 45;
-
 const EXPLOSIVE_WEAPON_IDS: ReadonlySet<string> = new Set(['rocket', 'grenade', 'molotov']);
-
-const BULLET_SPEED_BY_WEAPON: Readonly<Record<string, number>> = {
-  rocket: 28,
-  flamethrower: 16,
-};
-
-const WEAPON_RANK: Readonly<Record<string, number>> = {
-  fist: 0,
-  pistol: 1,
-  dual_pistol: 2,
-  smg: 3,
-  shotgun: 3,
-  flamethrower: 3,
-  electro: 3,
-  machine_gun: 4,
-  rocket: 4,
-};
 
 /**
  * 目的が相手を倒しに行くもの（狩り・反撃）か。
@@ -703,44 +683,6 @@ export class BotAiController extends BotFootMovement {
   }
 
   /**
-   * 武器の弾速を考慮した偏差射撃（リード照準）角を算出する。
-   * @param bot 対象BOTプレイヤー
-   * @param target ターゲットプレイヤー
-   * @param weaponId 使用武器ID
-   * @returns 照準角（rad）
-   */
-  private computeLeadAimAngle(bot: PlayerEntity, target: PlayerEntity, weaponId: string): number {
-    const dx = target.x - bot.x;
-    const dy = target.y - bot.y;
-    const dist = Math.hypot(dx, dy);
-    const speed = BULLET_SPEED_BY_WEAPON[weaponId] ?? DEFAULT_BULLET_SPEED;
-    const leadTime = Math.min(0.8, dist / speed);
-    const leadX = dx + (target.vx ?? 0) * leadTime;
-    const leadY = dy + (target.vy ?? 0) * leadTime;
-    return Math.atan2(leadY, leadX);
-  }
-
-  /**
-   * 武器ピックアップ候補の優先スコアを算出する（対象外なら null）。
-   * @param bot 対象BOTプレイヤー
-   * @param pk 評価対象ピックアップ
-   * @param currentRank 現在武器のランク
-   * @param lowAmmo 弾薬低下中か
-   * @returns スコア（対象外は null）
-   */
-  private scoreWeaponPickup(bot: PlayerEntity, pk: PickupEntity, currentRank: number, lowAmmo: boolean): number | null {
-    if (pk.kind !== 'weapon' || pk.respawnTimer > 0) return null;
-    const d = Math.hypot(pk.x - bot.x, pk.y - bot.y);
-    if (d > WEAPON_UPGRADE_SEARCH_DIST) return null;
-    const pkWeaponId = (pk as { weaponId?: string }).weaponId;
-    if (!pkWeaponId) return null;
-    const pkRank = WEAPON_RANK[pkWeaponId] ?? 2;
-    const minRank = lowAmmo ? currentRank : currentRank + 1;
-    if (pkRank < minRank) return null;
-    return pkRank * 10 - d;
-  }
-
-  /**
    * 現在武器が低性能または弾薬低下している場合に、近距離の上位武器ピックアップへ向かう入力を返す。
    * @param bot 対象BOTプレイヤー
    * @param activeSlot 現在の武装スロット
@@ -762,7 +704,7 @@ export class BotAiController extends BotFootMovement {
     let best: PickupEntity | null = null;
     let bestScore = -Infinity;
     for (const pk of this.world.pickups) {
-      const score = this.scoreWeaponPickup(bot, pk, currentRank, lowAmmo);
+      const score = scoreWeaponPickup(bot, pk, currentRank, lowAmmo);
       if (score !== null && score > bestScore) {
         bestScore = score;
         best = pk;
@@ -1031,7 +973,7 @@ export class BotAiController extends BotFootMovement {
     const dx = target.x - bot.x;
     const dy = target.y - bot.y;
     const dist = Math.hypot(dx, dy);
-    const aimTargetAngle = this.computeLeadAimAngle(bot, target, activeSlot.id);
+    const aimTargetAngle = computeLeadAimAngle(bot, target, activeSlot.id);
     const moveDx = moveTarget.x - bot.x;
     const moveDy = moveTarget.y - bot.y;
     const moveDist = Math.hypot(moveDx, moveDy);

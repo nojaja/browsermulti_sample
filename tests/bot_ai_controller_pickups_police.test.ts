@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PLAYER_CONFIG } from '../src/game-app/game/constants';
 import type { PathPoint } from '../src/game-app/game/systems/BotPathfinder';
+import { computeLeadAimAngle, scoreWeaponPickup } from '../src/game-app/game/systems/BotWeaponChoice';
 import type { NpcPedestrian, PickupEntity, PlayerEntity, VehicleActor } from '../src/game-app/game/WorldTypes';
 import { InputAction, type PlayerInputState } from '../src/game-app/input/InputManager';
 import { addPlayer, addVehicle, type BotHarness, createBotHarness } from './helpers/botAiHarness';
@@ -33,8 +34,6 @@ interface Internals {
   hasClearShotLine(x1: number, y1: number, x2: number, y2: number, z?: number, radius?: number): boolean;
   trySeekHealthPickupInput(bot: PlayerEntity, dt: number): PlayerInputState | null;
   tryEnterChaseVehicleInput(bot: PlayerEntity, target: PlayerEntity, dist: number, dt: number): PlayerInputState | null;
-  computeLeadAimAngle(bot: PlayerEntity, target: PlayerEntity, weaponId: string): number;
-  scoreWeaponPickup(bot: PlayerEntity, pk: PickupEntity, rank: number, lowAmmo: boolean): number | null;
   trySeekUpgradeWeaponInput(bot: PlayerEntity, slot: { id: string; ammo: number }, dt: number): PlayerInputState | null;
   isActivePolicePed(ped: NpcPedestrian): boolean;
   scanPolicePedThreat(bot: PlayerEntity): { ped: NpcPedestrian; dist: number } | null;
@@ -220,9 +219,9 @@ describe('BotAiController 射線・偏差射撃', () => {
     const { h, bot } = setup();
     const target = addPlayer(h, 't', 28, 44, { vx: 3, vy: -4 } as Partial<PlayerEntity>);
     const t = 30 / 45;
-    expect(h.internals.computeLeadAimAngle(bot, target, 'pistol')).toBeCloseTo(Math.atan2(24 - 4 * t, 18 + 3 * t), 9);
+    expect(computeLeadAimAngle(bot, target, 'pistol')).toBeCloseTo(Math.atan2(24 - 4 * t, 18 + 3 * t), 9);
     const far = addPlayer(h, 'f', 10 + 60, 20 + 80, { vx: 3, vy: -4 } as Partial<PlayerEntity>);
-    expect(h.internals.computeLeadAimAngle(bot, far, 'rocket')).toBeCloseTo(Math.atan2(80 - 4 * 0.8, 60 + 3 * 0.8), 9);
+    expect(computeLeadAimAngle(bot, far, 'rocket')).toBeCloseTo(Math.atan2(80 - 4 * 0.8, 60 + 3 * 0.8), 9);
     // 弾速の遅い武器（ロケット 28m/s・火炎放射 16m/s）は到達時間が長い
     const mid = addPlayer(h, 'm', 19, 32, { vx: 3, vy: -4 } as Partial<PlayerEntity>);
     for (const [weapon, speed] of [
@@ -231,7 +230,7 @@ describe('BotAiController 射線・偏差射撃', () => {
       ['pistol', 45],
     ] as const) {
       const lt = Math.min(0.8, 15 / speed);
-      expect(h.internals.computeLeadAimAngle(bot, mid, weapon)).toBeCloseTo(Math.atan2(12 - 4 * lt, 9 + 3 * lt), 9);
+      expect(computeLeadAimAngle(bot, mid, weapon)).toBeCloseTo(Math.atan2(12 - 4 * lt, 9 + 3 * lt), 9);
     }
   });
 });
@@ -241,35 +240,31 @@ describe('BotAiController 武器強化: scoreWeaponPickup', () => {
     ['smg', 1, 25],
     ['mystery', 0, 15],
   ])('ランク × 10 − 距離を返す（未知の武器はランク 2）: %s', (weaponId, rank, score) => {
-    const { h, bot } = setup();
+    const { bot } = setup();
     const pk = pickup('p', 13, 24, { weaponId: weaponId as never });
-    expect(h.internals.scoreWeaponPickup(bot, pk, rank, false)).toBeCloseTo(score, 9);
+    expect(scoreWeaponPickup(bot, pk, rank, false)).toBeCloseTo(score, 9);
   });
 
   it('武器以外・再出現待ち・武器 ID なしは対象外', () => {
-    const { h, bot } = setup();
-    expect(
-      h.internals.scoreWeaponPickup(bot, pickup('p', 13, 24, { kind: 'health', weaponId: 'smg' }), 0, false),
-    ).toBeNull();
-    expect(
-      h.internals.scoreWeaponPickup(bot, pickup('p', 13, 24, { weaponId: 'smg', respawnTimer: 1 }), 0, false),
-    ).toBeNull();
-    expect(h.internals.scoreWeaponPickup(bot, pickup('p', 13, 24), 0, false)).toBeNull();
+    const { bot } = setup();
+    expect(scoreWeaponPickup(bot, pickup('p', 13, 24, { kind: 'health', weaponId: 'smg' }), 0, false)).toBeNull();
+    expect(scoreWeaponPickup(bot, pickup('p', 13, 24, { weaponId: 'smg', respawnTimer: 1 }), 0, false)).toBeNull();
+    expect(scoreWeaponPickup(bot, pickup('p', 13, 24), 0, false)).toBeNull();
   });
 
   it('15m ちょうどまでを対象とする', () => {
-    const { h, bot } = setup();
-    expect(h.internals.scoreWeaponPickup(bot, pickup('p', 19, 32, { weaponId: 'smg' }), 0, false)).toBeCloseTo(15, 9);
-    expect(h.internals.scoreWeaponPickup(bot, pickup('p', 19, 32.1, { weaponId: 'smg' }), 0, false)).toBeNull();
+    const { bot } = setup();
+    expect(scoreWeaponPickup(bot, pickup('p', 19, 32, { weaponId: 'smg' }), 0, false)).toBeCloseTo(15, 9);
+    expect(scoreWeaponPickup(bot, pickup('p', 19, 32.1, { weaponId: 'smg' }), 0, false)).toBeNull();
   });
 
   it('弾切れ間近なら同ランク以上、そうでなければ 1 つ上のランク以上だけを対象にする', () => {
-    const { h, bot } = setup();
+    const { bot } = setup();
     const pistol = pickup('p', 13, 24, { weaponId: 'pistol' });
-    expect(h.internals.scoreWeaponPickup(bot, pistol, 0, false)).toBeCloseTo(5, 9);
-    expect(h.internals.scoreWeaponPickup(bot, pistol, 1, false)).toBeNull();
-    expect(h.internals.scoreWeaponPickup(bot, pistol, 1, true)).toBeCloseTo(5, 9);
-    expect(h.internals.scoreWeaponPickup(bot, pistol, 2, true)).toBeNull();
+    expect(scoreWeaponPickup(bot, pistol, 0, false)).toBeCloseTo(5, 9);
+    expect(scoreWeaponPickup(bot, pistol, 1, false)).toBeNull();
+    expect(scoreWeaponPickup(bot, pistol, 1, true)).toBeCloseTo(5, 9);
+    expect(scoreWeaponPickup(bot, pistol, 2, true)).toBeNull();
   });
 });
 

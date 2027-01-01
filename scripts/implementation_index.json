@@ -106,6 +106,7 @@
     "keywords": "目標、スコア戦、経路探索、追跡、乗り換え",
     "specs": "[Botの行動](../specs/game_rules_and_master_data.md)・[目標表示](../specs/replay_and_free_camera.md)",
     "rows": [
+      ["武器の評価と偏差射撃", "@BotWeaponChoice.scoreWeaponPickup、@BotWeaponChoice.computeLeadAimAngle", "残弾による回収条件は @BotAiController.trySeekUpgradeWeaponInput", "bot_ai_controller_pickups_police"],
       ["行動の優先順位", "@BotAiController.computeBotInput", "徒歩は @BotAiController.computeArmedBotInput、車内は @BotAiController.computeVehicleBotInput。目標の可視化は @BotAiController.describeGoals と @BotGoalDebugOverlay", "bot_ai_controller_foot_decisions bot_ai_controller_vehicle_decisions"],
       ["スコア戦・個体差", "@BotScoreStrategy.decideScoreStrategy", "目標の保持は @BotScoreStrategist、攻撃への反応は @BotGoalStack.attackResponseGoal", "bot_score_strategy bot_ai_score_strategy_integration bot_attack_response"],
       ["徒歩経路・障害物", "@BotPathfinder.findPath", "見通しは @BotPathfinder.hasLineOfSight、実際の移動は @BotFootMovement", "bot_pathfinder_search_contract bot_pathfinder_prune"],
