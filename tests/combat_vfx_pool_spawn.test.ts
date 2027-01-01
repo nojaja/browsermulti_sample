@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { crashDebrisCount, debrisScatter, debrisSpeedFactor } from '../src/domain/vfx/collisionDebris';
 import { CRASH_SPARK_SPREAD, crashSparkCount, crashSparkSpeed } from '../src/domain/vfx/vehicleDamageVfx';
 import { CombatVfxPool } from '../src/game-app/engine/vfx/CombatVfxPool';
+import { emitVehicleFire, emitFireZoneFlame } from '../src/game-app/engine/vfx/FireParticles';
 import { EXPLOSION_SPECS } from '../src/game-app/game/constants';
 import type { ExplosionEvent } from '../src/game-app/game/WorldState';
 
@@ -498,7 +499,7 @@ describe('炎', () => {
     const h = R - 0.5;
     const vx = 6;
     const vy = -2;
-    const { add, alpha } = record((p) => p.spawnVehicleFire(1, 2, vx, vy, true), R);
+    const { add, alpha } = record((p) => emitVehicleFire(p, 1, 2, vx, vy, true), R);
     expect(add).toHaveLength(5);
     expect(alpha).toHaveLength(1);
     expectInit(add[0], {
@@ -564,7 +565,7 @@ describe('炎', () => {
     const h = R - 0.5;
     const radius = 4;
     const spread = radius * 0.65;
-    const { add, alpha } = record((p) => p.spawnFireZoneFlame(10, 20, radius, true), R);
+    const { add, alpha } = record((p) => emitFireZoneFlame(p, 10, 20, radius, true), R);
     const ang = R * Math.PI * 2;
     const dist = R * spread;
     const fx = 10 + Math.cos(ang) * dist;

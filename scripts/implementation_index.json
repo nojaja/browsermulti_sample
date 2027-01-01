@@ -211,6 +211,7 @@
     "keywords": "発砲、爆発、火炎、デカール、凹み、タイヤ痕",
     "specs": "[戦闘演出](../specs/combat_vfx_and_damage.md)・[タイヤ痕](../specs/tire_marks.md)・[車体損傷](../specs/collision_dent_shadow_and_vehicle_tuning.md)",
     "rows": [
+      ["車両炎上と延焼エリアの炎・黒煙", "@FireParticles.emitVehicleFire、@FireParticles.emitFireZoneFlame", "呼び出し元は @CombatVfxPool.spawnVehicleFire と @CombatVfxPool.spawnFireZoneFlame", "combat_vfx_pool_spawn renderer_stack_visuals"],
       ["ドリフト・急制動のタイヤ白煙", "@VehicleStackVisuals.emitVehicleTireSmoke、@TireSmokePool.spawnTireSmoke", "寿命とシェーダーの時刻更新は @TireSmokePool.updateTireSmokes", "tire_smoke_pool renderer_stack_visuals chase_vfx_render"],
       ["発砲・マズル", "@CombatEventVfxSync.syncShotMuzzleEvents", "発射側の `recentShots` は @WeaponAndPickupSystem、@PedestrianCombatAi、@VehicleDriveAndWeapons。光は @MuzzleVfx", "combat_event_vfx_sync muzzle_vfx"],
       ["弾・炎・爆発", "@CombatEventVfxSync.syncProjectiles、@CombatEventVfxSync.syncExplosionEvents", "軌跡は @RocketTrailVfx、着弾・延焼は @MolotovVfx、爆発本体は @ExplosionVfx", "rocket_trail_vfx molotov_vfx explosion_vfx"],
