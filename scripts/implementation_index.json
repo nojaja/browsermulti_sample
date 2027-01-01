@@ -195,6 +195,7 @@
     "keywords": "スプライト、車体、影、透過、昼夜、画質",
     "specs": "[スプライト](../specs/engine_rendering_and_sprite_stacking.md)・[影・透過](../specs/graphics_shadow_and_occlusion.md)・[昼夜・画質](../specs/visual_update_daytime_tokyo.md)",
     "rows": [
+      ["タイルの高低差と擁壁", "@ChunkElevationWalls.appendTileElevationWalls、@ChunkElevationWalls.emitWallIfHigher", "スロープで接続している辺を除き @ChunkRenderer.buildElevationWalls で描画する", "chunk_elevation_walls chunk_renderer_layers_precision chunk_slopes"],
       ["試合終了時のGPUリソース解放", "@SceneDisposal.disposeThreeResources", "解放対象は @SceneDisposal.ThreeResourceHolder に加え、レンダラーを最後に破棄する", "gameapp_warmup_and_aim post_fx_wiring"],
       ["描画順・リソース", "@GameSceneRuntime.initThreeScene、@GameSceneRuntime.updateWorldHudAndRender", "描画を省く場合は @GameSceneRuntime.updateWithoutRendering、再戦時の解放は @GameSceneRuntime.disposeThreeScene", "gameapp_three_scene gameapp_frame_update"],
       ["スプライトの積層", "@SpriteStackRenderer.sync、@SpriteStackAssets.loadAll", "車体は @VehicleStackVisuals.syncVehicles、人物は @CharacterStackVisuals、積層の形状は @SpriteStackMesh", "sprite_stack_assets sprite_stack_geometry renderer_stack_visuals"],
