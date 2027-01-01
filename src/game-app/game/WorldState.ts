@@ -35,6 +35,7 @@ import { KillCause, type MatchConfig, MatchRulesEngine } from './rules/GameRules
 import { BotAiController } from './systems/BotAiController';
 import { CombatSystem, PLAYER_CORPSE_DURATION_SEC } from './systems/CombatSystem';
 import { MapCollisionQuery } from './systems/MapCollisionQuery';
+import { applyPlayerFootInput } from './systems/PlayerFootInput';
 import { TutorialSystem } from './systems/TutorialSystem';
 import { attachTrailerPair, computeInitialTrailerPose, detachTrailerPair } from './systems/vehicle/TrailerArticulation';
 import { VehicleMissionSystem } from './systems/VehicleMissionSystem';
@@ -124,9 +125,6 @@ export interface WorldStateOptions {
   /** 使用する v3 マップ（未指定はロード済みの config.mapId のマップ）。グローバルなキャッシュを書き換えずに差し替えるため */
   project?: MapProject;
 }
-
-/** 徒歩で後ろへ下がる速さの、前進に対する割合 */
-const FOOT_BACK_SPEED_RATIO = 0.65;
 
 /** 操作していないときの入力（乗り降りの動作中に使う） */
 const IDLE_INPUT: PlayerInputState = { seq: 0, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 };
@@ -1024,48 +1022,6 @@ export class WorldState implements IWorldState {
   }
 
   /**
-   * タンク操作時の速度ベクトル更新。
-   * 旋回入力と前後入力から接地・空中それぞれの速度ベクトルを計算する。
-   * ネストした条件式を排除し移動ロジックを分離するため切り出している。
-   * @param p 対象プレイヤー
-   * @param input プレイヤー入力状態
-   * @param baseSpeed 基本移動速度
-   * @param isGrounded 接地中かどうか
-   * @param dt 経過時間（秒）
-   */
-  private applyTankMovement(
-    p: PlayerEntity,
-    input: PlayerInputState,
-    baseSpeed: number,
-    isGrounded: boolean,
-    dt: number,
-  ): void {
-    p.angle += input.moveX * 4.2 * dt;
-    const forwardInput = -input.moveY; // ArrowUp (-1) -> +1
-    // 接地中、または空中でも前後入力がある場合は入力どおりの速度。空中で入力が無ければ現在の水平速さを保って向きだけ変える
-    const keepAirSpeed = !isGrounded && forwardInput === 0;
-    const speed = keepAirSpeed ? Math.hypot(p.vx, p.vy) : forwardInput * baseSpeed;
-    this.setHeadingVelocity(p, speed);
-  }
-
-  /**
-   * 向いている方向へ指定の速さの水平速度を設定する。
-   * 速さ 0 は向きに依らず静止として確定し、三角関数との演算を通さない
-   * （0 による除算などで非有限の速度が生じ、衝突判定へ流れ込むのを防ぐ）。
-   * @param p 対象プレイヤー
-   * @param speed 向き方向の速さ（負なら後退）
-   */
-  private setHeadingVelocity(p: PlayerEntity, speed: number): void {
-    if (speed === 0) {
-      p.vx = 0;
-      p.vy = 0;
-      return;
-    }
-    p.vx = Math.cos(p.angle) * speed;
-    p.vy = Math.sin(p.angle) * speed;
-  }
-
-  /**
    * 攻撃および投擲チャージ入力処理。
    * 投擲武器の溜め・発射と通常武器のトリガー判定を行う。
    * updatePlayer の戦闘入力を分離して可読性を保つため切り出している。
@@ -1131,104 +1087,13 @@ export class WorldState implements IWorldState {
   }
 
   /**
-   * ダイレクト徒歩移動・滑らかな180度旋回適用。
-   * 目標角との差分に応じて角速度上限付きでプレイヤーの向きを回転させる。
-   * processFootMovementの認知的複雑度を10以下に抑えるため切り出している。
-   * @param p 対象プレイヤー
-   * @param input プレイヤー入力状態
-   * @param baseSpeed 移動速度
-   * @param dt 経過時間（秒）
-   */
-  private applyDirectFootMovement(p: PlayerEntity, input: PlayerInputState, baseSpeed: number, dt: number): void {
-    p.vx = input.moveX * baseSpeed;
-    p.vy = input.moveY * baseSpeed;
-    // カジュアル操作のマウス照準は旋回なしで即座に向く（shadow_sfx_and_casual_controls_spec §3.2）
-    if ((input.actions & InputAction.MOUSE_AIM) !== 0) {
-      p.angle = input.aimAngle;
-      return;
-    }
-    const diff = Math.atan2(Math.sin(input.aimAngle - p.angle), Math.cos(input.aimAngle - p.angle));
-    const maxTurn = Math.PI * 4.0 * dt;
-    p.angle = Math.abs(diff) <= maxTurn ? input.aimAngle : p.angle + Math.sign(diff) * maxTurn;
-  }
-
-  /**
-   * 操作の種類（後進のボタン・タンク・ダイレクト）に応じて、徒歩の速度と向きを決める。
-   * @param p 対象プレイヤー
-   * @param input プレイヤー入力状態
-   * @param baseSpeed 前進の速度
-   * @param isGrounded 接地中かどうか
-   * @param dt 経過時間（秒）
-   */
-  private applyFootMovement(
-    p: PlayerEntity,
-    input: PlayerInputState,
-    baseSpeed: number,
-    isGrounded: boolean,
-    dt: number,
-  ): void {
-    if ((input.actions & InputAction.BACK_PEDAL) !== 0) {
-      this.applyFootBackPedal(p, input, baseSpeed, isGrounded, dt);
-    } else if ((input.actions & InputAction.TANK_MODE) !== 0) {
-      this.applyTankMovement(p, input, baseSpeed, isGrounded, dt);
-    } else {
-      this.applyDirectFootMovement(p, input, baseSpeed, dt);
-    }
-  }
-
-  /**
-   * 後進のボタンを押している間の徒歩移動。
-   * 移動の操作があればその方向へ、無ければ向いている方向の反対へ、前進より遅く下がる（向きは入力の照準に従う）。
-   * @param p 対象プレイヤー
-   * @param input プレイヤー入力状態
-   * @param baseSpeed 前進の速度
-   * @param isGrounded 接地中かどうか
-   * @param dt 経過時間（秒）
-   */
-  private applyFootBackPedal(
-    p: PlayerEntity,
-    input: PlayerInputState,
-    baseSpeed: number,
-    isGrounded: boolean,
-    dt: number,
-  ): void {
-    if ((input.actions & InputAction.TANK_MODE) !== 0) {
-      this.applyTankMovement(p, { ...input, moveY: 1 }, baseSpeed, isGrounded, dt);
-      return;
-    }
-    const backSpeed = baseSpeed * FOOT_BACK_SPEED_RATIO;
-    this.applyDirectFootMovement(p, input, backSpeed, dt);
-    if (input.moveX === 0 && input.moveY === 0) this.setHeadingVelocity(p, -backSpeed);
-  }
-
-  /**
-   * 徒歩移動およびジャンプ入力処理。
-   * カメラパン制御・タンク/ダイレクト移動速度設定・ジャンプ開始・水平移動適用を行う。
-   * updatePlayer の徒歩物理処理を集約して複雑度を抑制するため切り出している。
+   * 現在地の標高をもとに徒歩入力を反映し、衝突とマップ境界を考慮して移動する。
    * @param p 対象プレイヤー
    * @param input プレイヤー入力状態
    * @param dt 経過時間（秒）
    */
   private processFootMovement(p: PlayerEntity, input: PlayerInputState, dt: number): void {
-    const isCameraPan = (input.actions & InputAction.CAMERA_PAN) !== 0;
-    const startGroundZ = this.getGroundElevationAt(p.x, p.y, p.z);
-    const isGrounded = p.z <= startGroundZ + 0.05 && p.vz <= 0;
-
-    if (!isCameraPan) {
-      const baseSpeed =
-        (input.actions & InputAction.SPRINT) !== 0 ? PLAYER_CONFIG.sprintSpeed : PLAYER_CONFIG.walkSpeed;
-      this.applyFootMovement(p, input, baseSpeed, isGrounded, dt);
-    } else if (isGrounded) {
-      p.vx = 0;
-      p.vy = 0;
-    }
-
-    const jumpPressed = (input.actions & InputAction.JUMP_HANDBRAKE) !== 0;
-    if (jumpPressed && !p.lastJumpPressed && isGrounded) {
-      p.jump();
-    }
-    p.lastJumpPressed = jumpPressed;
-
+    applyPlayerFootInput(p, input, this.getGroundElevationAt(p.x, p.y, p.z), dt);
     this.moveActorOnFoot(p, p.vx * dt, p.vy * dt);
     this.clampActorToPlayableBounds(p);
   }

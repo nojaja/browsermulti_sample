@@ -25,7 +25,8 @@
     "specs": "[入力](../specs/player_controls.md)・[案F](../specs/touch_control_plan_f_gamepad_throttle.md)・[HUD](../specs/ui_hud_and_score.md)",
     "rows": [
       ["入力の割り当て", "@InputManager.sampleState", "ボタンのビットは @InputManager.InputAction、パッドは @InputManager.pollGamepad、操作説明は @controlHelp", "input gamepad_controls"],
-      ["マウス照準・徒歩操作", "@GameSceneRuntime.updateMouseAim、@WorldState.processFootMovement", "座標の変換は @mouseAim、プリセットの切替は @InputManager.setPreset", "mouse_aim casual_controls world_state_foot_and_boarding"],
+      ["マウス照準", "@GameSceneRuntime.updateMouseAim、@PlayerFootInput.applyDirectFootMovement", "座標の変換は @mouseAim、プリセットの切替は @InputManager.setPreset", "mouse_aim casual_controls"],
+      ["徒歩・後退・ジャンプ", "@PlayerFootInput.applyPlayerFootInput、@PlayerFootInput.applyTankMovement", "標高と座標の反映は @WorldState.processFootMovement、衝突は @WorldState.moveActorOnFoot", "player_foot_input world_state_foot_and_boarding world_state_player_update"],
       ["タッチ配置・操作方式", "@TouchOverlay、@vpadLayout", "配置の制約は @vpadPlacement、縦持ち時の座標は @orientation", "touch_control_plan_f vpad_placement_rules ui_portrait_rotation"],
       ["ゲスト入力の項目追加", "@InputManager.PlayerInputState", "@BinaryProtocol.encodeInputPacket と @BinaryProtocol.decodeInputPacket の幅・既定値、@GameApp.stepSimulationTick の送信条件", "binary_protocol gameapp_frame_update"],
       ["HUDの項目追加", "@MatchHudLayer.createMatchHudLayer、@GameApp.mountHud、@MatchHudUpdater.updateHud", "見た目は [styles.css](../../src/game-app/ui/styles.css)", "match_hud_layer match_hud_updater"],
