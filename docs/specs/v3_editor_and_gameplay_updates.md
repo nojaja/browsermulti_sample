@@ -302,4 +302,4 @@
 2. **車道外へ出たときの復帰（§18-2）**
    - 車線経路を走る Bot の車両が車道（`roadSurfaces.isRoad`）の外にいる間は、先読み距離の上限を `8m` に縮めて経路へ早く寄せ、車速の上限を `14 m/s` とする。車道へ戻ったら通常の先読みと速度に戻す。
    - 車道の情報がないマップと、車線経路を使っていないとき（目的地への最終進入など）は対象外とする。
-3. **受け入れ条件**: `tests/bot_pursuit_unit.test.ts`・`tests/bot_ai_mission_approach_and_lane.test.ts`（§18）。
+3. **受け入れ条件**: `tests/bot_pursuit_steering.test.ts`・`tests/bot_ai_mission_approach_and_lane.test.ts`（§18）。

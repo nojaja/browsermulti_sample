@@ -78,7 +78,7 @@
 * 駅の接近チャイム・発車メロディの音量は $0.28 \cdot (1 - d / 75)^2$ とし、75m 以上では聞こえない（`computeTrainChimeGain`）。
   * **再生中も毎フレーム、距離に合わせて音量を変える**（`TrainChimePlayback.setDistance`）。音の位置は鳴り始めたときの列車の位置（駅）で、列車が走り去っても動かさない。
   * 鳴り始めに聞こえなくても、250m 以内なら再生を始める（途中で近づけば、続きから聞こえる）。
-  * 受け入れ条件: `tests/train_chime_synth.test.ts`・`tests/match_audio_details.test.ts`。
+  * 受け入れ条件: `tests/train_chime_synth.test.ts`・`tests/match_audio_vehicles_and_signals.test.ts`。
 * 他の車両のエンジン音は車種ごとの `engineSound`（`kei` / `sedan` / `sports` / `supercar` / `emergency` / `truck` / `bike` / `ev`）の事前生成 WAV を使い、速度・ギアに合わせて高さを変える。無人の駐車車両・爆発した車両・牽引中のトレーラー・`engineSound: "silent"` の車両・`engineSound: "e231_500"`（電車走行音へ共通ディスパッチ）は鳴らさない。
 * 同時に鳴らすのは大きく聞こえる順に 24 台まで。重なった音量（二乗和の平方根）は 0.42 を上限とし、渋滞でも音割れさせない。
 * 受け入れ条件: `tests/vehicle_engine_mix.test.ts`。
@@ -135,7 +135,7 @@
   * 鳴り終わった音（発車メロディの音符・通り過ぎた車両のロードノイズ・継ぎ目の打音）は、すぐに出力から切り離す。
 * **バス・トラックのエア排気音**: 車両の spec に `airBrake: true` がある車両（バス・トラック・宣伝トラック・消防車。自分の運転中も含む）に使う。電車と同じ音を、止まったときと、3m/s 以上減速した後にブレーキを緩めたときに鳴らす。0.2 秒未満の踏み直しは 1 回のブレーキとして扱う。音量は $0.7 \cdot (1 - d / 45)^2$。
 * 電車の速度とブレーキの操作は通信で送らないため、マルチプレイのゲスト側では鳴らない。
-* 受け入れ条件: `tests/train_run_audio.test.ts`・`tests/match_audio_details.test.ts`。
+* 受け入れ条件: `tests/train_run_audio.test.ts`・`tests/match_audio_vehicles_and_signals.test.ts`。
 
 ---
 

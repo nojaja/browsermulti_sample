@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { buildProceduralEnvironment, buildRoadNetworkGeometry, resolveRoadLayout } from '../../src/domain/index';
 import { buildLaneNetwork } from '../../src/domain/road/laneNetwork';
 import { ROAD_LANE_COUNT, ROAD_WIDTH_METERS } from '../../src/domain/road/profiles';
@@ -6,14 +6,10 @@ import { buildWalkSurfaceIndex, getProjectRoadSurfaces } from '../../src/domain/
 import type { MapProject } from '../../src/domain/schema/mapSchema';
 import { EditorLayerController } from '../../src/editor/EditorLayerController';
 import { MapEditorStore } from '../../src/editor/MapEditorStore';
-import { AudioEngine } from '../../src/game-app/engine/audio/AudioEngine';
 import { decidePedestrianRoadWalk } from '../../src/game-app/game/npc/PedestrianRoadRules';
 import { MapCollisionQuery } from '../../src/game-app/game/systems/MapCollisionQuery';
-import { WorldState } from '../../src/game-app/game/WorldState';
 import { generateCityMap, TileType } from '../../src/map/MapData';
 import { buildProceduralBuildingsMesh } from '../../src/map/ProceduralMeshBuilder';
-import { installFakeAudio } from '../helpers/fakeAudio';
-import { testMatchConfig } from '../helpers/testMatchConfig';
 
 /**
  * テスト用のベース v3 マッププロジェクトを生成する
@@ -41,7 +37,7 @@ function makeBaseProject(overrides?: Partial<MapProject>): MapProject {
   };
 }
 
-describe('マップ・車両・オーディオ改善仕様', () => {
+describe('交差点・取付道路・箱ビル・線路・高架橋', () => {
   it('交差点ノード: 歩道無し交差点(no_crosswalk)は横断歩道を作らず、通常歩行NPCは横断せず歩道沿いに曲がる', () => {
     const project = makeBaseProject({
       nodes: [
@@ -411,67 +407,6 @@ describe('マップ・車両・オーディオ改善仕様', () => {
       expect(groundBoxes.length).toBeGreaterThan(0);
       const elevatedBoxes = query.getActiveBuildingBoxesNear(p.x - 1, p.x + 1, p.y - 1, p.y + 1, 10.5);
       expect(elevatedBoxes).toHaveLength(0);
-    }
-  });
-
-  it('ブレーキ: 左右に曲がりながらフットブレーキを掛けるとドリフト(横滑り・スキッド)が発生する', () => {
-    const world = new WorldState(testMatchConfig());
-    const p1 = world.addPlayer('p1', 'Drifter', false);
-    const car = world.spawnVehicle('sports', 300, 300, 0);
-    car.z = world.getGroundElevationAt(car.x, car.y);
-    car.driverId = p1.id;
-    p1.vehicleId = car.id;
-    car.vx = 25;
-    car.vy = 0;
-
-    let maxLatSpeed = 0;
-    let sawSkid = false;
-    for (let i = 0; i < 20; i++) {
-      world.applyInput('p1', { seq: i + 1, moveX: 1, moveY: 1, aimAngle: 0, actions: 0 });
-      world.step(1 / 60);
-      const lat = Math.abs(car.vx * -Math.sin(car.angle) + car.vy * Math.cos(car.angle));
-      maxLatSpeed = Math.max(maxLatSpeed, lat);
-      if (car.skidding) sawSkid = true;
-    }
-    expect(maxLatSpeed).toBeGreaterThan(2.5);
-    expect(sawSkid).toBe(true);
-  });
-
-  it('エンジン音・ブレーキ音: ジャンプ時の高回転化・スポーツ車発進時吹かし・スキッド音生成が動作する', () => {
-    const fake = installFakeAudio();
-    try {
-      const audio = new AudioEngine();
-      audio.unlock();
-
-      // スポーツ車発進時のエンジン吹かし
-      audio.updateEngine(true, 2, 1, 0.016, 'sports', { throttleActive: false, maxSpeed: 48 });
-      const engInternals = audio as unknown as {
-        engineOsc: { frequency: { value: number } } | null;
-      };
-      const idleFreq = engInternals.engineOsc!.frequency.value;
-
-      audio.updateEngine(true, 2, 1, 0.1, 'sports', { throttleActive: true, maxSpeed: 48 });
-      const launchFreq = engInternals.engineOsc!.frequency.value;
-      expect(launchFreq).toBeGreaterThan(idleFreq);
-
-      // ジャンプ(滞空)時は負荷抜けでさらに高速時の音(高周波)になる
-      audio.updateEngine(true, 18, 2, 0.2, 'sports', { airborne: false, throttleActive: true, maxSpeed: 48 });
-      const groundFreq = engInternals.engineOsc!.frequency.value;
-      audio.updateEngine(true, 18, 2, 0.3, 'sports', { airborne: true, throttleActive: true, maxSpeed: 48 });
-      const airFreq = engInternals.engineOsc!.frequency.value;
-      expect(airFreq).toBeGreaterThan(groundFreq);
-
-      // ブレーキ・スキッド時にスキッド音ノードが動作する
-      audio.updateEngine(true, 20, 2, 0.016, 'sports', {
-        airborne: false,
-        braking: true,
-        skidding: true,
-        latSpeed: 8,
-        maxSpeed: 48,
-      });
-      expect(audio['skidVoice']!.skidGain.gain.value).toBeGreaterThan(0);
-    } finally {
-      fake.restore();
     }
   });
 });

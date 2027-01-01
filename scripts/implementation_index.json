@@ -31,7 +31,7 @@
     "keywords": "キーボード、マウス、ゲームパッド、タッチ、スコア表示",
     "specs": "[入力](../specs/player_controls.md)・[案F](../specs/touch_control_plan_f_gamepad_throttle.md)・[HUD](../specs/ui_hud_and_score.md)",
     "rows": [
-      ["タッチ操作方式の復元とボタン表示", "@TouchControlMode.normalizeTouchControlMode、@TouchControlMode.resolveEffectiveControlPreset", "乗車時のボタンは @TouchControlMode.fireLabelFor と @TouchControlMode.jumpLabelFor、イベント処理は @TouchOverlay", "touch_control_plan_f touch_control_modes touch_overlay_unit"],
+      ["タッチ操作方式の復元とボタン表示", "@TouchControlMode.normalizeTouchControlMode、@TouchControlMode.resolveEffectiveControlPreset", "乗車時のボタンは @TouchControlMode.fireLabelFor と @TouchControlMode.jumpLabelFor、イベント処理は @TouchOverlay", "touch_control_plan_f touch_control_modes touch_overlay"],
       ["入力の割り当て", "@InputManager.sampleState", "ボタンのビットは @InputManager.InputAction、パッドは @InputManager.pollGamepad、操作説明は @controlHelp", "input gamepad_controls"],
       ["マウス照準", "@GameSceneLighting.updateMouseAim、@PlayerFootInput.applyDirectFootMovement", "座標の変換は @mouseAim、プリセットの切替は @InputManager.setPreset", "mouse_aim casual_controls"],
       ["徒歩・後退・ジャンプ", "@PlayerFootInput.applyPlayerFootInput、@PlayerFootInput.applyTankMovement", "標高と座標の反映は @WorldState.processFootMovement、衝突は @WorldEntities.moveActorOnFoot", "player_foot_input world_state_foot_and_boarding world_state_player_update"],
@@ -70,7 +70,7 @@
       ["乗降・座席", "@VehicleDriveAndWeapons.beginEnterOrExit、@VehicleBoarding.stepBoarding", "乗降位置は @BoardingRoute、乗員とのリンクは @VehicleOccupants、Botや乗客の乗降も確認", "vehicle_boarding_scenarios vehicle_occupants_rules"],
       ["加速・旋回・変速", "@VehicleDriveAndWeapons.driveVehicle", "ブレーキは @VehicleBraking、前輪は @FrontWheelSteering、変速設定は @vehicleDrivetrainConfig", "vehicle_drive_controller_drive vehicle_drivetrain_steps"],
       ["滑り・接地", "@VehiclePhysicsSystem.updateVehicle", "横滑りは @VehiclePhysicsSystem.computeLateralDamping、段差は @VehiclePhysicsSystem.applyVehicleSlopeOrJump、描画姿勢は @VehicleGroundPose", "vehicle_skid_and_damping vehicle_ground_pose"],
-      ["衝突・破壊", "@VehiclePairCollisionAndExplosion.resolveVehiclePair、@VehicleBuildingCollision", "高架との分離は @VehicleLevels.isOtherLevel、損傷の配信は @VehicleStateSync.syncVehicleDamage", "vehicle_pair_contact vehicle_pair_damage vehicle_building_collision_unit"],
+      ["衝突・破壊", "@VehiclePairCollisionAndExplosion.resolveVehiclePair、@VehicleBuildingCollision", "高架との分離は @VehicleLevels.isOtherLevel、損傷の配信は @VehicleStateSync.syncVehicleDamage", "vehicle_pair_contact vehicle_pair_damage vehicle_building_collision"],
       ["牽引・切り離し", "@TrailerArticulation、@VehicleDriveAndWeapons.handleTrailerCouplingInput", "連結車両の削除は @WorldEntities.unlinkTrailerConnections、NPCの回避は @TrafficAvoidance", "trailer_articulation trailer_avoidance_and_spawn_clearance"],
       ["車体の矩形と接触の幾何", "@VehicleObbGeometry.computeVehicleObbContact、@VehicleObbGeometry.computeVehicleObbObbCollision", "建物との衝突は @VehicleBuildingCollision、乗車距離は @VehicleObbGeometry.vehicleObbSurfaceDist", "vehicle_boarding_route vehicle_drive_controller_entry"],
       ["乗降の姿勢・ドアの動き", "@vehicleBoardingMotion.sampleBoardingPose、@vehicleBoardingMotion.buildDoorPath", "進行の管理は @VehicleBoarding、人物の表示は @CharacterStackVisuals", "vehicle_boarding_motion vehicle_boarding_motion_values"]
@@ -121,7 +121,7 @@
       ["行動の優先順位", "@BotAiController.computeBotInput", "徒歩は @BotAiController.computeArmedBotInput、車内は @BotVehicleDecisions.computeVehicleBotInput。目標の可視化は @BotVehicleDecisions.describeGoals と @BotGoalDebugOverlay", "bot_ai_controller_foot_decisions bot_ai_controller_vehicle_decisions"],
       ["スコア戦・個体差", "@BotScoreStrategy.decideScoreStrategy", "目標の保持は @BotScoreStrategist、攻撃への反応は @BotGoalStack.attackResponseGoal", "bot_score_strategy bot_ai_score_strategy_integration bot_attack_response"],
       ["徒歩経路・障害物", "@BotPathfinder.findPath", "見通しは @BotPathfinder.hasLineOfSight、実際の移動は @BotFootMovement", "bot_pathfinder_search_contract bot_pathfinder_prune"],
-      ["車線・追跡", "@BotLaneRouter.findLaneGraphPath", "操舵は @BotVehicleDriving、対象への接近は @BotPursuit", "bot_lane_router_optimal bot_pursuit_unit"],
+      ["車線・追跡", "@BotLaneRouter.findLaneGraphPath", "操舵は @BotVehicleDriving、対象への接近は @BotPursuit", "bot_lane_router_optimal bot_pursuit_steering"],
       ["ミッション・乗り換え", "@BotVehicleDecisions.tryComputeVehicleMissionInput", "停車は @BotMissionApproach.computeMissionApproach、乗車候補は @BotVehicleDecisions.isVehicleAvailableForBot", "bot_ai_mission_approach_and_lane bot_delivered_vehicle"],
       ["周囲の把握（射線・警察・アイテム）", "@BotWorldSense", "武器の選択は @BotAiController、高低差の区別は @VehicleLevels", "bot_ai_controller_pickups_police bot_ai_police_and_proximity"],
       ["経路の追従・再計算", "@BotPathFollowing", "経路の探索は @BotPathfinder、車線の経路は @BotLaneRouter", "bot_ai_controller_bounds_path bot_ai_navigation_and_combat"]
@@ -137,12 +137,12 @@
     "rows": [
       ["歩行者の壁抜け・視界外の退場", "@PedestrianRecovery.pushPedestrianOutOfWall、@PedestrianRecovery.shouldDespawnPedestrian", "@NpcPedestrianManager.updatePedestrians", "pedestrian_exit_and_push_out"],
       ["緊急車両の現場到着・撤収", "@EmergencyDriving.handleSpecialAiStates", "@TrafficDriving.updateNpcVehicle", "traffic_driving_emergency"],
-      ["車両前方の歩行者・連結車両の除外", "@TrafficObstacles.isPointInVehicleCorridor、@TrafficObstacles.isBlockingCandidate", "長い車体は @TrafficObstacles.isPointNearVehicleBody、進路の走査は @TrafficAvoidance.isPathBlocked", "traffic_obstacles traffic_avoidance_unit"],
+      ["車両前方の歩行者・連結車両の除外", "@TrafficObstacles.isPointInVehicleCorridor、@TrafficObstacles.isBlockingCandidate", "長い車体は @TrafficObstacles.isPointNearVehicleBody、進路の走査は @TrafficAvoidance.isPathBlocked", "traffic_obstacles traffic_avoidance"],
       ["歩行者の静止と往復による停滞", "@PedestrianProgress.watchStandstill、@PedestrianProgress.watchNoProgress", "監視開始は @PedestrianProgress.startStuckWatch、復帰処理は @NpcPedestrianManager", "pedestrian_progress npc_spawn_and_stuck_recovery"],
       ["一般バス・タクシーの停車と乗降", "@TransitService.updateNpcTransitServiceStop、@TransitService.tryBoardBusPassenger", "停車中の乗客選択は @TransitService.boardNearbyCivilians、通常走行は @TrafficDriving.updateNpcVehicle", "traffic_driving_transit npc_traffic_driving_states"],
       ["出現数・車種", "@BiomeTables.buildBiomeSpawnsFromMeta、@TrafficSpawner.manageTrafficPopulation", "初期値と台数の丸めは @biomePopulation、地域設定は @MetaInfoPanel、初期マップは @EditorSampleProject、事前確保は @VehiclePool.computeMaxPoolCapacity", "traffic_spawner_population traffic_spawner_vehicles biome_population biome_car_ratios"],
       ["通常走行・車線", "@NpcTrafficManager.stepTraffic、@TrafficDriving.updateNpcVehicle", "車線選択は @LaneDriving.drive、操舵は @TrafficSteering", "npc_traffic_driving_states lane_driver_routing"],
-      ["交差点・回避", "@RoadNavigation.shouldStopAtSignalOrStopLine", "対向車は @RightTurnYield、前方の障害物は @TrafficAvoidance.isPathBlocked", "npc_road_navigation right_turn_yield_rules traffic_avoidance_unit"],
+      ["交差点・回避", "@RoadNavigation.shouldStopAtSignalOrStopLine", "対向車は @RightTurnYield、前方の障害物は @TrafficAvoidance.isPathBlocked", "npc_road_navigation right_turn_yield_rules traffic_avoidance"],
       ["高速道路", "@ExpresswaySpawner、@ExpresswayDriving", "分岐・合流を含む車線形状は @expresswayLanes", "expressway_spawner_rules expressway_driving_rules"],
       ["歩行者・群衆", "@NpcPedestrianManager.spawnPedestrian", "道路横断は @PedestrianRoadRules、危険回避は @PedestrianRoadEscape、交差点の群衆は @ScrambleCrowd", "biome_ped_counts pedestrian_road_escape scramble_crowd_system"],
       ["救急車・消防車", "@EmergencyServiceManager.tryDispatchAmbulance、@EmergencyServiceManager.tryDispatchFiretruck", "現場へ向かう走行は @EmergencyDriving.updateRespondingEmergencyVehicle", "npc_service_managers traffic_driving_emergency"],
@@ -163,7 +163,7 @@
       ["警察の視線・通行制限と増援車種", "@PoliceDispatchRules.hasLineOfSightInMap、@PoliceDispatchRules.isRestrictedRoadArea、@PoliceDispatchRules.selectPoliceVehicleCategory", "派遣の起点は @PoliceDispatchSystem.updatePoliceForPlayer", "police_dispatch_system police_dispatch_spawn_rules police_dispatch_steering_rules"],
       ["犯罪の加点・手配段階", "@DamageAndCrimeResolver.addCrimeScore", "[設定原本](../../assets_src/config/game.json) の `CRIME_SCORE_WEIGHTS` と `WANTED_LEVELS`、段階ごとの行動は @PoliceWantedProfile.getPoliceWantedProfile", "police_wanted_ai police_wanted_profile_fsm"],
       ["派遣と増援", "@PoliceDispatchSystem.updatePoliceForPlayer", "出現場所は @PoliceDispatchSystem.trySpawnPoliceAtAngle、車種は @PoliceDispatchRules.selectPoliceVehicleCategory", "police_dispatch_spawn_rules police_dispatch_system"],
-      ["検問の位置・車線幅", "@RoadblockPlacement.resolveRoadblockPlacement、@RoadblockPlacement.isRoadblockPedTile", "車道の判定は @RoadNavigation.isDrivableRoadTile、視界は @WorldEntities.isOutsideAllPlayersVisibility、配備は @PoliceDispatchSystem.tryDeployRoadblockForPlayer", "roadblock_placement_unit police_dispatch_roadblock_rules roadblock_placement"],
+      ["検問の位置・車線幅", "@RoadblockPlacement.resolveRoadblockPlacement、@RoadblockPlacement.isRoadblockPedTile", "車道の判定は @RoadNavigation.isDrivableRoadTile、視界は @WorldEntities.isOutsideAllPlayersVisibility、配備は @PoliceDispatchSystem.tryDeployRoadblockForPlayer", "roadblock_candidates police_dispatch_roadblock_rules roadblock_placement"],
       ["検問の配備・追跡", "@PoliceDispatchSystem.tryDeployRoadblockForPlayer", "追跡の役割分担は @PolicePursuitTactics.assignPolicePursuitRoles、体当たり・徒歩は @PoliceRamAndFootTactics", "police_dispatch_roadblock_rules police_pursuit_tactics"],
       ["逮捕・解除", "@WorldEntities.bustPlayer、@WorldState.updateWantedCooldown", "塗装店は @WorldState.tryUsePaintShop、解除処理は @DamageAndCrimeResolver.clearWantedLevel", "police_wanted_arrest police_wanted_ai"]
     ],
@@ -200,8 +200,8 @@
     "specs": "[記録・再生](../specs/replay_and_free_camera.md)",
     "rows": [
       ["記録対象", "@ReplayRecorder.recordEvent、@ReplayRecorder.recordState", "全員宛のイベントは @MatchNetBridge.sendToOpenGuests、バイナリは @MatchNetBridge.broadcastSnapshots。ゲスト0人と個人宛の扱いを確認", "replay_record_and_playback"],
-      ["ファイル形式", "@ReplayFile.encodeReplayFile、@ReplayFile.decodeReplayFile", "バージョンと上限は @ReplayRecorder。保存の終了処理は @GameReplayControls.finishReplayRecording", "replay_format_and_player net_and_input_details"],
-      ["通常再生", "@GameApp.startReplay、@GameReplayControls.advanceReplay", "時刻順の配信は @ReplayPlayer.advance、イベント解釈は @MatchNetBridge.handleGuestEventMessage", "gameapp_replay_details replay_record_and_playback"],
+      ["ファイル形式", "@ReplayFile.encodeReplayFile、@ReplayFile.decodeReplayFile", "バージョンと上限は @ReplayRecorder。保存の終了処理は @GameReplayControls.finishReplayRecording", "replay_format_and_player replay_file_contents"],
+      ["通常再生", "@GameApp.startReplay、@GameReplayControls.advanceReplay", "時刻順の配信は @ReplayPlayer.advance、イベント解釈は @MatchNetBridge.handleGuestEventMessage", "gameapp_replay_seek replay_record_and_playback"],
       ["シーク・途中参加", "@ReplayPlayer.seekTo、@GameReplayControls.applyReplaySeek", "参加者順は @GameReplayControls.syncReplaySeekPlayers、座標の再適用は @GameReplayControls.applyReplaySeekBinary。通常再生との一致を確認", "replay_format_and_player gameapp_loop_replay_debug"],
       ["自由視点・Bot表示", "@GameReplayControls.toggleFreeCamera、@GameReplayControls.updateBotGoalOverlay", "カメラは @FreeCameraOverride、目標の供給は @BotVehicleDecisions.describeGoals", "replay_ui_and_free_camera bot_goal_debug_overlay"]
     ],
@@ -258,7 +258,7 @@
     "rows": [
       ["再生環境と音量の初期化", "@AudioPlayback.ensureAudioContext、@AudioPlayback.setVolume", "音量の系統は @AudioPlayback.setBgmVolume と @AudioPlayback.setSeVolume、車両や環境の更新は @AudioEngine.updateSpatialAmbience", "audio_playback audio_engine_lifecycle audio_engine_playback"],
       ["音源の事前取得・デコード・キャッシュ", "@AudioBufferLoader.prefetchRawBuffer、@AudioBufferLoader.loadBuffer", "同時要求は共有し、デコード後の生データの保持は @AudioBufferLoader.fetchAndDecode で決める", "audio_buffer_loader audio_engine_lifecycle audio_engine_dynamics"],
-      ["素材と再生経路", "@audioConfig.AUDIO_ASSET_PATHS、@AudioPlayback.playBufferOrFallback", "読み込みは @AudioPlayback.preloadAssets、端末での再開は @AudioPlayback.unlock と @AudioPlayback.resumeIfStopped", "audio_engine_playback audio_engine_lifecycle mobile_audio_fixes"],
+      ["素材と再生経路", "@audioConfig.AUDIO_ASSET_PATHS、@AudioPlayback.playBufferOrFallback", "読み込みは @AudioPlayback.preloadAssets、端末での再開は @AudioPlayback.unlock と @AudioPlayback.resumeIfStopped", "audio_engine_playback audio_engine_lifecycle touch_buttons_and_ios_audio"],
       ["発砲・爆発", "@MatchAudioDirector.processHostAudioEvents", "ゲスト側の再生は @GameSceneRuntime.playGuestCombatAudio、音色は @AudioPlayback.playShot と @AudioPlayback.playExplosion", "match_audio_director audio_engine_effects"],
       ["目的地の成功音", "@MatchNetBridge.deliverMissionCompleteSfx", "所有者宛の `MISSION_COMPLETE_SFX` と @AudioEngine.playMissionComplete。チュートリアルからの呼び出しは @GameApp.updateTutorialPresentation", "match_net_bridge audio_engine_playback"],
       ["自車のエンジン音・変速・発進", "@EngineSoundDynamics.step、@AudioEngine.updateEngine", "目標回転数は @SoundModel.computeEngineTargetRpm、再生速度は @SoundModel.computeEnginePitchAndCutoff、停止時は @EngineSoundDynamics.reset", "engine_sound_dynamics audio_engine_dynamics audio_engine_effects"],
@@ -374,7 +374,7 @@
       ["クリック位置の選択判定", "@EditorSelectionHit.findElevationCellAt、@EditorSelectionHit.findObjectAt、@EditorSelectionHit.findGraphItemAt", "レイヤーによる切り替えは @EditorSelectionController.selectAtWorld", "editor_selection_hit editor_graph_layer editor_elevation_object_layers"],
       ["画面・入力", "@editor/main.bootEditor、@Editor2DInput.onDown", "選択や描画の分岐は @Editor2DInput.startSelect と @Editor2DInput.startDraw、表示は @Editor2DRenderer.drawEditor2D", "editor_entry editor_2d_input editor_2d_renderer"],
       ["グラフ編集", "@EditorSelectionController.dragCreateEdge、@EditorSelectionController.dragEdgeHandle", "ハンドル形状は @GraphEditOps.edgeHandles、接続後の整形は @graphNormalize", "editor_graph_connectors road_graph_normalize"],
-      ["区画・配置物", "@ZoneEditing.ZoneEditor、@EditorLayerController.placeObject", "プロパティは @SelectionDetailPanel と @ZoneDetailPanel", "editor_zone_editing editor_layer_details editor_detail_panels"],
+      ["区画・配置物", "@ZoneEditing.ZoneEditor、@EditorLayerController.placeObject", "プロパティは @SelectionDetailPanel と @ZoneDetailPanel", "editor_zone_editing editor_layer_edits editor_detail_panels"],
       ["タイル・チャンクの塗りと選択", "@GridEditing.paintTileCell、@GridEditing.paintChunkCell、@GridEditing.paintGridRange", "塗りつぶしは @GridSelection.floodFillGrid、範囲選択は @GridEditing.selectTileRange と @GridEditing.selectChunkRange、レイヤー判定は @EditorLayerController", "editor_grid_editing editor_tile_chunk_layers editor_layers_and_tools"],
       ["地形ブラシ", "@ElevationBrush.paint", "形状ごとの強さは @ElevationBrush.factorAt、履歴への反映は @EditorLayerController.applyElevationBrushCells", "elevation_brush editor_2d_input"],
       ["操作履歴", "@MapEditorStore.applyCommand", "ドラッグは @MapEditorStore.beginDragTransaction から @MapEditorStore.commitDragTransaction までをまとめる。履歴の戻し・やり直しを確認", "map_editor editor_layer_controller_settings editor_graph_layer"],
