@@ -275,6 +275,7 @@
     "keywords": "区画、建物の種類、屋上、看板、植生、衝突",
     "specs": "[建物の型](../specs/building_variety.md)・[構造物](../specs/procedural_architecture_and_env.md)・[植生・水面](../specs/env_water_grass_and_emergency_vfx.md)",
     "rows": [
+      ["屋上の影・設備のはみ出し防止", "@roofClip.clipConvex、@roofClip.roofClipRect、@roofClip.clampToRoofClip", "影の頂点は @rooftopMesh.rooftopShadowVertex、設備の配置は @rooftopPlan.planRooftop", "rooftop_mesh rooftop_mesh_values"],
       ["区画・建物の配置", "@placement.placeChunkBlocks、@proceduralStructures.buildProceduralEnvironment", "用途別の候補は @StructureCatalog、道路との離隔は @RoadClearance、特殊な敷地は @LandmarkSites", "chunk_block_placement structure_road_clearance landmark_sites"],
       ["建物の種類・外形", "@BuildingDesign.buildLayers、@streetscapes.pickBuildingDesign", "標準は @standardDesigns、都心は @downtownDesigns。輪郭が変わる場合は @BuildingFootprint と @BuildingTileRaster.buildBuildingCollisionBoxes", "building_design_layers building_variety building_collision_exact"],
       ["外壁・屋根・看板", "@ProceduralMeshBuilder.buildProceduralBuildingsMesh", "屋上配置は @rooftopPlan.planRooftop、看板の配置は @buildingSignage、見た目は @BuildingSignageMesh", "procedural_mesh_builder rooftop_plan building_signage_rules"],

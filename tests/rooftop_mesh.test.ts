@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { signedArea } from '../src/domain/math/bounds';
 import type { ProceduralBuildingDescriptor } from '../src/domain/placement/proceduralStructures';
+import { clampToRoofClip, clipConvex, roofClipRect, type RoofClip } from '../src/domain/placement/roofClip';
 import { roofTopZ } from '../src/domain/placement/roofRings';
 import {
   AVIATION_LIGHT_MIN_HEIGHT,
   aviationLightPositions,
   buildRooftopTriangles,
-  clampToRoofClip,
-  clipConvex,
   emitItemShadow,
   emitParapetShadows,
   emitParapets,
@@ -21,10 +20,8 @@ import {
   ROOFTOP_SHADOW_LIFT,
   ROOFTOP_SHADOW_OPACITY,
   ROOFTOP_TRIANGLE_BUDGET,
-  type RoofClip,
   type RoofTriangles,
   type RooftopShadow,
-  roofClipRect,
   rooftopItemTriangleCount,
   rooftopShadowVertex,
 } from '../src/domain/placement/rooftopMesh';
