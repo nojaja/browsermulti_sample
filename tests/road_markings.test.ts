@@ -2,11 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { roadHalfWidth } from '../src/domain/road/profiles';
 import { laneBoundaries, laneCenters } from '../src/domain/road/roadLanes';
 import {
-  ARROW_LENGTH,
-  type ArrowKind,
-  arrowPolygons,
   BUS_LANE_COLOR_HEX,
-  diamondPolygons,
   type EdgeEndContext,
   type EdgeMarkingInput,
   emitEdgeMarkings,
@@ -16,10 +12,16 @@ import {
   MANHOLE_SURFACE_OFFSET,
   planEdgeMarkings,
   ROAD_BASE_COLOR_HEX,
-  STOP_TEXT_LENGTH,
   srgbHexToLinear,
-  stopTextPolygons,
 } from '../src/domain/road/roadMarkings';
+import {
+  arrowPolygons,
+  stopTextPolygons,
+  diamondPolygons,
+  type ArrowKind,
+  ARROW_LENGTH,
+  STOP_TEXT_LENGTH,
+} from '../src/domain/road/roadMarkingShapes';
 import { buildRoadNetworkGeometry } from '../src/domain/road/roadNetwork';
 import { readTestMapProject } from './helpers/testMaps';
 

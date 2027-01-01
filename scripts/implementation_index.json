@@ -268,6 +268,7 @@
     "keywords": "中心線、交差点、標示、信号、高架、橋、路面の高さ",
     "specs": "[道路](../specs/road_geometry_and_junction.md)・[地形](../specs/terrain_elevation_and_road_draping.md)・[川と橋](../specs/river_and_bridge.md)",
     "rows": [
+      ["止まれ文字・矢印・ひし形の形状", "@roadMarkingShapes.stopTextPolygons、@roadMarkingShapes.arrowPolygons、@roadMarkingShapes.diamondPolygons", "停止線からの距離や向きは @roadMarkings.planEdgeMarkings、三角形への展開は @roadMarkings.emitEdgeMarkings", "road_markings"],
       ["線形・交差点", "@centerline.evaluateEdgeCenterline、@roadLayout.resolveRoadLayout", "描画形状は @roadNetwork.buildRoadNetworkGeometry、車線は @laneNetwork.buildLaneNetwork、建物との離隔は @RoadClearance", "road_centerline_geometry road_layout_rules road_geometry_junction"],
       ["白線・停止線・信号", "@roadMarkings.planEdgeMarkings、@trafficSignals.collectTrafficSignalJunctions", "信号の現示は @signalTiming.vehicleLampAt、表示は @TrafficSignalMesh、停止判断は @RoadNavigation.shouldStopAtSignalOrStopLine", "road_markings signal_timing_schedule procedural_traffic_signals"],
       ["地形と路面の高さ", "@terrainSurface.TerrainSurface、@walkSurface.buildWalkSurfaceIndex", "三角形の密着は @terrainDrape.drapeTriangle、ゲーム側の高さは @MapCollisionQuery.getGroundElevationAt。地表と上層の床を区別", "road_terrain_draping walk_surface_collision map_collision_terrain"],
