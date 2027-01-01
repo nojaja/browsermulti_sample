@@ -6,6 +6,7 @@
     "keywords": "ロビー、勝敗、撃破、リスポーン、シード",
     "specs": "[試合ルール](../specs/game_rules_and_master_data.md)・[対戦設定](../specs/multiplayer_and_ui_controls.md)",
     "rows": [
+      ["ソロ・ホスト共通の設定欄", "@LobbyForm.buildLobbyOverlayHtml、@LobbyForm.readBaseSetupValues", "ホスト固有の設定と参加者への共有は @LobbyScreens.readHostLobbySettings", "ui_host_lobby lobby_screens replay_ui_and_free_camera"],
       ["建物の角・擁壁と車両の接触", "@MapCollisionGeometry.circleIntersectsConvexPolygon、@MapCollisionGeometry.wallPositionInRect", "高さ方向の判定は @MapCollisionGeometry.isWallAtHeight、候補の検索は @MapCollisionQuery", "map_collision_geometry map_collision_query_static map_collision_terrain"],
       ["コンソールでの試合再現・自機移動", "@GameDebug.exposeDebugConsoleApi、@GameDebug.teleportLocalPlayerForDebug", "再現URLは @DebugSeed.buildSeedReproUrl、シードの確定は @GameApp.createMatchWorld", "game_debug gameapp_loop_replay_debug"],
       ["ロビーの設定項目", "@LobbyScreens.readHostLobbySettings", "参加者に共有する値は @LobbyState、端末に保存する値は @StorageService", "ui_host_lobby storage"],
