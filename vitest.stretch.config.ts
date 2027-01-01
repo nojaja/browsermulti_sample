@@ -8,5 +8,7 @@ export default defineConfig({
   test: {
     ...baseConfig.test,
     exclude: ['**/node_modules/**', '**/dist/**'],
+    // 処理時間を測るテスト同士が CPU を奪い合うと、実装が速くても上限を超えるため、1 ファイルずつ実行する
+    fileParallelism: false,
   },
 });

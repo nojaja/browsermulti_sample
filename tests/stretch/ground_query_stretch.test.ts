@@ -10,7 +10,7 @@ import { PERF_TEST_MAP, readTestMapProject, TERRAIN_TEST_MAP } from '../helpers/
  * 接地高さ・遮蔽判定クエリ（地面標高・路面・擁壁・高架・建物）の単価計測と等価性検証。
  * world_stretch の CPU プロファイルで WorldState.step() の 25〜30% を占めた
  * getGroundElevationAt / isPointBlocked の末端処理を対象とする。
- * 等価性は「全サンプル点の戻り値のビット列ハッシュ」が最適化前に採取した値と一致することで確認する。
+ * 等価性は「全サンプル点の戻り値のビット列ハッシュ」が基準値と一致することで確認する。
  */
 
 /** 1 マップあたりのサンプル点数 */
@@ -224,41 +224,43 @@ function buildQueryTargets(project: MapProject, mapId: MapId): QueryTargets {
 }
 
 /**
- * 最適化前の実装で採取した戻り値ハッシュ（マップ → クエリ名 → ハッシュ）。
+ * 基準の戻り値ハッシュ（マップ → クエリ名 → ハッシュ）。地形・道路の仕様を意図的に変えたときだけ更新する。
  * 最適化で 1 ビットでも結果が変わればここで検出する。
+ * 更新履歴: 8e88278（鉄道の接続部）、1b656f4（高架の当たり判定）、57c09e7（路面の地形への潜り防止）、
+ * 9773a80（道路脇の斜面・地面の切り下げ）で仕様が変わったため再取得した。
  */
 const GOLDEN_HASHES: Record<string, Record<string, string>> = {
   [PERF_TEST_MAP]: {
     'terrain.meshHeightAt': '47828ac5',
-    'walk.heightAt': 'a33254bf',
-    'walk.heightAtForZ': 'c80fa703',
+    'walk.heightAt': '634030c9',
+    'walk.heightAtForZ': 'd2c9cfe2',
     'walk.isRetainingWallBlocked': 'ba2879c5',
-    'walk.isViaductBlocked': '0217efea',
-    'walk.contains': 'f999dec5',
-    'road.isRoad': 'c075192a',
-    'road.isSidewalk': 'd272f8aa',
-    'road.sidewalkHeightAt': '53a98820',
-    'world.getGroundElevationAt': '0a5606c3',
-    'world.getGroundElevationAt(z)': 'd9eefee8',
-    'world.isPointBlocked(0.5)': '4afa6605',
-    'world.isPointBlocked(0.5,z)': '950a53e5',
-    'world.isPointBlocked(1.2,z)': 'b2f30ac5',
+    'walk.isViaductBlocked': '485c8085',
+    'walk.contains': '39c88905',
+    'road.isRoad': 'f0b67245',
+    'road.isSidewalk': 'dde88b85',
+    'road.sidewalkHeightAt': '4538bd9a',
+    'world.getGroundElevationAt': '6a883719',
+    'world.getGroundElevationAt(z)': 'd711d559',
+    'world.isPointBlocked(0.5)': '51dd1e65',
+    'world.isPointBlocked(0.5,z)': 'dddc8ea5',
+    'world.isPointBlocked(1.2,z)': 'e719960a',
   },
   [TERRAIN_TEST_MAP]: {
-    'terrain.meshHeightAt': '965d7f7f',
-    'walk.heightAt': '02a8e01a',
-    'walk.heightAtForZ': 'da838357',
-    'walk.isRetainingWallBlocked': 'e779a30a',
-    'walk.isViaductBlocked': '4aaba2a5',
-    'walk.contains': '7a83c5a5',
-    'road.isRoad': '07e8442a',
-    'road.isSidewalk': '00e9b38a',
-    'road.sidewalkHeightAt': '2b4391b0',
-    'world.getGroundElevationAt': '02a8e01a',
-    'world.getGroundElevationAt(z)': 'da838357',
-    'world.isPointBlocked(0.5)': '5e6f4c0a',
-    'world.isPointBlocked(0.5,z)': '2073c1ea',
-    'world.isPointBlocked(1.2,z)': 'aa31ed25',
+    'terrain.meshHeightAt': 'ca51923c',
+    'walk.heightAt': 'eafc42d8',
+    'walk.heightAtForZ': '784c04ab',
+    'walk.isRetainingWallBlocked': '8858c12a',
+    'walk.isViaductBlocked': 'd6b07c4a',
+    'walk.contains': 'df1e730a',
+    'road.isRoad': 'dd398c65',
+    'road.isSidewalk': '3a20c105',
+    'road.sidewalkHeightAt': 'b2809f18',
+    'world.getGroundElevationAt': 'eafc42d8',
+    'world.getGroundElevationAt(z)': '784c04ab',
+    'world.isPointBlocked(0.5)': '09bccae5',
+    'world.isPointBlocked(0.5,z)': '0643fcca',
+    'world.isPointBlocked(1.2,z)': 'f47673ca',
   },
 };
 
@@ -354,12 +356,15 @@ function hashWorldState(world: WorldState): string {
   return h.toString(16).padStart(8, '0');
 }
 
-/** 最適化前の実装で採取した、WORLD_TICKS ティック後のワールド状態ハッシュ */
-const GOLDEN_WORLD_HASH = '6bd61874';
+/**
+ * WORLD_TICKS ティック後の基準ワールド状態ハッシュ。車両・NPC・地形の仕様を意図的に変えたときだけ更新する。
+ * 更新履歴: 58afbaf〜010919f の車両・Bot・NPC・列車・地形の仕様変更を反映して再取得した。
+ */
+const GOLDEN_WORLD_HASH = 'cccacd82';
 
 describe('Stretch / 接地高さ・遮蔽判定クエリの単価と等価性 (tests/stretch)', () => {
   for (const mapId of [PERF_TEST_MAP, TERRAIN_TEST_MAP]) {
-    it(`${mapId}: 全クエリの戻り値が最適化前と一致し、接地高さ・遮蔽判定が60fps 予算から導いた単価内に収まること`, () => {
+    it(`${mapId}: 全クエリの戻り値が基準値と一致し、接地高さ・遮蔽判定が60fps 予算から導いた単価内に収まること`, () => {
       const project = readTestMapProject(mapId);
       const targets = buildQueryTargets(project, mapId);
       const pts = buildSamplePoints(project, 20261221);
@@ -382,7 +387,7 @@ describe('Stretch / 接地高さ・遮蔽判定クエリの単価と等価性 (t
     }, 120000);
   }
 
-  it(`高負荷ワールドを ${WORLD_TICKS} ティック進めた状態が最適化前と一致し、平均・p99 が 60fps 予算内に収まること`, () => {
+  it(`高負荷ワールドを ${WORLD_TICKS} ティック進めた状態が基準値と一致し、平均・p99 が 60fps 予算内に収まること`, () => {
     const world = createHeavyWorld();
     const ticks = new Float64Array(WORLD_TICKS);
     for (let seq = 0; seq < WORLD_TICKS; seq++) {
