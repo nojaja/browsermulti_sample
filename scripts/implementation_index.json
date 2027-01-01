@@ -44,7 +44,7 @@
     "specs": "[武器マスター](../specs/game_rules_and_master_data.md)・[戦闘](../specs/combat_vfx_and_damage.md)",
     "rows": [
       ["武器ID・性能", "[武器原本](../../assets_src/weapons/) の `<id>.json`、@gameConfig.parseWeaponSpecs", "IDは @MapTypes.WeaponId、諸元は @GameTypes.WeaponSpec。弾数や所持状態は @PeerSync.SyncedWeaponSlot", "game_data combat_weapons"],
-      ["武器切替・発射", "@WorldState.processWeaponSwitchInput、@WeaponAndPickupSystem.fireWeapon", "入力からの発射は @WorldState.processWeaponFireInput、NPC独自の発射は @PedestrianCombatAi", "combat_weapon_fire pedestrian_combat_ai"],
+      ["武器切替・発射", "@PlayerWeaponInput.processWeaponSwitchInput、@WeaponAndPickupSystem.fireWeapon", "入力からの発射は @PlayerWeaponInput.processWeaponFireInput、NPC独自の発射は @PedestrianCombatAi", "player_weapon_input combat_weapon_fire pedestrian_combat_ai"],
       ["弾道・命中", "@ProjectileSimulator.stepSingleProjectile", "壁・車・人物の優先順は @ProjectileSimulator.resolveProjectileStepCollision、高架は @ProjectileSimulator.followDeck と @VehicleLevels", "combat_projectile_simulator combat_deck_levels"],
       ["火炎・爆発", "@FireAndExplosionSystem.triggerExplosion、@FireAndExplosionSystem.updateFireZones", "車両誘爆は @VehiclePairCollisionAndExplosion、爆発諸元は @gameConfig.EXPLOSION_SPECS", "combat_fire_explosion_system combat_explosion"],
       ["被弾・死亡", "@DamageAndCrimeResolver.damagePlayer", "乗車中は @DamageAndCrimeResolver.tryTransferDamageToVehicle、死亡確定は @DamageAndCrimeResolver.killPlayer、得点は @GameRules.recordKill", "combat_damage_crime_resolver vehicle_occupancy_damage"],

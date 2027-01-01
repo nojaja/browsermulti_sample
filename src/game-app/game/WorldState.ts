@@ -23,13 +23,13 @@ import {
   VEHICLES,
   type VehicleCategory,
   WANTED_LEVELS,
-  WEAPONS,
   type WeaponId,
 } from './constants';
 import { DEFAULT_WORLD_SEED, GameRandom } from './GameRandom';
 import { createCivilianDriverAi } from './npc/civilianDriverAi';
 import { KickboardParking } from './npc/KickboardParking';
 import { NpcVehicleManager } from './npc/NpcVehicleManager';
+import { processWeaponSwitchInput, processWeaponFireInput } from './PlayerWeaponInput';
 import { distanceToPopulationAnchor, type WorldObserver } from './PopulationAnchors';
 import { KillCause, type MatchConfig, MatchRulesEngine } from './rules/GameRules';
 import { BotAiController } from './systems/BotAiController';
@@ -54,9 +54,6 @@ import { createTutorialWorldPort } from './TutorialWorldPort';
 import { RailVehicle, VehicleActor } from './VehicleActor';
 import { createOccupant, pedNumericIdOf, seatNpcDriver } from './VehicleOccupants';
 import { VehiclePool } from './VehiclePool';
-
-export type { WeaponSlot };
-
 import type {
   BloodSparkEvent,
   CollisionAudioEvent,
@@ -80,6 +77,8 @@ import type {
   VehicleRunOverEvent,
   WaterJetEvent,
 } from './WorldTypes';
+
+export type { WeaponSlot };
 
 export type {
   BloodSparkEvent,
@@ -924,33 +923,6 @@ export class WorldState implements IWorldState {
   }
 
   /**
-   * 武器スロット切替入力処理。
-   * X/Z による前後切替および歩行時の 1/2/3 ダイレクト切替をエッジ検出で処理する。
-   * ネストした三項演算子を避け入力処理を明確化するため切り出している。
-   * @param p 対象プレイヤー
-   * @param input プレイヤー入力状態
-   */
-  private processWeaponSwitchInput(p: PlayerEntity, input: PlayerInputState): void {
-    const nextPressed = (input.actions & InputAction.NEXT_WEAPON) !== 0;
-    const prevPressed = (input.actions & InputAction.PREV_WEAPON) !== 0;
-    if (nextPressed && !p.lastNextWeaponPressed) {
-      p.switchWeapon(1);
-    }
-    if (prevPressed && !p.lastPrevWeaponPressed) {
-      p.switchWeapon(-1);
-    }
-    p.lastNextWeaponPressed = nextPressed;
-    p.lastPrevWeaponPressed = prevPressed;
-
-    // 数字キー 1〜0 の武器スロットは押した瞬間だけ選ぶ（乗車中はラジオ選局に使うため選ばない）
-    const slot = input.weaponSlot ?? 0;
-    if (!p.vehicleId && slot > 0 && slot !== p.lastWeaponSlot) {
-      p.selectWeaponSlot(slot - 1);
-    }
-    p.lastWeaponSlot = slot;
-  }
-
-  /**
    * 塗装・修理ショップ利用判定。
    * 緊急車両以外の車両でショップ範囲内に進入し、資金が十分な場合に修理と手配度解除を行う。
    * 運転更新処理のネストを浅く保つため切り出している。
@@ -1019,34 +991,6 @@ export class WorldState implements IWorldState {
     }
     this.tryUsePaintShop(p, v);
     return true;
-  }
-
-  /**
-   * 攻撃および投擲チャージ入力処理。
-   * 投擲武器の溜め・発射と通常武器のトリガー判定を行う。
-   * updatePlayer の戦闘入力を分離して可読性を保つため切り出している。
-   * @param p 対象プレイヤー
-   * @param input プレイヤー入力状態
-   * @param dt 経過時間（秒）
-   */
-  private processWeaponFireInput(p: PlayerEntity, input: PlayerInputState, dt: number): void {
-    const slot = p.weapons[p.activeWeaponIndex] ?? p.weapons[0];
-    const spec = WEAPONS[slot.id];
-    const firePressed = (input.actions & InputAction.FIRE) !== 0;
-
-    if (spec.isThrowable) {
-      if (firePressed && p.fireCooldown <= 0 && slot.ammo > 0) {
-        p.throwChargeSec = Math.min(1.5, p.throwChargeSec + dt);
-      } else if (!firePressed && p.throwChargeSec > 0) {
-        this.combat.fireWeapon(p, p.throwChargeSec);
-        p.throwChargeSec = 0;
-      }
-      return;
-    }
-
-    if (firePressed && p.fireCooldown <= 0) {
-      this.combat.fireWeapon(p, 0);
-    }
   }
 
   /**
@@ -1236,7 +1180,7 @@ export class WorldState implements IWorldState {
     const input = this.latestInputs.get(p.id);
     if (!input) return;
 
-    this.processWeaponSwitchInput(p, input);
+    processWeaponSwitchInput(p, input);
     this.processVehicleEnterExitInput(p, input);
     // 徒歩から乗る動作を始めた
     if (p.boarding && !p.vehicleId) return;
@@ -1259,7 +1203,7 @@ export class WorldState implements IWorldState {
       return;
     }
 
-    this.processWeaponFireInput(p, input, dt);
+    processWeaponFireInput(p, input, dt, this.combat);
   }
 
   /**
