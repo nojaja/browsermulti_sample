@@ -235,15 +235,16 @@
     "keywords": "SE、エンジン、走行音、列車、ラジオ、空間音響",
     "specs": "[効果音](../specs/shadow_sfx_and_casual_controls.md)・[車載ラジオ](../specs/env_water_grass_and_emergency_vfx.md)",
     "rows": [
+      ["再生環境と音量の初期化", "@AudioPlayback.ensureAudioContext、@AudioPlayback.setVolume", "音量の系統は @AudioPlayback.setBgmVolume と @AudioPlayback.setSeVolume、車両や環境の更新は @AudioEngine.updateSpatialAmbience", "audio_playback audio_engine_lifecycle audio_engine_playback"],
       ["音源の事前取得・デコード・キャッシュ", "@AudioBufferLoader.prefetchRawBuffer、@AudioBufferLoader.loadBuffer", "同時要求は共有し、デコード後の生データの保持は @AudioBufferLoader.fetchAndDecode で決める", "audio_buffer_loader audio_engine_lifecycle audio_engine_dynamics"],
-      ["素材と再生経路", "@audioConfig.AUDIO_ASSET_PATHS、@AudioEngine.playBufferOrFallback", "読み込みは @AudioEngine.preloadAssets、端末での再開は @AudioEngine.unlock と @AudioEngine.resumeIfStopped", "audio_engine_playback audio_engine_lifecycle mobile_audio_fixes"],
-      ["発砲・爆発", "@MatchAudioDirector.processHostAudioEvents", "ゲスト側の再生は @GameSceneRuntime.playGuestCombatAudio、音色は @AudioEngine.playShot と @AudioEngine.playExplosion", "match_audio_director audio_engine_effects"],
+      ["素材と再生経路", "@audioConfig.AUDIO_ASSET_PATHS、@AudioPlayback.playBufferOrFallback", "読み込みは @AudioPlayback.preloadAssets、端末での再開は @AudioPlayback.unlock と @AudioPlayback.resumeIfStopped", "audio_engine_playback audio_engine_lifecycle mobile_audio_fixes"],
+      ["発砲・爆発", "@MatchAudioDirector.processHostAudioEvents", "ゲスト側の再生は @GameSceneRuntime.playGuestCombatAudio、音色は @AudioPlayback.playShot と @AudioPlayback.playExplosion", "match_audio_director audio_engine_effects"],
       ["目的地の成功音", "@MatchNetBridge.deliverMissionCompleteSfx", "所有者宛の `MISSION_COMPLETE_SFX` と @AudioEngine.playMissionComplete。チュートリアルからの呼び出しは @GameApp.updateTutorialPresentation", "match_net_bridge audio_engine_playback"],
       ["自車のエンジン音・変速・発進", "@EngineSoundDynamics.step、@AudioEngine.updateEngine", "目標回転数は @SoundModel.computeEngineTargetRpm、再生速度は @SoundModel.computeEnginePitchAndCutoff、停止時は @EngineSoundDynamics.reset", "engine_sound_dynamics audio_engine_dynamics audio_engine_effects"],
       ["他車のエンジン音・路面", "@VehicleEngineMix.mixOtherVehicleEngines", "車輪位置と音源選択は @MatchAudioDirector、路面別の音量は @RoadNoiseMix", "vehicle_engine_mix road_noise"],
       ["列車・駅", "@MatchAudioDirector.updateStationChimes、@MatchAudioDirector.findNearestTrain", "走行音は @TrainRunAudio、駅の音は @TrainChimeAudio", "match_audio_nearest_train train_run_audio train_chime_synth"],
       ["空間音響", "@MatchAudioDirector.updateSpatialAmbienceForPlayer", "相対速度は @Doppler、反響は @BuildingEcho", "doppler_and_building_echo"],
-      ["車載ラジオ", "@CarRadio.selectStation、@CarRadio.update", "操作の入口は @AudioEngine.selectRadioStation", "audio_engine_radio_state radio_stations"]
+      ["車載ラジオ", "@CarRadio.selectStation、@CarRadio.update", "操作の入口は @AudioPlayback.selectRadioStation", "audio_engine_radio_state radio_stations"]
     ],
     "note": "効果音の配信範囲を変える場合は [同期](multiplayer.md) で、本人宛・全員宛・リプレイ記録を分けて確認。"
   },
