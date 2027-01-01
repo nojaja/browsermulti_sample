@@ -12,8 +12,8 @@ import {
   normalizeTouchControlMode,
   resolveEffectiveControlPreset,
   type TouchControlMode,
-  TouchOverlay,
-} from '../src/game-app/input/TouchOverlay';
+} from '../src/game-app/input/TouchControlMode';
+import { TouchOverlay } from '../src/game-app/input/TouchOverlay';
 import { disposeTrackedGameApps, trackGameApp } from './helpers/gameAppTracker';
 import { createRect, dispatchPointer, parseTranslate } from './helpers/touchPointerFixture';
 import { createDriveFixture, makeDrivePlayer, makeDriveVehicle } from './helpers/vehicleDriveFixture';
