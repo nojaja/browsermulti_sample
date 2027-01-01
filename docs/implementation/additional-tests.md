@@ -19,93 +19,6 @@
 
 ## tests-1
 
-出現・復活
-
-- [actor_collision_and_avoidance](../../tests/actor_collision_and_avoidance.test.ts)
-- [actor_light_shade](../../tests/actor_light_shade.test.ts)
-- [biome_car_ratios](../../tests/biome_car_ratios.test.ts)
-- [biome_ped_counts](../../tests/biome_ped_counts.test.ts)
-- [bot_ai_behavior](../../tests/bot_ai_behavior.test.ts)
-- [camera_elevation](../../tests/camera_elevation.test.ts)
-- [casual_controls](../../tests/casual_controls.test.ts)
-- [combat_damage_crime_resolver](../../tests/combat_damage_crime_resolver.test.ts)
-- [combat_damage_states](../../tests/combat_damage_states.test.ts)
-- [combat_explosion](../../tests/combat_explosion.test.ts)
-- [combat_vfx_renderer](../../tests/combat_vfx_renderer.test.ts)
-- [combat_weapons](../../tests/combat_weapons.test.ts)
-- [contact_ao](../../tests/contact_ao.test.ts)
-- [doppler_and_building_echo](../../tests/doppler_and_building_echo.test.ts)
-- [entrance_spawn](../../tests/entrance_spawn.test.ts)
-- [explosion_vfx](../../tests/explosion_vfx.test.ts)
-- [expressway_traffic](../../tests/expressway_traffic.test.ts)
-- [flamethrower_vfx](../../tests/flamethrower_vfx.test.ts)
-- [gameapp_frame_update](../../tests/gameapp_frame_update.test.ts)
-- [gameapp_replay_details](../../tests/gameapp_replay_details.test.ts)
-- [gameapp_three_scene](../../tests/gameapp_three_scene.test.ts)
-- [gameapp_ui_wiring](../../tests/gameapp_ui_wiring.test.ts)
-- [graphics_shadow](../../tests/graphics_shadow.test.ts)
-- [guest_leave_match](../../tests/guest_leave_match.test.ts)
-- [kickboard_parking](../../tests/kickboard_parking.test.ts)
-- [kill_messages](../../tests/kill_messages.test.ts)
-- [lane_traffic](../../tests/lane_traffic.test.ts)
-- [left_hand_traffic](../../tests/left_hand_traffic.test.ts)
-- [match_audio_details](../../tests/match_audio_details.test.ts)
-- [match_audio_director](../../tests/match_audio_director.test.ts)
-- [match_hud_updater](../../tests/match_hud_updater.test.ts)
-- [match_net_bridge](../../tests/match_net_bridge.test.ts)
-- [milestone2_gameplay](../../tests/milestone2_gameplay.test.ts)
-- [milestone4_audio_hud](../../tests/milestone4_audio_hud.test.ts)
-- [molotov_vfx](../../tests/molotov_vfx.test.ts)
-- [muzzle_vfx](../../tests/muzzle_vfx.test.ts)
-- [new_vehicle_designs](../../tests/new_vehicle_designs.test.ts)
-- [npc_door_and_world_bounds](../../tests/npc_door_and_world_bounds.test.ts)
-- [npc_interactions_and_commands](../../tests/npc_interactions_and_commands.test.ts)
-- [npc_map_zones](../../tests/npc_map_zones.test.ts)
-- [npc_special_vehicles](../../tests/npc_special_vehicles.test.ts)
-- [npc_traffic_behavior](../../tests/npc_traffic_behavior.test.ts)
-- [npc_traffic_driving_states](../../tests/npc_traffic_driving_states.test.ts)
-- [npc_traffic_lane_rules](../../tests/npc_traffic_lane_rules.test.ts)
-- [object_shadows](../../tests/object_shadows.test.ts)
-- [peer_world_sync_contract](../../tests/peer_world_sync_contract.test.ts)
-- [police_wanted_ai](../../tests/police_wanted_ai.test.ts)
-- [police_wanted_arrest](../../tests/police_wanted_arrest.test.ts)
-- [replay_record_and_playback](../../tests/replay_record_and_playback.test.ts)
-- [right_turn_yield](../../tests/right_turn_yield.test.ts)
-- [roadblock_placement](../../tests/roadblock_placement.test.ts)
-- [rocket_trail_vfx](../../tests/rocket_trail_vfx.test.ts)
-- [scramble_crowd](../../tests/scramble_crowd.test.ts)
-- [scramble_crowd_system](../../tests/scramble_crowd_system.test.ts)
-- [spec_fixes_phase2](../../tests/spec_fixes_phase2.test.ts)
-- [spec_fixes_phase3](../../tests/spec_fixes_phase3.test.ts)
-- [spec_fixes_slope_and_visuals](../../tests/spec_fixes_slope_and_visuals.test.ts)
-- [spec_fixes_wanted_xray_station_yield](../../tests/spec_fixes_wanted_xray_station_yield.test.ts)
-- [sprite_stack_renderer](../../tests/sprite_stack_renderer.test.ts)
-- [sprite_stack_renderer_details](../../tests/sprite_stack_renderer_details.test.ts)
-- [three_runtime_unit](../../tests/three_runtime_unit.test.ts)
-- [tire_marks](../../tests/tire_marks.test.ts)
-- [touch_control_modes](../../tests/touch_control_modes.test.ts)
-- [tutorialSystem](../../tests/tutorialSystem.test.ts)
-- [ui_world_hud](../../tests/ui_world_hud.test.ts)
-- [v3/external_assets_and_v3_runtime](../../tests/v3/external_assets_and_v3_runtime.test.ts)
-- [v3/map_and_vehicle_improvements](../../tests/v3/map_and_vehicle_improvements.test.ts)
-- [v3/map_features_expansion](../../tests/v3/map_features_expansion.test.ts)
-- [v3/spec_alignment_fixes](../../tests/v3/spec_alignment_fixes.test.ts)
-- [vehicle_collision_and_jump](../../tests/vehicle_collision_and_jump.test.ts)
-- [vehicle_damage_rules](../../tests/vehicle_damage_rules.test.ts)
-- [vehicle_occupancy_damage](../../tests/vehicle_occupancy_damage.test.ts)
-- [vehicle_occupants](../../tests/vehicle_occupants.test.ts)
-- [vehicle_physics](../../tests/vehicle_physics.test.ts)
-- [vehicle_speed_durability](../../tests/vehicle_speed_durability.test.ts)
-- [vehicle_wreck](../../tests/vehicle_wreck.test.ts)
-- [wall_slide](../../tests/wall_slide.test.ts)
-- [world_determinism](../../tests/world_determinism.test.ts)
-- [world_state_actor_collision](../../tests/world_state_actor_collision.test.ts)
-- [world_state_player_rules](../../tests/world_state_player_rules.test.ts)
-- [world_state_player_update](../../tests/world_state_player_update.test.ts)
-- [world_v2](../../tests/world_v2.test.ts)
-
-## tests-2
-
 乱数の再現性
 
 - [actor_collision_and_avoidance](../../tests/actor_collision_and_avoidance.test.ts)
@@ -187,7 +100,7 @@
 - [world_state_wiring](../../tests/world_state_wiring.test.ts)
 - [world_v2](../../tests/world_v2.test.ts)
 
-## tests-3
+## tests-2
 
 入力の割り当て
 
@@ -204,7 +117,7 @@
 - [tutorialInput](../../tests/tutorialInput.test.ts)
 - [ui_portrait_rotation](../../tests/ui_portrait_rotation.test.ts)
 
-## tests-4
+## tests-3
 
 タッチ配置・操作方式
 
@@ -215,7 +128,7 @@
 - [touch_overlay_unit](../../tests/touch_overlay_unit.test.ts)
 - [vpad_layout](../../tests/vpad_layout.test.ts)
 
-## tests-5
+## tests-4
 
 ゲスト入力の項目追加
 
@@ -232,7 +145,7 @@
 - [match_audio_details](../../tests/match_audio_details.test.ts)
 - [vehicle_drive_controller_drive](../../tests/vehicle_drive_controller_drive.test.ts)
 
-## tests-6
+## tests-5
 
 HUDの項目追加
 
@@ -241,7 +154,7 @@ HUDの項目追加
 - [gameapp_ui_wiring](../../tests/gameapp_ui_wiring.test.ts)
 - [gameapp_viewport_lifecycle](../../tests/gameapp_viewport_lifecycle.test.ts)
 
-## tests-7
+## tests-6
 
 得点・頭上表示・地図
 
@@ -251,7 +164,7 @@ HUDの項目追加
 - [ui_overlay_reuse](../../tests/ui_overlay_reuse.test.ts)
 - [ui_world_hud](../../tests/ui_world_hud.test.ts)
 
-## tests-8
+## tests-7
 
 乗降・座席
 
@@ -261,7 +174,7 @@ HUDの項目追加
 - [vehicle_boarding_route](../../tests/vehicle_boarding_route.test.ts)
 - [vehicle_boarding_rules](../../tests/vehicle_boarding_rules.test.ts)
 
-## tests-9
+## tests-8
 
 牽引・切り離し
 
@@ -270,7 +183,7 @@ HUDの項目追加
 - [vehicle_pair_collision_unit](../../tests/vehicle_pair_collision_unit.test.ts)
 - [vehicle_physics_update](../../tests/vehicle_physics_update.test.ts)
 
-## tests-10
+## tests-9
 
 対象車種・開始と中断
 
@@ -279,7 +192,7 @@ HUDの項目追加
 - [vehicle_mission](../../tests/vehicle_mission.test.ts)
 - [vehicle_mission_bus_and_waiting](../../tests/vehicle_mission_bus_and_waiting.test.ts)
 
-## tests-11
+## tests-10
 
 行動の優先順位
 
@@ -296,7 +209,7 @@ HUDの項目追加
 - [bot_obstacle_jump_and_kickboard_switch](../../tests/bot_obstacle_jump_and_kickboard_switch.test.ts)
 - [vehicle_mission](../../tests/vehicle_mission.test.ts)
 
-## tests-12
+## tests-11
 
 徒歩経路・障害物
 
@@ -309,7 +222,7 @@ HUDの項目追加
 - [bot_pathfinder](../../tests/bot_pathfinder.test.ts)
 - [bot_pathfinder_contract](../../tests/bot_pathfinder_contract.test.ts)
 
-## tests-13
+## tests-12
 
 頻繁に変わる位置・速度
 
@@ -318,7 +231,7 @@ HUDの項目追加
 - [tire_marks](../../tests/tire_marks.test.ts)
 - [vehicle_boarding_scenarios](../../tests/vehicle_boarding_scenarios.test.ts)
 
-## tests-14
+## tests-13
 
 記録対象
 
@@ -327,7 +240,7 @@ HUDの項目追加
 - [net_and_input_details](../../tests/net_and_input_details.test.ts)
 - [replay_format_and_player](../../tests/replay_format_and_player.test.ts)
 
-## tests-15
+## tests-14
 
 スプライトの積層
 
@@ -360,7 +273,7 @@ HUDの項目追加
 - [vehicle_physics](../../tests/vehicle_physics.test.ts)
 - [vehicle_wreck](../../tests/vehicle_wreck.test.ts)
 
-## tests-16
+## tests-15
 
 車両灯火
 
@@ -369,7 +282,7 @@ HUDの項目追加
 - [siren_vfx_precision](../../tests/siren_vfx_precision.test.ts)
 - [vehicle_lights](../../tests/vehicle_lights.test.ts)
 
-## tests-17
+## tests-16
 
 車体損傷・タイヤ痕
 
@@ -381,7 +294,7 @@ HUDの項目追加
 - [vehicle_damage_vfx_render](../../tests/vehicle_damage_vfx_render.test.ts)
 - [vehicle_dent_vfx_precision](../../tests/vehicle_dent_vfx_precision.test.ts)
 
-## tests-18
+## tests-17
 
 自車のエンジン音・変速・発進
 
@@ -397,7 +310,7 @@ HUDの項目追加
 - [vehicle_music](../../tests/vehicle_music.test.ts)
 - [vehicle_radio_music](../../tests/vehicle_radio_music.test.ts)
 
-## tests-19
+## tests-18
 
 ゲーム用地図への変換
 
@@ -419,7 +332,7 @@ HUDの項目追加
 - [v3/unified_preview_and_domain](../../tests/v3/unified_preview_and_domain.test.ts)
 - [v3/v3_spec_update](../../tests/v3/v3_spec_update.test.ts)
 
-## tests-20
+## tests-19
 
 初回描画・追加読み込み
 
@@ -445,7 +358,7 @@ HUDの項目追加
 - [world_light](../../tests/world_light.test.ts)
 - [world_shadow](../../tests/world_shadow.test.ts)
 
-## tests-21
+## tests-20
 
 線形・交差点
 
@@ -463,7 +376,7 @@ HUDの項目追加
 - [v3/road_graph_normalize](../../tests/v3/road_graph_normalize.test.ts)
 - [viaduct_pillar_junctions](../../tests/viaduct_pillar_junctions.test.ts)
 
-## tests-22
+## tests-21
 
 地形と路面の高さ
 
@@ -493,7 +406,7 @@ HUDの項目追加
 - [v3/procedural_structures_unit](../../tests/v3/procedural_structures_unit.test.ts)
 - [walk_surface](../../tests/walk_surface.test.ts)
 
-## tests-23
+## tests-22
 
 区画・建物の配置
 
@@ -529,7 +442,7 @@ HUDの項目追加
 - [v4/v4_chunk_streamer_dressing](../../tests/v4/v4_chunk_streamer_dressing.test.ts)
 - [wall_patterns](../../tests/wall_patterns.test.ts)
 
-## tests-24
+## tests-23
 
 建物の種類・外形
 
@@ -538,7 +451,7 @@ HUDの項目追加
 - [wall_patterns](../../tests/wall_patterns.test.ts)
 - [wall_relief](../../tests/wall_relief.test.ts)
 
-## tests-25
+## tests-24
 
 外壁・屋根・看板
 
@@ -556,7 +469,7 @@ HUDの項目追加
 - [wall_relief](../../tests/wall_relief.test.ts)
 - [window_glow](../../tests/window_glow.test.ts)
 
-## tests-26
+## tests-25
 
 街路・樹木
 

@@ -6,16 +6,17 @@
     "keywords": "ロビー、勝敗、撃破、リスポーン、シード",
     "specs": "[試合ルール](../specs/game_rules_and_master_data.md)・[対戦設定](../specs/multiplayer_and_ui_controls.md)",
     "rows": [
+      ["初期車両と配置枠の再出現", "@WorldEntities.initPlacedVehicles、@WorldEntities.updatePlacedVehicleRespawns", "駐車場は @WorldEntities.initParkedVehiclesInLots、更新順は @WorldState.step", "world_state_wiring world_state_lifecycle world_determinism"],
       ["ソロ・ホスト共通の設定欄", "@LobbyForm.buildLobbyOverlayHtml、@LobbyForm.readBaseSetupValues", "ホスト固有の設定と参加者への共有は @LobbyScreens.readHostLobbySettings", "ui_host_lobby lobby_screens replay_ui_and_free_camera"],
       ["建物の角・擁壁と車両の接触", "@MapCollisionGeometry.circleIntersectsConvexPolygon、@MapCollisionGeometry.wallPositionInRect", "高さ方向の判定は @MapCollisionGeometry.isWallAtHeight、候補の検索は @MapCollisionQuery", "map_collision_geometry map_collision_query_static map_collision_terrain"],
       ["コンソールでの試合再現・自機移動", "@GameDebug.exposeDebugConsoleApi、@GameDebug.teleportLocalPlayerForDebug", "再現URLは @DebugSeed.buildSeedReproUrl、シードの確定は @GameApp.createMatchWorld", "game_debug gameapp_loop_replay_debug"],
       ["ロビーの設定項目", "@LobbyScreens.readHostLobbySettings", "参加者に共有する値は @LobbyState、端末に保存する値は @StorageService", "ui_host_lobby storage"],
-      ["ワールドの生成設定・依存関係", "@WorldState.WorldStateOptions", "各システムの契約は @WorldTypes.IWorldState と @WorldTypes.INpcVehicleManager、車両型は @VehicleActor", "world_imports world_state_wiring"],
+      ["ワールドの生成設定・依存関係", "@WorldEntities.WorldStateOptions", "各システムの契約は @WorldTypes.IWorldState と @WorldTypes.INpcVehicleManager、車両型は @VehicleActor", "world_imports world_state_wiring"],
       ["試合の初期化", "@GameApp.createMatchWorld", "ホストとゲストで参加順・初期値が変わるなら @GameApp.startMatchAsHost と @GameApp.startMatchAsGuest を比較", "gameapp_match_start_flow"],
       ["時間切れ・勝敗", "@GameRules.tick", "終了情報の配信は @MatchResultSync.buildMatchEndPayload、画面遷移は @GameApp.handleMatchEndIfFinished", "game_rules game_rules_boundaries match_result_sync"],
       ["撃破・自滅の得点", "@GameRules.recordKill", "手配度倍率は @GameRules.wantedKillMultiplier。死因と攻撃者の確定は @DamageAndCrimeResolver.killPlayer", "game_rules_wanted_bounty world_state_player_rules"],
-      ["出現・復活", "@WorldState.addPlayer、@DamageAndCrimeResolver.respawnPlayer", "視界外判定は @WorldState.isOutsideAllPlayersVisibility", "spawn_visibility world_state_lifecycle"],
-      ["徒歩の移動と接触", "@WorldState.moveActorOnFoot、@ActorCollisionResolver.resolve", "建物・地形の照会は @MapCollisionQuery、車両との接触は @VehiclePhysicsSystem.resolveActorVehicleBlocking", "world_state_actor_collision actor_collision_and_avoidance"],
+      ["出現・復活", "@WorldEntities.addPlayer、@DamageAndCrimeResolver.respawnPlayer", "視界外判定は @WorldEntities.isOutsideAllPlayersVisibility", "spawn_visibility world_state_lifecycle"],
+      ["徒歩の移動と接触", "@WorldEntities.moveActorOnFoot、@ActorCollisionResolver.resolve", "建物・地形の照会は @MapCollisionQuery、車両との接触は @VehiclePhysicsSystem.resolveActorVehicleBlocking", "world_state_actor_collision actor_collision_and_avoidance"],
       ["乱数の再現性", "@GameRandom、@WorldState.step", "ホストのシード配布は @SeedSync.buildMatchSeedMessage。交通用 `trafficRandom` と他の抽選の呼び出し順を区別", "world_determinism seed_sync"]
     ],
     "note": "得点表示や入力は [操作とHUD](input-hud.md)、警察による逮捕・手配度は [警察](police.md) を参照。"
@@ -30,7 +31,7 @@
       ["タッチ操作方式の復元とボタン表示", "@TouchControlMode.normalizeTouchControlMode、@TouchControlMode.resolveEffectiveControlPreset", "乗車時のボタンは @TouchControlMode.fireLabelFor と @TouchControlMode.jumpLabelFor、イベント処理は @TouchOverlay", "touch_control_plan_f touch_control_modes touch_overlay_unit"],
       ["入力の割り当て", "@InputManager.sampleState", "ボタンのビットは @InputManager.InputAction、パッドは @InputManager.pollGamepad、操作説明は @controlHelp", "input gamepad_controls"],
       ["マウス照準", "@GameSceneRuntime.updateMouseAim、@PlayerFootInput.applyDirectFootMovement", "座標の変換は @mouseAim、プリセットの切替は @InputManager.setPreset", "mouse_aim casual_controls"],
-      ["徒歩・後退・ジャンプ", "@PlayerFootInput.applyPlayerFootInput、@PlayerFootInput.applyTankMovement", "標高と座標の反映は @WorldState.processFootMovement、衝突は @WorldState.moveActorOnFoot", "player_foot_input world_state_foot_and_boarding world_state_player_update"],
+      ["徒歩・後退・ジャンプ", "@PlayerFootInput.applyPlayerFootInput、@PlayerFootInput.applyTankMovement", "標高と座標の反映は @WorldState.processFootMovement、衝突は @WorldEntities.moveActorOnFoot", "player_foot_input world_state_foot_and_boarding world_state_player_update"],
       ["タッチ配置・操作方式", "@TouchOverlay、@vpadLayout", "配置の制約は @vpadPlacement、縦持ち時の座標は @orientation", "touch_control_plan_f vpad_placement_rules ui_portrait_rotation"],
       ["ゲスト入力の項目追加", "@InputManager.PlayerInputState", "@BinaryProtocol.encodeInputPacket と @BinaryProtocol.decodeInputPacket の幅・既定値、@GameApp.stepSimulationTick の送信条件", "binary_protocol gameapp_frame_update"],
       ["HUDの項目追加", "@MatchHudLayer.createMatchHudLayer、@GameApp.mountHud、@MatchHudUpdater.updateHud", "見た目は [styles.css](../../src/game-app/ui/styles.css)", "match_hud_layer match_hud_updater"],
@@ -67,7 +68,7 @@
       ["加速・旋回・変速", "@VehicleDriveAndWeapons.driveVehicle", "ブレーキは @VehicleBraking、前輪は @FrontWheelSteering、変速設定は @vehicleDrivetrainConfig", "vehicle_drive_controller_drive vehicle_drivetrain_steps"],
       ["滑り・接地", "@VehiclePhysicsSystem.updateVehicle", "横滑りは @VehiclePhysicsSystem.computeLateralDamping、段差は @VehiclePhysicsSystem.applyVehicleSlopeOrJump、描画姿勢は @VehicleGroundPose", "vehicle_skid_and_damping vehicle_ground_pose"],
       ["衝突・破壊", "@VehiclePairCollisionAndExplosion.resolveVehiclePair、@VehicleBuildingCollision", "高架との分離は @VehicleLevels.isOtherLevel、損傷の配信は @VehicleStateSync.syncVehicleDamage", "vehicle_pair_collision_unit vehicle_building_collision_unit"],
-      ["牽引・切り離し", "@TrailerArticulation、@VehicleDriveAndWeapons.handleTrailerCouplingInput", "連結車両の削除は @WorldState.unlinkTrailerConnections、NPCの回避は @TrafficAvoidance", "trailer_articulation trailer_avoidance_and_spawn_clearance"]
+      ["牽引・切り離し", "@TrailerArticulation、@VehicleDriveAndWeapons.handleTrailerCouplingInput", "連結車両の削除は @WorldEntities.unlinkTrailerConnections、NPCの回避は @TrafficAvoidance", "trailer_articulation trailer_avoidance_and_spawn_clearance"]
     ],
     "note": "車体の見た目は [描画](rendering.md)、エンジン音は [音声](audio.md)、乗車時の仕事は [ミッション](vehicle-mission.md)、列車は [鉄道](rail.md) を参照。"
   },
@@ -97,7 +98,7 @@
     "specs": "[チュートリアル](../specs/tutorial_mode.md)",
     "rows": [
       ["目標・ステップ追加", "@tutorialSchema、@TutorialSystem.isObjectiveSatisfied", "初期値と編集UIは @TutorialEditing.addStep、@TutorialDetailPanel。敵や車両を生成する場合は @TutorialWorldPort.createTutorialWorldPort", "tutorialSchema tutorialSystem editorTutorialLayer"],
-      ["開始・再挑戦・次ステージ", "@GameApp.startTutorialMatch、@TutorialSystem.restartFromPreviousStep", "開始条件は @WorldState.initTutorialSystem、クリア時は @GameApp.startTutorialNextStage", "tutorialSystem"],
+      ["開始・再挑戦・次ステージ", "@GameApp.startTutorialMatch、@TutorialSystem.restartFromPreviousStep", "開始条件は @WorldEntities.initTutorialSystem、クリア時は @GameApp.startTutorialNextStage", "tutorialSystem"],
       ["操作制限と機器検出", "@InputManager.sampleMoveWithTutorialOverride", "機器の反映は @GameApp.applyDetectedTutorialControlMode、グリフの選択は @ControllerGlyphs.resolveGlyphInputDevice", "tutorialInput controllerGlyphs"],
       ["説明と成功演出", "@TutorialHud.renderStepCard、@TutorialHud.playSuccessEffect", "本文内のグリフは @ControllerGlyphs.renderTutorialDescriptionHtml、ステップ更新は @GameApp.updateTutorialPresentation", "tutorialHud controllerGlyphs"]
     ],
@@ -148,9 +149,9 @@
       ["警察の視線・通行制限と増援車種", "@PoliceDispatchRules.hasLineOfSightInMap、@PoliceDispatchRules.isRestrictedRoadArea、@PoliceDispatchRules.selectPoliceVehicleCategory", "派遣の起点は @PoliceDispatchSystem.updatePoliceForPlayer", "police_dispatch_system police_dispatch_spawn_rules police_dispatch_steering_rules"],
       ["犯罪の加点・手配段階", "@DamageAndCrimeResolver.addCrimeScore", "[設定原本](../../assets_src/config/game.json) の `CRIME_SCORE_WEIGHTS` と `WANTED_LEVELS`、段階ごとの行動は @PoliceWantedProfile.getPoliceWantedProfile", "police_wanted_ai police_wanted_profile_fsm"],
       ["派遣と増援", "@PoliceDispatchSystem.updatePoliceForPlayer", "出現場所は @PoliceDispatchSystem.trySpawnPoliceAtAngle、車種は @PoliceDispatchRules.selectPoliceVehicleCategory", "police_dispatch_spawn_rules police_dispatch_system"],
-      ["検問の位置・車線幅", "@RoadblockPlacement.resolveRoadblockPlacement、@RoadblockPlacement.isRoadblockPedTile", "車道の判定は @RoadNavigation.isDrivableRoadTile、視界は @WorldState.isOutsideAllPlayersVisibility、配備は @PoliceDispatchSystem.tryDeployRoadblockForPlayer", "roadblock_placement_unit police_dispatch_roadblock_rules roadblock_placement"],
+      ["検問の位置・車線幅", "@RoadblockPlacement.resolveRoadblockPlacement、@RoadblockPlacement.isRoadblockPedTile", "車道の判定は @RoadNavigation.isDrivableRoadTile、視界は @WorldEntities.isOutsideAllPlayersVisibility、配備は @PoliceDispatchSystem.tryDeployRoadblockForPlayer", "roadblock_placement_unit police_dispatch_roadblock_rules roadblock_placement"],
       ["検問の配備・追跡", "@PoliceDispatchSystem.tryDeployRoadblockForPlayer", "追跡の役割分担は @PolicePursuitTactics.assignPolicePursuitRoles、体当たり・徒歩は @PoliceRamAndFootTactics", "police_dispatch_roadblock_rules police_pursuit_tactics"],
-      ["逮捕・解除", "@WorldState.bustPlayer、@WorldState.updateWantedCooldown", "塗装店は @WorldState.tryUsePaintShop、解除処理は @DamageAndCrimeResolver.clearWantedLevel", "police_wanted_arrest police_wanted_ai"]
+      ["逮捕・解除", "@WorldEntities.bustPlayer、@WorldState.updateWantedCooldown", "塗装店は @WorldState.tryUsePaintShop、解除処理は @DamageAndCrimeResolver.clearWantedLevel", "police_wanted_arrest police_wanted_ai"]
     ],
     "note": "撃破時の倍率は [得点](rules.md)、一般車両との相互作用は [NPC交通](npc-traffic.md) を参照。"
   },
@@ -309,7 +310,7 @@
     "rows": [
       ["駅の範囲", "@railEdge.isRailEdge、@railStations.collectStationSpans", "列車の停車位置の候補は @railStations.resolveStationSites、編集画面の線表示は @Editor2DRenderer.drawGraph", "rail_station station_sites"],
       ["ホーム・駅舎", "@stationStructure.buildStationStructure、@StationMesh.buildStationGroup", "駅前は @StationPrecinct、複合ビルは @StationComplex、支持構造は @StationSupports", "station_structure_layout station_mesh station_supports"],
-      ["線路と運行経路", "@railLines.buildRailLineTracks、@RailNetworkRestore.buildRailEdgeTracks", "列車の初期配置は @WorldState.initTrainAtBorder、経路の接続は @trainTracks", "rail_lines train_tracks_and_chime"],
+      ["線路と運行経路", "@railLines.buildRailLineTracks、@RailNetworkRestore.buildRailEdgeTracks", "列車の初期配置は @WorldEntities.initTrainAtBorder、経路の接続は @trainTracks", "rail_lines train_tracks_and_chime"],
       ["停車・再発車", "@trainStations.placeTrainStations、@TrainRailController.updateTrainStationPhase", "速度は @TrainRailController.advanceTrainSpeed、停車中は @TrainRailController.tickPlatformStop、音の発行は @MatchAudioDirector.updateStationChimes", "train_stations train_rail_controller train_chime_synth"]
     ],
     "note": "[ADR 0006](../adr/0006-rail-station-on-edge.md) に従い、駅の範囲は `station` の線から求める。駅ビルの拡張範囲は区画で指定。走行音は [音声](audio.md) を参照。"

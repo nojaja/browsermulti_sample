@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { WorldEntities } from '../src/game-app/game/WorldEntities';
 import type { WorldState } from '../src/game-app/game/WorldState';
-import { WorldState as World } from '../src/game-app/game/WorldState';
 import { createTestMapProject } from './helpers/testMapProject';
 import { createEmptyFlatWorld, mapCenter, setupPlayerWorld, tickPlayer } from './helpers/worldStateTestKit';
 
@@ -67,8 +67,8 @@ describe('WorldState の生成直後', () => {
 
   it('地形セルの無いマップでは道路面を持たない', () => {
     const project = createTestMapProject({ chunksX: 2, chunksY: 2 });
-    expect(new World(CONFIG, { project }).roadSurfaces).not.toBeNull();
-    expect(new World(CONFIG, { project: { ...project, terrainCells: [] } }).roadSurfaces).toBeNull();
+    expect(new WorldEntities(CONFIG, { project }).roadSurfaces).not.toBeNull();
+    expect(new WorldEntities(CONFIG, { project: { ...project, terrainCells: [] } }).roadSurfaces).toBeNull();
   });
 });
 
