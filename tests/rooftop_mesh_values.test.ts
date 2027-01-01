@@ -1,20 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import type { ProceduralBuildingDescriptor } from '../src/domain/placement/proceduralStructures';
 import {
+  billboardSpan,
+  emitRooftopItem,
+  newRoofTriangles,
+  rooftopItemTriangleCount,
+} from '../src/domain/placement/rooftopEquipment';
+import {
   AVIATION_LIGHT_MIN_HEIGHT,
   aviationLightPositions,
-  billboardSpan,
   clampToRoofClip,
   emitItemShadow,
   emitParapetShadows,
   emitParapets,
-  emitRooftopItem,
-  newRoofTriangles,
   PARAPET_HEIGHT,
   PARAPET_THICKNESS,
   type RoofTriangles,
   type RooftopShadow,
-  rooftopItemTriangleCount,
 } from '../src/domain/placement/rooftopMesh';
 import type { RooftopItem, RooftopPlan } from '../src/domain/placement/rooftopPlan';
 
