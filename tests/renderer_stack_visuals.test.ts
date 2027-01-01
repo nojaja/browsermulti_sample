@@ -9,6 +9,7 @@ import { ActorShadeTracker } from '../src/game-app/engine/sprite/ActorShadeTrack
 import { CharacterStackVisuals } from '../src/game-app/engine/sprite/CharacterStackVisuals';
 import { StackGeometryCache } from '../src/game-app/engine/sprite/RendererTypes';
 import { SpriteStackAssets } from '../src/game-app/engine/sprite/SpriteStackAssets';
+import { VehicleDamageVisuals } from '../src/game-app/engine/sprite/VehicleDamageVisuals';
 import { VehicleStackVisuals } from '../src/game-app/engine/sprite/VehicleStackVisuals';
 import { CombatVfxPool } from '../src/game-app/engine/vfx/CombatVfxPool';
 import { SkidMarkSystem } from '../src/game-app/engine/vfx/SkidMarkSystem';
@@ -949,7 +950,7 @@ describe('車両の積層描画: 資源の構成と同期の境界', () => {
   });
 
   it('凹みは損傷象限・耐久比（1/50 刻み）が変わったときだけ求め直す', () => {
-    const { cars, assets, world, car } = makeScene();
+    const { cars, assets, world, car, vfx, lights } = makeScene();
     assets.ready = true;
     car.damageMask = 1;
     car.hp = car.maxHp * 0.55;
@@ -961,7 +962,7 @@ describe('車両の積層描画: 資源の構成と同期の境界', () => {
     cars.syncVehicles(world, 0, 0, 0, false);
     expect(dent.w).toBe(999);
     car.hp = car.maxHp * 0.2;
-    cars.syncVehicles(world, 0, 0, 0, false);
+    new VehicleDamageVisuals(assets, vfx, lights, true).updateVehicleDamageVisuals(meshOf(cars, car.id), car, 0);
     expect(dent.w).toBeGreaterThan(computed);
     expect(dent.w).not.toBe(999);
   });
