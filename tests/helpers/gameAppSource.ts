@@ -1,5 +1,6 @@
 import { expect } from 'vitest';
 import GameAppSource from '../../src/game-app/app/GameApp.ts?raw';
+import GameMenusSource from '../../src/game-app/app/GameMenus.ts?raw';
 import GameReplayControlsSource from '../../src/game-app/app/GameReplayControls.ts?raw';
 import GameSceneLightingSource from '../../src/game-app/app/GameSceneLighting.ts?raw';
 import GameSceneRuntimeSource from '../../src/game-app/app/GameSceneRuntime.ts?raw';
@@ -11,6 +12,7 @@ export const GAME_APP_SOURCE_PATHS = [
   'src/game-app/app/GameSceneLighting.ts',
   'src/game-app/app/GameSceneRuntime.ts',
   'src/game-app/app/GameReplayControls.ts',
+  'src/game-app/app/GameMenus.ts',
   'src/game-app/app/GameApp.ts',
 ] as const;
 
@@ -24,6 +26,7 @@ export function readGameAppSource(): string {
     GameSceneLightingSource,
     GameSceneRuntimeSource,
     GameReplayControlsSource,
+    GameMenusSource,
     GameAppSource,
   ].join('\n');
 }
