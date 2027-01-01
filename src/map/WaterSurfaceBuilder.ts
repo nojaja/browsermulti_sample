@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { DualWaterCellDescriptor } from '../domain/index';
 import type { RiverStrip } from '../domain/water/riverSurface';
-import type { WindUniform } from './ProceduralMeshBuilder';
+import type { WindUniform } from './ShellWindShader';
 
 /**
  * Dual-Grid 水域の描画（env_water_grass_and_emergency_vfx_spec §3・§4）

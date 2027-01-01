@@ -19,7 +19,7 @@ import type { GuardrailPlacement } from '../domain/placement/streetFurniture';
 import { type StreetLightPlacement, streetLightParts } from '../domain/placement/streetLights';
 import { type StreetTreePlacement, TREE_PIT_SIZE, treePitCorners } from '../domain/placement/streetTrees';
 import { tactileCorners, type TactileTile } from '../domain/placement/tactilePaving';
-import { attachShellWindShader, type ShellSway, type WindUniform } from './ProceduralMeshBuilder';
+import { attachShellWindShader, type ShellSway, type WindUniform } from './ShellWindShader';
 
 /** 日除けの縞の幅 [m] */
 export const AWNING_STRIPE_WIDTH = 0.5;

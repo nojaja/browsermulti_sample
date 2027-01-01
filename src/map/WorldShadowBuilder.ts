@@ -10,7 +10,7 @@ import {
 } from '../domain/placement/projectedShadow';
 import { ROOFTOP_SHADOW_OPACITY, type RooftopShadow } from '../domain/placement/rooftopMesh';
 import { MAX_SHADOW_LENGTH_PER_METER } from '../domain/vfx/sunPath';
-import { GRASS_VISIBLE_SHAPE, selectGrassInstancesForBudget } from './ProceduralMeshBuilder';
+import { GRASS_VISIBLE_SHAPE, selectGrassInstancesForBudget } from './GrassShellMesh';
 import { createRadialAlphaTexture } from './ProceduralTextures';
 import { chainShaderInjection } from './ShaderChain';
 import { applySunShadow, getSunShadowUniforms, registerSunStrength } from './SunShadow';

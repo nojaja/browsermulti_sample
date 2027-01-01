@@ -62,7 +62,7 @@ npm run test:mutation:game:systems:vehicle -- --focus-file src/game-app/game/sys
 | `MapTopology.ts`                                                                                                                              | `npm run test:mutation:map:topology-layout`      |
 | `V3RuntimeBridge.ts`                                                                                                                          | `npm run test:mutation:map:runtime-bridge`       |
 | `V3SceneBuilder.ts`                                                                                                                           | `npm run test:mutation:map:scene`                |
-| `ProceduralMeshBuilder.ts`                                                                                                                    | `npm run test:mutation:map:procedural-mesh`      |
+| `ProceduralMeshBuilder.ts`, `ProceduralMaterial.ts`, `GrassShellMesh.ts`, `ShellWindShader.ts`                                                | `npm run test:mutation:map:procedural-mesh`      |
 | `NightGlowMesh.ts`、`TrafficSignalMesh.ts`                                                                                                    | `npm run test:mutation:map:lighting-mesh`        |
 | `FalloffTexture.ts`、`ParkTreeMesh.ts`                                                                                                        | `npm run test:mutation:map:park-tree-rendering`  |
 | `StreetDressingMesh.ts`                                                                                                                       | `npm run test:mutation:map:street-dressing`      |

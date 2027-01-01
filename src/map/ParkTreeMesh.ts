@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { canopySliceRadius, PARK_TREE_CANOPY_BASE, type ParkTreePlacement } from '../domain/placement/parkTrees';
 import { IN_SHADOW_BRIGHTNESS, type ShadowField } from '../domain/placement/projectedShadow';
-import { attachShellWindShader, type ShellSway, type WindUniform } from './ProceduralMeshBuilder';
+import { attachShellWindShader, type ShellSway, type WindUniform } from './ShellWindShader';
 
 /**
  * 公園の木の描画（visual_update_daytime_tokyo_spec §7.2）

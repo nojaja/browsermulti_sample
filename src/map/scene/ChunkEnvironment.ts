@@ -38,14 +38,17 @@ import { buildBusStopPolesGroup, busStopShadowCasters } from '../BusStopMesh';
 import { compactStaticGeometry } from '../CompactGeometry';
 import { buildGiantVisionGlowMesh, buildGiantVisionMesh } from '../GiantVisionMesh';
 import { buildGlassGlareMesh } from '../GlassGlareMesh';
+import {
+  GRASS_MAX_INSTANCES_PER_CHUNK,
+  GRASS_SHELL_LAYERS,
+  buildGrassClumpGroup,
+  selectGrassInstancesForBudget,
+} from '../GrassShellMesh';
 import { buildBrickCurbMesh, buildGroundEdgeMesh } from '../GroundEdgeMesh';
 import { buildLatticeTowerHullMesh, buildLatticeTowerMesh } from '../LatticeTowerMesh';
 import { buildParkingLotsMesh } from '../ParkingLotMesh';
 import { buildParkTreeMesh } from '../ParkTreeMesh';
 import {
-  GRASS_MAX_INSTANCES_PER_CHUNK,
-  GRASS_SHELL_LAYERS,
-  buildGrassClumpGroup,
   buildParkPadsMesh,
   buildPlazaPadsMesh,
   buildProceduralBuildingsMesh,
@@ -53,7 +56,6 @@ import {
   buildProceduralRoofsMesh,
   buildRetainingWallsMesh,
   buildWaterShoreCurvesMesh,
-  selectGrassInstancesForBudget,
 } from '../ProceduralMeshBuilder';
 import { createBiomeLookup, planChunkRooftops } from '../RooftopLayer';
 import { buildStationGroup, stationShadowCasters } from '../StationMesh';
