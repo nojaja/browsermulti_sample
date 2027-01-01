@@ -7,9 +7,23 @@ import type { INpcVehicleManager, IWorldState, PlayerEntity } from '../WorldType
 import { snapToLane } from './LaneDriving';
 import { type NpcDriverRole, type NpcPedRole, POLICE_PED_ROLES } from './NpcTypes';
 import { hasLineOfSightInMap, isRestrictedRoadArea, selectPoliceVehicleCategory } from './PoliceDispatchRules';
-import { PolicePursuit } from './PolicePursuit';
+import { PolicePursuit, type PolicePursuitWorld } from './PolicePursuit';
 import { assignPolicePursuitRoles, type PoliceRelativeMetrics } from './PolicePursuitTactics';
 import { isRoadblockPedTile, resolveRoadblockPlacement } from './RoadblockPlacement';
+
+/** {@link PoliceDispatchSystem} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
+export type PoliceDispatchSystemWorld = Pick<
+  IWorldState,
+  | 'damagePlayer'
+  | 'elapsedSec'
+  | 'isOutsideAllPlayersVisibility'
+  | 'laneNetwork'
+  | 'map'
+  | 'players'
+  | 'rules'
+  | 'vehicles'
+> &
+  PolicePursuitWorld;
 
 export { hasLineOfSightInMap, isRestrictedRoadArea, selectPoliceVehicleCategory } from './PoliceDispatchRules';
 
@@ -27,7 +41,7 @@ export class PoliceDispatchSystem {
    * @param manager - NPC車両マネージャー
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: PoliceDispatchSystemWorld,
     private readonly manager: INpcVehicleManager,
   ) {
     this.pursuit = new PolicePursuit(world, manager);

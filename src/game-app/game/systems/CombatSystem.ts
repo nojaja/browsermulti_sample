@@ -1,11 +1,21 @@
 import type { ExplosionClass, WeaponId } from '../constants';
 import { KillCause } from '../rules/GameRules';
 import type { VehicleActor } from '../VehicleActor';
-import type { ExplosionEvent, FireZone, IWorldState, PlayerEntity } from '../WorldTypes';
-import { DamageAndCrimeResolver, PLAYER_CORPSE_DURATION_SEC } from './combat/DamageAndCrimeResolver';
-import { FireAndExplosionSystem } from './combat/FireAndExplosionSystem';
-import { ProjectileSimulator } from './combat/ProjectileSimulator';
-import { WeaponAndPickupSystem } from './combat/WeaponAndPickupSystem';
+import type { ExplosionEvent, FireZone, PlayerEntity } from '../WorldTypes';
+import {
+  DamageAndCrimeResolver,
+  type DamageAndCrimeResolverWorld,
+  PLAYER_CORPSE_DURATION_SEC,
+} from './combat/DamageAndCrimeResolver';
+import { FireAndExplosionSystem, type FireAndExplosionSystemWorld } from './combat/FireAndExplosionSystem';
+import { ProjectileSimulator, type ProjectileSimulatorWorld } from './combat/ProjectileSimulator';
+import { WeaponAndPickupSystem, type WeaponAndPickupSystemWorld } from './combat/WeaponAndPickupSystem';
+
+/** {@link CombatSystem} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
+export type CombatSystemWorld = DamageAndCrimeResolverWorld &
+  FireAndExplosionSystemWorld &
+  ProjectileSimulatorWorld &
+  WeaponAndPickupSystemWorld;
 
 export { PLAYER_CORPSE_DURATION_SEC };
 
@@ -24,7 +34,7 @@ export class CombatSystem {
    * 戦闘関連ロジックをワールド状態本体から分離するため。
    * @param world ワールド状態インターフェース
    */
-  constructor(world: IWorldState) {
+  constructor(world: CombatSystemWorld) {
     this.damageResolver = new DamageAndCrimeResolver(world);
     this.fireSystem = new FireAndExplosionSystem(world, this.damageResolver);
     this.projectileSimulator = new ProjectileSimulator(world, this.damageResolver, this.fireSystem);

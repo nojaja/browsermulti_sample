@@ -5,6 +5,29 @@ import type { VehicleActor } from '../../VehicleActor';
 import type { IWorldState, PlayerEntity } from '../../WorldTypes';
 import { beginEjected } from '../vehicle/VehicleBoarding';
 
+/** {@link DamageAndCrimeResolver} がワールドに求めるもの（直接使う項目） */
+export type DamageAndCrimeResolverWorld = Pick<
+  IWorldState,
+  | 'allocateEntityId'
+  | 'getGroundElevationAt'
+  | 'isPointBlocked'
+  | 'mapQuery'
+  | 'npcManager'
+  | 'playerCorpses'
+  | 'players'
+  | 'projectiles'
+  | 'recentBloodSparks'
+  | 'recentHudNotices'
+  | 'recentKills'
+  | 'recentMeleeHits'
+  | 'recentScorePopups'
+  | 'recentSparks'
+  | 'recentWantedIncreases'
+  | 'rules'
+  | 'vehiclePhysics'
+  | 'vehicles'
+>;
+
 export const PLAYER_CORPSE_DURATION_SEC = 20.0;
 
 /**
@@ -15,7 +38,7 @@ export class DamageAndCrimeResolver {
    * ダメージ・犯罪リゾルバの初期化。
    * @param world ワールド状態インターフェース
    */
-  constructor(private readonly world: IWorldState) {}
+  constructor(private readonly world: DamageAndCrimeResolverWorld) {}
 
   /**
    * 乗車中車両へのダメージ転送。

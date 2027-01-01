@@ -7,23 +7,39 @@ import { createOccupant, pedRoleOfDriver, placeOutside, seatNpcDriver, takePasse
 import type { INpcVehicleManager, IWorldState, NpcPedestrian } from '../WorldTypes';
 import { createCivilianDriverAi } from './civilianDriverAi';
 import { expresswaySpeed, isOnExpressway } from './ExpresswayDriving';
-import { LaneDriver, snapToLane } from './LaneDriving';
+import { LaneDriver, type LaneDrivingWorld, snapToLane } from './LaneDriving';
 import type { NpcDriverAI, NpcDriverRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
 import { letPassengerOut } from './OccupantExit';
 import type { ExpresswaySpawnPoint } from './traffic/ExpresswaySpawner';
-import { TrafficAvoidance } from './traffic/TrafficAvoidance';
-import { TrafficDriving } from './traffic/TrafficDriving';
-import { TrafficSpawner } from './traffic/TrafficSpawner';
+import { TrafficAvoidance, type TrafficAvoidanceWorld } from './traffic/TrafficAvoidance';
+import { TrafficDriving, type TrafficDrivingWorld } from './traffic/TrafficDriving';
+import { TrafficSpawner, type TrafficSpawnerWorld } from './traffic/TrafficSpawner';
 import {
+  canCarThiefUseSidewalk as canCarThiefUseSidewalkHelper,
   CATEGORY_DEFAULT_DRIVER_ROLE,
   CIVILIAN_PANIC_DRIVER_ROLES,
-  canCarThiefUseSidewalk as canCarThiefUseSidewalkHelper,
   getEffectiveMaxSpeed as getEffectiveMaxSpeedHelper,
   POLICE_DRIVER_ROLES,
   POLICE_VEHICLE_CATEGORIES,
   steerTowards,
   type TrafficFrameCaches,
 } from './traffic/TrafficSteering';
+
+/** {@link NpcTrafficManager} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
+export type NpcTrafficManagerWorld = Pick<
+  IWorldState,
+  | 'expresswayLanes'
+  | 'getGroundElevationAt'
+  | 'isPointBlocked'
+  | 'laneNetwork'
+  | 'players'
+  | 'spawnVehicle'
+  | 'vehicles'
+> &
+  LaneDrivingWorld &
+  TrafficAvoidanceWorld &
+  TrafficDrivingWorld &
+  TrafficSpawnerWorld;
 
 /** 車両を奪われたとき、同乗していた隊員が奪った相手を追う時間 [秒] */
 const CARJACK_CREW_RETALIATE_SEC = 8.0;
@@ -58,7 +74,7 @@ export class NpcTrafficManager {
    * @param manager - NPC車両マネージャー
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: NpcTrafficManagerWorld,
     private readonly manager: INpcVehicleManager,
   ) {
     // 車線走行はオーバーシュートしない減衰追従で操舵する（§2.2 の高精度レーン追従）

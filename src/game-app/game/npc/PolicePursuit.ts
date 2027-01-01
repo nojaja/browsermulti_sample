@@ -12,8 +12,16 @@ import {
   type PoliceRelativeMetrics,
   type TacticalPursuitStep,
 } from './PolicePursuitTactics';
+import type { PoliceTacticalCoreWorld } from './PoliceTacticalCore';
 import { getPoliceWantedProfile } from './PoliceWantedProfile';
 import { angleDiff } from './RoadNavigation';
+
+/** {@link PolicePursuit} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
+export type PolicePursuitWorld = Pick<
+  IWorldState,
+  'damagePlayer' | 'elapsedSec' | 'getGroundElevationAt' | 'isPointBlocked' | 'laneNetwork' | 'map' | 'vehicles'
+> &
+  PoliceTacticalCoreWorld;
 
 /** 同じ扉から隊員が順に降りる間隔 [s] */
 const CREW_EXIT_INTERVAL_SEC = 0.2;
@@ -27,7 +35,7 @@ export class PolicePursuit {
    * @param manager - NPC車両マネージャー
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: PolicePursuitWorld,
     private readonly manager: INpcVehicleManager,
   ) {}
 

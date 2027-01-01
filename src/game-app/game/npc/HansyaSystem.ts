@@ -1,6 +1,9 @@
 import type { HansyaZone } from '../../../map/MapData';
 import type { IWorldState } from '../WorldTypes';
 
+/** {@link HansyaSystem} がワールドに求めるもの（直接使う項目） */
+export type HansyaSystemWorld = Pick<IWorldState, 'map'>;
+
 /**
  * 反社勢の縄張り判定およびプレイヤーごとの友好度（Respect: -100〜+100）を管理するシステム。
  */
@@ -13,7 +16,7 @@ export class HansyaSystem {
    * 理由: 縄張り判定時にマップ上の反社勢ゾーン情報を参照するため
    * @param world - ワールド状態
    */
-  constructor(private readonly world: IWorldState) {}
+  constructor(private readonly world: HansyaSystemWorld) {}
 
   /**
    * 反社勢友好度の取得

@@ -7,7 +7,7 @@ import {
   PARAMEDIC_REVIVE_SUCCESS_RATE,
   PEDESTRIAN_CORPSE_DURATION_SEC,
 } from '../config/npcConfig';
-import { CRIME_SCORE_WEIGHTS, WEAPONS, type WeaponId } from '../constants';
+import { CRIME_SCORE_WEIGHTS, type WeaponId, WEAPONS } from '../constants';
 import { beginEjected, beginEnter, beginExit, stepBoarding } from '../systems/vehicle/VehicleBoarding';
 import { isAboveStreet } from '../systems/vehicle/VehicleLevels';
 import { computeVehicleObbContact } from '../systems/VehiclePhysicsSystem';
@@ -22,20 +22,42 @@ import {
 } from '../VehicleOccupants';
 import type { INpcVehicleManager, IWorldState, NpcPedestrian, PlayerEntity } from '../WorldTypes';
 import { createCivilianDriverAi } from './civilianDriverAi';
-import { POLICE_PED_ROLES } from './NpcTypes';
-import type { NpcDriverRole, NpcPedRole } from './NpcTypes';
-import { PedestrianCombatAi } from './pedestrian/PedestrianCombatAi';
-import { PedestrianSpatialDodge } from './pedestrian/PedestrianSpatialDodge';
-import { PedestrianWalkAndCarTheft } from './pedestrian/PedestrianWalkAndCarTheft';
-import { PedestrianRecovery } from './PedestrianRecovery';
+import { type NpcDriverRole, type NpcPedRole, POLICE_PED_ROLES } from './NpcTypes';
+import { PedestrianCombatAi, type PedestrianCombatAiWorld } from './pedestrian/PedestrianCombatAi';
+import { PedestrianSpatialDodge, type PedestrianSpatialDodgeWorld } from './pedestrian/PedestrianSpatialDodge';
+import { PedestrianWalkAndCarTheft, type PedestrianWalkAndCarTheftWorld } from './pedestrian/PedestrianWalkAndCarTheft';
+import { PedestrianRecovery, type PedestrianRecoveryWorld } from './PedestrianRecovery';
 import {
-  CORPSE_NOTICE_RADIUS,
   canCivilianFlee,
+  CORPSE_NOTICE_RADIUS,
   DANGER_NOTICE_RADIUS,
   FLEE_RECOVER_DISTANCE,
   FLEE_SPEED,
   startCivilianFlee,
 } from './PedestrianRoadRules';
+
+/** {@link NpcPedestrianManager} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
+export type NpcPedestrianManagerWorld = Pick<
+  IWorldState,
+  | 'addCrimeScore'
+  | 'forceExitVehicle'
+  | 'getGroundElevationAt'
+  | 'getTileAtWorld'
+  | 'isPointBlocked'
+  | 'map'
+  | 'moveActorOnFoot'
+  | 'playerCorpses'
+  | 'players'
+  | 'random'
+  | 'recentExplosions'
+  | 'recentShots'
+  | 'rules'
+  | 'vehicles'
+> &
+  PedestrianCombatAiWorld &
+  PedestrianRecoveryWorld &
+  PedestrianSpatialDodgeWorld &
+  PedestrianWalkAndCarTheftWorld;
 
 /**
  * 銃声か（銃の発砲。素手・投擲武器・消音銃は銃声にならない）
@@ -113,7 +135,7 @@ export class NpcPedestrianManager {
    * @param manager - NPC車両マネージャー
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: NpcPedestrianManagerWorld,
     private readonly manager: INpcVehicleManager,
   ) {
     this.recovery = new PedestrianRecovery(world, this.pedestrians);

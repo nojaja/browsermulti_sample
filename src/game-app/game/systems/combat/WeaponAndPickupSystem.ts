@@ -1,12 +1,35 @@
 import { vectorLength } from '../../../../domain/math/scalar';
 import type { CharacterActor } from '../../CharacterActor';
-import { PLAYER_CONFIG, WEAPONS, type WeaponId } from '../../constants';
+import { PLAYER_CONFIG, type WeaponId, WEAPONS } from '../../constants';
 import { KillCause } from '../../rules/GameRules';
 import type { VehicleActor } from '../../VehicleActor';
 import type { GuardEntity, HazardEntity, IWorldState, PickupEntity, PlayerEntity } from '../../WorldTypes';
 import { deckLevelOf, isOtherLevel, reachesLevel } from '../vehicle/VehicleLevels';
 import type { DamageAndCrimeResolver } from './DamageAndCrimeResolver';
 import type { FireAndExplosionSystem } from './FireAndExplosionSystem';
+
+/** {@link WeaponAndPickupSystem} がワールドに求めるもの（直接使う項目） */
+export type WeaponAndPickupSystemWorld = Pick<
+  IWorldState,
+  | 'activeLightningArcs'
+  | 'allocateEntityId'
+  | 'fireZones'
+  | 'getGroundElevationAt'
+  | 'guards'
+  | 'hazards'
+  | 'npcManager'
+  | 'pickups'
+  | 'players'
+  | 'projectiles'
+  | 'random'
+  | 'recentHudNotices'
+  | 'recentPickups'
+  | 'recentShots'
+  | 'recentWaterJets'
+  | 'resolveActorVehicleBlocking'
+  | 'rules'
+  | 'vehicles'
+>;
 
 /** 投げた物の、床から測った最初の高さ [m]（街） */
 const THROW_HEIGHT = 0.6;
@@ -30,7 +53,7 @@ export class WeaponAndPickupSystem {
    * @param fireSystem 火災・爆発システム
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: WeaponAndPickupSystemWorld,
     private readonly damageResolver: DamageAndCrimeResolver,
     private readonly fireSystem: FireAndExplosionSystem,
   ) {}

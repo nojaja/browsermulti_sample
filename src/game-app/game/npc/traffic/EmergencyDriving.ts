@@ -7,13 +7,26 @@ import {
 } from '../../config/npcConfig';
 import { nearestPopulationAnchor, type WorldObserver } from '../../PopulationAnchors';
 import { beginExit } from '../../systems/vehicle/VehicleBoarding';
-import { type VehicleActor } from '../../VehicleActor';
+import type { VehicleActor } from '../../VehicleActor';
 import type { INpcVehicleManager, IWorldState } from '../../WorldTypes';
 import type { LaneDriver } from '../LaneDriving';
 import { deployCrewMember } from '../OccupantExit';
 import type { TrafficAvoidance } from './TrafficAvoidance';
 import { applyBrakingStop, getEffectiveMaxSpeed, steerTowards } from './TrafficSteering';
-import { type AiDrivenVehicle } from './TransitService';
+import type { AiDrivenVehicle } from './TransitService';
+
+/** {@link EmergencyDriving} がワールドに求めるもの（直接使う項目） */
+export type EmergencyDrivingWorld = Pick<
+  IWorldState,
+  | 'getGroundElevationAt'
+  | 'isOutsideAllPlayersVisibility'
+  | 'isPointBlocked'
+  | 'laneNetwork'
+  | 'map'
+  | 'observer'
+  | 'players'
+  | 'vehicles'
+>;
 
 /** 救急車・消防車が現場へ到達できない場合に、その場での展開か撤収へ切り替えるタイムアウト（秒） */
 const EMERGENCY_RESPONSE_TIMEOUT_SEC = 25.0;
@@ -34,7 +47,7 @@ export class EmergencyDriving {
    * @param avoidance 障害物回避
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: EmergencyDrivingWorld,
     private readonly manager: INpcVehicleManager,
     private readonly laneDriver: Pick<LaneDriver, 'drive'>,
     private readonly avoidance: Pick<TrafficAvoidance, 'hasActorAhead' | 'tryObstacleAvoidance' | 'isPathBlocked'>,

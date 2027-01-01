@@ -6,6 +6,12 @@ import type { LaneBounds } from '../BotLaneRouter';
 import type { PathPoint } from '../BotPathfinder';
 import { isOtherLevel } from '../vehicle/VehicleLevels';
 
+/** {@link BotWorldSense} がワールドに求めるもの（直接使う項目） */
+export type BotWorldSenseWorld = Pick<
+  IWorldState,
+  'getTileAtWorld' | 'isPointBlocked' | 'map' | 'npcManager' | 'pickups' | 'players' | 'vehicles'
+>;
+
 const VEHICLE_LOW_HP_RATIO = 0.25;
 
 /** Bot の移動目標・経路を収めるプレイ可能境界からの内側余白（m。§15-1） */
@@ -44,7 +50,7 @@ export class BotWorldSense {
   /**
    * @param world ワールド状態インターフェース
    */
-  constructor(private readonly world: IWorldState) {}
+  constructor(private readonly world: BotWorldSenseWorld) {}
 
   /**
    * 徒歩移動で指定座標が建物・壁または水域により通行不可か判定する。

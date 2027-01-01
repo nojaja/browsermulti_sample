@@ -16,6 +16,23 @@ import {
   type VehicleObbObbCollision,
 } from './VehicleObbGeometry';
 
+/** {@link VehicleCombatAndPairResolver} がワールドに求めるもの（直接使う項目） */
+export type VehiclePairCollisionAndExplosionWorld = Pick<
+  IWorldState,
+  | 'addCrimeScore'
+  | 'damagePlayer'
+  | 'forceExitVehicle'
+  | 'isPointBlocked'
+  | 'npcManager'
+  | 'players'
+  | 'recentCollisions'
+  | 'recentSparks'
+  | 'recentVehicleRunOvers'
+  | 'rules'
+  | 'triggerExplosionEvent'
+  | 'vehicles'
+>;
+
 const VEHICLE_COLLISION_RESTITUTION = 0.4;
 const VEHICLE_COLLISION_FRICTION = 0.3;
 const VEHICLE_POSITIONAL_SLOP = 0.01;
@@ -58,7 +75,7 @@ export class VehicleCombatAndPairResolver {
    * @param buildingCollider 車両対建物衝突ソルバ
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: VehiclePairCollisionAndExplosionWorld,
     private readonly buildingCollider: VehicleBuildingCollider,
   ) {}
 

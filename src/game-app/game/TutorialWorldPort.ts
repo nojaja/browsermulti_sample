@@ -5,13 +5,28 @@ import type { TutorialWorldPort } from './systems/TutorialSystem';
 import { pedNumericIdOf } from './VehicleOccupants';
 import type { IWorldState, PlayerEntity } from './WorldTypes';
 
+/** チュートリアルの準備（車両・敵・落とし物の配置と復帰）がワールドに求めるもの */
+export type TutorialSetupWorld = Pick<
+  IWorldState,
+  | 'allocateEntityId'
+  | 'getGroundElevationAt'
+  | 'npcManager'
+  | 'pickups'
+  | 'players'
+  | 'recentHudNotices'
+  | 'recentScorePopups'
+  | 'rules'
+  | 'spawnVehicle'
+  | 'vehicles'
+>;
+
 /**
  * チュートリアル用の新規車両を指定座標へスポーンする
  * @param world ワールド
  * @param spawn スポーン設定
  * @returns 生成した車両 ID
  */
-function spawnTutorialVehicle(world: IWorldState, spawn: TutorialVehicleSpawn): string {
+function spawnTutorialVehicle(world: TutorialSetupWorld, spawn: TutorialVehicleSpawn): string {
   const category: VehicleCategory = spawn.category in VEHICLES ? (spawn.category as VehicleCategory) : 'taxi';
   const v = world.spawnVehicle(category, spawn.x, spawn.y, spawn.angleRad ?? 0, false, false);
   return v.id;
@@ -27,7 +42,7 @@ function spawnTutorialVehicle(world: IWorldState, spawn: TutorialVehicleSpawn): 
  * @param resetWeapons 武器を素手へ戻すか
  */
 function reviveTutorialPlayerAt(
-  world: IWorldState,
+  world: TutorialSetupWorld,
   player: PlayerEntity,
   x: number,
   y: number,
@@ -69,7 +84,11 @@ function reviveTutorialPlayerAt(
  * @param targetPlayerId 標的プレイヤー ID
  * @returns 生成した NPC ID 一覧
  */
-function spawnTutorialMeleeNpcs(world: IWorldState, spawn: TutorialEnemyNpcSpawn, targetPlayerId: string): string[] {
+function spawnTutorialMeleeNpcs(
+  world: TutorialSetupWorld,
+  spawn: TutorialEnemyNpcSpawn,
+  targetPlayerId: string,
+): string[] {
   const count = Math.max(1, spawn.count ?? 1);
   const hp = Math.max(10, spawn.hp ?? 40);
   const ids: string[] = [];
@@ -108,7 +127,7 @@ function spawnTutorialMeleeNpcs(world: IWorldState, spawn: TutorialEnemyNpcSpawn
  * @returns 進行システムへ渡す口
  */
 export function createTutorialWorldPort(
-  world: IWorldState,
+  world: TutorialSetupWorld,
   releasePlacedSlot: (vehicleId: string) => void,
 ): TutorialWorldPort {
   return {

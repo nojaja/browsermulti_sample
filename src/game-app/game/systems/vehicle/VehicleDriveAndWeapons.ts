@@ -19,6 +19,29 @@ import { footBrakePower } from './VehicleBraking';
 import { deckLevelOf, isOtherLevel } from './VehicleLevels';
 import { getVehicleDamageStage, VEHICLE_WRECK_DURATION_SEC, vehicleObbSurfaceDist } from './VehicleObbGeometry';
 
+/** {@link VehicleDriveController} がワールドに求めるもの（直接使う項目） */
+export type VehicleDriveAndWeaponsWorld = Pick<
+  IWorldState,
+  | 'addCrimeScore'
+  | 'allocateEntityId'
+  | 'combat'
+  | 'expresswayLanes'
+  | 'getGroundElevationAt'
+  | 'hazards'
+  | 'isPointBlocked'
+  | 'laneNetwork'
+  | 'map'
+  | 'npcManager'
+  | 'players'
+  | 'projectiles'
+  | 'recentHudNotices'
+  | 'recentShots'
+  | 'rules'
+  | 'tutorial'
+  | 'vehicleMissions'
+  | 'vehicles'
+>;
+
 /** ハンドルを離したとき前輪が直進位置へ戻る速さ（操舵入力の単位で毎秒） */
 const STEER_RETURN_PER_SEC = 9;
 /** 旋回のあと路面へ合わせ直す高さの差の上限 [m]（これより大きければ段差とみなす） */
@@ -35,7 +58,7 @@ export class VehicleDriveController {
    * 車両運転コントローラの初期化。
    * @param world ワールド状態インターフェース
    */
-  constructor(private readonly world: IWorldState) {}
+  constructor(private readonly world: VehicleDriveAndWeaponsWorld) {}
 
   /**
    * 指定車両のドリフト残時間を1ティック分減算し、残時間を返す。

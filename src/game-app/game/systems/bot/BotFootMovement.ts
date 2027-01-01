@@ -6,6 +6,12 @@ import type { BotPathFollowing } from './BotPathFollowing';
 import type { BotVehicleDriving } from './BotVehicleDriving';
 import type { BotWorldSense } from './BotWorldSense';
 
+/** {@link BotFootMovement} がワールドに求めるもの（直接使う項目） */
+export type BotFootMovementWorld = Pick<
+  IWorldState,
+  'controlPreset' | 'getTileAtWorld' | 'getVehicleTopAtPoint' | 'isPointBlocked' | 'map' | 'random'
+>;
+
 const AVOID_SIDE_LOCK_SEC = 1.6;
 
 const AVOID_HOLD_SEC = 0.3;
@@ -71,7 +77,7 @@ export class BotFootMovement {
    * @param driving 車の運転
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: BotFootMovementWorld,
     private readonly sense: BotWorldSense,
     private readonly path: BotPathFollowing,
     private readonly driving: BotVehicleDriving,

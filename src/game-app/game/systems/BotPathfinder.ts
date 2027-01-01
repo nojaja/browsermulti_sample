@@ -4,6 +4,12 @@ import type { VehicleActor } from '../VehicleActor';
 import type { IWorldState } from '../WorldTypes';
 import { isAboveStreet } from './vehicle/VehicleLevels';
 
+/** {@link BotPathfinder} がワールドに求めるもの（直接使う項目） */
+export type BotPathfinderWorld = Pick<
+  IWorldState,
+  'getGroundElevationAt' | 'getTileAtWorld' | 'isPointBlocked' | 'map' | 'vehicles'
+>;
+
 export const PATHFIND_CELL_SIZE = 2.0;
 export const PATHFIND_MAX_TARGET_DIST = 60.0;
 const PATHFIND_MARGIN_METERS = 36.0;
@@ -275,7 +281,7 @@ export class BotPathfinder {
    * 経路探索器の初期化。
    * @param world ワールド状態インターフェース
    */
-  constructor(private readonly world: IWorldState) {}
+  constructor(private readonly world: BotPathfinderWorld) {}
 
   /**
    * 2点間の経路探索を実行する。

@@ -4,6 +4,12 @@ import type { IWorldState } from '../../WorldTypes';
 import { isOtherLevel } from './VehicleLevels';
 import { applyVehicleQuadrantDamage, computeVehicleObbContact } from './VehicleObbGeometry';
 
+/** {@link VehicleBuildingCollider} がワールドに求めるもの（直接使う項目） */
+export type VehicleBuildingCollisionWorld = Pick<
+  IWorldState,
+  'isPointBlocked' | 'map' | 'mapQuery' | 'players' | 'recentSparks' | 'vehicles'
+>;
+
 /**
  * 1軸の座標と速度を最小〜最大の範囲内に制限する
  * @param pos 現在座標
@@ -61,7 +67,7 @@ export class VehicleBuildingCollider {
    * 建物衝突ソルバの初期化。
    * @param world ワールド状態インターフェース
    */
-  constructor(private readonly world: IWorldState) {}
+  constructor(private readonly world: VehicleBuildingCollisionWorld) {}
 
   /**
    * 単一車両からのアクター押し出し処理。

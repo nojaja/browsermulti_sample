@@ -1,7 +1,10 @@
-import { VEHICLES, type VehicleCategory } from '../../constants';
+import { type VehicleCategory, VEHICLES } from '../../constants';
 import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
 import type { VehicleActor } from '../../VehicleActor';
 import type { IWorldState } from '../../WorldTypes';
+
+/** このファイルの処理がワールドに求めるもの（直接使う項目） */
+export type VehicleSpawnClearanceWorld = Pick<IWorldState, 'vehicles'>;
 
 /**
  * 車両スポーン時のサイズ考慮空きスペース判定（npc_vehicle_ai.md §7.5）
@@ -132,7 +135,7 @@ function isVehicleInFootprint(fp: Obb2D, v: VehicleActor): boolean {
  * @returns 十分な空きスペースがあれば true
  */
 export function hasClearVehicleSpawnSpace(
-  world: IWorldState,
+  world: VehicleSpawnClearanceWorld,
   category: VehicleCategory,
   x: number,
   y: number,

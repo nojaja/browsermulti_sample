@@ -3,8 +3,15 @@ import { PED_DESPAWN_DISTANCE, POLICE_DESPAWN_DISTANCE } from '../config/npcConf
 import { distanceToPopulationAnchor } from '../PopulationAnchors';
 import type { IWorldState, NpcPedestrian } from '../WorldTypes';
 import { POLICE_PED_ROLES } from './NpcTypes';
-import { type PedStuckState, startStuckWatch, watchStandstill, watchNoProgress } from './PedestrianProgress';
-import { isOutsidePlayableAndInvisible } from './RoadNavigation';
+import { type PedStuckState, startStuckWatch, watchNoProgress, watchStandstill } from './PedestrianProgress';
+import { isOutsidePlayableAndInvisible, type RoadNavigationWorld } from './RoadNavigation';
+
+/** {@link PedestrianRecovery} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
+export type PedestrianRecoveryWorld = Pick<
+  IWorldState,
+  'getTileAtWorld' | 'isOutsideAllPlayersVisibility' | 'isPointBlocked' | 'observer' | 'players' | 'roadSurfaces'
+> &
+  RoadNavigationWorld;
 
 /** 停滞脱出の最大リトライ回数（超過かつ視界外でデスポーン） */
 const PED_STUCK_MAX_RETRIES = 3;
@@ -34,7 +41,7 @@ export class PedestrianRecovery {
    * @param pedestrians 退場時に更新する歩行者一覧
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: PedestrianRecoveryWorld,
     private readonly pedestrians: NpcPedestrian[],
   ) {}
 

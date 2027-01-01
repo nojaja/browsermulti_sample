@@ -1,12 +1,15 @@
 import { TileType } from '../../../../map/MapData';
 import { SPAWN_MIN_DIST } from '../../config/npcConfig';
-import { VEHICLES, type VehicleCategory } from '../../constants';
+import { type VehicleCategory, VEHICLES } from '../../constants';
 import { steerNpcByFrontWheel } from '../../systems/vehicle/FrontWheelSteering';
 import type { VehicleActor } from '../../VehicleActor';
 import type { INpcVehicleManager, IWorldState } from '../../WorldTypes';
 import type { NpcDriverRole } from '../NpcTypes';
 import { isRestrictedRoadArea } from '../PoliceDispatchSystem';
 import { angleDiff, isTunnelBlockedForVehicle } from '../RoadNavigation';
+
+/** このファイルの処理がワールドに求めるもの（直接使う項目） */
+export type TrafficSteeringWorld = Pick<IWorldState, 'getTileAtWorld' | 'isPointBlocked' | 'map'>;
 
 /** 車両カテゴリごとの既定 AI ドライバーロール */
 export const CATEGORY_DEFAULT_DRIVER_ROLE: Partial<Record<VehicleCategory, NpcDriverRole>> = {
@@ -123,7 +126,7 @@ export function canCarThiefUseSidewalk(v: VehicleActor): boolean {
  * @param py - ワールド Y
  * @returns 走行不可なら true
  */
-export function isStaticRoadBlockedAt(world: IWorldState, v: VehicleActor, px: number, py: number): boolean {
+export function isStaticRoadBlockedAt(world: TrafficSteeringWorld, v: VehicleActor, px: number, py: number): boolean {
   if (world.isPointBlocked(px, py, 0.9)) return true;
   if (isTunnelBlockedForVehicle(world.map, px, py, v.category)) return true;
   const tile = world.getTileAtWorld(px, py);
@@ -151,7 +154,7 @@ export function isStaticRoadBlockedAt(world: IWorldState, v: VehicleActor, px: n
  * @returns タイル座標および配列インデックス（マップ端除外時は null）
  */
 export function pickRandomTileAroundAnchor(
-  world: IWorldState,
+  world: TrafficSteeringWorld,
   anchor: { x: number; y: number },
   seed: number,
   attempt: number,

@@ -1,7 +1,7 @@
 import { TileType } from '../../../map/MapData';
 import { VEHICLES } from '../constants';
 import type { VehicleActor } from '../VehicleActor';
-import type { IWorldState, PlayerEntity } from '../WorldTypes';
+import type { PlayerEntity } from '../WorldTypes';
 import type { NpcDriverAI, PoliceTacticalRole, PoliceTacticalState } from './NpcTypes';
 import {
   shouldEnterSideSwipe,
@@ -18,6 +18,7 @@ import {
   offsetFromTarget,
   type PlayerBasis,
   type PoliceRelativeMetrics,
+  type PoliceTacticalCoreWorld,
   type TacticalContext,
   type TacticalPursuitStep,
   transitionTacticalState,
@@ -168,7 +169,7 @@ function assignSupportRole(member: SquadMember | undefined, role: PoliceTactical
  * @param py 判定Y座標
  * @returns 塞がれている場合は true
  */
-function isOvertakeProbeBlocked(world: IWorldState, target: PlayerEntity, px: number, py: number): boolean {
+function isOvertakeProbeBlocked(world: PoliceTacticalCoreWorld, target: PlayerEntity, px: number, py: number): boolean {
   const idx = tileIndexAtWorld(world.map, px, py);
   if (idx < 0) return true;
   const tile = world.map.tiles[idx];
@@ -209,7 +210,12 @@ const SIMPLE_CHASE_PROB_LV2 = 0.6;
  * @param dt 経過時間（秒）
  * @returns 単純後方追尾モードを使用する場合は true
  */
-function updateSimpleChaseDecision(world: IWorldState, ai: NpcDriverAI, wantedLevel: number, dt: number): boolean {
+function updateSimpleChaseDecision(
+  world: PoliceTacticalCoreWorld,
+  ai: NpcDriverAI,
+  wantedLevel: number,
+  dt: number,
+): boolean {
   if (wantedLevel >= 3) {
     ai.policeSimpleChaseMode = false;
     ai.policeSimpleChaseTimer = 0;
@@ -238,7 +244,7 @@ function updateSimpleChaseDecision(world: IWorldState, ai: NpcDriverAI, wantedLe
  * @returns 戦術操舵ステップ
  */
 export function evaluatePoliceTacticalStep(
-  world: IWorldState,
+  world: PoliceTacticalCoreWorld,
   v: VehicleActor,
   ai: NpcDriverAI,
   target: PlayerEntity,
@@ -309,7 +315,7 @@ const BLOCKING_STATES: ReadonlySet<PoliceTacticalState> = new Set<PoliceTactical
  * @returns 戦術ステップの入力
  */
 function buildTacticalContext(
-  world: IWorldState,
+  world: PoliceTacticalCoreWorld,
   v: VehicleActor,
   ai: NpcDriverAI,
   target: PlayerEntity,

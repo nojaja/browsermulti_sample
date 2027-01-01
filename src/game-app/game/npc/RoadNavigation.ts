@@ -11,6 +11,9 @@ import {
 import type { VehicleCategory } from '../constants';
 import type { IWorldState } from '../WorldTypes';
 
+/** このファイルの処理がワールドに求めるもの（直接使う項目） */
+export type RoadNavigationWorld = Pick<IWorldState, 'isOutsideAllPlayersVisibility' | 'map'>;
+
 const DIR_ANGLES: Array<{ bit: number; angle: number }> = [
   { bit: ROAD_ARROW_RIGHT, angle: 0 },
   { bit: ROAD_ARROW_DOWN, angle: Math.PI / 2 },
@@ -161,7 +164,7 @@ export function findTrafficLightAt(map: CityMapData, x: number, y: number): Traf
  * @param y - Y座標
  * @returns 境界外かつ不可視なら true
  */
-export function isOutsidePlayableAndInvisible(world: IWorldState, x: number, y: number): boolean {
+export function isOutsidePlayableAndInvisible(world: RoadNavigationWorld, x: number, y: number): boolean {
   const pb = world.map.playableBounds;
   if (!pb?.hasBorder) return false;
   const outside = x < pb.minX || x > pb.maxX || y < pb.minY || y > pb.maxY;

@@ -10,6 +10,12 @@ import type { VehicleActor } from '../VehicleActor';
 import type { INpcVehicleManager, IWorldState, NpcPedestrian } from '../WorldTypes';
 import { tileIndexAtWorld } from './RoadNavigation';
 
+/** {@link EmergencyServiceManager} がワールドに求めるもの（直接使う項目） */
+export type EmergencyServiceManagerWorld = Pick<
+  IWorldState,
+  'isOutsideAllPlayersVisibility' | 'laneNetwork' | 'map' | 'vehicles'
+>;
+
 /** 緊急車両のスポーン位置を車線上で探す間隔 [m] */
 const EMERGENCY_LANE_SAMPLE_STEP = 2;
 
@@ -30,7 +36,7 @@ export class EmergencyServiceManager {
    * @param manager - NPC車両マネージャー
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: EmergencyServiceManagerWorld,
     private readonly manager: INpcVehicleManager,
   ) {}
 

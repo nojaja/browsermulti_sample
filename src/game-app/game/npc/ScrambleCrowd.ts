@@ -28,6 +28,19 @@ import { MAX_AMBIENT_PEDS, PED_DESPAWN_DISTANCE } from '../config/npcConfig';
 import { distanceToPopulationAnchor } from '../PopulationAnchors';
 import type { IWorldState, NpcPedestrian } from '../WorldTypes';
 
+/** {@link ScrambleCrowdSystem} がワールドに求めるもの（直接使う項目） */
+export type ScrambleCrowdWorld = Pick<
+  IWorldState,
+  | 'crowdWaveEnabled'
+  | 'elapsedSec'
+  | 'isOutsideAllPlayersVisibility'
+  | 'laneNetwork'
+  | 'map'
+  | 'observer'
+  | 'players'
+  | 'roadSurfaces'
+>;
+
 /** 人だまりを補充する間隔 [s] */
 export const CROWD_UPDATE_INTERVAL = 0.5;
 /** プレイヤーからこの距離以内のスクランブル交差点だけ人だまりを作る [m] */
@@ -86,7 +99,7 @@ export class ScrambleCrowdSystem {
    * @param spawner 歩行者を出すマネージャ
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: ScrambleCrowdWorld,
     private readonly spawner: CrowdSpawner,
   ) {}
 

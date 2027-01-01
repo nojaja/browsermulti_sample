@@ -11,7 +11,7 @@ import {
   projectOnLaneWithin,
 } from '../../../domain/road/laneNetwork';
 import type { TrafficLightZone } from '../../../map/MapData';
-import { VEHICLES, type VehicleCategory } from '../constants';
+import { type VehicleCategory, VEHICLES } from '../constants';
 import { aimFromRearAxle, REAR_AXLE_RATIO } from '../systems/vehicle/FrontWheelSteering';
 import { isOtherLevel } from '../systems/vehicle/VehicleLevels';
 import type { VehicleActor } from '../VehicleActor';
@@ -20,6 +20,19 @@ import { canUseExpressway, drivingNetwork, mergeYieldSpeed, nearestDrivingLane }
 import { rightTurnYieldSpeed } from './RightTurnYield';
 import { findTrafficLightAt, getTrafficLightState } from './RoadNavigation';
 import { distancesToScene, type SceneDistances } from './SceneRoute';
+
+/** {@link LaneDriver} がワールドに求めるもの（直接使う項目） */
+export type LaneDrivingWorld = Pick<
+  IWorldState,
+  | 'elapsedSec'
+  | 'expresswayLanes'
+  | 'getGroundElevationAt'
+  | 'laneClosures'
+  | 'laneNetwork'
+  | 'map'
+  | 'trafficRandom'
+  | 'vehicles'
+>;
 
 /**
  * 車線走行（v3 マップの通常交通。npc_vehicle_ai.md §7.2〜§7.5）
@@ -300,7 +313,7 @@ export class LaneDriver {
    * @param steer 操舵（向き・速度を車両へ反映する）
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: LaneDrivingWorld,
     private readonly steer: (v: VehicleActor, angle: number, speed: number, dt: number) => void,
   ) {}
 

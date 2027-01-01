@@ -54,3 +54,36 @@ it('ゲーム内ではワールドの具象クラスと型を区別し、車両�
   }
   expect(errors).toEqual([]);
 });
+
+/** IWorldState を丸ごと参照してよいファイル（宣言と実装） */
+const WHOLE_WORLD_FILES = new Set(['WorldTypes.ts', 'WorldEntities.ts']);
+
+/**
+ * 項目を選ばずに IWorldState を受け取る型注釈を数える。
+ * @param node 調べる構文木
+ * @returns 件数
+ */
+function countWholeWorldTypes(node: ts.Node): number {
+  let count = 0;
+  const isWhole =
+    ts.isTypeReferenceNode(node) &&
+    node.typeName.getText() === 'IWorldState' &&
+    !(ts.isTypeReferenceNode(node.parent) && node.parent.typeName.getText() === 'Pick');
+  if (isWhole) count += 1;
+  ts.forEachChild(node, (child) => {
+    count += countWholeWorldTypes(child);
+  });
+  return count;
+}
+
+it('ゲーム内の各処理は IWorldState を丸ごと受け取らず、使う項目だけの型で受け取る', () => {
+  const errors: string[] = [];
+  for (const file of readdirSync(gameApp, { recursive: true, encoding: 'utf8' })) {
+    if (!file.endsWith('.ts') || WHOLE_WORLD_FILES.has(basename(file))) continue;
+    const source = readFileSync(resolve(gameApp, file), 'utf8');
+    if (!source.includes('IWorldState')) continue;
+    const count = countWholeWorldTypes(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true));
+    if (count) errors.push(`${file} ${count}件`);
+  }
+  expect(errors).toEqual([]);
+});

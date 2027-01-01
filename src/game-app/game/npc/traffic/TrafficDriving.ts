@@ -1,8 +1,8 @@
 import { isVehicleBurningOut } from '../../../../domain/vfx/vehicleDamageVfx';
-import { type WeaponId } from '../../constants';
+import type { WeaponId } from '../../constants';
 import { steerNpcByFrontWheel } from '../../systems/vehicle/FrontWheelSteering';
 import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
-import { type VehicleActor } from '../../VehicleActor';
+import type { VehicleActor } from '../../VehicleActor';
 import type { INpcVehicleManager, IWorldState } from '../../WorldTypes';
 import { expresswaySpeed, isOnExpressway } from '../ExpresswayDriving';
 import type { LaneDriver } from '../LaneDriving';
@@ -15,10 +15,18 @@ import {
   shouldAvoidSidewalk,
   shouldStopAtSignalOrStopLine,
 } from '../RoadNavigation';
-import { EmergencyDriving } from './EmergencyDriving';
+import { EmergencyDriving, type EmergencyDrivingWorld } from './EmergencyDriving';
 import type { TrafficAvoidance } from './TrafficAvoidance';
 import { applyBrakingStop, getEffectiveMaxSpeed, steerTowards, type TrafficFrameCaches } from './TrafficSteering';
-import { TransitService, type AiDrivenVehicle } from './TransitService';
+import { type AiDrivenVehicle, TransitService, type TransitServiceWorld } from './TransitService';
+
+/** {@link TrafficDriving} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
+export type TrafficDrivingWorld = Pick<
+  IWorldState,
+  'elapsedSec' | 'expresswayLanes' | 'getGroundElevationAt' | 'laneNetwork' | 'map' | 'players' | 'vehicles'
+> &
+  EmergencyDrivingWorld &
+  TransitServiceWorld;
 
 /**
  * 車両に AI 運転者がいるか判定する型ガード
@@ -62,7 +70,7 @@ export class TrafficDriving {
    * @param avoidance - 障害物回避制御
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: TrafficDrivingWorld,
     private readonly manager: INpcVehicleManager,
     private readonly laneDriver: LaneDriver,
     private readonly caches: TrafficFrameCaches,

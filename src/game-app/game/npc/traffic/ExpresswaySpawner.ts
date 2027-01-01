@@ -1,12 +1,25 @@
 import { vectorLength } from '../../../../domain/math/scalar';
 import { type LanePath, lanePointAt } from '../../../../domain/road/laneNetwork';
 import { DESPAWN_DISTANCE, MAX_EXPRESSWAY_NPCS, SPAWN_MIN_DIST } from '../../config/npcConfig';
-import { VEHICLES, type VehicleCategory } from '../../constants';
+import { type VehicleCategory, VEHICLES } from '../../constants';
 import type { VehicleActor } from '../../VehicleActor';
 import type { IWorldState } from '../../WorldTypes';
 import { canUseExpressway, isDrivingExpressway } from '../ExpresswayDriving';
-import { isOutsidePlayableAndInvisible } from '../RoadNavigation';
-import { hasClearVehicleSpawnSpace } from './VehicleSpawnClearance';
+import { isOutsidePlayableAndInvisible, type RoadNavigationWorld } from '../RoadNavigation';
+import { hasClearVehicleSpawnSpace, type VehicleSpawnClearanceWorld } from './VehicleSpawnClearance';
+
+/** {@link ExpresswaySpawner} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
+export type ExpresswaySpawnerWorld = Pick<
+  IWorldState,
+  | 'expresswayLanes'
+  | 'getGroundElevationAt'
+  | 'isOutsideAllPlayersVisibility'
+  | 'laneNetwork'
+  | 'trafficRandom'
+  | 'vehicles'
+> &
+  RoadNavigationWorld &
+  VehicleSpawnClearanceWorld;
 
 /**
  * 高速道路の一般車の補充（npc_vehicle_ai.md §7.7）
@@ -58,7 +71,7 @@ export class ExpresswaySpawner {
    * @param spawn 高架の車線の上へ車を出す処理
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: ExpresswaySpawnerWorld,
     private readonly spawn: (category: VehicleCategory, at: ExpresswaySpawnPoint) => VehicleActor,
   ) {}
 

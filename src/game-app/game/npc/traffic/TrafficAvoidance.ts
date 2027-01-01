@@ -6,8 +6,17 @@ import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
 import type { VehicleActor } from '../../VehicleActor';
 import type { IWorldState } from '../../WorldTypes';
 import { angleDiff, chooseNextDirectionAngle, getSameDirectionLaneInfo } from '../RoadNavigation';
-import { isPointInVehicleCorridor, isBlockingCandidate } from './TrafficObstacles';
-import { applyBrakingStop, isStaticRoadBlockedAt, steerTowards, type TrafficFrameCaches } from './TrafficSteering';
+import { isBlockingCandidate, isPointInVehicleCorridor } from './TrafficObstacles';
+import {
+  applyBrakingStop,
+  isStaticRoadBlockedAt,
+  steerTowards,
+  type TrafficFrameCaches,
+  type TrafficSteeringWorld,
+} from './TrafficSteering';
+
+/** {@link TrafficAvoidance} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
+export type TrafficAvoidanceWorld = Pick<IWorldState, 'map' | 'players' | 'vehicles'> & TrafficSteeringWorld;
 
 /** 合流先車線の安全確認でサンプリングする前方距離 [m] */
 const MERGE_CHECK_DISTANCES: readonly number[] = [0, 2.5, 5.5];
@@ -30,7 +39,7 @@ export class TrafficAvoidance {
    * @param caches - フレーム共有アクターキャッシュ
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: TrafficAvoidanceWorld,
     private readonly caches: TrafficFrameCaches,
   ) {}
 

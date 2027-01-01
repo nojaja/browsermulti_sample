@@ -12,6 +12,9 @@ import {
 import type { INpcVehicleManager, IWorldState } from '../../WorldTypes';
 import { letPassengerOut } from '../OccupantExit';
 import { applyBrakingStop } from './TrafficSteering';
+
+/** {@link TransitService} がワールドに求めるもの（直接使う項目） */
+export type TransitServiceWorld = Pick<IWorldState, 'getGroundElevationAt' | 'isPointBlocked' | 'map' | 'vehicles'>;
 /** AI 運転者が乗っている車両（updateNpcVehicle の入口で aiDriver の存在を確認した後の型） */
 export type AiDrivenVehicle = VehicleActor & { aiDriver: NonNullable<VehicleActor['aiDriver']> };
 /** 複数の乗客が順に乗り込む間隔（秒） */
@@ -49,7 +52,7 @@ export class TransitService {
    * @param manager NPC管理
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: TransitServiceWorld,
     private readonly manager: INpcVehicleManager,
   ) {}
   /**

@@ -10,6 +10,9 @@ import {
 import { computeRamMassMult, computeRamSteerBoost } from './PoliceWantedProfile';
 import { isDrivableRoadTile } from './RoadNavigation';
 
+/** このファイルの処理がワールドに求めるもの（直接使う項目） */
+export type PoliceRamAndFootTacticsWorld = Pick<IWorldState, 'map'>;
+
 /** 並走とみなす前後差（m） */
 const SIDE_BY_SIDE_FORWARD = 3.1;
 /** 並走とみなす左右差（m） */
@@ -102,7 +105,7 @@ export function stepSideSwipeRam(ctx: TacticalContext): TacticalPursuitStep {
  * @returns 車道上の狙い点（見つからなければ元の狙い点）
  */
 export function clampAimToDrivableRoad(
-  world: IWorldState,
+  world: PoliceRamAndFootTacticsWorld,
   fromX: number,
   fromY: number,
   aimX: number,

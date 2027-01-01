@@ -9,8 +9,23 @@ import type { INpcVehicleManager, IWorldState, NpcPedestrian } from '../../World
 import { canStartCrossing, decidePedestrianRoadWalk, turnAlongSidewalk } from '../PedestrianRoadRules';
 import { hasLineOfSightInMap } from '../PoliceDispatchSystem';
 import { angleDiff, findTrafficLightAt, getTrafficLightState } from '../RoadNavigation';
-import { PedestrianRoadEscape } from './PedestrianRoadEscape';
+import { PedestrianRoadEscape, type PedestrianRoadEscapeWorld } from './PedestrianRoadEscape';
 import type { PedestrianSpatialDodge } from './PedestrianSpatialDodge';
+
+/** {@link PedestrianWalkAndCarTheft} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
+export type PedestrianWalkAndCarTheftWorld = Pick<
+  IWorldState,
+  | 'elapsedSec'
+  | 'forceExitVehicle'
+  | 'isPointBlocked'
+  | 'laneNetwork'
+  | 'map'
+  | 'moveActorOnFoot'
+  | 'random'
+  | 'roadSurfaces'
+  | 'vehicles'
+> &
+  PedestrianRoadEscapeWorld;
 
 const TURN_CANDIDATES = [Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, Math.PI] as const;
 /** 横断歩道待機の最大許容時間（秒）。超過時は walk へ復帰する */
@@ -70,7 +85,7 @@ export class PedestrianWalkAndCarTheft {
    * @param ejectDriverForCarjack - カージャック時のドライバー強制降車コールバック
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: PedestrianWalkAndCarTheftWorld,
     private readonly manager: INpcVehicleManager,
     private readonly pedestrians: NpcPedestrian[],
     private readonly dodge: PedestrianSpatialDodge,

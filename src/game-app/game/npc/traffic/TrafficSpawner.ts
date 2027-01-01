@@ -13,7 +13,7 @@ import {
   POLICE_DESPAWN_DISTANCE,
   SPAWN_MAX_DIST,
 } from '../../config/npcConfig';
-import { VEHICLES, type VehicleCategory, type WeaponId } from '../../constants';
+import { type VehicleCategory, VEHICLES, type WeaponId } from '../../constants';
 import { distanceToPopulationAnchor, type WorldObserver } from '../../PopulationAnchors';
 import type { VehicleActor } from '../../VehicleActor';
 import type { INpcVehicleManager, IWorldState } from '../../WorldTypes';
@@ -21,10 +21,33 @@ import { EntranceSpawner } from '../EntranceSpawner';
 import { isDrivingExpressway } from '../ExpresswayDriving';
 import { snapToLane } from '../LaneDriving';
 import type { NpcDriverRole, NpcPedRole } from '../NpcTypes';
-import { chooseNextDirectionAngle, isOutsidePlayableAndInvisible } from '../RoadNavigation';
-import { ExpresswaySpawner, type ExpresswaySpawnPoint } from './ExpresswaySpawner';
-import { POLICE_DRIVER_ROLES, pickRandomTileAroundAnchor } from './TrafficSteering';
-import { hasClearVehicleSpawnSpace } from './VehicleSpawnClearance';
+import { chooseNextDirectionAngle, isOutsidePlayableAndInvisible, type RoadNavigationWorld } from '../RoadNavigation';
+import { ExpresswaySpawner, type ExpresswaySpawnerWorld, type ExpresswaySpawnPoint } from './ExpresswaySpawner';
+import { pickRandomTileAroundAnchor, POLICE_DRIVER_ROLES, type TrafficSteeringWorld } from './TrafficSteering';
+import { hasClearVehicleSpawnSpace, type VehicleSpawnClearanceWorld } from './VehicleSpawnClearance';
+
+/** {@link TrafficSpawner} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
+export type TrafficSpawnerWorld = Pick<
+  IWorldState,
+  | 'elapsedSec'
+  | 'expresswayLanes'
+  | 'getBiomeAtWorld'
+  | 'getGroundElevationAt'
+  | 'isOutsideAllPlayersVisibility'
+  | 'isPointBlocked'
+  | 'laneNetwork'
+  | 'map'
+  | 'observer'
+  | 'players'
+  | 'roadSurfaces'
+  | 'streetEntrances'
+  | 'trafficRandom'
+  | 'vehicles'
+> &
+  ExpresswaySpawnerWorld &
+  RoadNavigationWorld &
+  TrafficSteeringWorld &
+  VehicleSpawnClearanceWorld;
 
 /** マップ全体での宣伝トラック最大同時存在数 */
 const MAX_ADTRUCK_COUNT = 2;
@@ -91,7 +114,7 @@ export class TrafficSpawner {
    * @param spawnExpresswayVehicle - 高速道路の車線の上へ車両を生成するコールバック
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: TrafficSpawnerWorld,
     private readonly manager: INpcVehicleManager,
     private readonly spawnNpcVehicle: SpawnNpcVehicleFn,
     spawnExpresswayVehicle: (category: VehicleCategory, at: ExpresswaySpawnPoint) => VehicleActor,

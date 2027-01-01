@@ -3,6 +3,9 @@ import type { IWorldState, PlayerEntity } from '../WorldTypes';
 import type { NpcDriverAI, PoliceTacticalState } from './NpcTypes';
 import type { PoliceWantedProfile } from './PoliceWantedProfile';
 
+/** 警察の戦術判断がワールドに求めるもの（戦術の各部品が共有する） */
+export type PoliceTacticalCoreWorld = Pick<IWorldState, 'map' | 'random' | 'vehicles'>;
+
 /** プレイヤー基準の警察車両相対指標 */
 export interface PoliceRelativeMetrics {
   forwardDist: number;
@@ -41,7 +44,7 @@ export interface PlayerBasis {
 
 /** 戦術ステップ評価に共通の入力 */
 export interface TacticalContext {
-  world: IWorldState;
+  world: PoliceTacticalCoreWorld;
   v: VehicleActor;
   ai: NpcDriverAI;
   target: PlayerEntity;

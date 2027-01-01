@@ -19,9 +19,15 @@ import {
   createBotPersonality,
   decideScoreStrategy,
   type ScoreStrategyDecision,
-  shouldInterruptMissionForHunt,
   type ScoreStrategyInput,
+  shouldInterruptMissionForHunt,
 } from './BotScoreStrategy';
+
+/** {@link BotScoreStrategist} がワールドに求めるもの（直接使う項目） */
+export type BotScoreStrategistWorld = Pick<
+  IWorldState,
+  'elapsedSec' | 'getTileAtWorld' | 'isPointBlocked' | 'players' | 'random' | 'rules' | 'vehicles'
+>;
 
 /** 先頭の目的に従った行動（default は目的を保留して従来の交戦） */
 export type BotGoalDecision =
@@ -85,7 +91,7 @@ export class BotScoreStrategist {
    * スコア戦の目的スタックを作る。
    * @param world ワールド状態
    */
-  constructor(private readonly world: IWorldState) {}
+  constructor(private readonly world: BotScoreStrategistWorld) {}
 
   /**
    * Bot の性格を返す（初回はシードと Bot ID から決定論的に作る）。

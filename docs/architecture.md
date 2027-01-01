@@ -82,7 +82,7 @@ scripts/                        # 【変換・ビルド・検証 CLI 群】
 | システムが受け取る `IWorldState`・`INpcVehicleManager`、エンティティ型・イベント型 | [WorldTypes.ts](../src/game-app/game/WorldTypes.ts) |
 | 車両 `VehicleActor` と列車 `RailVehicle` | [VehicleActor.ts](../src/game-app/game/VehicleActor.ts) |
 
-インターフェースは宣言名で参照する。具象クラスだけを調べる場合は `rg -w WorldState src/game-app`、システムへの影響を調べる場合は `rg -w IWorldState src/game-app` を使う。既存の再エクスポートは互換性のため残している。参照経路は [回帰テスト](../tests/world_imports.test.ts) で確認する。
+インターフェースは宣言名で参照する。具象クラスだけを調べる場合は `rg -w WorldState src/game-app`、ワールドの項目を変えたときの影響を調べる場合は `rg "'項目名'" src/game-app/game` を使う。既存の再エクスポートは互換性のため残している。参照経路は [回帰テスト](../tests/world_imports.test.ts) で確認する。
 
 ---
 
@@ -161,6 +161,7 @@ scripts/                        # 【変換・ビルド・検証 CLI 群】
 * **ゲーム本体**: `GameApp` が次の部品を組み立て、試合の開始・ゲームループ・終了を進める。依存は上から下への一方向とする。
   * `GameMenus`（画面遷移）→ `GameReplayControls`（リプレイ・参照モード）/ `GameSceneRuntime`（シーン構築・描画）→ `GameSceneLighting`（描画資源・照明）→ `GameViewport`（画面の枠）/ `GameSession`（試合の状態）
   * `GameMenus` から試合の開始・終了を頼むときは、`MatchFlow` インターフェースを通す。
+* **ワールドの受け取り方**: 各処理は `IWorldState` を丸ごと受け取らず、使う項目だけを `Pick` した型（例: `TrafficSpawnerWorld`）を自分のファイルに宣言して受け取る。下位の部品へ渡す分は、その部品の型を `&` で足す。丸ごと参照できるのは実装（`WorldEntities`）と組み立て役だけとする。
 * **Bot**: `BotAiController` が `BotWorldSense`・`BotPathFollowing`・`BotVehicleDriving`・`BotFootMovement`・`BotVehicleDecisions` を組み立てる。
 
 ---

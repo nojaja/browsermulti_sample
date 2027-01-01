@@ -17,6 +17,20 @@ import type { VehicleActor } from '../../VehicleActor';
 import type { INpcVehicleManager, IWorldState, NpcPedestrian } from '../../WorldTypes';
 import { angleDiff } from '../RoadNavigation';
 
+/** {@link PedestrianSpatialDodge} がワールドに求めるもの（直接使う項目） */
+export type PedestrianSpatialDodgeWorld = Pick<
+  IWorldState,
+  | 'forceExitVehicle'
+  | 'getGroundElevationAt'
+  | 'guards'
+  | 'isGuardrailBlocked'
+  | 'isPointBlocked'
+  | 'moveActorOnFoot'
+  | 'players'
+  | 'recentVehicleRunOvers'
+  | 'vehicles'
+>;
+
 const COS_ACTOR_CONE = Math.cos(Math.PI * 0.42);
 const ACTOR_GRID_CELL = 4;
 const INV_ACTOR_GRID_CELL = 1 / ACTOR_GRID_CELL;
@@ -102,7 +116,7 @@ export class PedestrianSpatialDodge {
    * @param damagePedestrian - 歩行者ダメージ適用コールバック
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: PedestrianSpatialDodgeWorld,
     private readonly manager: INpcVehicleManager,
     private readonly pedestrians: NpcPedestrian[],
     private readonly damagePedestrian: (ped: NpcPedestrian, amount: number, attackerId?: string | null) => void,

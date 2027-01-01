@@ -4,12 +4,24 @@ import type { IWorldState, PlayerEntity } from '../WorldTypes';
 import type { BotFootMovement } from './bot/BotFootMovement';
 import { computeMissionApproach } from './bot/BotMissionApproach';
 import type { BotPathFollowing } from './bot/BotPathFollowing';
-import { type BotGoalDebugInfo, type BotGoalDecision, BotScoreStrategist } from './bot/BotScoreStrategist';
+import {
+  type BotGoalDebugInfo,
+  type BotGoalDecision,
+  BotScoreStrategist,
+  type BotScoreStrategistWorld,
+} from './bot/BotScoreStrategist';
 import { type BotVehicleDriving, MISSION_WAIT_PHASES } from './bot/BotVehicleDriving';
 import type { BotWorldSense } from './bot/BotWorldSense';
 import type { LaneBounds } from './BotLaneRouter';
 import { isAboveStreet } from './vehicle/VehicleLevels';
 import { vehicleObbSurfaceDist } from './vehicle/VehicleObbGeometry';
+
+/** {@link BotVehicleDecisions} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
+export type BotVehicleDecisionsWorld = Pick<
+  IWorldState,
+  'getGroundElevationAt' | 'players' | 'random' | 'vehicleMissions' | 'vehicles'
+> &
+  BotScoreStrategistWorld;
 
 const VEHICLE_EXIT_COOLDOWN_SEC = 4.0;
 
@@ -137,7 +149,7 @@ export class BotVehicleDecisions {
    * @param foot 徒歩の移動
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: BotVehicleDecisionsWorld,
     private readonly sense: BotWorldSense,
     private readonly path: BotPathFollowing,
     private readonly driving: BotVehicleDriving,

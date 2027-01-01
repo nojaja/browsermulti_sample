@@ -78,6 +78,7 @@ export class GameSceneLighting {
   /** v3 ワールド（建物・高架・歩道・モデル）の See-Through ユニフォーム */
   v3SeeThrough: SeeThroughUniforms | null = null;
 
+  /** v3 遮蔽判定（レイキャスト）の直近の結果 */
   v3Occluded = false;
 
   spriteRenderer: SpriteStackRenderer | null = null;

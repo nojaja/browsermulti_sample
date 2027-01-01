@@ -9,6 +9,22 @@ import { POLICE_PED_ROLES } from '../NpcTypes';
 import { hasLineOfSightInMap } from '../PoliceDispatchSystem';
 import type { PedestrianSpatialDodge } from './PedestrianSpatialDodge';
 
+/** {@link PedestrianCombatAi} がワールドに求めるもの（直接使う項目） */
+export type PedestrianCombatAiWorld = Pick<
+  IWorldState,
+  | 'bustPlayer'
+  | 'damagePlayer'
+  | 'forceExitVehicle'
+  | 'getGroundElevationAt'
+  | 'map'
+  | 'moveActorOnFoot'
+  | 'players'
+  | 'recentShots'
+  | 'recordMeleeHit'
+  | 'spawnNpcProjectile'
+  | 'vehicles'
+>;
+
 interface LawVsPlayerContext {
   ped: NpcPedestrian;
   targetPlayer: PlayerEntity;
@@ -46,7 +62,7 @@ export class PedestrianCombatAi {
    * @param damagePedestrian - 歩行者ダメージ適用コールバック
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: PedestrianCombatAiWorld,
     private readonly pedestrians: NpcPedestrian[],
     private readonly dodge: PedestrianSpatialDodge,
     private readonly damagePedestrian: (ped: NpcPedestrian, amount: number, attackerId?: string | null) => void,

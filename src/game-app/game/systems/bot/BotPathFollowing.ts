@@ -2,7 +2,7 @@ import { VEHICLES } from '../../constants';
 import type { VehicleActor } from '../../VehicleActor';
 import type { IWorldState, PlayerEntity } from '../../WorldTypes';
 import { findLaneGraphPath } from '../BotLaneRouter';
-import { BotPathfinder, PATHFIND_MAX_TARGET_DIST, type PathPoint } from '../BotPathfinder';
+import { BotPathfinder, type BotPathfinderWorld, PATHFIND_MAX_TARGET_DIST, type PathPoint } from '../BotPathfinder';
 import { footBrakePower } from '../vehicle/VehicleBraking';
 import {
   advanceLaneRouteIndex,
@@ -12,6 +12,10 @@ import {
   pursuitLookahead,
 } from './BotPursuit';
 import type { BotWorldSense } from './BotWorldSense';
+
+/** {@link BotPathFollowing} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
+export type BotPathFollowingWorld = Pick<IWorldState, 'laneNetwork' | 'random' | 'roadSurfaces' | 'vehicles'> &
+  BotPathfinderWorld;
 
 interface BotPathState {
   targetId: string;
@@ -101,7 +105,7 @@ export class BotPathFollowing {
    * @param sense 周囲の把握
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: BotPathFollowingWorld,
     private readonly sense: BotWorldSense,
   ) {
     this.pathfinder = new BotPathfinder(world);

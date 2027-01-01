@@ -11,7 +11,7 @@
       ["建物の角・擁壁と車両の接触", "@MapCollisionGeometry.circleIntersectsConvexPolygon、@MapCollisionGeometry.wallPositionInRect", "高さ方向の判定は @MapCollisionGeometry.isWallAtHeight、候補の検索は @MapCollisionQuery", "map_collision_geometry map_collision_query_static map_collision_terrain"],
       ["コンソールでの試合再現・自機移動", "@GameDebug.exposeDebugConsoleApi、@GameDebug.teleportLocalPlayerForDebug", "再現URLは @DebugSeed.buildSeedReproUrl、シードの確定は @GameMenus.createMatchWorld", "game_debug gameapp_loop_replay_debug"],
       ["ロビーの設定項目", "@LobbyScreens.readHostLobbySettings", "参加者に共有する値は @LobbyState、端末に保存する値は @StorageService", "ui_host_lobby storage"],
-      ["ワールドの生成設定・依存関係", "@WorldEntities.WorldStateOptions", "各システムの契約は @WorldTypes.IWorldState と @WorldTypes.INpcVehicleManager、車両型は @VehicleActor", "world_imports world_state_wiring"],
+      ["ワールドの生成設定・依存関係", "@WorldEntities.WorldStateOptions", "ワールドの口は @WorldTypes.IWorldState（各処理は使う項目だけの「〇〇World」型を自分のファイルに宣言）と @WorldTypes.INpcVehicleManager、車両型は @VehicleActor", "world_imports world_state_wiring"],
       ["ゲーム本体の組み立て・試合の状態", "@GameApp、@GameSession", "部品は @GameViewport、@GameSceneLighting、@GameSceneRuntime、@GameReplayControls、@GameMenus。メニューから試合の開始・終了を頼む口は @GameMenus.MatchFlow", "gameapp_match_start gameapp_ui_wiring"],
       ["試合の初期化", "@GameMenus.createMatchWorld", "ホストとゲストで参加順・初期値が変わるなら @GameApp.startMatchAsHost と @GameApp.startMatchAsGuest を比較", "gameapp_match_start_flow"],
       ["時間切れ・勝敗", "@GameRules.tick", "終了情報の配信は @MatchResultSync.buildMatchEndPayload、画面遷移は @GameApp.handleMatchEndIfFinished", "game_rules game_rules_boundaries match_result_sync"],

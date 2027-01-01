@@ -749,8 +749,7 @@ export class GameMenus {
         if (isGuest !== undefined) this.session.isGuest = isGuest;
         if (isMultiplayerHost !== undefined) this.replay.isMultiplayerHost = isMultiplayerHost;
         const given = Object.fromEntries(Object.entries(lobby).filter(([, value]) => value !== undefined));
-        const lobbyState: typeof lobby = this;
-        Object.assign(lobbyState, given);
+        Object.assign<typeof lobby, object>(this, given);
       },
     };
   }

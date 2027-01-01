@@ -10,9 +10,9 @@ import type { VehicleActor } from '../VehicleActor';
 import type { IWorldState, PlayerEntity } from '../WorldTypes';
 import { followHullWithTurret } from './vehicle/TankTurret';
 import { detachTrailerPair, stepAttachedTrailer } from './vehicle/TrailerArticulation';
-import { TrainRailController } from './vehicle/TrainRailController';
-import { VehicleBuildingCollider } from './vehicle/VehicleBuildingCollision';
-import { VehicleDriveController } from './vehicle/VehicleDriveAndWeapons';
+import { TrainRailController, type TrainRailControllerWorld } from './vehicle/TrainRailController';
+import { VehicleBuildingCollider, type VehicleBuildingCollisionWorld } from './vehicle/VehicleBuildingCollision';
+import { type VehicleDriveAndWeaponsWorld, VehicleDriveController } from './vehicle/VehicleDriveAndWeapons';
 import { stepVehicleLeanAngle } from './vehicle/VehicleLean';
 import {
   applyVehicleQuadrantDamage,
@@ -28,7 +28,17 @@ import {
   type VehicleObbObbCollision,
   vehicleTopAt,
 } from './vehicle/VehicleObbGeometry';
-import { VehicleCombatAndPairResolver } from './vehicle/VehiclePairCollisionAndExplosion';
+import {
+  VehicleCombatAndPairResolver,
+  type VehiclePairCollisionAndExplosionWorld,
+} from './vehicle/VehiclePairCollisionAndExplosion';
+
+/** {@link VehiclePhysicsSystem} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
+export type VehiclePhysicsSystemWorld = Pick<IWorldState, 'getGroundElevationAt' | 'getTileAtWorld' | 'vehicles'> &
+  TrainRailControllerWorld &
+  VehicleBuildingCollisionWorld &
+  VehicleDriveAndWeaponsWorld &
+  VehiclePairCollisionAndExplosionWorld;
 
 export {
   computeVehicleObbContact,
@@ -62,7 +72,7 @@ export class VehiclePhysicsSystem {
    * 車両関連の物理計算をワールド状態本体から分離するため。
    * @param world ワールド状態インターフェース
    */
-  constructor(private readonly world: IWorldState) {
+  constructor(private readonly world: VehiclePhysicsSystemWorld) {
     this.buildingCollider = new VehicleBuildingCollider(world);
     this.driveController = new VehicleDriveController(world);
     this.pairAndExplosionResolver = new VehicleCombatAndPairResolver(world, this.buildingCollider);

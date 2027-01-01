@@ -2,14 +2,22 @@ import type { BiomeSpawnConfig, HansyaZone, MapZone } from '../../../map/MapData
 import { PEDESTRIAN_CORPSE_DURATION_SEC } from '../config/npcConfig';
 import type { VehicleCategory, WeaponId } from '../constants';
 import type { VehicleActor } from '../VehicleActor';
-import type { IWorldState, NpcPedestrian } from '../WorldTypes';
-import { EmergencyServiceManager } from './EmergencyServiceManager';
-import { HansyaSystem } from './HansyaSystem';
-import { NpcPedestrianManager } from './NpcPedestrianManager';
-import { NpcTrafficManager } from './NpcTrafficManager';
+import type { NpcPedestrian } from '../WorldTypes';
+import { EmergencyServiceManager, type EmergencyServiceManagerWorld } from './EmergencyServiceManager';
+import { HansyaSystem, type HansyaSystemWorld } from './HansyaSystem';
+import { NpcPedestrianManager, type NpcPedestrianManagerWorld } from './NpcPedestrianManager';
+import { NpcTrafficManager, type NpcTrafficManagerWorld } from './NpcTrafficManager';
 import type { NpcDriverRole, NpcPedRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
-import { PoliceDispatchSystem } from './PoliceDispatchSystem';
-import { ScrambleCrowdSystem } from './ScrambleCrowd';
+import { PoliceDispatchSystem, type PoliceDispatchSystemWorld } from './PoliceDispatchSystem';
+import { ScrambleCrowdSystem, type ScrambleCrowdWorld } from './ScrambleCrowd';
+
+/** {@link NpcVehicleManager} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
+export type NpcVehicleManagerWorld = EmergencyServiceManagerWorld &
+  HansyaSystemWorld &
+  NpcPedestrianManagerWorld &
+  NpcTrafficManagerWorld &
+  PoliceDispatchSystemWorld &
+  ScrambleCrowdWorld;
 
 export { PEDESTRIAN_CORPSE_DURATION_SEC };
 
@@ -33,7 +41,7 @@ export class NpcVehicleManager {
    * 理由: 外部から単一のファサード経由でNPC関連のすべての機能へアクセスできるようにするため
    * @param world - ワールド状態
    */
-  constructor(world: IWorldState) {
+  constructor(world: NpcVehicleManagerWorld) {
     this.hansyaSystem = new HansyaSystem(world);
     this.emergencyManager = new EmergencyServiceManager(world, this);
     this.policeSystem = new PoliceDispatchSystem(world, this);

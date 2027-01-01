@@ -6,6 +6,9 @@ import type { BotPathFollowing } from './BotPathFollowing';
 import { isInsideTurningCircle } from './BotPursuit';
 import type { BotWorldSense } from './BotWorldSense';
 
+/** {@link BotVehicleDriving} がワールドに求めるもの（直接使う項目） */
+export type BotVehicleDrivingWorld = Pick<IWorldState, 'isPointBlocked' | 'vehicleMissions' | 'vehicles'>;
+
 const REVERSE_HOLD_SEC = 0.45;
 
 const REVERSE_HOLD_ESCALATED_SEC = 0.85;
@@ -92,7 +95,7 @@ export class BotVehicleDriving {
    * @param path 経路の追従
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: BotVehicleDrivingWorld,
     private readonly sense: BotWorldSense,
     private readonly path: BotPathFollowing,
   ) {}

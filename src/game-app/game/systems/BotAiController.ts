@@ -1,15 +1,23 @@
 import { InputAction, type PlayerInputState } from '../../input/InputManager';
-import { PLAYER_CONFIG, WEAPONS, type WeaponId } from '../constants';
+import { PLAYER_CONFIG, type WeaponId, WEAPONS } from '../constants';
 import type { IWorldState, PickupEntity, PlayerEntity } from '../WorldTypes';
-import { BotFootMovement } from './bot/BotFootMovement';
+import { BotFootMovement, type BotFootMovementWorld } from './bot/BotFootMovement';
 import { FLEE_RULES } from './bot/BotGoalStack';
-import { BotPathFollowing } from './bot/BotPathFollowing';
+import { BotPathFollowing, type BotPathFollowingWorld } from './bot/BotPathFollowing';
 import type { BotGoalDebugInfo, BotGoalDecision } from './bot/BotScoreStrategist';
-import { BotVehicleDriving } from './bot/BotVehicleDriving';
-import { BotWorldSense, SHOT_LOS_RADIUS } from './bot/BotWorldSense';
-import { type PathPoint } from './BotPathfinder';
-import { BotVehicleDecisions } from './BotVehicleDecisions';
-import { WEAPON_RANK, computeLeadAimAngle, scoreWeaponPickup } from './BotWeaponChoice';
+import { BotVehicleDriving, type BotVehicleDrivingWorld } from './bot/BotVehicleDriving';
+import { BotWorldSense, type BotWorldSenseWorld, SHOT_LOS_RADIUS } from './bot/BotWorldSense';
+import type { PathPoint } from './BotPathfinder';
+import { BotVehicleDecisions, type BotVehicleDecisionsWorld } from './BotVehicleDecisions';
+import { computeLeadAimAngle, scoreWeaponPickup, WEAPON_RANK } from './BotWeaponChoice';
+
+/** {@link BotAiController} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
+export type BotAiControllerWorld = Pick<IWorldState, 'controlPreset' | 'pickups' | 'players' | 'random'> &
+  BotFootMovementWorld &
+  BotPathFollowingWorld &
+  BotVehicleDecisionsWorld &
+  BotVehicleDrivingWorld &
+  BotWorldSenseWorld;
 
 /** 素手の Bot が相手から逃げ始める距離・逃げるのをやめる距離（m） */
 const UNARMED_FLEE_START_DIST = 12.0;
@@ -56,7 +64,7 @@ export class BotAiController {
    * 各処理を、依存する処理だけを渡して組み立てる。
    * @param world ワールド状態インターフェース
    */
-  constructor(private readonly world: IWorldState) {
+  constructor(private readonly world: BotAiControllerWorld) {
     this.sense = new BotWorldSense(world);
     this.path = new BotPathFollowing(world, this.sense);
     this.driving = new BotVehicleDriving(world, this.sense, this.path);

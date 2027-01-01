@@ -6,6 +6,20 @@ import type { ExplosionEvent, FireZone, IWorldState, NpcPedestrian, PlayerEntity
 import { isAboveStreet, isOtherLevel, reachesLevel } from '../vehicle/VehicleLevels';
 import type { DamageAndCrimeResolver } from './DamageAndCrimeResolver';
 
+/** {@link FireAndExplosionSystem} がワールドに求めるもの（直接使う項目） */
+export type FireAndExplosionSystemWorld = Pick<
+  IWorldState,
+  | 'allocateEntityId'
+  | 'allocateNumericSeq'
+  | 'fireZones'
+  | 'getGroundElevationAt'
+  | 'npcManager'
+  | 'players'
+  | 'recentExplosions'
+  | 'recentMolotovImpacts'
+  | 'vehicles'
+>;
+
 /** 爆発・小爆発の「ほぼ中心」とみなす最大半径 [m] */
 const EXPLOSION_CORE_RADIUS_MAX = 1.5;
 /** 爆発半径に対する中心即死圏の比率 */
@@ -45,7 +59,7 @@ export class FireAndExplosionSystem {
    * @param damageResolver ダメージ・犯罪リゾルバ
    */
   constructor(
-    private readonly world: IWorldState,
+    private readonly world: FireAndExplosionSystemWorld,
     private readonly damageResolver: DamageAndCrimeResolver,
   ) {}
 
