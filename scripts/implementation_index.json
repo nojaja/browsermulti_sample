@@ -28,7 +28,8 @@
       ["マウス照準・徒歩操作", "@GameSceneRuntime.updateMouseAim、@WorldState.processFootMovement", "座標の変換は @mouseAim、プリセットの切替は @InputManager.setPreset", "mouse_aim casual_controls world_state_foot_and_boarding"],
       ["タッチ配置・操作方式", "@TouchOverlay、@vpadLayout", "配置の制約は @vpadPlacement、縦持ち時の座標は @orientation", "touch_control_plan_f vpad_placement_rules ui_portrait_rotation"],
       ["ゲスト入力の項目追加", "@InputManager.PlayerInputState", "@BinaryProtocol.encodeInputPacket と @BinaryProtocol.decodeInputPacket の幅・既定値、@GameApp.stepSimulationTick の送信条件", "binary_protocol gameapp_frame_update"],
-      ["HUDの項目追加", "@GameApp.mountHud、@MatchHudUpdater.updateHud", "武器欄は @ScoreHudController.resolveHotbarHud。DOMの見た目は [styles.css](../../src/game-app/ui/styles.css)", "match_hud_updater ui_popup_and_hotbar_contract"],
+      ["HUDの項目追加", "@MatchHudLayer.createMatchHudLayer、@GameApp.mountHud、@MatchHudUpdater.updateHud", "見た目は [styles.css](../../src/game-app/ui/styles.css)", "match_hud_layer match_hud_updater"],
+      ["武器欄のタップ・スワイプ", "@MatchHudLayer.bindHotbarInput、@ScoreHudController.resolveHotbarHud", "乗車中・所持数の判定は @GameApp.mountHud、切替要求は @InputManager.requestWeaponSlot", "match_hud_layer ui_popup_and_hotbar_contract gameapp_screens_and_hud gameapp_ui_wiring"],
       ["得点・頭上表示・地図", "@ScoreHudController.setTargetScore、@WorldHudRenderer", "加点通知は @FloatingScorePool、地図の座標は @Minimap、画面外の誘導は @RadarIndicator", "ui_score_hud ui_world_hud_renderer minimap_drawing"]
     ],
     "note": "操作結果の検証先は [車両](vehicle.md)・[武器](weapon.md)。グリフと練習時の入力制限は [チュートリアル](tutorial.md) を参照。"

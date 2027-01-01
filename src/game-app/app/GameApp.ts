@@ -29,8 +29,8 @@ import { buildMatchSeedMessage } from '../net/SeedSync';
 import { BotGoalDebugOverlay } from '../ui/BotGoalDebugOverlay';
 import { FloatingScorePool } from '../ui/FloatingScorePool';
 import { FpsGraphOverlay } from '../ui/FpsMonitor';
-import { shouldShowFullscreenControl } from '../ui/fullscreen';
 import type { LobbyRoomPanel } from '../ui/LobbyRoomPanel';
+import { createMatchHudLayer } from '../ui/MatchHudLayer';
 import { MatchTimerHud } from '../ui/MatchTimerHud';
 import { Minimap } from '../ui/Minimap';
 import { NotificationStack } from '../ui/NotificationStack';
@@ -59,8 +59,6 @@ export { disposeThreeResources } from './GameSceneRuntime';
 interface EventMessageSender {
   send(data: string): void;
 }
-
-const HUD_HOTBAR_SELECTOR = '#hud-hotbar';
 
 /**
  * アプリケーション全体の画面遷移・ゲームループ・P2P同期を統合管理
@@ -1087,29 +1085,26 @@ export class GameApp extends GameReplayControls {
     this.noticeStack = new NotificationStack();
     this.floatingPool = new FloatingScorePool();
 
-    const hud = document.createElement('div');
-    hud.className = 'hud-layer';
-    // 全画面ボタンの文言は配置後の updateFullscreenButtons() が現在の状態から書き込む
-    const fsBtnHtml = shouldShowFullscreenControl(detectTouchDevice())
-      ? '<button id="hud-fullscreen" data-fullscreen-toggle class="hud-pause-btn hud-fullscreen-btn"></button>'
-      : '';
-    hud.innerHTML = `
-      <div class="hud-top-left">
-        <div id="hud-ranks" style="display:flex;flex-direction:column;gap:4px"></div>
-        <div id="hud-timer"></div>
-      </div>
-      <div id="hud-center" class="hud-top-center"></div>
-      <div id="hud-wasted"></div>
-      <div id="hud-chat" class="hud-bottom-left"></div>
-      <div id="hud-hotbar" class="hud-hotbar"></div>
-      <div class="hud-top-right">
-        <div class="hud-top-right-actions">
-          ${fsBtnHtml}
-          <button id="hud-pause" class="hud-pause-btn">⏸ メニュー</button>
-        </div>
-        <div id="hud-self" class="hud-box"></div>
-      </div>
-    `;
+    const hud = createMatchHudLayer({
+      /** HUD の全画面ボタンから表示を切り替える。 */
+      onFullscreen: () => {
+        this.onFullscreenToggleClick();
+      },
+      /** 試合を一時停止してメニューを開く。 */
+      onPause: () => {
+        this.paused = true;
+        this.showPauseMenu();
+      },
+      /**
+       * 徒歩中に所持している武器への切り替えを要求する。
+       * @param index 武器欄で選択されたスロット番号
+       */
+      onSelectSlot: (index) => {
+        const player = this.world?.players.get(this.localPlayerId);
+        if (!player || player.vehicleId || index >= player.weapons.length) return;
+        this.input.requestWeaponSlot(index, player.activeWeaponIndex, player.weapons.length);
+      },
+    });
     this.minimap = new Minimap((this.world && getCachedV3MapProject(this.world.map.id)) ?? null);
     this.minimap.canvas.id = 'hud-minimap';
     hud.prepend(this.minimap.canvas);
@@ -1144,75 +1139,9 @@ export class GameApp extends GameReplayControls {
     this.hudUpdater.resetAllSignatures();
     this.updateFullscreenButtons();
 
-    hud.querySelector('#hud-fullscreen')?.addEventListener('click', () => {
-      this.onFullscreenToggleClick();
-    });
-    hud.querySelector('#hud-pause')?.addEventListener('click', () => {
-      this.paused = true;
-      this.showPauseMenu();
-    });
-    const hotbarEl = hud.querySelector(HUD_HOTBAR_SELECTOR) as HTMLDivElement;
     const lpHotbar = this.world?.players.get(this.localPlayerId);
     this.hudUpdater.syncHotbarModeClass(this.hudLayer, this.touchOverlay.getControlMode(), lpHotbar);
     this.applyTouchLayout();
-    /**
-     * 処理名: ホットバースロット選択処理
-     * 処理概要: タップされた武器スロット要素からスロット番号を取得し武器切替を要求する。
-     * @param target イベントターゲット要素
-     */
-    const selectSlotFromTarget = (target: EventTarget | null) => {
-      const btn = (target as HTMLElement | null)?.closest('[data-slot-index]') as HTMLElement | null;
-      if (!btn || !this.world) return;
-      const idx = Number(btn.dataset.slotIndex);
-      if (!Number.isInteger(idx)) return;
-      const lp = this.world.players.get(this.localPlayerId);
-      if (!lp || lp.vehicleId) return;
-      if (idx >= 0 && idx < lp.weapons.length) {
-        this.input.requestWeaponSlot(idx, lp.activeWeaponIndex, lp.weapons.length);
-      }
-    };
-    /**
-     * 処理名: スライド型ホットバーモード判定
-     * 処理概要: タッチデバイス時に全方式で横スライド式ホットバーを有効とするかを返す。
-     * @returns スライド式ホットバー使用時は true
-     */
-    const isSlideHotbar = () => detectTouchDevice();
-    let hotbarTapPointerId: number | null = null;
-    let hotbarTapX = 0;
-    let hotbarTapY = 0;
-    let hotbarHandledOnPointerUp = false;
-    hotbarEl.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      if (!isSlideHotbar()) {
-        e.preventDefault();
-        selectSlotFromTarget(e.target);
-        return;
-      }
-      hotbarTapPointerId = e.pointerId;
-      hotbarTapX = e.clientX;
-      hotbarTapY = e.clientY;
-    });
-    hotbarEl.addEventListener('pointerup', (e) => {
-      e.stopPropagation();
-      if (!isSlideHotbar() || e.pointerId !== hotbarTapPointerId) return;
-      hotbarTapPointerId = null;
-      if (Math.hypot(e.clientX - hotbarTapX, e.clientY - hotbarTapY) <= 12) {
-        hotbarHandledOnPointerUp = true;
-        selectSlotFromTarget(e.target);
-      }
-    });
-    hotbarEl.addEventListener('pointercancel', () => {
-      hotbarTapPointerId = null;
-    });
-    hotbarEl.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (!isSlideHotbar()) return;
-      if (hotbarHandledOnPointerUp) {
-        hotbarHandledOnPointerUp = false;
-        return;
-      }
-      selectSlotFromTarget(e.target);
-    });
   }
 
   /**
