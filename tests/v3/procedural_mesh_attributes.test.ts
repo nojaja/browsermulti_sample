@@ -1,16 +1,14 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { GrassClumpPlacement, ProceduralBuildingDescriptor } from '../../src/domain/index';
+import { buildParkPadsMesh, buildPlazaPadsMesh, buildWaterPadsMesh } from '../../src/map/GroundPadMesh';
 import {
   type BuildingAtlasMeta,
   buildGrassClumpGroup,
-  buildParkPadsMesh,
-  buildPlazaPadsMesh,
   buildProceduralBuildingsMesh,
   buildProceduralBuildingsXrayCapsMesh,
   buildProceduralRoofsMesh,
   buildRetainingWallsMesh,
-  buildWaterPadsMesh,
   buildWaterShoreCurvesMesh,
 } from '../../src/map/ProceduralMeshBuilder';
 

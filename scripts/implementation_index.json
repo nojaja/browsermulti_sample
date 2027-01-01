@@ -260,6 +260,7 @@
     "keywords": "マップ追加、V3、V4、OPFS、チャンク、衝突地図",
     "specs": "[マップ構成](../specs/map_architecture_and_editor.md)・[境界条件](../specs/map_e2e_and_edge_cases.md)",
     "rows": [
+      ["公園・広場・水面と道路脇の斜面", "@GroundPadMesh.buildPadsMesh、@GroundPadMesh.buildRoadsideSlopeMesh", "@GeometryBufferBuilder.hexToRgb", "procedural_mesh_attributes procedural_mesh_snapshot"],
       ["接地高度と建物の上面", "@MapSurfaceQuery.getGroundElevationAt、@MapSurfaceQuery.getBuildingTopAt", "タイルの静的障害物は @MapSurfaceQuery.isTileStaticallyClear、進入判定は @MapCollisionQuery.isPointBlocked", "map_surface_query map_collision_terrain map_collision_query_static"],
       ["原本・配布形式", "[マップ原本](../../assets/map/v3/)、[配布用変換](../../scripts/build_v4_maps.mjs)", "@v4ChunkArchive.splitMapProjectToV4 と @v4ChunkArchive.assembleMapProjectFromV4 を対で確認。カタログの利用は @MapSpecs.loadMapCatalog", "v4_archive_format map_catalog"],
       ["読み込み・キャッシュ", "@MapProjectLoader.loadV4MapProject", "OPFSの保存先は @MapProjectLoader.getV4MapOpfsScope、展開は @opfsMapStorage.extractTarGzToOpfs", "v4_map_loader_flow opfs_map_storage_rules"],

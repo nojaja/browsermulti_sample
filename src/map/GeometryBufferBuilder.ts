@@ -114,3 +114,16 @@ export class GeometryBufferBuilder {
     return geo;
   }
 }
+
+export const DEFAULT_UV: FaceUvRect = { u0: 0, v0: 0, u1: 1, v1: 1 };
+
+/**
+ * 16進カラーを 0..1 RGB 配列へ変換する
+ * @param hex 16進カラーコード
+ * @param mul 明度乗数
+ * @returns RGB 配列
+ */
+export function hexToRgb(hex: number, mul = 1.0): Rgb {
+  const c = new THREE.Color(hex);
+  return [Math.min(1, c.r * mul), Math.min(1, c.g * mul), Math.min(1, c.b * mul)];
+}
