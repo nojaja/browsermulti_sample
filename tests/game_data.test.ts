@@ -108,3 +108,10 @@ describe('ゲーム側のパラメータ読み込み (src/game/data の JSON →
     expect(WEAPONS.fist.maxAmmo).toBe(Infinity);
   });
 });
+
+it('本体が読む全パラメータは原本の集約結果と一致する', () => {
+  for (const [name, expected] of Object.entries(aggregateGameData('assets_src'))) {
+    const file = path.join('src/game-app/game/data', name + '.json');
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')), name).toEqual(expected);
+  }
+});

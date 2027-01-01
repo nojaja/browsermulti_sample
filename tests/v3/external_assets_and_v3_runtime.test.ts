@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { runBuildAssets, runLintMap } from '../../scripts/cli_pipeline';
 import { WorldState } from '../../src/game-app/game/WorldState';
 import { compileV3ProjectToCityMap, loadV3MapProject } from '../../src/map/V3RuntimeBridge';
-import { readGameAppSource } from '../helpers/gameAppSource';
+import { checkWiring, readGameAppSource } from '../helpers/gameAppSource';
 import { readTestMapProject } from '../helpers/testMaps';
 
 const ROAD_ZIP_PATH = path.resolve('assets_src/kenney_city-kit-roads.zip');
@@ -45,7 +45,7 @@ describe('アセット外部ファイル化・本体v3動作 (TDD)', () => {
     expect(mapDataSrc).not.toMatch(/from\s+['"]\.\.\/\.\.\/assets\/map\//);
 
     const gameAppSrc = readGameAppSource();
-    expect(gameAppSrc).not.toMatch(/assets_manifest\.csv\?raw/);
+    checkWiring(gameAppSrc, /assets_manifest\.csv\?raw/, false);
 
     const chunkRendererSrc = fs.readFileSync(path.resolve('src/game-app/engine/world/ChunkRenderer.ts'), 'utf8');
     expect(chunkRendererSrc).not.toMatch(/CylinderGeometry\s*\(\s*0\.1/);

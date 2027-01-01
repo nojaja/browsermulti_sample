@@ -41,9 +41,30 @@ interface RoadMeshSummary {
 }
 
 /**
- * シーンを組み立て、チャンクごとの道路メッシュの要約を返す
+ * 道路設定を反映してシーンを組み立てる
  * @param roadSurface 路面描画設定
  * @param cache プレビューのキャッシュ（省略時は実ゲームの経路で組み立てる）
+ * @param chunkKeysFilter 対象チャンク
+ * @returns 構築したシーン
+ */
+async function buildRoadScene(
+  roadSurface: RoadSurfaceOptions,
+  cache?: V3PreviewSceneCache,
+  chunkKeysFilter?: Set<string>,
+): Promise<THREE.Group> {
+  const world = new THREE.Group();
+  await populateV3SceneGroup(world, project, {
+    roadSurface,
+    chunkKeysFilter,
+    preview: cache && { cache, append: false, signal: new AbortController().signal },
+  });
+  return world;
+}
+
+/**
+ * 道路の頂点まで比較するケース向けにメッシュを要約する。
+ * @param roadSurface 路面設定
+ * @param cache プレビューキャッシュ
  * @param chunkKeysFilter 対象チャンク
  * @returns 道路メッシュの要約
  */
@@ -52,12 +73,7 @@ async function roadMeshes(
   cache?: V3PreviewSceneCache,
   chunkKeysFilter?: Set<string>,
 ): Promise<RoadMeshSummary[]> {
-  const world = new THREE.Group();
-  await populateV3SceneGroup(world, project, {
-    roadSurface,
-    chunkKeysFilter,
-    preview: cache && { cache, append: false, signal: new AbortController().signal },
-  });
+  const world = await buildRoadScene(roadSurface, cache, chunkKeysFilter);
   const entries = world.userData.v3ChunkEntries as V3ChunkRenderEntry[];
   const summaries = entries.flatMap((entry) =>
     entry.group.children
@@ -75,7 +91,10 @@ async function roadMeshes(
         };
       }),
   );
-  return summaries.sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
+  return summaries
+    .map((mesh) => ({ mesh, key: JSON.stringify(mesh) }))
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .map(({ mesh }) => mesh);
 }
 
 describe('編集プレビューの道路キャッシュ', () => {
@@ -99,16 +118,16 @@ describe('編集プレビューの道路キャッシュ', () => {
 
   it('路面の設定が同じ間は分割済みの道路を使い回し、どれか 1 つでも変われば作り直す', async () => {
     const cache: V3PreviewSceneCache = {};
-    await roadMeshes({}, cache);
+    await buildRoadScene({}, cache);
     const first = cache.roadCache;
     expect(first).toBeDefined();
-    await roadMeshes({}, cache);
+    await buildRoadScene({}, cache);
     expect(cache.roadCache).toBe(first);
 
     const seen = new Set([first]);
     const detail = { grain: true, mottle: false, sparkle: false };
     for (const surface of [{ markings: true }, { medianPlanting: true }, { detail }]) {
-      await roadMeshes(surface, cache);
+      await buildRoadScene(surface, cache);
       seen.add(cache.roadCache);
     }
     expect(seen.size).toBe(4);

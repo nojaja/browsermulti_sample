@@ -124,6 +124,17 @@ describe('ゲーム: スクランブル交差点の群衆の波（§9.3）', () 
   }
 
   /**
+   * 青直前の人だまりを、群衆が発生する時間帯から再現する。
+   * @param world 対象ワールド
+   * @param pedPhaseAt 歩行者信号が青になる時刻
+   */
+  function gather(world: WorldState, pedPhaseAt: number): void {
+    const preRun = Math.min(pedPhaseAt - 0.2, 8);
+    world.elapsedSec = pedPhaseAt - 0.2 - preRun;
+    run(world, preRun);
+  }
+
+  /**
    * 指定信号の人だまりにいる歩行者
    * @param world ワールド
    * @param id 信号 ID
@@ -135,9 +146,7 @@ describe('ゲーム: スクランブル交差点の群衆の波（§9.3）', () 
   it('全車両赤の前に角へ人だまりを作り、歩行者用の青で一斉に渡り始め、渡り終えたら通常の歩行者に戻る', () => {
     const { world, tl } = setup(true, 50);
     const pedPhaseAt = tl.cycleSec * 0.7 - tl.phaseOffsetSec;
-    const preRun = Math.min(pedPhaseAt - 0.2, 8);
-    world.elapsedSec = pedPhaseAt - 0.2 - preRun;
-    run(world, preRun);
+    gather(world, pedPhaseAt);
     const waiting = crowdOf(world, tl.id).filter((p) => p.state === 'wait_crosswalk');
     expect(waiting.length).toBeGreaterThanOrEqual(8);
     expect(waiting.length).toBeLessThanOrEqual(CROWD_MAX_PER_JUNCTION);
@@ -181,9 +190,7 @@ describe('ゲーム: スクランブル交差点の群衆の波（§9.3）', () 
     const { world, tl } = setup(true, 50);
     const pedPhaseAt = tl.cycleSec * 0.7 - tl.phaseOffsetSec;
     // 人だまりが上限まで溜まる時間だけ手前から始める（周期の頭から全て進めると、全体実行の負荷で時間切れになる）
-    const preRun = Math.min(pedPhaseAt - 0.2, 8);
-    world.elapsedSec = pedPhaseAt - 0.2 - preRun;
-    run(world, preRun);
+    gather(world, pedPhaseAt);
     const first = crowdOf(world, tl.id).filter((p) => p.state === 'wait_crosswalk').length;
     run(world, 2);
     const crossing = crowdOf(world, tl.id).filter((p) => p.crowdCrossing !== null).length;
@@ -203,7 +210,8 @@ describe('ゲーム: スクランブル交差点の群衆の波（§9.3）', () 
   it('渡り終えた人は、どのプレイヤーにも見えなければ消える', () => {
     const { world, tl } = setup(true, 50);
     const pedPhaseAt = tl.cycleSec * 0.7 - tl.phaseOffsetSec;
-    run(world, pedPhaseAt + CROWD_RELEASE_STAGGER + 0.4);
+    gather(world, pedPhaseAt);
+    run(world, CROWD_RELEASE_STAGGER + 0.6);
     const ids = new Set(
       crowdOf(world, tl.id)
         .filter((p) => p.crowdCrossing !== null)
@@ -219,7 +227,7 @@ describe('ゲーム: スクランブル交差点の群衆の波（§9.3）', () 
   it('4 隅の人だまりは歩行者用の青になってから揃って（遅れの上限以内に）歩き出す', () => {
     const { world, tl } = setup(true, 50);
     const pedPhaseAt = tl.cycleSec * 0.7 - tl.phaseOffsetSec;
-    run(world, pedPhaseAt - 0.2);
+    gather(world, pedPhaseAt);
     const waiting = crowdOf(world, tl.id).filter((p) => p.state === 'wait_crosswalk');
     const startedAt = new Map<string, number>();
     const t0 = world.elapsedSec;
@@ -238,7 +246,7 @@ describe('ゲーム: スクランブル交差点の群衆の波（§9.3）', () 
   it('青の途中に角に着いた人はそのまま渡り、点滅中・赤の間に着いた人は次の青まで待つ', () => {
     const { world, tl } = setup(true, 50);
     const pedPhaseAt = tl.cycleSec * 0.7 - tl.phaseOffsetSec;
-    run(world, pedPhaseAt - 0.2);
+    gather(world, pedPhaseAt);
     const [ped] = crowdOf(world, tl.id).filter((p) => p.state === 'wait_crosswalk');
     const crowd = world.npcManager.scrambleCrowd;
     /**

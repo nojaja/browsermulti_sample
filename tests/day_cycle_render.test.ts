@@ -17,7 +17,7 @@ import {
   dayLookNightTone,
 } from '../src/shared/DayLook';
 import { getTimeOfDayPalette, lerpTimeOfDayPalette, type TimeOfDayPalette } from '../src/shared/LightingShadowSystem';
-import { readGameAppSource } from './helpers/gameAppSource';
+import { checkWiring, readGameAppSource } from './helpers/gameAppSource';
 
 /**
  * 16 進の色の 1 成分
@@ -80,21 +80,21 @@ describe('ゲーム本体の配線（§10.1）', () => {
   const storage = fs.readFileSync('src/game-app/app/StorageService.ts', 'utf8');
 
   it('従来の「時間帯ライティング」は無く、開始時間は試合の設定（ホストロビー設定に保存。既定はなし）', () => {
-    expect(game).not.toContain('時間帯ライティング</label>');
-    expect(game).not.toContain('sel-tod');
+    checkWiring(game, '時間帯ライティング</label>', false);
+    checkWiring(game, 'sel-tod', false);
     expect(storage).toContain('startTime: DEFAULT_START_TIME');
     expect(storage).not.toContain('timeOfDay');
     // シーンの時計は試合の設定の開始時間から決める
-    expect(game).toContain('startClockHours(normalizeStartTime(this.matchStartTime))');
+    checkWiring(game, 'startClockHours(normalizeStartTime(this.matchStartTime))');
   });
 
   it('毎フレーム時計を進めて時間帯を反映する', () => {
-    expect(game).toContain('this.updateDayCycle(rawDt)');
-    expect(game).toContain('advanceDayClock(');
-    expect(game).toContain('computeDayLook(');
-    expect(game).toContain('applyDayLookToScene(');
-    expect(game).toContain('applyDayLookToShared(');
-    expect(game).toContain('this.postFx?.setDayBlend(');
+    checkWiring(game, 'this.updateDayCycle(rawDt)');
+    checkWiring(game, 'advanceDayClock(');
+    checkWiring(game, 'computeDayLook(');
+    checkWiring(game, 'applyDayLookToScene(');
+    checkWiring(game, 'applyDayLookToShared(');
+    checkWiring(game, 'this.postFx?.setDayBlend(');
   });
 });
 
@@ -216,17 +216,17 @@ describe('夜の見え方の調整の配線（§10.11）', () => {
   const storage = fs.readFileSync('src/game-app/app/StorageService.ts', 'utf8');
 
   it('設定画面に 5 つのスライダーを置き、動かしたら時刻の見た目を強制的に反映し直して保存する', () => {
-    expect(game).toContain('buildNightTuningFieldsHtml(');
-    expect(game).toContain('bindNightTuningSliders(');
-    expect(game).toContain('readNightTuning(');
-    expect(game).toContain('this.applyNightTuning(');
-    expect(game).toContain('this.applyDayBlend(true)');
-    expect(game).toContain('nightTuning');
+    checkWiring(game, 'buildNightTuningFieldsHtml(');
+    checkWiring(game, 'bindNightTuningSliders(');
+    checkWiring(game, 'readNightTuning(');
+    checkWiring(game, 'this.applyNightTuning(');
+    checkWiring(game, 'this.applyDayBlend(true)');
+    checkWiring(game, 'nightTuning');
     expect(storage).toContain('normalizeNightTuning(');
   });
 
   it('色調と露出はポストエフェクトへ渡す', () => {
-    expect(game).toContain('dayLookNightTone(look)');
-    expect(game).toContain('this.postFx?.setNightTone(');
+    checkWiring(game, 'dayLookNightTone(look)');
+    checkWiring(game, 'this.postFx?.setNightTone(');
   });
 });

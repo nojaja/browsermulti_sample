@@ -13,7 +13,6 @@ import { mergeEdgesAtNode } from '../domain/road/edgeMerge';
 import { splitEdgeAtPoint } from '../domain/road/graphNormalize';
 import { isGuardrailEdge } from '../domain/road/network/WallGuardrails';
 import {
-  CHUNK_METERS,
   type EdgeElevationMode,
   type MapEdge,
   type MapNode,
@@ -21,8 +20,6 @@ import {
   type MapObjectPlacement,
   type MapProject,
   type MapSpecMeta,
-  PLACEMENT_BLOCKS_PER_CHUNK,
-  PLACEMENT_BLOCK_METERS,
   type RailStationForm,
   type RoadProfileId,
   type SidewalkPatternId,
@@ -50,10 +47,10 @@ import {
   nodeDetail,
   resolveEndpoint,
 } from './layers/GraphPicking';
+import { GridEditor } from './layers/GridEditing';
 import {
   type ElevationPatch,
   clampGridRange,
-  floodFillGrid,
   inGridRange,
   patchElevationSelection,
   patchTerrainCell,
@@ -71,7 +68,6 @@ import {
   type SelectedItemDetail,
   type TileBrushMode,
   type TileRole,
-  UNSET_TILE_ROLE,
   editorEdgeKind,
   newExpresswayFields,
   toSchemaEdgeKind,
@@ -176,19 +172,14 @@ function isJoining(edge: MapEdge, a: string, b: string): boolean {
 }
 
 /**
- * 2D 編集モードの 3 レイヤー分離 (graph / tile / elevation) と各種ブラシ・選択移動操作を制御する
+ * 2D 編集のレイヤー切り替えと各編集操作の振り分け、選択状態を管理する
  */
 export class EditorLayerController {
   private activeLayer: EditorLayer = 'graph';
   private graphEdgeKind: EdgeKind = 'road';
   private graphConnectorType: ConnectorType = 'line';
   private selectDrag: SelectDragTarget | null = null;
-  private tileBrushRadius = 1;
-  private tileBrushMode: TileBrushMode = 'pen';
-  private tileRole: TileRole = 'plaza';
-  private chunkBrushRadius = 1;
-  private chunkBrushMode: TileBrushMode = 'pen';
-  private activeBiomeId = 'shibuya_neon';
+  private readonly grid: GridEditor;
   /** 標高ブラシの設定 */
   readonly elevationBrush = new ElevationBrush();
   private activeObjectKind: MapObjectKind = 'pickup_weapon';
@@ -205,17 +196,7 @@ export class EditorLayerController {
   constructor(private readonly store: MapEditorStore) {
     this.zones = new ZoneEditor(store);
     this.tutorial = new TutorialEditor(store);
-    const p = store.getProject();
-    if (!p.tileRoles || !p.chunkBiomes) {
-      this.store.applyTransient((proj) => ({
-        ...proj,
-        tileRoles: proj.tileRoles ?? {},
-        chunkBiomes: proj.chunkBiomes ?? {},
-      }));
-    }
-    if (p.spec.biomes.length > 0) {
-      this.activeBiomeId = p.spec.biomes[0].id;
-    }
+    this.grid = new GridEditor(store);
   }
 
   /** ドラッグ操作を開始する（以降の編集を 1 回の Undo 単位にまとめる） */
@@ -862,7 +843,7 @@ export class EditorLayerController {
    * @returns 半径
    */
   getTileBrushRadius(): number {
-    return this.tileBrushRadius;
+    return this.grid.getTileBrushRadius();
   }
 
   /**
@@ -870,7 +851,7 @@ export class EditorLayerController {
    * @param delta 増減量
    */
   adjustTileBrushRadius(delta: number): void {
-    this.tileBrushRadius = Math.max(1, Math.min(8, this.tileBrushRadius + delta));
+    this.grid.adjustTileBrushRadius(delta);
   }
 
   /**
@@ -878,7 +859,7 @@ export class EditorLayerController {
    * @returns ブラシモード
    */
   getTileBrushMode(): TileBrushMode {
-    return this.tileBrushMode;
+    return this.grid.getTileBrushMode();
   }
 
   /**
@@ -886,7 +867,7 @@ export class EditorLayerController {
    * @param mode ブラシモード
    */
   setTileBrushMode(mode: TileBrushMode): void {
-    this.tileBrushMode = mode;
+    this.grid.setTileBrushMode(mode);
   }
 
   /**
@@ -894,7 +875,7 @@ export class EditorLayerController {
    * @returns タイルロール
    */
   getTileRole(): TileRole {
-    return this.tileRole;
+    return this.grid.getTileRole();
   }
 
   /**
@@ -902,7 +883,7 @@ export class EditorLayerController {
    * @param role タイルロール
    */
   setTileRole(role: TileRole): void {
-    this.tileRole = role;
+    this.grid.setTileRole(role);
   }
 
   /**
@@ -910,7 +891,7 @@ export class EditorLayerController {
    * @returns 列数
    */
   getTileCols(): number {
-    return this.store.getProject().spec.chunksX * PLACEMENT_BLOCKS_PER_CHUNK;
+    return this.grid.getTileCols();
   }
 
   /**
@@ -918,7 +899,7 @@ export class EditorLayerController {
    * @returns 行数
    */
   getTileRows(): number {
-    return this.store.getProject().spec.chunksY * PLACEMENT_BLOCKS_PER_CHUNK;
+    return this.grid.getTileRows();
   }
 
   /**
@@ -928,11 +909,7 @@ export class EditorLayerController {
    * @returns タイルロール
    */
   getTileRoleAt(bx: number, by: number): TileRole {
-    const cols = this.getTileCols();
-    const rows = this.getTileRows();
-    if (bx < 0 || by < 0 || bx >= cols || by >= rows) return 'park';
-    const role = this.store.getProject().tileRoles?.[`${bx},${by}`] as TileRole | undefined;
-    return role ?? UNSET_TILE_ROLE;
+    return this.grid.getTileRoleAt(bx, by);
   }
 
   /**
@@ -940,7 +917,7 @@ export class EditorLayerController {
    * @returns 半径
    */
   getChunkBrushRadius(): number {
-    return this.chunkBrushRadius;
+    return this.grid.getChunkBrushRadius();
   }
 
   /**
@@ -948,7 +925,7 @@ export class EditorLayerController {
    * @param delta 増減量
    */
   adjustChunkBrushRadius(delta: number): void {
-    this.chunkBrushRadius = Math.max(1, Math.min(4, this.chunkBrushRadius + delta));
+    this.grid.adjustChunkBrushRadius(delta);
   }
 
   /**
@@ -956,7 +933,7 @@ export class EditorLayerController {
    * @returns ブラシモード
    */
   getChunkBrushMode(): TileBrushMode {
-    return this.chunkBrushMode;
+    return this.grid.getChunkBrushMode();
   }
 
   /**
@@ -964,7 +941,7 @@ export class EditorLayerController {
    * @param mode ブラシモード
    */
   setChunkBrushMode(mode: TileBrushMode): void {
-    this.chunkBrushMode = mode;
+    this.grid.setChunkBrushMode(mode);
   }
 
   /**
@@ -972,7 +949,7 @@ export class EditorLayerController {
    * @returns バイオーム ID
    */
   getActiveBiomeId(): string {
-    return this.activeBiomeId;
+    return this.grid.getActiveBiomeId();
   }
 
   /**
@@ -980,7 +957,7 @@ export class EditorLayerController {
    * @param biomeId バイオーム ID
    */
   setActiveBiomeId(biomeId: string): void {
-    this.activeBiomeId = biomeId;
+    this.grid.setActiveBiomeId(biomeId);
   }
 
   /**
@@ -988,7 +965,7 @@ export class EditorLayerController {
    * @returns バイオーム ID
    */
   getDefaultBiomeId(): string {
-    return this.store.getProject().spec.biomes[0]?.id ?? 'shibuya_neon';
+    return this.grid.getDefaultBiomeId();
   }
 
   /**
@@ -998,10 +975,7 @@ export class EditorLayerController {
    * @returns バイオーム ID
    */
   getChunkBiomeAt(cx: number, cy: number): string {
-    const { chunksX, chunksY } = this.store.getProject().spec;
-    const def = this.getDefaultBiomeId();
-    if (cx < 0 || cy < 0 || cx >= chunksX || cy >= chunksY) return def;
-    return this.store.getProject().chunkBiomes?.[`${cx},${cy}`] ?? def;
+    return this.grid.getChunkBiomeAt(cx, cy);
   }
 
   /**
@@ -1013,12 +987,7 @@ export class EditorLayerController {
    */
   paintTileCell(bx: number, by: number, role?: TileRole): boolean {
     if (this.activeLayer !== 'tile') return false;
-    const r = this.tileBrushRadius - 1;
-    return this.paintGridRange(
-      'tileRoles',
-      clampGridRange(bx - r, by - r, bx + r, by + r, this.getTileCols(), this.getTileRows()),
-      role ?? this.tileRole,
-    );
+    return this.grid.paintTileCell(bx, by, role);
   }
 
   /**
@@ -1030,13 +999,7 @@ export class EditorLayerController {
    */
   paintChunkCell(cx: number, cy: number, biomeId?: string): boolean {
     if (this.activeLayer !== 'chunk') return false;
-    const r = this.chunkBrushRadius - 1;
-    const { chunksX, chunksY } = this.store.getProject().spec;
-    return this.paintGridRange(
-      'chunkBiomes',
-      clampGridRange(cx - r, cy - r, cx + r, cy + r, chunksX, chunksY),
-      biomeId ?? this.activeBiomeId,
-    );
+    return this.grid.paintChunkCell(cx, cy, biomeId);
   }
 
   /**
@@ -1049,11 +1012,7 @@ export class EditorLayerController {
    */
   paintTileRect(bx0: number, by0: number, bx1: number, by1: number): boolean {
     if (this.activeLayer !== 'tile') return false;
-    return this.paintGridRange(
-      'tileRoles',
-      clampGridRange(bx0, by0, bx1, by1, this.getTileCols(), this.getTileRows()),
-      this.tileRole,
-    );
+    return this.grid.paintTileRect(bx0, by0, bx1, by1);
   }
 
   /**
@@ -1066,8 +1025,7 @@ export class EditorLayerController {
    */
   paintChunkRect(cx0: number, cy0: number, cx1: number, cy1: number): boolean {
     if (this.activeLayer !== 'chunk') return false;
-    const { chunksX, chunksY } = this.store.getProject().spec;
-    return this.paintGridRange('chunkBiomes', clampGridRange(cx0, cy0, cx1, cy1, chunksX, chunksY), this.activeBiomeId);
+    return this.grid.paintChunkRect(cx0, cy0, cx1, cy1);
   }
 
   /**
@@ -1079,16 +1037,7 @@ export class EditorLayerController {
    */
   paintTileCircle(wx: number, wy: number, radiusMeters: number): boolean {
     if (this.activeLayer !== 'tile') return false;
-    return this.paintGridCircle(
-      'tileRoles',
-      PLACEMENT_BLOCK_METERS,
-      this.getTileCols(),
-      this.getTileRows(),
-      wx,
-      wy,
-      radiusMeters,
-      this.tileRole,
-    );
+    return this.grid.paintTileCircle(wx, wy, radiusMeters);
   }
 
   /**
@@ -1100,80 +1049,7 @@ export class EditorLayerController {
    */
   paintChunkCircle(wx: number, wy: number, radiusMeters: number): boolean {
     if (this.activeLayer !== 'chunk') return false;
-    const { chunksX, chunksY } = this.store.getProject().spec;
-    return this.paintGridCircle(
-      'chunkBiomes',
-      CHUNK_METERS,
-      chunksX,
-      chunksY,
-      wx,
-      wy,
-      radiusMeters,
-      this.activeBiomeId,
-    );
-  }
-
-  /**
-   * 処理名: 円範囲へのグリッド塗り
-   * @param field 対象フィールド
-   * @param cellMeters セル一辺 (m)
-   * @param cols 列数
-   * @param rows 行数
-   * @param wx 中心 X
-   * @param wy 中心 Y
-   * @param radiusMeters 半径 (m)
-   * @param value 塗る値
-   * @returns 常に true
-   */
-  private paintGridCircle(
-    field: 'tileRoles' | 'chunkBiomes',
-    cellMeters: number,
-    cols: number,
-    rows: number,
-    wx: number,
-    wy: number,
-    radiusMeters: number,
-    value: string,
-  ): boolean {
-    const r = Math.ceil(radiusMeters / cellMeters);
-    const cx = Math.floor(wx / cellMeters);
-    const cy = Math.floor(wy / cellMeters);
-    const range = clampGridRange(cx - r, cy - r, cx + r, cy + r, cols, rows);
-    return this.paintGridRange(
-      field,
-      range,
-      value,
-      (x, y) => Math.hypot((x + 0.5) * cellMeters - wx, (y + 0.5) * cellMeters - wy) <= radiusMeters,
-    );
-  }
-
-  /**
-   * 処理名: 範囲へのグリッド塗り
-   * @param field 対象フィールド
-   * @param range 塗る範囲（グリッド内にクランプ済み）
-   * @param value 塗る値
-   * @param includes 範囲内のマスを塗るかの判定（省略時はすべて塗る）
-   * @returns 常に true
-   */
-  private paintGridRange(
-    field: 'tileRoles' | 'chunkBiomes',
-    range: GridRange,
-    value: string,
-    includes: (x: number, y: number) => boolean = () => true,
-  ): boolean {
-    const prev: Record<string, string> = this.store.getProject()[field] ?? {};
-    const painted: Record<string, string> = {};
-    for (let y = range.minY; y <= range.maxY; y++) {
-      for (let x = range.minX; x <= range.maxX; x++) {
-        if (includes(x, y)) painted[`${x},${y}`] = value;
-      }
-    }
-    // 塗りのドラッグでは同じマスの上を何度も通るので、変わらないときは全マスの表を作り直さない
-    const isUnchanged = Object.keys(painted).every((key) => prev[key] === value);
-    if (isUnchanged && this.store.isInDragTransaction()) return true;
-    const next = { ...prev, ...painted };
-    this.applyOrTransient(replaceFieldsCommand({ [field]: prev }, { [field]: next }));
-    return true;
+    return this.grid.paintChunkCircle(wx, wy, radiusMeters);
   }
 
   /**
@@ -1184,16 +1060,7 @@ export class EditorLayerController {
    */
   floodFillTile(bx: number, by: number): number {
     if (this.activeLayer !== 'tile') return 0;
-    const cols = this.getTileCols();
-    const rows = this.getTileRows();
-    if (bx < 0 || by < 0 || bx >= cols || by >= rows) return 0;
-    if (this.getTileRoleAt(bx, by) === this.tileRole) return 0;
-
-    const prevRoles = { ...(this.store.getProject().tileRoles ?? {}) };
-    const nextRoles = { ...prevRoles };
-    const count = floodFillGrid(nextRoles, [bx, by], [cols, rows], this.tileRole, UNSET_TILE_ROLE);
-    this.applyOrTransient(replaceFieldsCommand({ tileRoles: prevRoles }, { tileRoles: nextRoles }));
-    return count;
+    return this.grid.floodFillTile(bx, by);
   }
 
   /**
@@ -1204,15 +1071,7 @@ export class EditorLayerController {
    */
   floodFillChunk(cx: number, cy: number): number {
     if (this.activeLayer !== 'chunk') return 0;
-    const { chunksX, chunksY } = this.store.getProject().spec;
-    if (cx < 0 || cy < 0 || cx >= chunksX || cy >= chunksY) return 0;
-    if (this.getChunkBiomeAt(cx, cy) === this.activeBiomeId) return 0;
-
-    const prevBiomes = { ...(this.store.getProject().chunkBiomes ?? {}) };
-    const nextBiomes = { ...prevBiomes };
-    const count = floodFillGrid(nextBiomes, [cx, cy], [chunksX, chunksY], this.activeBiomeId, this.getDefaultBiomeId());
-    this.applyOrTransient(replaceFieldsCommand({ chunkBiomes: prevBiomes }, { chunkBiomes: nextBiomes }));
-    return count;
+    return this.grid.floodFillChunk(cx, cy);
   }
 
   /**
@@ -1225,26 +1084,7 @@ export class EditorLayerController {
    */
   selectTileRange(wx0: number, wy0: number, wx1: number, wy1: number): SelectedItemDetail | null {
     if (this.activeLayer !== 'tile') return null;
-    const r = clampGridRange(
-      Math.floor(wx0 / PLACEMENT_BLOCK_METERS),
-      Math.floor(wy0 / PLACEMENT_BLOCK_METERS),
-      Math.floor(wx1 / PLACEMENT_BLOCK_METERS),
-      Math.floor(wy1 / PLACEMENT_BLOCK_METERS),
-      this.getTileCols(),
-      this.getTileRows(),
-    );
-    if (r.minX > r.maxX || r.minY > r.maxY) {
-      this.selectedItem = null;
-      return null;
-    }
-    this.selectedItem = {
-      kind: 'tile_range',
-      minBx: r.minX,
-      maxBx: r.maxX,
-      minBy: r.minY,
-      maxBy: r.maxY,
-      commonRole: this.commonTileRole(r),
-    };
+    this.selectedItem = this.grid.selectTileRange(wx0, wy0, wx1, wy1);
     return this.selectedItem;
   }
 
@@ -1258,53 +1098,8 @@ export class EditorLayerController {
    */
   selectChunkRange(wx0: number, wy0: number, wx1: number, wy1: number): SelectedItemDetail | null {
     if (this.activeLayer !== 'chunk') return null;
-    const { chunksX, chunksY } = this.store.getProject().spec;
-    const r = clampGridRange(
-      Math.floor(wx0 / CHUNK_METERS),
-      Math.floor(wy0 / CHUNK_METERS),
-      Math.floor(wx1 / CHUNK_METERS),
-      Math.floor(wy1 / CHUNK_METERS),
-      chunksX,
-      chunksY,
-    );
-    if (r.minX > r.maxX || r.minY > r.maxY) {
-      this.selectedItem = null;
-      return null;
-    }
-    this.selectedItem = {
-      kind: 'chunk_range',
-      minCx: r.minX,
-      maxCx: r.maxX,
-      minCy: r.minY,
-      maxCy: r.maxY,
-      commonBiomeId: this.commonGridVal(r, (x, y) => this.getChunkBiomeAt(x, y)),
-    };
+    this.selectedItem = this.grid.selectChunkRange(wx0, wy0, wx1, wy1);
     return this.selectedItem;
-  }
-
-  /**
-   * 処理名: 範囲内の共通グリッド値
-   * @param r グリッド範囲
-   * @param getter セル取得関数
-   * @returns 全セルが同じ値ならその値、混在なら null
-   */
-  private commonGridVal(r: GridRange, getter: (x: number, y: number) => string): string | null {
-    const first = getter(r.minX, r.minY);
-    for (let y = r.minY; y <= r.maxY; y++) {
-      for (let x = r.minX; x <= r.maxX; x++) {
-        if (getter(x, y) !== first) return null;
-      }
-    }
-    return first;
-  }
-
-  /**
-   * 処理名: 範囲内の共通タイルロール
-   * @param r ブロック範囲
-   * @returns 全ブロックが同じロールならそのロール、混在なら null
-   */
-  private commonTileRole(r: GridRange): TileRole | null {
-    return this.commonGridVal(r, (x, y) => this.getTileRoleAt(x, y)) as TileRole | null;
   }
 
   /**
@@ -1355,7 +1150,7 @@ export class EditorLayerController {
       sel.kind === 'chunk_cell'
         ? { minX: sel.cx, maxX: sel.cx, minY: sel.cy, maxY: sel.cy }
         : { minX: sel.minCx, maxX: sel.maxCx, minY: sel.minCy, maxY: sel.maxCy };
-    this.paintGridRange('chunkBiomes', range, biomeId);
+    this.grid.paintGridRange('chunkBiomes', range, biomeId);
     this.selectedItem = sel.kind === 'chunk_cell' ? { ...sel, biomeId } : { ...sel, commonBiomeId: biomeId };
     return true;
   }
@@ -1369,7 +1164,7 @@ export class EditorLayerController {
     const sel = this.selectedItem;
     if (this.activeLayer !== 'tile' || !sel) return false;
     if (sel.kind !== 'tile_cell' && sel.kind !== 'tile_range') return false;
-    this.paintGridRange('tileRoles', selectedBlockRange(sel), role);
+    this.grid.paintGridRange('tileRoles', selectedBlockRange(sel), role);
     this.selectedItem = sel.kind === 'tile_cell' ? { ...sel, role } : { ...sel, commonRole: role };
     return true;
   }
@@ -1621,9 +1416,9 @@ export class EditorLayerController {
       return this.tutorial.selectAt(wx, wy, hitRadius);
     }
     if (this.activeLayer === 'chunk') {
-      selected = this.findChunkCellAt(p, wx, wy);
+      selected = this.grid.findChunkCellAt(wx, wy);
     } else if (this.activeLayer === 'tile') {
-      selected = this.findTileCellAt(wx, wy);
+      selected = this.grid.findTileCellAt(wx, wy);
     } else if (this.activeLayer === 'elevation') {
       selected = this.findElevationCellAt(p, wx, wy);
     } else if (this.activeLayer === 'object') {
@@ -1634,33 +1429,6 @@ export class EditorLayerController {
     }
     this.selectedItem = selected;
     return selected;
-  }
-
-  /**
-   * 処理名: チャンクセル選択
-   * @param p プロジェクト
-   * @param wx クリック X
-   * @param wy クリック Y
-   * @returns チャンクのバイオーム（範囲外は null）
-   */
-  private findChunkCellAt(p: MapProject, wx: number, wy: number): SelectedItemDetail | null {
-    const cx = Math.floor(wx / CHUNK_METERS);
-    const cy = Math.floor(wy / CHUNK_METERS);
-    if (cx < 0 || cy < 0 || cx >= p.spec.chunksX || cy >= p.spec.chunksY) return null;
-    return { kind: 'chunk_cell', cx, cy, biomeId: this.getChunkBiomeAt(cx, cy) };
-  }
-
-  /**
-   * 処理名: タイルセル選択
-   * @param wx クリック X
-   * @param wy クリック Y
-   * @returns ブロックのロール（範囲外は null）
-   */
-  private findTileCellAt(wx: number, wy: number): SelectedItemDetail | null {
-    const bx = Math.floor(wx / PLACEMENT_BLOCK_METERS);
-    const by = Math.floor(wy / PLACEMENT_BLOCK_METERS);
-    if (bx < 0 || by < 0 || bx >= this.getTileCols() || by >= this.getTileRows()) return null;
-    return { kind: 'tile_cell', bx, by, role: this.getTileRoleAt(bx, by) };
   }
 
   /**

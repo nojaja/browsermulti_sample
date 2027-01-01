@@ -1,3 +1,4 @@
+import { summarizeTestFailure } from './lib/qa_failure_summary.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -139,7 +140,7 @@ async function main() {
     if (result.code !== 0) {
       console.error(`[FAIL] ${step.name} (exit=${result.code}, ${sec}s)`);
       if (!verbose) {
-        process.stderr.write(result.output);
+        process.stderr.write(step.name.startsWith('test:ci') ? summarizeTestFailure(stripAnsi(result.output)) : result.output);
       }
       console.error(`Full log: ${path.relative(process.cwd(), LOG_FILE)}`);
       // process.exit は書き込み途中の出力を捨てる（Linux のパイプでは 64KB で切れる）ため、終了コードだけを設定する

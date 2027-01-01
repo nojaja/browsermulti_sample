@@ -8,7 +8,7 @@ import {
   LOW_BEAM_HOURS,
   vehicleHeadlightMode,
 } from '../src/domain/vfx/vehicleHeadlights';
-import { readGameAppSource } from './helpers/gameAppSource';
+import { checkWiring, readGameAppSource } from './helpers/gameAppSource';
 
 /**
  * 灯火を決める車両
@@ -99,6 +99,6 @@ describe('ヘッドライトの点灯状態の配線（§10.4）', () => {
   });
 
   it('ゲーム本体は時刻と日中の最小強さを車両の路面照射へ渡す', () => {
-    expect(game).toMatch(/this\.vehicleLightPools\?\.update\([\s\S]*?this\.dayClockHours,\s*this\.world\.elapsedSec/);
+    checkWiring(game, /this\.vehicleLightPools\?\.update\([\s\S]*?this\.dayClockHours,\s*this\.world\.elapsedSec/);
   });
 });

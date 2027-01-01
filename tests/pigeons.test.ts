@@ -35,7 +35,7 @@ import {
   PIGEON_TEXTURE_FRAMES,
   PigeonFlockRenderer,
 } from '../src/game-app/engine/world/PigeonFlockRenderer';
-import { readGameAppSource } from './helpers/gameAppSource';
+import { checkWiring, readGameAppSource } from './helpers/gameAppSource';
 
 const ROOSTS: CrowRoost[] = [
   { x: 0, y: 0, z: 1, groundZ: 1 },
@@ -367,17 +367,16 @@ describe('ゲーム本体への組み込み（§9.1・§9.5。ソース検査）
   const src = readGameAppSource();
 
   it('ハトは機能が有効なときだけ置き、時刻で出る時間かを渡して毎フレーム進め、破棄する', () => {
-    expect(src).toMatch(/graphicsFeatures\.pigeons/);
-    expect(src).toMatch(/new PigeonFlockRenderer\(/);
-    expect(src).toMatch(
+    checkWiring(src, /graphicsFeatures\.pigeons/);
+    checkWiring(src, /new PigeonFlockRenderer\(/);
+    checkWiring(
+      src,
       /pigeonRenderer\?\.update\(rawDt, this\.crowActors, isBirdActive\('pigeon', this\.dayClockHours\)\)/,
     );
-    expect(src).toMatch(/'pigeonRenderer'/);
+    checkWiring(src, /'pigeonRenderer'/);
   });
 
   it('カラスにも出る時間か（午前）を渡す', () => {
-    expect(src).toMatch(
-      /crowRenderer\?\.update\(rawDt, this\.crowActors, isBirdActive\('crow', this\.dayClockHours\)\)/,
-    );
+    checkWiring(src, /crowRenderer\?\.update\(rawDt, this\.crowActors, isBirdActive\('crow', this\.dayClockHours\)\)/);
   });
 });

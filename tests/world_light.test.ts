@@ -35,7 +35,7 @@ import {
   updateWorldLightUniforms,
 } from '../src/map/WorldLightShader';
 import { getVegetationShadowMaterial, getWorldShadowMaterial } from '../src/map/WorldShadowBuilder';
-import { readGameAppSource } from './helpers/gameAppSource';
+import { checkWiring, readGameAppSource } from './helpers/gameAppSource';
 
 /**
  * マテリアルの onBeforeCompile を、ShaderLib の素のシェーダで実行する
@@ -236,13 +236,11 @@ describe('ゲーム本体・実ゲームプレビュー・エディタの配線�
     expect(game.indexOf('applyWorldLightToGroup(targetGroup')).toBeLessThan(
       game.indexOf('applySeeThroughToGroup(targetGroup'),
     );
-    expect(game).toContain('setUnderDeckField(');
-    expect(game).toContain('setCloudShade(worldLight.cloudShadows ? this.actorCloudShade : null)');
-    expect(game).toContain(
-      'updateWorldLightUniforms(getWorldLightUniforms(), this.worldLightTime, this.cloudStrength)',
-    );
+    checkWiring(game, 'setUnderDeckField(');
+    checkWiring(game, 'setCloudShade(worldLight.cloudShadows ? this.actorCloudShade : null)');
+    checkWiring(game, 'updateWorldLightUniforms(getWorldLightUniforms(), this.worldLightTime, this.cloudStrength)');
     // 照り返しの強さは時刻の見た目の共有の反映で設定する（§10.1）
-    expect(game).toContain('applyDayLookToShared(');
+    checkWiring(game, 'applyDayLookToShared(');
     expect(fs.readFileSync('src/shared/DayLook.ts', 'utf8')).toContain('setGlassGlareStrength(look.cloudStrength)');
   });
 

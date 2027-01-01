@@ -836,6 +836,7 @@ describe('GameApp.updateWorldHudAndRender', () => {
     expect(app.worldLightTime).toBeCloseTo(1.05);
     expect(parts.postFx.update).toHaveBeenCalledWith(0.05, app.cameraCtrl!.camera);
     expect(parts.postFx.render).toHaveBeenCalled();
+    expect(parts.postFx.update).toHaveBeenCalledBefore(parts.postFx.render);
     expect(parts.postFx.setZoomBlur).toHaveBeenCalledWith(0);
     expect(parts.crow.update).toHaveBeenCalledWith(0.05, expect.anything(), expect.any(Boolean));
     expect(parts.pigeon.update).toHaveBeenCalledWith(0.05, expect.anything(), expect.any(Boolean));
