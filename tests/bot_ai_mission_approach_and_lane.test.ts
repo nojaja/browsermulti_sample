@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { computeMissionApproach, missionArrivalRadius } from '../src/game-app/game/systems/bot/BotMissionApproach';
 import { BotAiController } from '../src/game-app/game/systems/BotAiController';
 import { findLaneGraphPath } from '../src/game-app/game/systems/BotLaneRouter';
+import { BotVehicleDecisions } from '../src/game-app/game/systems/BotVehicleDecisions';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import {
@@ -181,7 +182,7 @@ describe('§14-2 警官検知のヒステリシスと車両確保の維持', () 
     const { world } = makeRoadGraphWorld(crossRoads(true));
     const bot = spawnAt(world, 'bot_1', C, C + 3, true);
     const first = world.spawnVehicle('taxi', C + 20, C + 3, 0);
-    const ai = new BotAiController(world) as unknown as BotAiInternals;
+    const ai = new BotVehicleDecisions(world) as unknown as BotAiInternals;
     expect(ai.pickStickyMissionVehicle(bot)?.id).toBe(first.id);
     const slightlyCloser = world.spawnVehicle('taxi', C - 17, C + 3, 0);
     expect(ai.pickStickyMissionVehicle(bot)?.id).toBe(first.id);
