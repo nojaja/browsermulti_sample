@@ -130,8 +130,8 @@ describe('ゲーム本体・プレビューへの配線（ソース検査）', (
       /applyHeightHaze\([^)]*getHeight\(\)/,
     );
     // 接地 AO・煙・煤・破片の指定（§3.4・§8）をまとめて描画器へ渡す
-    expect(src).toMatch(/new SpriteStackRenderer\([^)]*toSpriteRendererOptions\(this\.graphicsFeatures\)\)/);
-    expect(src).toMatch(/\.\.\.toSceneFeatureOptions\(this\.graphicsFeatures, settings\.quality\)/);
+    expect(src).toMatch(/new SpriteStackRenderer\([^)]*toSpriteRendererOptions\(this\.lighting\.graphicsFeatures\),?\s*\)/);
+    expect(src).toMatch(/\.\.\.toSceneFeatureOptions\(this\.lighting\.graphicsFeatures, settings\.quality\)/);
   });
 
   it('実ゲームプレビューもエントリポイントから描画機能を注入してシーンを構築する', async () => {
@@ -168,7 +168,7 @@ describe('ゲーム本体・プレビューへの配線（ソース検査）', (
       /setupScene: \(renderer, scene\) => setupDaylightScene\(renderer, scene, 'noon', previewFeatures\.heightHaze\)/,
     );
     expect(fs.readFileSync(GAME_APP_SRC, 'utf8')).toMatch(
-      /setupDaylightScene\(this\.renderer, this\.scene, tod, this\.graphicsFeatures\.heightHaze\)/,
+      /setupDaylightScene\(\s*this\.viewport\.renderer,\s*this\.lighting\.scene,\s*tod,\s*this\.lighting\.graphicsFeatures\.heightHaze,?\s*\)/,
     );
   });
 });

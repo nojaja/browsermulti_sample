@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameApp } from '../src/game-app/app/GameApp';
 import { createSeeThroughUniforms, type SeeThroughState } from '../src/map/SeeThroughShader';
 import { createDayLook } from '../src/shared/DayLook';
+import { gameAppParts } from './helpers/gameAppParts';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 interface RenderingLightingAccess {
@@ -72,7 +73,7 @@ interface RenderingLightingAccess {
 function createApp(): RenderingLightingAccess {
   const app = new GameApp(document.getElementById('app')!);
   createdApps.push(app);
-  return app as unknown as RenderingLightingAccess;
+  return gameAppParts<RenderingLightingAccess>(app);
 }
 
 const createdApps: GameApp[] = [];

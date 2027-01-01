@@ -2,6 +2,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorldState } from '../src/game-app/game/WorldState';
 import { SPAWN_ZOOM_DURATION_SEC } from '../src/shared/BaseCameraController';
+import { gameAppParts } from './helpers/gameAppParts';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**
@@ -122,7 +123,7 @@ const createdApps: InstanceType<typeof GameApp>[] = [];
 function createApp(): StartAccess {
   const app = new GameApp(document.getElementById('app')!);
   createdApps.push(app);
-  return app as unknown as StartAccess;
+  return gameAppParts<StartAccess>(app);
 }
 
 /**

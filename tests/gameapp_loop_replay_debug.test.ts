@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { InputAction } from '../src/game-app/input/InputManager';
 import { encodeReplayFile } from '../src/game-app/net/ReplayFile';
 import { ReplayRecorder } from '../src/game-app/net/ReplayRecorder';
+import { gameAppParts } from './helpers/gameAppParts';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**
@@ -139,7 +140,7 @@ const createdApps: InstanceType<typeof GameApp>[] = [];
 function createApp(): LoopReplayDebugAccess {
   const app = new GameApp(document.getElementById('app')!);
   createdApps.push(app);
-  return app as unknown as LoopReplayDebugAccess;
+  return gameAppParts<LoopReplayDebugAccess>(app);
 }
 
 // vi.stubGlobal で差し替えたグローバル（fetch / alert 等）を戻し、後続のテスト（別ファイル含む）へ残さない

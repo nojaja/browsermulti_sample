@@ -45,6 +45,7 @@ docs/
 | [0004-actor-vehicle-pool-and-dependency-boundaries.md](./adr/0004-actor-vehicle-pool-and-dependency-boundaries.md) | アクター階層整理・VehiclePool・依存境界・品質ゲート | `WorldActor` / `VehicleActor` 5分類 / `VehiclePool`、`depcruise` 境界、mutator 設定 |
 | [0005-road-geometry-and-terrain-draping.md](./adr/0005-road-geometry-and-terrain-draping.md) | 道路ジオメトリ・交差点・地形密着の確定仕様 | 中心線単一ソース、縁石段差維持、度数2小交差点(`_wp_`除外)、浅角度L字曲げ、坂道交差点の地形密着 |
 | [0006-rail-station-on-edge.md](./adr/0006-rail-station-on-edge.md) | 駅をグラフの線の種別 `station` で表す | 駅の正は線（全長が駅）、`station` 区画は駅ビルを広げる範囲、駅区分の一覧・島式ホームは却下 |
+| [0007-composition-over-inheritance-chains.md](./adr/0007-composition-over-inheritance-chains.md) | 継承の連なりをやめて部品の合成にする | `GameApp` / `BotAiController` は部品を組み立てる役、依存は一方向、逆向きは `MatchFlow` などのインターフェース、試合の状態は `GameSession` |
 
 ---
 

@@ -4,6 +4,22 @@
 
 [機能別索引](INDEX.md)
 
+## tests-rules-gameapp
+
+ゲーム本体の組み立て・試合の状態
+
+- [gameapp_input_and_shortcuts](../../tests/gameapp_input_and_shortcuts.test.ts)
+- [gameapp_lobby_and_result](../../tests/gameapp_lobby_and_result.test.ts)
+- [gameapp_rendering_and_lighting](../../tests/gameapp_rendering_and_lighting.test.ts)
+- [gameapp_resume_and_touch_return](../../tests/gameapp_resume_and_touch_return.test.ts)
+- [gameapp_screens_and_hud](../../tests/gameapp_screens_and_hud.test.ts)
+- [gameapp_viewport_lifecycle](../../tests/gameapp_viewport_lifecycle.test.ts)
+- [gameapp_warmup_and_aim](../../tests/gameapp_warmup_and_aim.test.ts)
+- [guest_leave_match](../../tests/guest_leave_match.test.ts)
+- [touch_control_modes](../../tests/touch_control_modes.test.ts)
+- [touch_control_plan_f](../../tests/touch_control_plan_f.test.ts)
+- [ui_portrait_rotation](../../tests/ui_portrait_rotation.test.ts)
+
 ## tests-rules-gamerules-recordkill
 
 撃破・自滅の得点

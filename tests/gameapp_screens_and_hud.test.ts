@@ -6,6 +6,7 @@ import type { AudioEngine } from '../src/game-app/engine/audio/AudioEngine';
 import type { MatchTimerHud } from '../src/game-app/ui/MatchTimerHud';
 import type { NotificationStack } from '../src/game-app/ui/NotificationStack';
 import type { ScoreHudManager } from '../src/game-app/ui/ScoreHudController';
+import { gameAppParts } from './helpers/gameAppParts';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 interface ScreenHudTestAccess {
@@ -79,7 +80,7 @@ const createdApps: GameApp[] = [];
 function createApp(): ScreenHudTestAccess {
   const app = new GameApp(document.getElementById('app')!);
   createdApps.push(app);
-  return app as unknown as ScreenHudTestAccess;
+  return gameAppParts<ScreenHudTestAccess>(app);
 }
 
 describe('GameApp の画面遷移・HUD・ポーズ・フルスクリーン制御', () => {

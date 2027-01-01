@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { GameApp } from '../src/game-app/app/GameApp';
 import { TouchOverlay } from '../src/game-app/input/TouchOverlay';
+import { gameAppParts } from './helpers/gameAppParts';
 import { disposeTrackedGameApps, trackGameApp } from './helpers/gameAppTracker';
 
 /** ビューポートと破棄処理のテストで使う GameApp の境界。 */
@@ -25,7 +26,7 @@ function createApp() {
   const container = document.createElement('main');
   document.body.append(container);
   const app = trackGameApp(new GameApp(container));
-  return { app, container, viewport: app as unknown as ViewportApp };
+  return { app, container, viewport: gameAppParts<ViewportApp>(app)};
 }
 
 afterEach(() => {

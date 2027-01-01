@@ -154,6 +154,15 @@ scripts/                        # 【変換・ビルド・検証 CLI 群】
   5. `RailVehicle`（環状列車：旧 `TrainState` を統合）
 * 生成・破棄の GC スパイクを防ぐため、`VehiclePool`（サブクラス別バケット）でインスタンスを再利用する。
 
+### 5.1 処理の組み立て（継承ではなく合成）
+
+アクター以外の処理は、親クラスの連なりではなく、依存する部品だけをコンストラクタで受け取る部品に分ける（[ADR 0007](./adr/0007-composition-over-inheritance-chains.md)）。
+
+* **ゲーム本体**: `GameApp` が次の部品を組み立て、試合の開始・ゲームループ・終了を進める。依存は上から下への一方向とする。
+  * `GameMenus`（画面遷移）→ `GameReplayControls`（リプレイ・参照モード）/ `GameSceneRuntime`（シーン構築・描画）→ `GameSceneLighting`（描画資源・照明）→ `GameViewport`（画面の枠）/ `GameSession`（試合の状態）
+  * `GameMenus` から試合の開始・終了を頼むときは、`MatchFlow` インターフェースを通す。
+* **Bot**: `BotAiController` が `BotWorldSense`・`BotPathFollowing`・`BotVehicleDriving`・`BotFootMovement`・`BotVehicleDecisions` を組み立てる。
+
 ---
 
 ## 6. 画面遷移・マルチプレイ通信構成

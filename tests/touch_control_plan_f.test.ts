@@ -14,6 +14,7 @@ import {
   type TouchControlMode,
 } from '../src/game-app/input/TouchControlMode';
 import { TouchOverlay } from '../src/game-app/input/TouchOverlay';
+import { gameAppParts } from './helpers/gameAppParts';
 import { disposeTrackedGameApps, trackGameApp } from './helpers/gameAppTracker';
 import { createRect, dispatchPointer, parseTranslate } from './helpers/touchPointerFixture';
 import { createDriveFixture, makeDrivePlayer, makeDriveVehicle } from './helpers/vehicleDriveFixture';
@@ -47,7 +48,7 @@ function createAppAs(touch: boolean): GameAppPresetTestAccess {
   vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: touch ? 5 : 0 });
   document.body.innerHTML = '<div id="app"></div>';
   const container = document.getElementById('app') as HTMLDivElement;
-  return trackGameApp(new GameApp(container)) as unknown as GameAppPresetTestAccess;
+  return gameAppParts<GameAppPresetTestAccess>(trackGameApp(new GameApp(container)));
 }
 
 /**

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameApp } from '../src/game-app/app/GameApp';
 import { handleGuestHostDisconnected, type LobbyScreenContext } from '../src/game-app/app/screens/LobbyScreens';
 import type { LobbyRoomPanel } from '../src/game-app/ui/LobbyRoomPanel';
+import { gameAppParts } from './helpers/gameAppParts';
 import { disposeTrackedGameApps, trackGameApp } from './helpers/gameAppTracker';
 
 const APP_ROOT_HTML = '<div id="app"></div>';
@@ -24,8 +25,7 @@ describe('ゲスト参加画面のマスク・既接続/切断制御とソロリ
     const container = document.getElementById('app')!;
     const app = trackGameApp(new GameApp(container));
     (
-      app as unknown as { showGuestJoinScreen: (prefillRoomId: string, alreadyConnected?: boolean) => void }
-    ).showGuestJoinScreen('K7M2P9', true);
+      gameAppParts<{ showGuestJoinScreen: (prefillRoomId: string, alreadyConnected?: boolean) => void }>(app)).showGuestJoinScreen('K7M2P9', true);
 
     const roomInput = container.querySelector('#inp-room-id') as HTMLInputElement;
     const toggleBtn = container.querySelector('#btn-toggle-join-room-id') as HTMLButtonElement | null;
@@ -45,11 +45,11 @@ describe('ゲスト参加画面のマスク・既接続/切断制御とソロリ
   it('ホスト切断時はロビーチャットにも切断メッセージを出力し、ルームに参加ボタンとID入力を再有効化する', () => {
     const container = document.getElementById('app')!;
     const app = trackGameApp(new GameApp(container));
-    const internal = app as unknown as {
+    const internal = gameAppParts<{
       showGuestJoinScreen: (prefillRoomId: string, alreadyConnected?: boolean) => void;
       buildLobbyScreenContext: () => LobbyScreenContext;
       lobbyPanel: LobbyRoomPanel | null;
-    };
+    }>(app);
 
     internal.showGuestJoinScreen('K7M2P9', true);
     const statusEl = container.querySelector('#join-status') as HTMLDivElement;
@@ -73,14 +73,14 @@ describe('ゲスト参加画面のマスク・既接続/切断制御とソロリ
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     world.addPlayer('p1', 'Player1', false);
 
-    const internal = app as unknown as {
+    const internal = gameAppParts<{
       world: ReturnType<typeof createMinimalTestWorld> | null;
       localPlayerId: string;
       isMultiplayerHost: boolean;
       isGuest: boolean;
       resultAutoTimerId: number | null;
       showResultScreen: () => void;
-    };
+    }>(app);
     internal.world = world;
     internal.localPlayerId = 'p1';
     internal.isMultiplayerHost = false;
@@ -96,11 +96,11 @@ describe('ゲスト参加画面のマスク・既接続/切断制御とソロリ
   });
   it('保持中のリプレイは、それを表示したオーバーレイが消えると破棄される (§2.3)', () => {
     const app = trackGameApp(new GameApp(document.getElementById('app') as HTMLElement));
-    const internal = app as unknown as {
+    const internal = gameAppParts<{
       pendingReplay: unknown;
       holdReplayOnCurrentOverlay(bytes: Uint8Array, fileName: string): void;
       createOverlay(html: string): HTMLDivElement;
-    };
+    }>(app);
     internal.createOverlay('<p>result</p>');
     internal.holdReplayOnCurrentOverlay(new Uint8Array([1]), 'a.tctreplay');
     expect(internal.pendingReplay).not.toBeNull();
@@ -110,21 +110,21 @@ describe('ゲスト参加画面のマスク・既接続/切断制御とソロリ
 
   it('buildLobbyScreenContext の setState は undefined の項目を上書きしない', () => {
     const app = trackGameApp(new GameApp(document.getElementById('app') as HTMLElement));
-    const internal = app as unknown as {
+    const internal = gameAppParts<{
       activeRoomId: string | null;
-      matchInProgress: boolean;
+      isGuest: boolean;
       buildLobbyScreenContext: () => LobbyScreenContext;
-    };
+    }>(app);
     internal.activeRoomId = 'ROOM123';
-    internal.matchInProgress = false;
+    internal.isGuest = false;
 
     internal.buildLobbyScreenContext().setState({
       activeRoomId: undefined,
-      matchInProgress: true,
-    } as unknown as Parameters<LobbyScreenContext['setState']>[0]);
+      isGuest: true,
+    });
 
     expect(internal.activeRoomId).toBe('ROOM123');
-    expect(internal.matchInProgress).toBe(true);
+    expect(internal.isGuest).toBe(true);
   });
 
   it('録画中のリプレイがある場合はリザルト画面に保存ボタンを表示しクリックでダウンロードする', async () => {
@@ -134,13 +134,13 @@ describe('ゲスト参加画面のマスク・既接続/切断制御とソロリ
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     world.addPlayer('p1', 'Player1', false);
 
-    const internal = app as unknown as {
+    const internal = gameAppParts<{
       world: ReturnType<typeof createMinimalTestWorld> | null;
       localPlayerId: string;
       replayRecorder: { finish: (now: Date) => unknown } | null;
       pendingReplay: { bytes: Uint8Array; fileName: string } | null;
       showResultScreen: () => void;
-    };
+    }>(app);
     internal.world = world;
     internal.localPlayerId = 'p1';
     internal.replayRecorder = {

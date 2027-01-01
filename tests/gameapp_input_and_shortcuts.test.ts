@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameApp } from '../src/game-app/app/GameApp';
 import { InputAction } from '../src/game-app/input/InputManager';
+import { gameAppParts } from './helpers/gameAppParts';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 interface InputTestAccess {
@@ -75,7 +76,7 @@ function createApp(): InputTestAccess {
   const container = document.getElementById('app')!;
   const app = new GameApp(container);
   createdApps.push(app);
-  return app as unknown as InputTestAccess;
+  return gameAppParts<InputTestAccess>(app);
 }
 
 describe('GameApp のグローバル入力・ショートカット・マウス入力', () => {

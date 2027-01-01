@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { gameAppParts } from './helpers/gameAppParts';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**
@@ -97,7 +98,7 @@ const createdApps: InstanceType<typeof GameApp>[] = [];
 function createApp(): MatchStartAccess {
   const app = new GameApp(document.getElementById('app')!);
   createdApps.push(app);
-  return app as unknown as MatchStartAccess;
+  return gameAppParts<MatchStartAccess>(app);
 }
 
 describe('GameApp の試合開始 (ホスト/ゲスト) と設定画面反映', () => {

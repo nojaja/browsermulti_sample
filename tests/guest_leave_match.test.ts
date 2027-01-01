@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GameApp } from '../src/game-app/app/GameApp';
 import { WorldState } from '../src/game-app/game/WorldState';
+import { gameAppParts } from './helpers/gameAppParts';
 import { disposeTrackedGameApps, trackGameApp } from './helpers/gameAppTracker';
 
 // 生成した GameApp を破棄し、window へ登録したリスナーを後続のテスト（別ファイル含む）へ残さない
@@ -56,7 +57,7 @@ describe('ゲスト退出時のキルログ表示とプレイヤーリスト削�
     world.addPlayer('p2', 'GuestA', false);
 
     const sentMessages: string[] = [];
-    const internal = app as unknown as {
+    const internal = gameAppParts<{
       world: WorldState | null;
       matchInProgress: boolean;
       isMultiplayerHost: boolean;
@@ -70,7 +71,7 @@ describe('ゲスト退出時のキルログ表示とプレイヤーリスト削�
       }>;
       noticeStack: { getLayoutState: () => { centerNotices: Array<{ text: string; kind: string }> } };
       handleGuestMatchDeparture: (hs: unknown) => void;
-    };
+    }>(app);
 
     internal.world = world;
     internal.matchInProgress = true;

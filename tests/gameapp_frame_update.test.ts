@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import type { WorldState } from '../src/game-app/game/WorldState';
 import type { PlayerEntity } from '../src/game-app/game/WorldTypes';
 import { InputAction } from '../src/game-app/input/InputManager';
+import { gameAppParts } from './helpers/gameAppParts';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**
@@ -149,7 +150,7 @@ const createdApps: InstanceType<typeof GameApp>[] = [];
 function createApp(): FrameAccess {
   const app = new GameApp(document.getElementById('app')!);
   createdApps.push(app);
-  return app as unknown as FrameAccess;
+  return gameAppParts<FrameAccess>(app);
 }
 
 /**

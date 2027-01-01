@@ -126,7 +126,7 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
       expect(html).not.toContain('sel-start');
       const src = readAppSources();
       expect(src).toContain('maxWantedLevel: 4, startTime }');
-      expect(src).toContain('this.matchStartTime = config.startTime');
+      expect(src).toContain('this.session.matchStartTime = config.startTime');
     });
   });
 

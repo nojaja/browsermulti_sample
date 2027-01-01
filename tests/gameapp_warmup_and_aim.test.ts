@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameApp } from '../src/game-app/app/GameApp';
-import { disposeThreeResources, type ThreeResourceHolder } from '../src/game-app/app/SceneDisposal';
+import { disposeThreeResources, type SceneResourceHolder, type ScreenResourceHolder } from '../src/game-app/app/SceneDisposal';
 import { ExplosionVfxManager } from '../src/game-app/engine/vfx/ExplosionVfx';
 import { ChunkRenderer } from '../src/game-app/engine/world/ChunkRenderer';
 import { resolveGraphicsFeatures, type GraphicsFeatures } from '../src/shared/GraphicsFeatures';
+import { gameAppParts } from './helpers/gameAppParts';
 import { gridMap } from './helpers/chunkGrid';
 
 interface GameAppTestAccess {
@@ -58,7 +59,7 @@ const createdApps: GameApp[] = [];
 function createApp(): GameAppTestAccess {
   const app = new GameApp(document.getElementById('app')!);
   createdApps.push(app);
-  return app as unknown as GameAppTestAccess;
+  return gameAppParts<GameAppTestAccess>(app);
 }
 
 describe('GameApp のポインタNDC更新とシェーダーウォームアップ', () => {
@@ -170,15 +171,15 @@ describe('GameApp の Three.js リソース解放', () => {
     mesh.addEventListener('dispose', () => dispose('instances'));
     const scene = new THREE.Scene();
     scene.add(new THREE.Group().add(mesh));
-    const holder: ThreeResourceHolder = {
+    const holder: SceneResourceHolder & ScreenResourceHolder = {
       ...resources,
       scene,
       v3WorldGroup: new THREE.Group(),
       chunkRenderer: new ChunkRenderer(gridMap(['.'])),
     };
 
-    disposeThreeResources(holder);
-    disposeThreeResources(holder);
+    disposeThreeResources(holder, holder);
+    disposeThreeResources(holder, holder);
 
     expect(dispose.mock.calls.flat()).toEqual(['geometry', 'instances', ...Object.keys(resources), 'context']);
     for (const key of [...Object.keys(resources), 'scene', 'v3WorldGroup', 'chunkRenderer']) {

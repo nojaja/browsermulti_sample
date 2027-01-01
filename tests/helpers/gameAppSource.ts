@@ -4,10 +4,12 @@ import GameMenusSource from '../../src/game-app/app/GameMenus.ts?raw';
 import GameReplayControlsSource from '../../src/game-app/app/GameReplayControls.ts?raw';
 import GameSceneLightingSource from '../../src/game-app/app/GameSceneLighting.ts?raw';
 import GameSceneRuntimeSource from '../../src/game-app/app/GameSceneRuntime.ts?raw';
+import GameSessionSource from '../../src/game-app/app/GameSession.ts?raw';
 import GameViewportSource from '../../src/game-app/app/GameViewport.ts?raw';
 
-/** ゲーム本体（GameApp）を成す継承の層。下の層から順に並べる */
+/** ゲーム本体（GameApp）を成す部品。依存される側から順に並べる */
 export const GAME_APP_SOURCE_PATHS = [
+  'src/game-app/app/GameSession.ts',
   'src/game-app/app/GameViewport.ts',
   'src/game-app/app/GameSceneLighting.ts',
   'src/game-app/app/GameSceneRuntime.ts',
@@ -17,18 +19,22 @@ export const GAME_APP_SOURCE_PATHS = [
 ] as const;
 
 /**
- * ゲーム本体のソースをつなげて返す（配線のソース検査用）
- * @returns 全層のソース
+ * ゲーム本体のソースをつなげて返す（配線のソース検査用）。
+ * どの部品が持つかは検査の対象外なので、`this.viewport.renderer` は `this.renderer` に揃える。
+ * @returns 全部品のソース
  */
 export function readGameAppSource(): string {
   return [
+    GameSessionSource,
     GameViewportSource,
     GameSceneLightingSource,
     GameSceneRuntimeSource,
     GameReplayControlsSource,
     GameMenusSource,
     GameAppSource,
-  ].join('\n');
+  ]
+    .join('\n')
+    .replace(/\bthis\.(?:session|viewport|lighting|runtime|replay|menus)\./g, 'this.');
 }
 
 /**

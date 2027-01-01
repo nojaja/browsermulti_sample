@@ -5,6 +5,7 @@ import { GameApp } from '../src/game-app/app/GameApp';
 import { CameraController, computeShockStrength } from '../src/game-app/engine/camera/CameraController';
 import type { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
+import { gameAppParts } from './helpers/gameAppParts';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 type Fn = ReturnType<typeof vi.fn>;
@@ -99,7 +100,7 @@ const createdApps: GameApp[] = [];
 function createApp(): UiAccess {
   const app = new GameApp(document.getElementById('app')!);
   createdApps.push(app);
-  return app as unknown as UiAccess;
+  return gameAppParts<UiAccess>(app);
 }
 
 /**

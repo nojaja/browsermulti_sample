@@ -13,7 +13,9 @@ import { ReplayRecorder, buildReplayHeaderEvents } from '../net/ReplayRecorder';
 import { BotGoalDebugOverlay, formatBotGoalDebugLines } from '../ui/BotGoalDebugOverlay';
 import type { BackgroundFrames } from './BackgroundFrames';
 import { buildSeedReproUrl, formatSeedNotice } from './DebugSeed';
-import { GameSceneRuntime } from './GameSceneRuntime';
+import type { GameSceneLighting } from './GameSceneLighting';
+import type { GameSession } from './GameSession';
+import type { GameViewport } from './GameViewport';
 import { canShowBotGoalDebug, canUseFreeCamera } from './HiddenMode';
 
 /** 参照モードの Bot 目標表示（F4）の更新間隔 [秒]（replay_and_free_camera.md §5.1） */
@@ -22,41 +24,52 @@ const BOT_GOAL_OVERLAY_INTERVAL_SEC = 0.2;
 /**
  * リプレイの記録・早送り・シークと、隠しモードの自由カメラ・Bot の目標表示。
  */
-export abstract class GameReplayControls extends GameSceneRuntime {
-  protected rafId: number | null = null;
+export class GameReplayControls {
+  rafId: number | null = null;
   /** 画面が隠れている間も進行と音を進める仕組み（試合中だけ） */
-  protected backgroundFrames: BackgroundFrames | null = null;
+  backgroundFrames: BackgroundFrames | null = null;
 
   /** 参照モードの Bot 目標表示（隠しモード F4。replay_and_free_camera.md §5） */
-  protected botGoalOverlay: BotGoalDebugOverlay | null = null;
+  botGoalOverlay: BotGoalDebugOverlay | null = null;
 
   /** Bot 目標表示の次回更新までの秒数 */
-  protected botGoalOverlayTimer = 0;
+  botGoalOverlayTimer = 0;
 
-  protected paused = false;
+  paused = false;
 
-  protected guestInterpolator = new SnapshotInterpolator(80);
+  guestInterpolator = new SnapshotInterpolator(80);
 
-  protected isMultiplayerHost = false;
+  isMultiplayerHost = false;
 
   /** 現在の試合のシード（デバッグ: F8 / gameDebug.seed() で取得、?seed= で再現） */
-  protected matchSeed: number | null = null;
+  matchSeed: number | null = null;
 
   /** 記録中のリプレイ（隠しモードで記録 ON のホストの試合中のみ。§2.2） */
-  protected replayRecorder: ReplayRecorder | null = null;
+  replayRecorder: ReplayRecorder | null = null;
 
   /** リプレイ再生（再生中のみ。§3.2） */
-  protected replayPlayer: ReplayPlayer | null = null;
+  replayPlayer: ReplayPlayer | null = null;
+
+  /**
+   * @param session 試合の状態
+   * @param viewport 画面の枠
+   * @param lighting シーンの描画資源と照明
+   */
+  constructor(
+    private readonly session: GameSession,
+    private readonly viewport: GameViewport,
+    private readonly lighting: GameSceneLighting,
+  ) {}
 
   /**
    * 処理名: 試合シード表示 (デバッグ)
    * 処理概要: F8 押下で現在の試合シードを中央通知とコンソールに表示し、再現用 URL をクリップボードへコピーする。
    * 実装理由: 不具合が起きた瞬間にシードを控え、?seed= で同じ試合を再現するため。
    */
-  protected showMatchSeed(): void {
+  showMatchSeed(): void {
     if (this.matchSeed === null) return;
     const url = buildSeedReproUrl(window.location.href, this.matchSeed);
-    this.noticeStack.pushCenterNotice(formatSeedNotice(this.matchSeed), 'pickup', 3);
+    this.viewport.noticeStack.pushCenterNotice(formatSeedNotice(this.matchSeed), 'pickup', 3);
     console.info(`[debug] match seed=${this.matchSeed} 再現: ${url}`);
     navigator.clipboard?.writeText(url).catch(() => undefined);
   }
@@ -70,16 +83,22 @@ export abstract class GameReplayControls extends GameSceneRuntime {
    */
   private handleFreeCameraKey(e: KeyboardEvent): boolean {
     if (this.handleReplaySeekKey(e)) return true;
-    if (!this.world || this.rafId === null || this.paused) return false;
+    if (!this.session.world || this.rafId === null || this.paused) return false;
     if (e.code === 'KeyP') {
       if (e.repeat) return false;
-      if (!canUseFreeCamera({ hiddenMode: this.hiddenMode, isSpectator: this.isSpectator, isReplay: this.isReplay })) {
+      if (
+        !canUseFreeCamera({
+          hiddenMode: this.session.hiddenMode,
+          isSpectator: this.session.isSpectator,
+          isReplay: this.session.isReplay,
+        })
+      ) {
         return false;
       }
       this.toggleFreeCamera();
       return true;
     }
-    return this.freeCamera.handleKey(e.code, true);
+    return this.lighting.freeCamera.handleKey(e.code, true);
   }
 
   /**
@@ -87,10 +106,13 @@ export abstract class GameReplayControls extends GameSceneRuntime {
    * 処理概要: 現在のゲームカメラの注視点からフリーカメラを始め、OFF ではゲームの投影へ戻して中央通知で状態を表示する。
    */
   private toggleFreeCamera(): void {
-    if (!this.cameraCtrl) return;
-    const on = this.freeCamera.toggle(this.cameraCtrl.getCenterX(), this.cameraCtrl.getCenterY());
-    if (!on) this.cameraCtrl.restoreProjection();
-    this.noticeStack.pushCenterNotice(`FREE CAMERA: ${on ? 'ON' : 'OFF'}`, 'pickup', 1.5);
+    if (!this.viewport.cameraCtrl) return;
+    const on = this.lighting.freeCamera.toggle(
+      this.viewport.cameraCtrl.getCenterX(),
+      this.viewport.cameraCtrl.getCenterY(),
+    );
+    if (!on) this.viewport.cameraCtrl.restoreProjection();
+    this.viewport.noticeStack.pushCenterNotice(`FREE CAMERA: ${on ? 'ON' : 'OFF'}`, 'pickup', 1.5);
   }
 
   /**
@@ -98,10 +120,10 @@ export abstract class GameReplayControls extends GameSceneRuntime {
    * 処理概要: ホストの記録をリプレイファイルの中身にまとめ、記録をやめる。
    * @returns ファイルの中身とファイル名（記録していなければ null）
    */
-  protected finishReplayRecording(): { bytes: Uint8Array; fileName: string } | null {
+  finishReplayRecording(): { bytes: Uint8Array; fileName: string } | null {
     const recorder = this.replayRecorder;
     this.replayRecorder = null;
-    if (!recorder || this.isGuest) return null;
+    if (!recorder || this.session.isGuest) return null;
     const now = new Date();
     return { bytes: encodeReplayFile(recorder.finish(now)), fileName: buildReplayFileName(now) };
   }
@@ -113,18 +135,18 @@ export abstract class GameReplayControls extends GameSceneRuntime {
    * @param bytes ファイルの中身
    * @param fileName ファイル名
    */
-  protected holdReplayOnCurrentOverlay(bytes: Uint8Array, fileName: string): void {
-    this.pendingReplay = { bytes, fileName };
-    this.pendingReplayOverlay = this.overlayLayer;
+  holdReplayOnCurrentOverlay(bytes: Uint8Array, fileName: string): void {
+    this.viewport.pendingReplay = { bytes, fileName };
+    this.viewport.pendingReplayOverlay = this.viewport.overlayLayer;
   }
 
   /**
    * 処理名: リプレイのダウンロード
    * 処理概要: 保持中のリプレイをファイルとしてダウンロードさせる（何度でも可）。
    */
-  protected downloadPendingReplay(): void {
-    if (!this.pendingReplay) return;
-    const { bytes, fileName } = this.pendingReplay;
+  downloadPendingReplay(): void {
+    if (!this.viewport.pendingReplay) return;
+    const { bytes, fileName } = this.viewport.pendingReplay;
     const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/gzip' }));
     const a = document.createElement('a');
     a.href = url;
@@ -140,8 +162,8 @@ export abstract class GameReplayControls extends GameSceneRuntime {
    * @returns キーを消費した場合は true
    */
   private handleReplaySeekKey(e: KeyboardEvent): boolean {
-    if (!this.hiddenMode || !this.isReplay || !this.replayPlayer) return false;
-    if (!this.world || this.rafId === null || this.paused) return false;
+    if (!this.session.hiddenMode || !this.session.isReplay || !this.replayPlayer) return false;
+    if (!this.session.world || this.rafId === null || this.paused) return false;
     if (!e.ctrlKey || e.altKey || e.shiftKey) return false;
     if (e.code === 'ArrowLeft') {
       e.preventDefault();
@@ -162,15 +184,15 @@ export abstract class GameReplayControls extends GameSceneRuntime {
    * @param deltaMs シーク移動量 [ms]（負値で巻き戻し、正値で早送り）
    */
   private applyReplaySeek(deltaMs: number): void {
-    if (!this.replayPlayer || !this.world) return;
+    if (!this.replayPlayer || !this.session.world) return;
     const state = this.replayPlayer.seekBy(deltaMs);
-    this.world.elapsedSec = state.timeMs / 1000;
-    this.world.rules.elapsedSec = state.timeMs / 1000;
-    this.world.clearTickEvents();
-    this.world.fireZones.length = 0;
-    this.world.hazards.length = 0;
-    this.world.playerCorpses.length = 0;
-    this.world.vehicleMissions.activeMissions.clear();
+    this.session.world.elapsedSec = state.timeMs / 1000;
+    this.session.world.rules.elapsedSec = state.timeMs / 1000;
+    this.session.world.clearTickEvents();
+    this.session.world.fireZones.length = 0;
+    this.session.world.hazards.length = 0;
+    this.session.world.playerCorpses.length = 0;
+    this.session.world.vehicleMissions.activeMissions.clear();
 
     if (state.worldSyncJson) {
       this.syncReplaySeekPlayers(state.players);
@@ -185,11 +207,11 @@ export abstract class GameReplayControls extends GameSceneRuntime {
     this.guestInterpolator.clear();
     this.applyReplaySeekBinary(state);
 
-    for (const p of this.world.players.values()) {
-      this.scoreHud.snapScore(p.id, p.score);
+    for (const p of this.session.world.players.values()) {
+      this.viewport.scoreHud.snapScore(p.id, p.score);
     }
-    this.hudUpdater.resetAllSignatures();
-    this.noticeStack.pushCenterNotice(this.formatReplaySeekNotice(deltaMs, state.timeMs), 'pickup', 1.2);
+    this.viewport.hudUpdater.resetAllSignatures();
+    this.viewport.noticeStack.pushCenterNotice(this.formatReplaySeekNotice(deltaMs, state.timeMs), 'pickup', 1.2);
 
     if (state.matchEndJson) {
       this.replayPlayer.eventChannel.onmessage?.({ data: state.matchEndJson });
@@ -202,27 +224,27 @@ export abstract class GameReplayControls extends GameSceneRuntime {
    * @param targetPlayers シーク先時刻の参加者一覧
    */
   private syncReplaySeekPlayers(targetPlayers: MatchPlayerInfo[]): void {
-    if (!this.world || targetPlayers.length === 0) return;
+    if (!this.session.world || targetPlayers.length === 0) return;
     const targetIds = new Set(targetPlayers.map((p) => p.id));
-    for (const existingId of Array.from(this.world.players.keys())) {
+    for (const existingId of Array.from(this.session.world.players.keys())) {
       if (!targetIds.has(existingId)) {
-        this.world.removePlayer(existingId);
+        this.session.world.removePlayer(existingId);
       }
     }
     const ordered = new Map<string, PlayerEntity>();
     for (const info of targetPlayers) {
-      let player = this.world.players.get(info.id);
+      let player = this.session.world.players.get(info.id);
       if (!player) {
-        player = this.world.addPlayer(info.id, info.name, info.isBot, info.colorIndex);
+        player = this.session.world.addPlayer(info.id, info.name, info.isBot, info.colorIndex);
       }
       ordered.set(info.id, player);
     }
-    this.world.players.clear();
+    this.session.world.players.clear();
     for (const [id, player] of ordered) {
-      this.world.players.set(id, player);
+      this.session.world.players.set(id, player);
     }
-    if (!this.spectateTargetId || !this.world.players.has(this.spectateTargetId)) {
-      this.spectateTargetId = targetPlayers[0]?.id ?? null;
+    if (!this.session.spectateTargetId || !this.session.world.players.has(this.session.spectateTargetId)) {
+      this.session.spectateTargetId = targetPlayers[0]?.id ?? null;
     }
   }
 
@@ -230,8 +252,8 @@ export abstract class GameReplayControls extends GameSceneRuntime {
    * world_sync がまだ存在しない冒頭付近へ戻した際、各プレイヤーの累積値を初期状態へリセットする
    */
   private resetPlayersForInitialReplaySeek(): void {
-    if (!this.world) return;
-    for (const p of this.world.players.values()) {
+    if (!this.session.world) return;
+    for (const p of this.session.world.players.values()) {
       p.alive = true;
       p.hp = 100;
       p.armor = 0;
@@ -247,7 +269,7 @@ export abstract class GameReplayControls extends GameSceneRuntime {
       p.doubleDamageTimer = 0;
       p.fastReloadTimer = 0;
     }
-    for (const pk of this.world.pickups) {
+    for (const pk of this.session.world.pickups) {
       pk.respawnTimer = 0;
     }
   }
@@ -257,14 +279,14 @@ export abstract class GameReplayControls extends GameSceneRuntime {
    * @param state シーク先のリプレイ状態
    */
   private applyReplaySeekBinary(state: ReplaySeekState): void {
-    if (!this.world) return;
+    if (!this.session.world) return;
     if (state.snapshotData) {
       const snap = decodeSnapshotPacket(state.snapshotData);
-      applyInterpolatedSnapshot(this.world, snap.entities);
+      applyInterpolatedSnapshot(this.session.world, snap.entities);
       this.guestInterpolator.pushSnapshot(performance.now(), snap.entities);
     }
     if (state.radarData) {
-      applyRadarPositions(this.world, decodeRadarPositionsPacket(state.radarData));
+      applyRadarPositions(this.session.world, decodeRadarPositionsPacket(state.radarData));
     }
   }
 
@@ -288,11 +310,11 @@ export abstract class GameReplayControls extends GameSceneRuntime {
    * @param dt 経過時間 [秒]
    * @returns リザルトへ移ってゲームループが止まったら true
    */
-  protected advanceReplay(dt: number): boolean {
+  advanceReplay(dt: number): boolean {
     if (!this.replayPlayer) return false;
     this.replayPlayer.advance(dt * 1000);
-    if (this.replayPlayer.isFinished() && this.world && !this.world.rules.isFinished()) {
-      this.world.rules.forceFinish();
+    if (this.replayPlayer.isFinished() && this.session.world && !this.session.world.rules.isFinished()) {
+      this.session.world.rules.forceFinish();
     }
     return this.rafId === null;
   }
@@ -302,9 +324,9 @@ export abstract class GameReplayControls extends GameSceneRuntime {
    * 処理概要: ソロ（とリプレイ再生）のポーズ中だけ止める。マルチプレイは相手がいるので止めない。
    * @returns 止めるなら true
    */
-  protected shouldFreezeSimulation(): boolean {
+  shouldFreezeSimulation(): boolean {
     if (!this.paused) return false;
-    return this.isReplay || !(this.isMultiplayerHost || this.isGuest);
+    return this.session.isReplay || !(this.isMultiplayerHost || this.session.isGuest);
   }
 
   /**
@@ -315,13 +337,13 @@ export abstract class GameReplayControls extends GameSceneRuntime {
    * @param players 全参加者
    * @param guestCount 参加ゲスト数（観戦を除く）
    */
-  protected beginReplayRecording(
+  beginReplayRecording(
     recordReplay: boolean,
     config: MatchConfig,
     players: MatchPlayerInfo[],
     guestCount: number,
   ): void {
-    if (!this.hiddenMode || !recordReplay || !this.isMultiplayerHost || this.matchSeed === null) return;
+    if (!this.session.hiddenMode || !recordReplay || !this.isMultiplayerHost || this.matchSeed === null) return;
     const recorder = new ReplayRecorder(config.mapId);
     for (const ev of buildReplayHeaderEvents(this.matchSeed, config, players, guestCount)) recorder.recordEvent(ev);
     this.replayRecorder = recorder;
@@ -333,7 +355,7 @@ export abstract class GameReplayControls extends GameSceneRuntime {
    * @param e キーボードイベント
    * @returns キーを消費した場合は true
    */
-  protected handleHiddenModeKey(e: KeyboardEvent): boolean {
+  handleHiddenModeKey(e: KeyboardEvent): boolean {
     return this.handleFreeCameraKey(e) || this.handleBotGoalDebugKey(e);
   }
 
@@ -344,12 +366,14 @@ export abstract class GameReplayControls extends GameSceneRuntime {
    * @returns キーを消費した場合は true
    */
   private handleBotGoalDebugKey(e: KeyboardEvent): boolean {
-    if (e.code !== 'F4' || e.repeat || !this.matchInProgress || this.paused || !this.botGoalOverlay) return false;
-    if (!canShowBotGoalDebug({ hiddenMode: this.hiddenMode, isSpectator: this.isSpectator })) return false;
+    if (e.code !== 'F4' || e.repeat || !this.session.matchInProgress || this.paused || !this.botGoalOverlay)
+      return false;
+    if (!canShowBotGoalDebug({ hiddenMode: this.session.hiddenMode, isSpectator: this.session.isSpectator }))
+      return false;
     e.preventDefault();
     const enabled = this.botGoalOverlay.toggle();
     this.botGoalOverlayTimer = 0;
-    this.noticeStack.pushCenterNotice(`BOT GOALS: ${enabled ? 'ON' : 'OFF'}`, 'pickup', 1.5);
+    this.viewport.noticeStack.pushCenterNotice(`BOT GOALS: ${enabled ? 'ON' : 'OFF'}`, 'pickup', 1.5);
     return true;
   }
 
@@ -359,14 +383,14 @@ export abstract class GameReplayControls extends GameSceneRuntime {
    * @param focus 表示中のプレイヤー
    * @param dt 経過時間 [秒]
    */
-  protected updateBotGoalOverlay(focus: PlayerEntity | undefined, dt: number): void {
+  updateBotGoalOverlay(focus: PlayerEntity | undefined, dt: number): void {
     const overlay = this.botGoalOverlay;
-    const world = this.world;
+    const world = this.session.world;
     if (!overlay?.isEnabled() || !world) return;
     this.botGoalOverlayTimer -= dt;
     if (this.botGoalOverlayTimer > 0) return;
     this.botGoalOverlayTimer = BOT_GOAL_OVERLAY_INTERVAL_SEC;
-    if (!this.isSpectator || !focus?.isBot) {
+    if (!this.session.isSpectator || !focus?.isBot) {
       overlay.render(null);
       return;
     }

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameApp } from '../src/game-app/app/GameApp';
+import { gameAppParts } from './helpers/gameAppParts';
 import { disposeTrackedGameApps, trackGameApp } from './helpers/gameAppTracker';
 
 /** テストで差し替える GameApp の内部 */
@@ -16,7 +17,7 @@ interface AppAccess {
 function createApp(): AppAccess {
   const container = document.getElementById('app');
   if (!container) throw new Error('#app がない');
-  return trackGameApp(new GameApp(container)) as unknown as AppAccess;
+  return gameAppParts<AppAccess>(trackGameApp(new GameApp(container)));
 }
 
 beforeEach(() => {

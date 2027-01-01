@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import type { WorldState } from '../src/game-app/game/WorldState';
 import { REPLAY_SEEK_STEP_MS } from '../src/game-app/net/ReplayPlayer';
 import { ReplayRecorder } from '../src/game-app/net/ReplayRecorder';
+import { gameAppParts } from './helpers/gameAppParts';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**
@@ -134,7 +135,7 @@ const createdApps: InstanceType<typeof GameApp>[] = [];
 function createApp(): ReplayAccess {
   const app = new GameApp(document.getElementById('app')!);
   createdApps.push(app);
-  return app as unknown as ReplayAccess;
+  return gameAppParts<ReplayAccess>(app);
 }
 
 /**

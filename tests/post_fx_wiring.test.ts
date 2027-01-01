@@ -10,7 +10,7 @@ describe('ポストエフェクトの配線（ゲーム本体・実ゲームプ�
   const game = readGameAppSource();
 
   it('GameApp は描画機能からパイプラインを作り、描画はすべて renderScene を通す', () => {
-    checkWiring(game, /createPostFxPipeline\(this\.renderer, toPostFxOptions\(this\.graphicsFeatures\), tod\)/);
+    checkWiring(game, /createPostFxPipeline\(\s*this\.renderer,\s*toPostFxOptions\(this\.graphicsFeatures\),\s*tod,?\s*\)/);
     // 直接描く経路は renderScene の中（ポストエフェクト無効時）の 1 か所だけ
     expect(game.match(/this\.renderer\.render\(this\.scene, this\.cameraCtrl\.camera\)/g)).toHaveLength(1);
     expect(game.match(/this\.renderScene\(\)/g)?.length ?? 0).toBeGreaterThanOrEqual(1);
@@ -20,9 +20,7 @@ describe('ポストエフェクトの配線（ゲーム本体・実ゲームプ�
     checkWiring(game, /this\.postFx\?\.setSize\(\)/);
     checkWiring(game, /this\.postFx\?\.setDayBlend\(look\.blend\)/);
     checkWiring(game, /this\.postFx\.warmUp\(/);
-    // 破棄は DISPOSABLE_KEYS の各項目の dispose() で行う
-    checkWiring(disposal, /'postFx',/);
-    checkWiring(disposal, /target\[key\]\?\.dispose\(\)/);
+    checkWiring(disposal, /screen\.postFx\?\.dispose\(\)/);
   });
 
   it('GameApp は爆発・火炎瓶の着弾で衝撃（陽炎・色収差）を起こす', () => {

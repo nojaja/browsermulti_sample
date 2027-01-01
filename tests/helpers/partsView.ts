@@ -41,6 +41,33 @@ export function createPartsView<T>(root: object, partNames: readonly string[]): 
      * @returns 持つ場合 true
      */
     has: (_, key) => owners.some((part) => key in part),
+    /**
+     * 所有する部品の宣言を読む。クラスのメソッドは vi.spyOn が元へ戻せるよう、書き換え可能な宣言として返す。
+     * @param _ 対象（未使用）
+     * @param key メンバー名
+     * @returns メンバーの宣言（無ければ undefined）
+     */
+    getOwnPropertyDescriptor: (_, key) => {
+      const owner = ownerOf(key);
+      const own = Reflect.getOwnPropertyDescriptor(owner, key);
+      if (own || !(key in owner)) return own;
+      return { configurable: true, enumerable: false, writable: true, value: Reflect.get(owner, key) as unknown };
+    },
+    /**
+     * 所有する部品へメンバーを宣言する（vi.spyOn による差し替え）。
+     * @param _ 対象（未使用）
+     * @param key メンバー名
+     * @param descriptor 宣言
+     * @returns 宣言できたか
+     */
+    defineProperty: (_, key, descriptor) => Reflect.defineProperty(ownerOf(key), key, descriptor),
+    /**
+     * 所有する部品からメンバーを取り除く。
+     * @param _ 対象（未使用）
+     * @param key メンバー名
+     * @returns 取り除けたか
+     */
+    deleteProperty: (_, key) => Reflect.deleteProperty(ownerOf(key), key),
   }) as T;
 }
 

@@ -12,6 +12,7 @@ import { normalizeTouchControlMode, type TouchControlMode, TouchOverlay } from '
 import { FloatingScorePool } from '../src/game-app/ui/FloatingScorePool';
 import { resolveHotbarHud } from '../src/game-app/ui/ScoreHudController';
 import { WorldHudRenderer } from '../src/game-app/ui/WorldHudRenderer';
+import { gameAppParts } from './helpers/gameAppParts';
 import { disposeTrackedGameApps, trackGameApp } from './helpers/gameAppTracker';
 import { createRect, dispatchPointer } from './helpers/touchPointerFixture';
 
@@ -72,7 +73,7 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
 
       vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: 5 });
       const container = document.getElementById('app')!;
-      const app = trackGameApp(new GameApp(container)) as unknown as GameAppSettingsTestAccess;
+      const app = gameAppParts<GameAppSettingsTestAccess>(trackGameApp(new GameApp(container)));
       app.showSettingsScreen();
       const selCtrl = document.querySelector('#sel-ctrl') as HTMLSelectElement;
       expect(selCtrl).not.toBeNull();
@@ -236,7 +237,7 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
   describe('5. GameApp 設定画面 (#sel-touch) とキャンバス直接タッチ制御', () => {
     it('設定画面から案A / 案B / 案D を選択・保存でき、案B/案D 選択時はキャンバス直接タッチ攻撃を無効化する', () => {
       const container = document.getElementById('app')!;
-      const app = trackGameApp(new GameApp(container)) as unknown as GameAppSettingsTestAccess;
+      const app = gameAppParts<GameAppSettingsTestAccess>(trackGameApp(new GameApp(container)));
 
       // casual プリセットに設定してキャンバスを用意
       app.input.setPreset('casual');

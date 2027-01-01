@@ -17,8 +17,12 @@ import type { LobbyRoomPanel } from '../ui/LobbyRoomPanel';
 import { TutorialHud } from '../ui/TutorialHud';
 import { buildSeedReproUrl, resolveMatchSeed } from './DebugSeed';
 import { exposeDebugConsoleApi } from './GameDebug';
-import { GameReplayControls } from './GameReplayControls';
+import type { GameReplayControls } from './GameReplayControls';
+import type { GameSceneLighting } from './GameSceneLighting';
+import type { GameSceneRuntime } from './GameSceneRuntime';
 import { QUALITY_MAX_DPR } from './GameSceneRuntime';
+import type { GameSession } from './GameSession';
+import type { GameViewport } from './GameViewport';
 import { MatchNetBridge } from './MatchNetBridge';
 import {
   type HostSessionEntry,
@@ -34,8 +38,8 @@ interface EventMessageSender {
   send(data: string): void;
 }
 
-/** タイトル、設定、ロビーと一時停止メニューの操作・画面遷移を管理する。 */
-export abstract class GameMenus extends GameReplayControls {
+/** メニューから依頼する試合の開始・終了の操作 */
+export interface MatchFlow {
   /**
    * 受信した参加情報で対戦に参加する。
    * @param config 試合設定
@@ -45,7 +49,7 @@ export abstract class GameMenus extends GameReplayControls {
    * @param isSpectator 観戦参加か
    * @returns 開始処理の完了
    */
-  protected abstract startMatchAsGuest(
+  startMatchAsGuest(
     config: MatchConfig,
     assignedId: string,
     guestCount: number,
@@ -60,7 +64,7 @@ export abstract class GameMenus extends GameReplayControls {
    * @param recordReplay リプレイを記録するか
    * @returns 開始処理の完了
    */
-  protected abstract startMatchAsHost(
+  startMatchAsHost(
     config: MatchConfig,
     botCount: number,
     hostSpectator?: boolean,
@@ -70,249 +74,271 @@ export abstract class GameMenus extends GameReplayControls {
    * チュートリアルを開始する。
    * @returns 開始処理の完了
    */
-  protected abstract startTutorialMatch(): Promise<void>;
+  startTutorialMatch(): Promise<void>;
   /**
    * 選択されたリプレイを開始する。
    * @param file 記録ファイル
    * @returns 開始処理の完了
    */
-  protected abstract startReplayFromFile(file: File): Promise<void>;
+  startReplayFromFile(file: File): Promise<void>;
   /** 再生を終了する。 */
-  protected abstract endReplay(): void;
+  endReplay(): void;
   /** 試合結果を表示する。 */
-  protected abstract showResultScreen(): void;
+  showResultScreen(): void;
+}
 
-  protected readonly netBridge = new MatchNetBridge({
-    storage: this.storage,
-    audio: this.audio,
-    /**
-     * 現在のワールドを取得する。
-     * @returns ワールド状態または null
-     */
-    getWorld: () => this.world,
-    /**
-     * ローカルプレイヤーIDを取得する。
-     * @returns プレイヤーID
-     */
-    getLocalPlayerId: () => this.localPlayerId,
-    /**
-     * ホストセッション一覧を取得する。
-     * @returns ホストセッション配列
-     */
-    getHostSessions: () => this.hostSessions,
-    /**
-     * 現在のマッチ設定を取得する。
-     * @returns マッチ設定または null
-     */
-    getActiveMatchConfig: () => this.activeMatchConfig,
-    /**
-     * 試合進行中かどうかを取得する。
-     * @returns 進行中なら true
-     */
-    getMatchInProgress: () => this.matchInProgress,
-    /**
-     * 試合進行中フラグを更新する。
-     * @param v 更新値
-     */
-    setMatchInProgress: (v) => {
-      this.matchInProgress = v;
-    },
-    /**
-     * アクティブルームIDを取得する。
-     * @returns ルームIDまたは null
-     */
-    getActiveRoomId: () => this.activeRoomId,
-    /**
-     * ゲスト状態チャネルを取得する。
-     * @returns 状態チャネルまたは null
-     */
-    getGuestStateChannel: () => this.guestStateChannel,
-    /**
-     * ゲストイベントチャネルを取得する。
-     * @returns イベントチャネルまたは null
-     */
-    getGuestEventChannel: () => this.guestEventChannel,
-    /**
-     * ゲスト補間器を取得する。
-     * @returns SnapshotInterpolator
-     */
-    getGuestInterpolator: () => this.guestInterpolator,
-    /**
-     * 通知スタックを取得する。
-     * @returns NotificationStack
-     */
-    getNoticeStack: () => this.noticeStack,
-    /**
-     * スコアポップアッププールを取得する。
-     * @returns FloatingScorePool
-     */
-    getFloatingPool: () => this.floatingPool,
-    /**
-     * ロビーパネルを取得する。
-     * @returns LobbyRoomPanel または null
-     */
-    getLobbyPanel: () => this.lobbyPanel,
-    /**
-     * ホストロビー設定をDOMから読み取る。
-     * @param ov ロビーオーバーレイ要素
-     * @returns ロビー設定
-     */
-    getLobbySettings: (ov) => readHostLobbySettings(ov, this.buildLobbyScreenContext()),
-    /**
-     * 試合シードをイベントチャネルへ送信する。
-     * @param ch 送信先チャネル
-     */
-    sendMatchSeed: (ch) => {
-      this.sendMatchSeed(ch);
-    },
-    /**
-     * 試合参加者ペイロードを構築する。
-     * @returns 参加者情報配列
-     */
-    buildMatchPlayersPayload: () => this.buildMatchPlayersPayload(),
-    /**
-     * ゲスト接続完了コールバックを実行する。
-     */
-    onGuestLobbyConnected: () => {
-      this.onGuestLobbyConnected?.();
-    },
-    /**
-     * ゲスト設定受信コールバックを実行する。
-     * @param settings 受信設定
-     */
-    onGuestSettingsReceived: (settings) => {
-      this.onGuestSettingsReceived?.(settings);
-    },
-    /**
-     * ゲストキック受信コールバックを実行する。
-     * @param reason キック理由
-     */
-    onGuestKicked: (reason) => {
-      this.onGuestKicked?.(reason);
-    },
-    /**
-     * ホストから配信されたシードを保存する。
-     * @param seed 試合シード
-     */
-    setHostDistributedSeed: (seed) => {
-      this.hostDistributedSeed = seed;
-    },
-    /**
-     * ゲストとして試合を開始する。
-     * @param config マッチ設定
-     * @param assignedId 割り当てプレイヤーID
-     * @param guestCount ゲスト数
-     * @param players 参加者一覧
-     * @param isSpectator 観戦モードか否か
-     * @returns 開始完了 Promise
-     */
-    startMatchAsGuest: (config, assignedId, guestCount, players, isSpectator) =>
-      this.startMatchAsGuest(config, assignedId, guestCount, players, isSpectator),
-    /**
-     * ゲームループを停止する。
-     */
-    stopGameLoop: () => {
-      this.stopGameLoop();
-    },
-    /**
-     * タイトル画面へ遷移する。
-     */
-    showTitleScreen: () => {
-      this.showTitleScreen();
-    },
-    /**
-     * ゲスト参加画面を表示する。
-     * @param prefillRoomId 初期ルームID
-     * @param alreadyConnected 接続済みか否か
-     */
-    showGuestJoinScreen: (prefillRoomId, alreadyConnected) => {
-      this.showGuestJoinScreen(prefillRoomId, alreadyConnected);
-    },
-    /**
-     * リザルト画面を表示する。
-     */
-    showResultScreen: () => {
-      this.showResultScreen();
-    },
-    /**
-     * 記録中のリプレイを取得する。
-     * @returns 記録中なら記録、そうでなければ null
-     */
-    getReplayRecorder: () => this.replayRecorder,
-  });
+/** タイトル、設定、ロビーと一時停止メニューの操作・画面遷移を管理する。 */
+export class GameMenus {
+  readonly netBridge: MatchNetBridge;
 
-  protected globalEventCleanups: Array<() => void> = [];
+  globalEventCleanups: Array<() => void> = [];
 
-  protected fpsOverlay: FpsGraphOverlay | null = null;
-  protected tutorialHud: TutorialHud | null = null;
+  fpsOverlay: FpsGraphOverlay | null = null;
+  tutorialHud: TutorialHud | null = null;
 
   /** 試合開始の拍手をまだ鳴らしていないか */
-  protected startApplausePending = false;
+  startApplausePending = false;
 
-  protected fpsKeyHandler: ((e: KeyboardEvent) => void) | null = null;
+  fpsKeyHandler: ((e: KeyboardEvent) => void) | null = null;
 
   // WebRTC ホスト/ゲスト状態 (Trystero ルームシグナリング)
-  private activeRoom: ActiveRoomHandle | null = null;
+  activeRoom: ActiveRoomHandle | null = null;
 
-  protected hostSessions: HostSessionEntry[] = [];
+  hostSessions: HostSessionEntry[] = [];
 
-  protected guestStateChannel: PeerMessageChannel<ArrayBuffer> | null = null;
+  guestStateChannel: PeerMessageChannel<ArrayBuffer> | null = null;
 
-  protected guestEventChannel: PeerMessageChannel<string> | null = null;
+  guestEventChannel: PeerMessageChannel<string> | null = null;
 
-  protected activeRoomId: string | null = null;
+  activeRoomId: string | null = null;
 
-  private activeInviteUrl: string | null = null;
+  activeInviteUrl: string | null = null;
 
-  private activeQrDataUrl: string | null = null;
+  activeQrDataUrl: string | null = null;
 
-  private allowMidGameJoin = false;
+  allowMidGameJoin = false;
 
-  protected activeMatchConfig: MatchConfig | null = null;
+  activeMatchConfig: MatchConfig | null = null;
 
-  protected lastMatchConfig: MatchConfig | null = null;
+  lastMatchConfig: MatchConfig | null = null;
 
-  protected lastBotCount = 0;
+  lastBotCount = 0;
 
-  protected lastHostSpectator = false;
+  lastHostSpectator = false;
 
-  protected matchEndedSent = false;
+  matchEndedSent = false;
 
   /** ホストから配信された試合シード（ゲストのみ。match_start より先に届く） */
   private hostDistributedSeed: number | null = null;
 
   /** 直前の試合の記録設定（もう一度遊ぶで引き継ぐ） */
-  protected lastRecordReplay = false;
+  lastRecordReplay = false;
 
-  protected lobbyPanel: LobbyRoomPanel | null = null;
+  lobbyPanel: LobbyRoomPanel | null = null;
 
-  protected onGuestLobbyConnected: (() => void) | null = null;
+  onGuestLobbyConnected: (() => void) | null = null;
 
-  protected onGuestSettingsReceived: ((settings: LobbyMatchSettings) => void) | null = null;
+  onGuestSettingsReceived: ((settings: LobbyMatchSettings) => void) | null = null;
 
-  protected onGuestKicked: ((reason: string) => void) | null = null;
+  onGuestKicked: ((reason: string) => void) | null = null;
 
   /**
-   * 処理名: コンストラクタ
-   * 処理概要: ゲームアプリケーションのコンテナ要素を受け取り、グローバル入力イベントを登録する。
-   * 実装理由: アプリ起動直後からキーボード・タッチ・リサイズイベントを捕捉できるようにするため。
-   * @param container ゲーム画面を描画するルートHTML要素
+   * @param session 試合の状態
+   * @param viewport 画面の枠
+   * @param lighting シーンの描画資源と照明
+   * @param runtime シーンの構築と毎フレームの描画
+   * @param replay リプレイと参照モード
+   * @param match 試合の開始・終了の操作
    */
-  constructor(container: HTMLElement) {
-    super(container);
-    this.touchOverlay.setControlMode(normalizeTouchControlMode(this.storage.loadSettings().touchControlMode));
-    this.updateViewportRotation();
+  constructor(
+    private readonly session: GameSession,
+    private readonly viewport: GameViewport,
+    private readonly lighting: GameSceneLighting,
+    private readonly runtime: GameSceneRuntime,
+    private readonly replay: GameReplayControls,
+    private readonly match: MatchFlow,
+  ) {
+    this.netBridge = this.createNetBridge();
+    this.viewport.touchOverlay.setControlMode(
+      normalizeTouchControlMode(this.session.storage.loadSettings().touchControlMode),
+    );
+    this.viewport.updateViewportRotation();
     this.bindGlobalInputs();
     exposeDebugConsoleApi(
-      () => this.matchSeed,
+      () => this.replay.matchSeed,
       () => ({
-        world: this.world,
-        localPlayerId: this.localPlayerId,
-        isGuest: this.isGuest,
-        occluded: this.v3Occluded,
-        seeThroughFactor: this.v3SeeThrough?.uOccludedFactor.value ?? 0,
+        world: this.session.world,
+        localPlayerId: this.session.localPlayerId,
+        isGuest: this.session.isGuest,
+        occluded: this.lighting.v3Occluded,
+        seeThroughFactor: this.lighting.v3SeeThrough?.uOccludedFactor.value ?? 0,
       }),
     );
+  }
+
+  /**
+   * 通信の橋渡し役へ、必要な状態の読み書きだけを渡して生成する。
+   * @returns 通信の橋渡し役
+   */
+  private createNetBridge(): MatchNetBridge {
+    return new MatchNetBridge({
+      storage: this.session.storage,
+      audio: this.session.audio,
+      /**
+       * 現在のワールドを取得する。
+       * @returns ワールド状態または null
+       */
+      getWorld: () => this.session.world,
+      /**
+       * ローカルプレイヤーIDを取得する。
+       * @returns プレイヤーID
+       */
+      getLocalPlayerId: () => this.session.localPlayerId,
+      /**
+       * ホストセッション一覧を取得する。
+       * @returns ホストセッション配列
+       */
+      getHostSessions: () => this.hostSessions,
+      /**
+       * 現在のマッチ設定を取得する。
+       * @returns マッチ設定または null
+       */
+      getActiveMatchConfig: () => this.activeMatchConfig,
+      /**
+       * 試合進行中かどうかを取得する。
+       * @returns 進行中なら true
+       */
+      getMatchInProgress: () => this.session.matchInProgress,
+      /**
+       * 試合進行中フラグを更新する。
+       * @param v 更新値
+       */
+      setMatchInProgress: (v) => {
+        this.session.matchInProgress = v;
+      },
+      /**
+       * アクティブルームIDを取得する。
+       * @returns ルームIDまたは null
+       */
+      getActiveRoomId: () => this.activeRoomId,
+      /**
+       * ゲスト状態チャネルを取得する。
+       * @returns 状態チャネルまたは null
+       */
+      getGuestStateChannel: () => this.guestStateChannel,
+      /**
+       * ゲストイベントチャネルを取得する。
+       * @returns イベントチャネルまたは null
+       */
+      getGuestEventChannel: () => this.guestEventChannel,
+      /**
+       * ゲスト補間器を取得する。
+       * @returns SnapshotInterpolator
+       */
+      getGuestInterpolator: () => this.replay.guestInterpolator,
+      /**
+       * 通知スタックを取得する。
+       * @returns NotificationStack
+       */
+      getNoticeStack: () => this.viewport.noticeStack,
+      /**
+       * スコアポップアッププールを取得する。
+       * @returns FloatingScorePool
+       */
+      getFloatingPool: () => this.viewport.floatingPool,
+      /**
+       * ロビーパネルを取得する。
+       * @returns LobbyRoomPanel または null
+       */
+      getLobbyPanel: () => this.lobbyPanel,
+      /**
+       * ホストロビー設定をDOMから読み取る。
+       * @param ov ロビーオーバーレイ要素
+       * @returns ロビー設定
+       */
+      getLobbySettings: (ov) => readHostLobbySettings(ov, this.buildLobbyScreenContext()),
+      /**
+       * 試合シードをイベントチャネルへ送信する。
+       * @param ch 送信先チャネル
+       */
+      sendMatchSeed: (ch) => {
+        this.sendMatchSeed(ch);
+      },
+      /**
+       * 試合参加者ペイロードを構築する。
+       * @returns 参加者情報配列
+       */
+      buildMatchPlayersPayload: () => this.buildMatchPlayersPayload(),
+      /**
+       * ゲスト接続完了コールバックを実行する。
+       */
+      onGuestLobbyConnected: () => {
+        this.onGuestLobbyConnected?.();
+      },
+      /**
+       * ゲスト設定受信コールバックを実行する。
+       * @param settings 受信設定
+       */
+      onGuestSettingsReceived: (settings) => {
+        this.onGuestSettingsReceived?.(settings);
+      },
+      /**
+       * ゲストキック受信コールバックを実行する。
+       * @param reason キック理由
+       */
+      onGuestKicked: (reason) => {
+        this.onGuestKicked?.(reason);
+      },
+      /**
+       * ホストから配信されたシードを保存する。
+       * @param seed 試合シード
+       */
+      setHostDistributedSeed: (seed) => {
+        this.hostDistributedSeed = seed;
+      },
+      /**
+       * ゲストとして試合を開始する。
+       * @param config マッチ設定
+       * @param assignedId 割り当てプレイヤーID
+       * @param guestCount ゲスト数
+       * @param players 参加者一覧
+       * @param isSpectator 観戦モードか否か
+       * @returns 開始完了 Promise
+       */
+      startMatchAsGuest: (config, assignedId, guestCount, players, isSpectator) =>
+        this.match.startMatchAsGuest(config, assignedId, guestCount, players, isSpectator),
+      /**
+       * ゲームループを停止する。
+       */
+      stopGameLoop: () => {
+        this.stopGameLoop();
+      },
+      /**
+       * タイトル画面へ遷移する。
+       */
+      showTitleScreen: () => {
+        this.showTitleScreen();
+      },
+      /**
+       * ゲスト参加画面を表示する。
+       * @param prefillRoomId 初期ルームID
+       * @param alreadyConnected 接続済みか否か
+       */
+      showGuestJoinScreen: (prefillRoomId, alreadyConnected) => {
+        this.showGuestJoinScreen(prefillRoomId, alreadyConnected);
+      },
+      /**
+       * リザルト画面を表示する。
+       */
+      showResultScreen: () => {
+        this.match.showResultScreen();
+      },
+      /**
+       * 記録中のリプレイを取得する。
+       * @returns 記録中なら記録、そうでなければ null
+       */
+      getReplayRecorder: () => this.replay.replayRecorder,
+    });
   }
 
   /**
@@ -322,13 +348,13 @@ export abstract class GameMenus extends GameReplayControls {
    * @param config 試合設定
    * @returns 生成したワールド
    */
-  protected createMatchWorld(config: MatchConfig): WorldState {
+  createMatchWorld(config: MatchConfig): WorldState {
     const seed = resolveMatchSeed(window.location.search, Math.random, this.hostDistributedSeed);
     this.hostDistributedSeed = null;
-    this.matchSeed = seed;
+    this.replay.matchSeed = seed;
     console.info(`[debug] match seed=${seed} 再現: ${buildSeedReproUrl(window.location.href, seed)}`);
     // 前の試合のワールドとマップを先に手放す（残したまま作ると、2 マップ分の路面・道路網などが同時にメモリへ載る）
-    this.world = null;
+    this.session.world = null;
     releaseOtherLoadedMaps(config.mapId);
     return new WorldState(config, { seed });
   }
@@ -339,17 +365,19 @@ export abstract class GameMenus extends GameReplayControls {
    * 実装理由: 招待URLからの直接参加と通常のタイトル画面起動を透過的に切り替えるため。
    */
   start(): void {
-    this.mountGlobalFullscreenButton();
-    const settings = this.storage.loadSettings();
+    this.viewport.mountGlobalFullscreenButton();
+    const settings = this.session.storage.loadSettings();
     // 廃止したプリセット（type2 / wasd_direct）は読み替え、タッチ端末の案E/案Fはカジュアルを適用する（shadow_sfx_and_casual_controls.md §3.1）
-    this.input.setPreset(this.resolveControlPreset(settings.controlPreset, settings.touchControlMode));
-    this.touchOverlay.setControlMode(normalizeTouchControlMode(settings.touchControlMode));
+    this.viewport.input.setPreset(
+      this.viewport.resolveControlPreset(settings.controlPreset, settings.touchControlMode),
+    );
+    this.viewport.touchOverlay.setControlMode(normalizeTouchControlMode(settings.touchControlMode));
     if (typeof settings.gamepadJumpButton === 'number') {
-      this.input.setGamepadJumpButton(settings.gamepadJumpButton);
+      this.viewport.input.setGamepadJumpButton(settings.gamepadJumpButton);
     }
-    this.audio.setVolume(settings.masterVolume);
-    this.audio.setBgmVolume(settings.bgmVolume);
-    this.audio.setSeVolume(settings.seVolume);
+    this.session.audio.setVolume(settings.masterVolume);
+    this.session.audio.setBgmVolume(settings.bgmVolume);
+    this.session.audio.setSeVolume(settings.seVolume);
     const hashRoomId = extractRoomIdFromHash(window.location.hash);
     if (hashRoomId) {
       this.showGuestJoinScreen(hashRoomId);
@@ -369,7 +397,7 @@ export abstract class GameMenus extends GameReplayControls {
    */
   private handleRoomHashChange(roomId: string): void {
     this.stopGameLoop();
-    this.matchInProgress = false;
+    this.session.matchInProgress = false;
     this.lobbyPanel = null;
     this.onGuestLobbyConnected = null;
     this.onGuestSettingsReceived = null;
@@ -412,15 +440,18 @@ export abstract class GameMenus extends GameReplayControls {
      * 実装理由: ブラウザの自動再生ポリシーにより初回ジェスチャまで音声出力がブロックされるため。
      */
     const unlockAudio = () => {
-      this.audio.unlock();
-      this.tryLockLandscapeOrientation();
+      this.session.audio.unlock();
+      this.viewport.tryLockLandscapeOrientation();
     };
     registerListener(window, 'touchstart', unlockAudio, { capture: true, passive: true });
     // ゲームパッド操作で隠した仮想コントローラは、画面に触れたら戻す
-    registerListener(window, 'touchstart', () => this.input.noteScreenTouch(), { capture: true, passive: true });
+    registerListener(window, 'touchstart', () => this.viewport.input.noteScreenTouch(), {
+      capture: true,
+      passive: true,
+    });
     registerListener(window, 'pointerdown', unlockAudio, { capture: true, passive: true });
     registerListener<KeyboardEvent>(window, 'keydown', (e) => {
-      this.audio.unlock();
+      this.session.audio.unlock();
       if (isTextInputElement(e.target)) {
         return;
       }
@@ -430,46 +461,50 @@ export abstract class GameMenus extends GameReplayControls {
       if (this.handleMatchShortcutKey(e)) {
         return;
       }
-      if (this.handleHiddenModeKey(e)) {
+      if (this.replay.handleHiddenModeKey(e)) {
         return;
       }
-      if (this.isSpectator && this.world && !this.paused) {
+      if (this.session.isSpectator && this.session.world && !this.replay.paused) {
         if (e.code === 'ArrowRight' || e.code === 'ArrowDown') {
-          this.spectateTargetId = nextSpectateTargetId(Array.from(this.world.players.keys()), this.spectateTargetId, 1);
+          this.session.spectateTargetId = nextSpectateTargetId(
+            Array.from(this.session.world.players.keys()),
+            this.session.spectateTargetId,
+            1,
+          );
           return;
         }
         if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') {
-          this.spectateTargetId = nextSpectateTargetId(
-            Array.from(this.world.players.keys()),
-            this.spectateTargetId,
+          this.session.spectateTargetId = nextSpectateTargetId(
+            Array.from(this.session.world.players.keys()),
+            this.session.spectateTargetId,
             -1,
           );
           return;
         }
       }
-      this.input.handleKeyDown(e.code);
+      this.viewport.input.handleKeyDown(e.code);
     });
     registerListener<KeyboardEvent>(window, 'keyup', (e) => {
-      this.freeCamera.handleKey(e.code, false);
-      this.input.handleKeyUp(e.code);
+      this.lighting.freeCamera.handleKey(e.code, false);
+      this.viewport.input.handleKeyUp(e.code);
     });
     registerListener(window, 'blur', () => {
-      this.touchOverlay.reset();
+      this.viewport.touchOverlay.reset();
       // 離したことが届かなくなるので、押したままの操作をやめる
-      this.input.releaseAll();
+      this.viewport.input.releaseAll();
     });
     /** 電話・画面の切り替えなどで止められた音を、戻ってきたときに再開する */
     const resumeAudio = () => {
-      this.audio.resumeIfStopped();
+      this.session.audio.resumeIfStopped();
     };
     registerListener(window, 'focus', resumeAudio);
     registerListener(window, 'pageshow', resumeAudio);
     registerListener(document, 'visibilitychange', resumeAudio);
     /** 画面回転とレンダラー・カメラのサイズを更新する */
     const onViewportResize = () => {
-      this.updateViewportRotation();
-      this.resizeRendererAndCamera();
-      this.applyTouchLayout();
+      this.viewport.updateViewportRotation();
+      this.viewport.resizeRendererAndCamera();
+      this.viewport.applyTouchLayout();
     };
     registerListener(window, 'resize', onViewportResize);
     registerListener(window, 'orientationchange', onViewportResize);
@@ -477,7 +512,7 @@ export abstract class GameMenus extends GameReplayControls {
      * フルスクリーン変更イベントをハンドラへ転送する
      */
     const onFullscreenChange = () => {
-      this.handleFullscreenChange();
+      this.viewport.handleFullscreenChange();
     };
     registerListener(document, 'fullscreenchange', onFullscreenChange);
     registerListener(document, 'webkitfullscreenchange', onFullscreenChange);
@@ -491,7 +526,7 @@ export abstract class GameMenus extends GameReplayControls {
    * @returns キーを消費した場合は true
    */
   private handleMatchShortcutKey(e: KeyboardEvent): boolean {
-    if (!this.matchInProgress) return false;
+    if (!this.session.matchInProgress) return false;
     if (e.code === 'Escape') {
       e.preventDefault();
       this.togglePauseMenu();
@@ -499,12 +534,12 @@ export abstract class GameMenus extends GameReplayControls {
     }
     if (e.code === 'F8' && !e.repeat) {
       e.preventDefault();
-      this.showMatchSeed();
+      this.replay.showMatchSeed();
       return true;
     }
-    if (e.code !== 'KeyB' || e.repeat || this.paused) return false;
-    const enabled = this.audio.toggleRadioFilter();
-    this.noticeStack.pushCenterNotice(`RADIO FILTER: ${enabled ? 'ON' : 'OFF'}`, 'pickup', 1.5);
+    if (e.code !== 'KeyB' || e.repeat || this.replay.paused) return false;
+    const enabled = this.session.audio.toggleRadioFilter();
+    this.viewport.noticeStack.pushCenterNotice(`RADIO FILTER: ${enabled ? 'ON' : 'OFF'}`, 'pickup', 1.5);
     return true;
   }
 
@@ -515,10 +550,10 @@ export abstract class GameMenus extends GameReplayControls {
    */
   showTitleScreen(): void {
     this.stopGameLoop();
-    this.replayRecorder = null;
-    this.endReplay();
-    this.isMultiplayerHost = false;
-    this.isGuest = false;
+    this.replay.replayRecorder = null;
+    this.match.endReplay();
+    this.replay.isMultiplayerHost = false;
+    this.session.isGuest = false;
     this.hostSessions = [];
     if (this.activeRoom) {
       void this.activeRoom.leave();
@@ -527,10 +562,10 @@ export abstract class GameMenus extends GameReplayControls {
     this.activeRoomId = null;
     this.activeInviteUrl = null;
     this.activeQrDataUrl = null;
-    const profile = this.storage.loadProfile();
-    const stats = this.storage.loadStats();
+    const profile = this.session.storage.loadProfile();
+    const stats = this.session.storage.loadStats();
 
-    const ov = this.createOverlay(`
+    const ov = this.viewport.createOverlay(`
       <div class="title-logo">Tokyo Car Thief</div>
       <div class="subtitle">完全クライアントサイド / PC・スマホ対応 / 1〜6人マルチプレイ</div>
       <div class="field" style="margin-bottom:14px">
@@ -554,44 +589,44 @@ export abstract class GameMenus extends GameReplayControls {
      */
     const saveName = () => {
       const name = (ov.querySelector('#inp-name') as HTMLInputElement).value.trim() || 'Player1';
-      this.storage.saveProfile({ ...profile, name });
+      this.session.storage.saveProfile({ ...profile, name });
     };
 
     ov.querySelector('#btn-tutorial')?.addEventListener('click', () => {
-      this.audio.unlock();
-      this.audio.playUiClick();
+      this.session.audio.unlock();
+      this.session.audio.playUiClick();
       saveName();
-      void this.startTutorialMatch();
+      void this.match.startTutorialMatch();
     });
     ov.querySelector('#btn-solo')?.addEventListener('click', () => {
-      this.audio.unlock();
-      this.audio.playUiClick();
+      this.session.audio.unlock();
+      this.session.audio.playUiClick();
       saveName();
       this.showLobbyScreen(false);
     });
     ov.querySelector('#btn-host')?.addEventListener('click', () => {
-      this.audio.unlock();
-      this.audio.playUiClick();
+      this.session.audio.unlock();
+      this.session.audio.playUiClick();
       saveName();
       this.showLobbyScreen(true);
     });
     ov.querySelector('#btn-join')?.addEventListener('click', () => {
-      this.audio.unlock();
-      this.audio.playUiClick();
+      this.session.audio.unlock();
+      this.session.audio.playUiClick();
       saveName();
       this.showGuestJoinScreen('');
     });
     ov.querySelector('#btn-settings')?.addEventListener('click', () => {
-      this.audio.unlock();
-      this.audio.playUiClick();
+      this.session.audio.unlock();
+      this.session.audio.playUiClick();
       this.showSettingsScreen();
     });
     ov.querySelector('#btn-credits')?.addEventListener('click', () => {
-      this.audio.unlock();
-      this.audio.playUiClick();
+      this.session.audio.unlock();
+      this.session.audio.playUiClick();
       this.showCreditsScreen();
     });
-    this.audio.startMenuBgm();
+    this.session.audio.startMenuBgm();
   }
 
   /**
@@ -601,7 +636,7 @@ export abstract class GameMenus extends GameReplayControls {
    */
   private async showCreditsScreen(): Promise<void> {
     await renderCreditsScreen(
-      (html) => this.createOverlay(html),
+      (html) => this.viewport.createOverlay(html),
       () => {
         this.lobbyPanel = null;
         this.onGuestLobbyConnected = null;
@@ -624,26 +659,26 @@ export abstract class GameMenus extends GameReplayControls {
    */
   private buildLobbyScreenContext(): LobbyScreenContext {
     return {
-      storage: this.storage,
-      hiddenMode: this.hiddenMode,
+      storage: this.session.storage,
+      hiddenMode: this.session.hiddenMode,
       /**
        * 選んだリプレイファイルの再生を始める。
        * @param file リプレイファイル
        */
       startReplayFromFile: (file) => {
-        void this.startReplayFromFile(file);
+        void this.match.startReplayFromFile(file);
       },
       /**
        * オーバーレイを生成する。
        * @param html 表示HTML
        * @returns オーバーレイ要素
        */
-      createOverlay: (html) => this.createOverlay(html),
+      createOverlay: (html) => this.viewport.createOverlay(html),
       /**
        * キー操作説明HTMLを生成する。
        * @returns HTML文字列
        */
-      buildKeyControlsHelpHtml: () => this.buildKeyControlsHelpHtml(),
+      buildKeyControlsHelpHtml: () => this.viewport.buildKeyControlsHelpHtml(),
       /**
        * タイトル画面へ戻る。
        */
@@ -658,7 +693,7 @@ export abstract class GameMenus extends GameReplayControls {
        * @param recordReplay リプレイを記録するか
        */
       startMatchAsHost: (cfg, botCount, hostSpectator, recordReplay) => {
-        this.startMatchAsHost(cfg, botCount, hostSpectator, recordReplay);
+        this.match.startMatchAsHost(cfg, botCount, hostSpectator, recordReplay);
       },
       /**
        * ゲスト受信チャネルを初期化する。
@@ -702,7 +737,7 @@ export abstract class GameMenus extends GameReplayControls {
         activeRoomId: this.activeRoomId,
         activeInviteUrl: this.activeInviteUrl,
         activeQrDataUrl: this.activeQrDataUrl,
-        matchInProgress: this.matchInProgress,
+        matchInProgress: this.session.matchInProgress,
         allowMidGameJoin: this.allowMidGameJoin,
       }),
       /**
@@ -710,11 +745,12 @@ export abstract class GameMenus extends GameReplayControls {
        * @param patch 更新する状態プロパティ群
        */
       setState: (patch) => {
-        for (const [k, v] of Object.entries(patch)) {
-          if (v !== undefined) {
-            (this as unknown as Record<string, unknown>)[k] = v;
-          }
-        }
+        const { isGuest, isMultiplayerHost, ...lobby } = patch;
+        if (isGuest !== undefined) this.session.isGuest = isGuest;
+        if (isMultiplayerHost !== undefined) this.replay.isMultiplayerHost = isMultiplayerHost;
+        const given = Object.fromEntries(Object.entries(lobby).filter(([, value]) => value !== undefined));
+        const lobbyState: typeof lobby = this;
+        Object.assign(lobbyState, given);
       },
     };
   }
@@ -723,7 +759,7 @@ export abstract class GameMenus extends GameReplayControls {
    * 処理名: ロビー画面表示
    * @param isMultiplayerHost マルチプレイホストモードか否か
    */
-  protected showLobbyScreen(isMultiplayerHost: boolean): void {
+  showLobbyScreen(isMultiplayerHost: boolean): void {
     renderLobbyScreen(this.buildLobbyScreenContext(), isMultiplayerHost);
   }
 
@@ -732,7 +768,7 @@ export abstract class GameMenus extends GameReplayControls {
    * @param prefillRoomId 初期入力するルームID
    * @param alreadyConnected 既にホストへ接続済みかどうか
    */
-  protected showGuestJoinScreen(prefillRoomId: string, alreadyConnected = false): void {
+  showGuestJoinScreen(prefillRoomId: string, alreadyConnected = false): void {
     renderGuestJoinScreen(
       this.buildLobbyScreenContext(),
       prefillRoomId,
@@ -748,21 +784,21 @@ export abstract class GameMenus extends GameReplayControls {
   private showSettingsScreen(onBack?: () => void): void {
     renderSettingsScreen(
       {
-        storage: this.storage,
-        showMobileBaseZoom: this.mobileBaseZoomEnabled,
-        showNightTuning: this.hiddenMode,
+        storage: this.session.storage,
+        showMobileBaseZoom: this.lighting.mobileBaseZoomEnabled,
+        showNightTuning: this.session.hiddenMode,
         /**
          * オーバーレイを生成する。
          * @param html 表示HTML
          * @returns オーバーレイ要素
          */
-        createOverlay: (html) => this.createOverlay(html),
+        createOverlay: (html) => this.viewport.createOverlay(html),
         /**
          * 夜間の明るさ調整を反映する。
          * @param t 調整パラメータ
          */
         applyNightTuning: (t) => {
-          this.applyNightTuning(t);
+          this.lighting.applyNightTuning(t);
         },
         /**
          * 画質・操作・カメラ・音量の設定値をランタイムへ反映する。
@@ -786,24 +822,24 @@ export abstract class GameMenus extends GameReplayControls {
           bgmVolume,
           seVolume,
         }) => {
-          if (this.renderer) {
+          if (this.viewport.renderer) {
             const maxDpr = QUALITY_MAX_DPR[quality] ?? 2.0;
-            this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
-            this.postFx?.setSize();
+            this.viewport.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+            this.viewport.postFx?.setSize();
           }
-          this.cameraCtrl?.setMode(cameraMode);
-          if (mobileBaseZoom !== undefined) this.cameraCtrl?.setBaseZoom(mobileBaseZoom);
-          const effectivePreset = this.resolveControlPreset(controlPreset, touchControlMode);
-          this.input.setPreset(effectivePreset);
-          this.touchOverlay.setControlMode(touchControlMode);
-          const lp = this.world?.players.get(this.localPlayerId);
-          this.hudUpdater.syncHotbarModeClass(this.hudLayer, touchControlMode, lp);
-          this.applyTouchLayout();
-          this.hudUpdater.resetHotbarSignature();
-          if (this.world) this.world.controlPreset = effectivePreset;
-          this.audio.setVolume(masterVolume);
-          this.audio.setBgmVolume(bgmVolume);
-          this.audio.setSeVolume(seVolume);
+          this.viewport.cameraCtrl?.setMode(cameraMode);
+          if (mobileBaseZoom !== undefined) this.viewport.cameraCtrl?.setBaseZoom(mobileBaseZoom);
+          const effectivePreset = this.viewport.resolveControlPreset(controlPreset, touchControlMode);
+          this.viewport.input.setPreset(effectivePreset);
+          this.viewport.touchOverlay.setControlMode(touchControlMode);
+          const lp = this.session.world?.players.get(this.session.localPlayerId);
+          this.viewport.hudUpdater.syncHotbarModeClass(this.viewport.hudLayer, touchControlMode, lp);
+          this.viewport.applyTouchLayout();
+          this.viewport.hudUpdater.resetHotbarSignature();
+          if (this.session.world) this.session.world.controlPreset = effectivePreset;
+          this.session.audio.setVolume(masterVolume);
+          this.session.audio.setBgmVolume(bgmVolume);
+          this.session.audio.setSeVolume(seVolume);
         },
         /**
          * デフォルトの戻り先（タイトル画面）へ遷移する。
@@ -821,12 +857,12 @@ export abstract class GameMenus extends GameReplayControls {
    * 処理概要: 試合中に Esc キーが押された際、ポーズ状態のオン・オフとメニュー表示を切り替える。
    * 実装理由: キーボード操作から即座にポーズ画面・設定画面へアクセスできるようにするため。
    */
-  protected togglePauseMenu(): void {
-    if (this.paused) {
-      this.paused = false;
-      this.clearOverlay();
+  togglePauseMenu(): void {
+    if (this.replay.paused) {
+      this.replay.paused = false;
+      this.viewport.clearOverlay();
     } else {
-      this.paused = true;
+      this.replay.paused = true;
       this.showPauseMenu();
     }
   }
@@ -836,11 +872,11 @@ export abstract class GameMenus extends GameReplayControls {
    * 処理概要: タッチ入力をリセットし、再開・強制終了・タイトル戻りのメニューオーバーレイを表示する。
    * 実装理由: プレイヤーが試合中に操作確認や中断操作を行えるようにするため。
    */
-  protected showPauseMenu(): void {
-    this.touchOverlay.reset();
-    const ov = this.createOverlay(`
+  showPauseMenu(): void {
+    this.viewport.touchOverlay.reset();
+    const ov = this.viewport.createOverlay(`
       <h2 style="margin-bottom:12px">⏸ ポーズメニュー</h2>
-      ${this.buildKeyControlsHelpHtml()}
+      ${this.viewport.buildKeyControlsHelpHtml()}
       <div class="btn-stack">
         <button id="btn-resume" class="btn btn-primary">▶ ゲームに戻る</button>
         <button id="btn-pause-settings" class="btn">⚙️ 画質・音量・操作設定</button>
@@ -849,16 +885,16 @@ export abstract class GameMenus extends GameReplayControls {
       </div>
     `);
     ov.querySelector('#btn-resume')?.addEventListener('click', () => {
-      this.paused = false;
-      this.clearOverlay();
+      this.replay.paused = false;
+      this.viewport.clearOverlay();
     });
     ov.querySelector('#btn-pause-settings')?.addEventListener('click', () => {
       this.showSettingsScreen(() => this.showPauseMenu());
     });
     ov.querySelector('#btn-finish')?.addEventListener('click', () => {
-      this.clearOverlay();
-      this.world?.rules.forceFinish();
-      this.paused = false;
+      this.viewport.clearOverlay();
+      this.session.world?.rules.forceFinish();
+      this.replay.paused = false;
     });
     ov.querySelector('#btn-quit')?.addEventListener('click', () => {
       this.leaveAndReturnToTitle();
@@ -869,7 +905,7 @@ export abstract class GameMenus extends GameReplayControls {
    * ゲスト退出通知送信＋タイトル画面復帰
    * ポーズ画面・リザルト画面からタイトルへ戻る際、ゲスト接続中であればホストへ退出イベントを通知してからタイトル画面へ遷移する。
    */
-  protected leaveAndReturnToTitle(): void {
+  leaveAndReturnToTitle(): void {
     if (this.guestEventChannel && this.guestEventChannel.readyState === 'open') {
       this.guestEventChannel.send(JSON.stringify({ type: 'guest_left_game' }));
     }
@@ -882,8 +918,8 @@ export abstract class GameMenus extends GameReplayControls {
    * 実装理由: ゲストのワールドをホストと同じシードで生成させ、乱数で決まる要素を揃えるため。
    * @param channel ゲストのイベントチャネル
    */
-  protected sendMatchSeed(channel: EventMessageSender): void {
-    if (this.matchSeed !== null) channel.send(JSON.stringify(buildMatchSeedMessage(this.matchSeed)));
+  sendMatchSeed(channel: EventMessageSender): void {
+    if (this.replay.matchSeed !== null) channel.send(JSON.stringify(buildMatchSeedMessage(this.replay.matchSeed)));
   }
 
   /**
@@ -891,36 +927,36 @@ export abstract class GameMenus extends GameReplayControls {
    * 処理概要: アニメーションフレームをキャンセルし、音声ループ・HUD・タッチオーバーレイを解放する。
    * 実装理由: 画面遷移や試合終了時にリソースリークや残留UIを防ぐため。
    */
-  protected stopGameLoop(): void {
+  stopGameLoop(): void {
     // 予約済みフレームの取り消しは cleanupFpsOverlay が行う
     this.cleanupFpsOverlay();
-    if (this.renderer && typeof this.renderer.dispose === 'function') {
-      this.disposeThreeScene();
+    if (this.viewport.renderer && typeof this.viewport.renderer.dispose === 'function') {
+      this.runtime.disposeThreeScene();
     }
-    this.freeCamera.reset();
-    this.audio.stopAllGameLoops();
-    this.input.setTutorialMultiMoveMode(false);
-    this.input.setTutorialMoveOnlyMode(false);
-    this.input.setTutorialGamepadJumpCapture(false);
-    this.tutorialHud?.dispose(this.hudLayer);
+    this.lighting.freeCamera.reset();
+    this.session.audio.stopAllGameLoops();
+    this.viewport.input.setTutorialMultiMoveMode(false);
+    this.viewport.input.setTutorialMoveOnlyMode(false);
+    this.viewport.input.setTutorialGamepadJumpCapture(false);
+    this.tutorialHud?.dispose(this.viewport.hudLayer);
     this.tutorialHud = null;
-    this.hudLayer?.remove();
-    this.hudLayer = null;
-    this.minimap = null;
-    this.touchOverlay.reset();
-    this.touchOverlay.root.remove();
-    this.updateFullscreenButtons();
+    this.viewport.hudLayer?.remove();
+    this.viewport.hudLayer = null;
+    this.viewport.minimap = null;
+    this.viewport.touchOverlay.reset();
+    this.viewport.touchOverlay.root.remove();
+    this.viewport.updateFullscreenButtons();
   }
 
   /**
    * フレームの予約・FPS オーバーレイ・F3 キーリスナを解放する
    */
-  protected cleanupFpsOverlay(): void {
-    this.backgroundFrames?.dispose();
-    this.backgroundFrames = null;
-    if (this.rafId !== null) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = null;
+  cleanupFpsOverlay(): void {
+    this.replay.backgroundFrames?.dispose();
+    this.replay.backgroundFrames = null;
+    if (this.replay.rafId !== null) {
+      cancelAnimationFrame(this.replay.rafId);
+      this.replay.rafId = null;
     }
     if (this.fpsKeyHandler) {
       window.removeEventListener('keydown', this.fpsKeyHandler);
@@ -930,8 +966,8 @@ export abstract class GameMenus extends GameReplayControls {
       this.fpsOverlay.dispose();
       this.fpsOverlay = null;
     }
-    this.botGoalOverlay?.dispose();
-    this.botGoalOverlay = null;
+    this.replay.botGoalOverlay?.dispose();
+    this.replay.botGoalOverlay = null;
   }
 
   /**
@@ -940,9 +976,9 @@ export abstract class GameMenus extends GameReplayControls {
    * 実装理由: ゲスト側でホスト・Bot・他ゲストの名前やカラーを正しく初期化するため。
    * @returns 参加プレイヤー情報の配列
    */
-  protected buildMatchPlayersPayload(): MatchPlayerInfo[] {
-    if (!this.world) return [];
-    return Array.from(this.world.players.values()).map((p) => ({
+  buildMatchPlayersPayload(): MatchPlayerInfo[] {
+    if (!this.session.world) return [];
+    return Array.from(this.session.world.players.values()).map((p) => ({
       id: p.id,
       name: p.name,
       isBot: p.isBot,
