@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildTerrainSurface } from '../src/domain/terrain/terrainSurface';
 import { MapCollisionQuery } from '../src/game-app/game/systems/MapCollisionQuery';
 import { TileType } from '../src/map/MapData';
+import { seededRandom } from './helpers/seededRandom';
 import { createMinimalTestWorld, createTestMapProject } from './helpers/testMapProject';
 
 describe('接地高度を考慮した進入判定', () => {
@@ -19,7 +20,7 @@ describe('接地高度を考慮した進入判定', () => {
     map.baseElevations[ty * map.width + tx] = 4;
     const slopeIndex = (ty + dy) * map.width + tx + dx;
     map.slopeTiles[slopeIndex] = dir;
-    const query = new MapCollisionQuery(map, () => [], { terrain: null, random: Math.random });
+    const query = new MapCollisionQuery(map, () => [], { terrain: null, random: seededRandom() });
     const radius = 0.5;
     const edgeX = (tx + 0.5 + dx * 0.5) * tileSize - dx * radius;
     const edgeY = (ty + 0.5 + dy * 0.5) * tileSize - dy * radius;
@@ -48,7 +49,7 @@ describe('接地高度を考慮した進入判定', () => {
       const position = axis === 'X' ? x : y;
       return position >= boundary ? 2 : 0;
     });
-    const query = new MapCollisionQuery(map, () => [], { terrain, random: Math.random });
+    const query = new MapCollisionQuery(map, () => [], { terrain, random: seededRandom() });
     const tile = Math.floor(25 / map.tileSize);
 
     expect(query.isTileBlockedForZ(tile, tile, 1.34)).toBe(true);

@@ -3,6 +3,7 @@ import { buildProceduralEnvironment } from '../src/domain/index';
 import type { MapProject } from '../src/domain/schema/mapSchema';
 import { MapCollisionQuery } from '../src/game-app/game/systems/MapCollisionQuery';
 import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
+import { seededRandom } from './helpers/seededRandom';
 
 /**
  * テスト用の駅ビル検証マッププロジェクトを生成する
@@ -66,7 +67,7 @@ describe('駅ビルの当たり判定', () => {
     expect(viaductStation!.collisionParts.length).toBeGreaterThan(0);
 
     const viaductMap = compileV3ProjectToCityMap(viaductProj, 'shibuya');
-    const viaductQuery = new MapCollisionQuery(viaductMap, () => [], { terrain: null, random: Math.random });
+    const viaductQuery = new MapCollisionQuery(viaductMap, () => [], { terrain: null, random: seededRandom() });
     expect(viaductQuery.isPointBlocked(viaductStation!.x, viaductStation!.y, 0.3)).toBe(true);
 
     // 2. 低層/地上通過鉄道駅ビルは線路中心は空けつつ、両脇の駅舎壁がブロックされる
@@ -77,7 +78,7 @@ describe('駅ビルの当たり判定', () => {
     expect(groundStation!.collisionParts.length).toBeGreaterThanOrEqual(2);
 
     const groundMap = compileV3ProjectToCityMap(groundProj, 'shibuya');
-    const groundQuery = new MapCollisionQuery(groundMap, () => [], { terrain: null, random: Math.random });
+    const groundQuery = new MapCollisionQuery(groundMap, () => [], { terrain: null, random: seededRandom() });
     const wallPart = groundStation!.collisionParts[0];
     expect(groundQuery.isPointBlocked(wallPart.x, wallPart.y, 0.3)).toBe(true);
   });

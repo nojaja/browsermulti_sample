@@ -4,6 +4,7 @@ import type { MapProject } from '../../src/domain/schema/mapSchema';
 import { MapCollisionQuery } from '../../src/game-app/game/systems/MapCollisionQuery';
 import { WorldState } from '../../src/game-app/game/WorldState';
 import { compileV3ProjectToCityMap } from '../../src/map/V3RuntimeBridge';
+import { seededRandom } from '../helpers/seededRandom';
 import { testMatchConfig } from '../helpers/testMatchConfig';
 
 /**
@@ -107,7 +108,7 @@ describe('ビル当たり判定の連続矩形化 (めり込み・余白ブロ�
     expect(cityMap.buildingBoxes).toBeDefined();
     expect(cityMap.buildingBoxes).toHaveLength(1);
 
-    const query = new MapCollisionQuery(cityMap, () => [], { terrain: null, random: Math.random });
+    const query = new MapCollisionQuery(cityMap, () => [], { terrain: null, random: seededRandom() });
     const rightEdge = b.x + b.w * 0.5;
     // ビルの右端から 0.4m 内側（4m タイル量子化では抜け落ちやすかった端の領域）は確実にブロックされる
     expect(query.isPointBlocked(rightEdge - 0.4, b.y, 0.3)).toBe(true);
@@ -207,7 +208,7 @@ describe('ビル当たり判定の連続矩形化 (めり込み・余白ブロ�
     expect(cutCorner).not.toBeNull();
 
     const cityMap = compileV3ProjectToCityMap(project, 'shibuya');
-    const query = new MapCollisionQuery(cityMap, () => [], { terrain: null, random: Math.random });
+    const query = new MapCollisionQuery(cityMap, () => [], { terrain: null, random: seededRandom() });
     // 台形切り欠き空間はプレイヤー・NPC (半径 0.3m) が通行可能であること
     expect(query.isPointBlocked(cutCorner!.x, cutCorner!.y, 0.3)).toBe(false);
     // 台形本体中心はブロックされること
@@ -288,7 +289,7 @@ describe('ビル当たり判定の連続矩形化 (めり込み・余白ブロ�
     expect(barrel).toBeDefined();
 
     const cityMap = compileV3ProjectToCityMap(project, 'shibuya');
-    const query = new MapCollisionQuery(cityMap, () => [], { terrain: null, random: Math.random });
+    const query = new MapCollisionQuery(cityMap, () => [], { terrain: null, random: seededRandom() });
 
     // 四隅の角切り内側 (元の矩形角から 0.45m 内側) は R面の外側なので通行可能であること
     const cornerX = barrel!.x + barrel!.w * 0.5 - 0.45;

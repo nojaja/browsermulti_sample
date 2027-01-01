@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PLAYER_VISIBILITY_RADIUS } from '../src/game-app/game/constants';
 import { MapCollisionQuery } from '../src/game-app/game/systems/MapCollisionQuery';
 import { type CityMapData, TileType } from '../src/map/MapData';
+import { seededRandom } from './helpers/seededRandom';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
 /**
@@ -10,7 +11,7 @@ import { createMinimalTestWorld } from './helpers/testMapProject';
  * @returns 衝突クエリ
  */
 function createTileQuery(map: CityMapData): MapCollisionQuery {
-  return new MapCollisionQuery(map, () => [], { terrain: null, random: Math.random });
+  return new MapCollisionQuery(map, () => [], { terrain: null, random: seededRandom() });
 }
 
 describe('建物の屋上判定', () => {
@@ -145,7 +146,7 @@ describe('擁壁の衝突形状', () => {
     }
     const query = new MapCollisionQuery(map, () => [], {
       terrain: null,
-      random: Math.random,
+      random: seededRandom(),
       walkSurface: { heightAt: vi.fn().mockReturnValue(null), writeRetainingWallsNear: vi.fn(writeTwice) },
     });
 

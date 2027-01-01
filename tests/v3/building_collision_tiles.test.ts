@@ -5,6 +5,7 @@ import { MapCollisionQuery } from '../../src/game-app/game/systems/MapCollisionQ
 import { TileType } from '../../src/map/MapData';
 import { compileV3ProjectToCityMap } from '../../src/map/V3RuntimeBridge';
 import { gedge, gnode } from '../helpers/roadGraphWorld';
+import { seededRandom } from '../helpers/seededRandom';
 import { createTestMapProject } from '../helpers/testMapProject';
 
 /**
@@ -68,7 +69,7 @@ describe('建物の当たり判定が斜め道路の旧タイル化で消えな�
     const sample = boxes[0];
     const cx = (sample.minX + sample.maxX) * 0.5;
     const cy = (sample.minY + sample.maxY) * 0.5;
-    const query = new MapCollisionQuery(map, Array.prototype.values.bind([]), { terrain: null, random: Math.random });
+    const query = new MapCollisionQuery(map, Array.prototype.values.bind([]), { terrain: null, random: seededRandom() });
     const cornerHits = query.getActiveBuildingBoxesNear(
       sample.minX + 0.1,
       sample.minX + 1.0,

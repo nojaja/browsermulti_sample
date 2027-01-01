@@ -10,6 +10,7 @@ import { decidePedestrianRoadWalk } from '../../src/game-app/game/npc/Pedestrian
 import { MapCollisionQuery } from '../../src/game-app/game/systems/MapCollisionQuery';
 import { generateCityMap, TileType } from '../../src/map/MapData';
 import { buildProceduralBuildingsMesh } from '../../src/map/ProceduralMeshBuilder';
+import { seededRandom } from '../helpers/seededRandom';
 
 /**
  * テスト用のベース v3 マッププロジェクトを生成する
@@ -400,7 +401,7 @@ describe('交差点・取付道路・箱ビル・線路・高架橋', () => {
     const cityMap = generateCityMap('shibuya');
     cityMap.tiles.fill(TileType.PARK);
     cityMap.buildingBoxes = [];
-    const query = new MapCollisionQuery(cityMap, () => [], { terrain: null, walkSurface, random: Math.random });
+    const query = new MapCollisionQuery(cityMap, () => [], { terrain: null, walkSurface, random: seededRandom() });
 
     for (const p of geom.viaductPillars) {
       const groundBoxes = query.getActiveBuildingBoxesNear(p.x - 1, p.x + 1, p.y - 1, p.y + 1, 0);
