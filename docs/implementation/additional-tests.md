@@ -316,7 +316,6 @@ HUDの項目追加
 頻繁に変わる位置・速度
 
 - [new_vehicles](../../tests/new_vehicles.test.ts)
-- [peer_sync](../../tests/peer_sync.test.ts)
 - [spec_fixes_phase3](../../tests/spec_fixes_phase3.test.ts)
 - [tire_marks](../../tests/tire_marks.test.ts)
 - [vehicle_boarding_scenarios](../../tests/vehicle_boarding_scenarios.test.ts)

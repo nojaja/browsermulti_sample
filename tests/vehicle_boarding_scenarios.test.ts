@@ -3,7 +3,8 @@ import { boardingWorldToLocal, DOOR_CLOSE_SEC } from '../src/domain/vfx/vehicleB
 import type { WorldState } from '../src/game-app/game/WorldState';
 import type { PlayerEntity, VehicleActor } from '../src/game-app/game/WorldTypes';
 import { InputAction } from '../src/game-app/input/InputManager';
-import { applyInterpolatedSnapshot, buildHostSnapshotEntities } from '../src/game-app/net/PeerSync';
+import { applyInterpolatedSnapshot } from '../src/game-app/net/GuestSnapshot';
+import { buildHostSnapshotEntities } from '../src/game-app/net/HostSnapshot';
 import { stepUntil, stepUntilAlighted, stepUntilSeated } from './helpers/boarding';
 import { createEmptyFlatWorld, setupPlayerWorld, tickPlayer } from './helpers/worldStateTestKit';
 

@@ -153,7 +153,8 @@
     "rows": [
       ["部屋作成・参加・退出", "@RoomSignaling.createHostRoom、@RoomSignaling.joinGuestRoom", "切断の扱いは @MatchNetBridge.handleGuestMatchDeparture、状態表示は @ConnectionDiagnostics", "room_signaling_lifecycle guest_leave_match"],
       ["ゲストの入力", "@BinaryProtocol.encodeInputPacket、@BinaryProtocol.decodeInputPacket", "送信元は @GameApp.stepSimulationTick、受信は @MatchNetBridge.handleHostGuestMessage", "binary_protocol match_net_bridge"],
-      ["頻繁に変わる位置・速度", "@PeerSync.buildHostSnapshotEntities", "@BinaryProtocol.encodeSnapshotPacket と @BinaryProtocol.decodeSnapshotPacket の桁・単位、@PeerSync.applyInterpolatedSnapshot のID対応と消滅処理", "binary_protocol peer_snapshot_lifecycle"],
+      ["頻繁に変わる位置・速度", "@HostSnapshot.buildHostSnapshotEntities、@GuestSnapshot.applyInterpolatedSnapshot", "種別と数値IDは @SnapshotIds、桁・単位は @BinaryProtocol.encodeSnapshotPacket と @BinaryProtocol.decodeSnapshotPacket", "binary_protocol peer_snapshot_lifecycle peer_sync"],
+      ["描画位置・角度の補間", "@SnapshotInterpolator.pushSnapshot、@SnapshotInterpolator.sample", "リプレイのシーク時は @SnapshotInterpolator.clear で履歴を破棄", "snapshot_interpolator peer_sync"],
       ["装備・車両・ミッションの状態", "@PeerSync.buildWorldSyncPayload、@PeerSync.applyWorldSyncPayload", "送信条件は @MatchNetBridge.broadcastPeriodicHostSync、受信は @MatchNetBridge.handleGuestWorldEvent", "peer_world_sync_contract peer_sync"],
       ["単発の演出・通知", "@MatchNetBridge.broadcastHostCombatEvents", "VFXは @PeerSync.applyVfxEventsPayload、通知は @MatchNetBridge.handleGuestHudEvent。宛先別に @MatchNetBridge.sendToGuest と @MatchNetBridge.sendToOpenGuests を区別", "combat_net_sync match_net_bridge"],
       ["未所持マップの転送", "@MatchNetBridge.requestMapFromHost、@MapTransferProtocol.MapTransferReceiver", "送信元は @MatchNetBridge.handleHostMapRequest、受信後の保存は @opfsMapStorage", "map_transfer_protocol map_transfer_integration"]

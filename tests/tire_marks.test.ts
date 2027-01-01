@@ -9,7 +9,8 @@ import {
 } from '../src/game-app/engine/vfx/SkidMarkSystem';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
-import { applyInterpolatedSnapshot, buildHostSnapshotEntities } from '../src/game-app/net/PeerSync';
+import { applyInterpolatedSnapshot } from '../src/game-app/net/GuestSnapshot';
+import { buildHostSnapshotEntities } from '../src/game-app/net/HostSnapshot';
 import { TileType } from '../src/map/MapData';
 import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 

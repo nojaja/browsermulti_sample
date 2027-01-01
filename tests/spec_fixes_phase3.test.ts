@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { MapProject } from '../src/domain/schema/mapSchema';
 import { assignPolicePursuitRoles, evaluatePoliceTacticalStep } from '../src/game-app/game/npc/PolicePursuitTactics';
 import { WorldState } from '../src/game-app/game/WorldState';
-import { applyInterpolatedSnapshot, buildHostSnapshotEntities } from '../src/game-app/net/PeerSync';
+import { applyInterpolatedSnapshot } from '../src/game-app/net/GuestSnapshot';
+import { buildHostSnapshotEntities } from '../src/game-app/net/HostSnapshot';
 
 /**
  * テスト用の最小 v3 プロジェクトを生成する
