@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { hasLineOfSightInMap } from '../src/game-app/game/npc/PoliceDispatchRules';
+import { PolicePursuit } from '../src/game-app/game/npc/PolicePursuit';
 import { angleDiff } from '../src/game-app/game/npc/RoadNavigation';
 import { KillCause } from '../src/game-app/game/rules/GameRules';
 import type { VehicleActor } from '../src/game-app/game/VehicleActor';
@@ -623,4 +624,12 @@ describe('後退での切り返し', () => {
     expect(cruiser.vx).toBeCloseTo(-10 * Math.cos(0.35));
     expect(cruiser.vy).toBeCloseTo(-10 * Math.sin(0.35));
   });
+});
+
+it('現場へ直接向かう車両は追跡状態に切り替わる', () => {
+  const scene = crimeScene(64, 60);
+  const car = addPursuer(scene, 'police', 20, 60);
+  car.aiDriver!.state = 'leaving_scene';
+  new PolicePursuit(scene.world, scene.manager).steerPoliceInvestigateCrimeScene(car, scene.target, 0.1);
+  expect(car.aiDriver!.state).toBe('pursuing');
 });

@@ -79,6 +79,7 @@ export function dispatchScene(wanted = 1) {
     spawnPed,
     pedestrians,
     maxSpeed,
+    manager,
     dispatch: new PoliceDispatchSystem(world, manager),
   };
 }
