@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TransitService } from '../src/game-app/game/npc/traffic/TransitService';
 import type { TransitVehicle, VehicleActor } from '../src/game-app/game/VehicleActor';
 import type { NpcPedestrian } from '../src/game-app/game/WorldTypes';
 import { seatPassengers } from './helpers/occupants';
@@ -7,10 +8,9 @@ import {
   addPed,
   createDrivingHarness,
   type DrivingHarness,
-  internals,
 } from './helpers/trafficStubWorld';
 
-/** テストから呼ぶ TrafficDriving の内部メソッド */
+/** テストで使う乗降停車の入口 */
 interface TransitInternals {
   updateNpcTransitServiceStop(v: VehicleActor, dt: number): boolean;
 }
@@ -55,7 +55,7 @@ describe('TrafficDriving: NPC バス・タクシーの乗降停車', () => {
 
   beforeEach(() => {
     h = harnessWithStop();
-    stop = internals<TransitInternals>(h.driving);
+    stop = new TransitService(h.world.asWorld(), h.manager.asManager());
   });
 
   it('バスは初回 2 秒のクールダウン後、バス停の上で停車を始める', () => {
