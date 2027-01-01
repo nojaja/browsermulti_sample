@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { BuildingSignagePlacement } from '../src/domain/placement/buildingSignage';

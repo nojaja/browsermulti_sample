@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { VEHICLES } from '../src/game-app/game/constants';
 import { getEffectiveMaxSpeed, isStaticRoadBlockedAt } from '../src/game-app/game/npc/traffic/TrafficSteering';

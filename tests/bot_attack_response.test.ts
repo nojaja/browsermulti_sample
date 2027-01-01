@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GameMode } from '../src/game-app/game/rules/GameRules';
 import { attackResponseGoal, evaluateFlee, FLEE_RULES } from '../src/game-app/game/systems/bot/BotGoalStack';

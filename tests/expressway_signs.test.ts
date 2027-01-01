@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { planExpresswayMarkings, planExpresswaySigns } from '../src/domain/road/expressway';

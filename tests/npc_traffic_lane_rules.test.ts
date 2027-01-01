@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import type { WorldState } from '../src/game-app/game/WorldState';
 import { ROAD_ARROW_LEFT, ROAD_ARROW_RIGHT, TileType } from '../src/map/MapData';

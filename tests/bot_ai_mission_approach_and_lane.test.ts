@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { computeMissionApproach, missionArrivalRadius } from '../src/game-app/game/systems/bot/BotMissionApproach';
 import { BotAiController } from '../src/game-app/game/systems/BotAiController';

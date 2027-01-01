@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GameMode } from '../src/game-app/game/rules/GameRules';
 import {

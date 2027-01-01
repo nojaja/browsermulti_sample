@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { BotAiController } from '../src/game-app/game/systems/BotAiController';
 import { InputAction } from '../src/game-app/input/InputManager';

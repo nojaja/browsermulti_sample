@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { turnAlongSidewalk } from '../src/game-app/game/npc/PedestrianRoadRules';
 import { TrafficSpawner } from '../src/game-app/game/npc/traffic/TrafficSpawner';
