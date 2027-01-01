@@ -300,6 +300,8 @@ describe('AudioEngine の発進時の吹かし', () => {
   let fake: TracedAudio;
   let audio: AudioEngine;
   const dt = 0.05;
+  const baseGain = 0.16 * (0.48 + 0.52 * (1 - Math.exp(-dt * 19)));
+  const boostedGain = baseGain * (1 + 0.18 * 0.16 * Math.sin(((0.26 - dt) / 0.26) * Math.PI));
 
   /**
    * エンジン音の再生レートを読む
@@ -323,11 +325,11 @@ describe('AudioEngine の発進時の吹かし', () => {
     ['最高速度 40m/s 以上の車両', 'taxi', 40],
   ])('%s はアクセルを踏み始めた瞬間に回転を吹かす', (_label, category, maxSpeed) => {
     audio.updateEngine(true, 0, 1, dt, category, { throttleActive: true, maxSpeed });
-    expect(audio['launchRevTimer']).toBeCloseTo(0.26 - dt, 6);
+    expect(nodeOf(audio, 'engineGain').gain.value).toBeCloseTo(boostedGain, 8);
     const launchRate = rate();
     const launchGain = nodeOf(audio, 'engineGain').gain.value;
     audio.updateEngine(false, 0);
-    // 同じ条件で既にスロットルが入っていた状態（吹かしなし）より高く・大きく鳴る
+    // アクセルを離した状態（吹かしなし）より高く・大きく鳴る
     audio.updateEngine(true, 0, 1, dt, category, { throttleActive: false, maxSpeed });
     expect(launchRate).toBeGreaterThan(rate());
     expect(launchGain).toBeGreaterThan(nodeOf(audio, 'engineGain').gain.value);
@@ -339,7 +341,7 @@ describe('AudioEngine の発進時の吹かし', () => {
     ['12m/s で走行中のスポーツ車', 'sports', 12, undefined],
   ])('%s は吹かさない', (_label, category, speed, maxSpeed) => {
     audio.updateEngine(true, speed, 1, dt, category, { throttleActive: true, maxSpeed });
-    expect(audio['launchRevTimer']).toBe(0);
+    expect(nodeOf(audio, 'engineGain').gain.value).toBeCloseTo(baseGain, 8);
   });
 
   it('エンジン停止後に再始動したときもアクセルの踏み始めとして吹かす', () => {
@@ -347,7 +349,7 @@ describe('AudioEngine の発進時の吹かし', () => {
     const firstRate = rate();
     audio.updateEngine(false, 0);
     audio.updateEngine(true, 0, 1, dt, 'sports', { throttleActive: true });
-    expect(audio['launchRevTimer']).toBeCloseTo(0.26 - dt, 6);
+    expect(nodeOf(audio, 'engineGain').gain.value).toBeCloseTo(boostedGain, 8);
     expect(rate()).toBeCloseTo(firstRate, 6);
   });
 });

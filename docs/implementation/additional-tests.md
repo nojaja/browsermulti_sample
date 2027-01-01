@@ -386,15 +386,12 @@ HUDの項目追加
 
 ## tests-18
 
-車両・路面
+自車のエンジン音・変速・発進
 
-- [audio_engine_dynamics](../../tests/audio_engine_dynamics.test.ts)
-- [audio_engine_effects](../../tests/audio_engine_effects.test.ts)
 - [audio_engine_lifecycle](../../tests/audio_engine_lifecycle.test.ts)
 - [audio_engine_radio_state](../../tests/audio_engine_radio_state.test.ts)
 - [audio_engine_routing](../../tests/audio_engine_routing.test.ts)
 - [audio_engine_synthesis](../../tests/audio_engine_synthesis.test.ts)
-- [doppler_and_building_echo](../../tests/doppler_and_building_echo.test.ts)
 - [milestone4_audio_hud](../../tests/milestone4_audio_hud.test.ts)
 - [spec_fixes_slope_and_visuals](../../tests/spec_fixes_slope_and_visuals.test.ts)
 - [v3/map_and_vehicle_improvements](../../tests/v3/map_and_vehicle_improvements.test.ts)
