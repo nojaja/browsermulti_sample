@@ -6,7 +6,7 @@ import {
   type MapProject,
   TERRAIN_CELLS_PER_CHUNK,
 } from '../../src/domain/schema/mapSchema';
-import { EditorLayerController } from '../../src/editor/EditorLayerController';
+import { EditorSelectionController } from '../../src/editor/EditorSelectionController';
 import {
   collectLinterIssues,
   computeMapCenter,
@@ -82,9 +82,9 @@ function project(e2Extra: Partial<MapEdge> = {}): MapProject {
  * @param p 初期プロジェクト
  * @returns ストアとコントローラ
  */
-function setup(p: MapProject = project()): { store: MapEditorStore; ctrl: EditorLayerController } {
+function setup(p: MapProject = project()): { store: MapEditorStore; ctrl: EditorSelectionController } {
   const store = new MapEditorStore(p);
-  const ctrl = new EditorLayerController(store);
+  const ctrl = new EditorSelectionController(store);
   ctrl.setActiveLayer('graph');
   return { store, ctrl };
 }
