@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PLAYER_VISIBILITY_RADIUS, type VehicleCategory } from '../src/game-app/game/constants';
-import { selectPoliceVehicleCategory } from '../src/game-app/game/npc/PoliceDispatchSystem';
+import { selectPoliceVehicleCategory } from '../src/game-app/game/npc/PoliceDispatchRules';
 import type { VehicleActor } from '../src/game-app/game/VehicleActor';
 import { addPursuer, type DispatchScene, dispatchScene } from './helpers/policeDispatchScene';
 

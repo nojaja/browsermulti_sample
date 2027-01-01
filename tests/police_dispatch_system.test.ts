@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PLAYER_VISIBILITY_RADIUS, VEHICLES } from '../src/game-app/game/constants';
 import type { NpcPedRole } from '../src/game-app/game/npc/NpcTypes';
-import { hasLineOfSightInMap, isRestrictedRoadArea } from '../src/game-app/game/npc/PoliceDispatchSystem';
+import { hasLineOfSightInMap, isRestrictedRoadArea } from '../src/game-app/game/npc/PoliceDispatchRules';
 import { KillCause } from '../src/game-app/game/rules/GameRules';
 import { ROAD_ARROW_RIGHT, TileType } from '../src/map/MapData';
 import { addPursuer, dispatchScene } from './helpers/policeDispatchScene';

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { hasLineOfSightInMap } from '../src/game-app/game/npc/PoliceDispatchSystem';
+import { hasLineOfSightInMap } from '../src/game-app/game/npc/PoliceDispatchRules';
 import { angleDiff } from '../src/game-app/game/npc/RoadNavigation';
 import { KillCause } from '../src/game-app/game/rules/GameRules';
 import type { VehicleActor } from '../src/game-app/game/VehicleActor';
