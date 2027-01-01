@@ -6,6 +6,7 @@ import { WorldState } from '../../src/game-app/game/WorldState';
 import { detectCameraOcclusion } from '../../src/map/SeeThroughShader';
 import { populateV3SceneGroup, updateV3SceneCulling, type V3ChunkRenderEntry } from '../../src/map/V3SceneBuilder';
 import { PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
+import { testMatchConfig } from '../helpers/testMatchConfig';
 
 /**
  * オブジェクトが親を含めてすべて可視かどうかを判定する。
@@ -167,14 +168,7 @@ describe('FPS / カクつき原因特定ベンチマーク (ON/OFF 比較)', () 
     const shadowField = worldGroup.userData.shadowField as Parameters<SpriteStackRenderer['setShadowField']>[0];
 
     const world = new WorldState(
-      {
-        mode: 'points',
-        mapId: PERF_TEST_MAP,
-        targetValue: 100000,
-        timeLimitSec: 300,
-        copsEnabled: false,
-        maxWantedLevel: 4,
-      },
+      testMatchConfig({ mapId: PERF_TEST_MAP, targetValue: 100000 }),
       { seed: 101 },
     );
     const p1 = world.addPlayer('p1', 'Human', false);
@@ -224,14 +218,7 @@ describe('FPS / カクつき原因特定ベンチマーク (ON/OFF 比較)', () 
 
   it('3. 回転灯 VFX (SirenVfx) ON/OFF の SpriteStackRenderer.sync 負荷計測', () => {
     const world = new WorldState(
-      {
-        mode: 'points',
-        mapId: PERF_TEST_MAP,
-        targetValue: 100000,
-        timeLimitSec: 300,
-        copsEnabled: false,
-        maxWantedLevel: 4,
-      },
+      testMatchConfig({ mapId: PERF_TEST_MAP, targetValue: 100000 }),
       { seed: 202 },
     );
     const p1 = world.addPlayer('p1', 'Human', false);
@@ -274,14 +261,7 @@ describe('FPS / カクつき原因特定ベンチマーク (ON/OFF 比較)', () 
 
   it('4. A* (BotPathfinder) クエリ別・最大スパイク時間および Bot AI ON/OFF 負荷計測', () => {
     const world = new WorldState(
-      {
-        mode: 'points',
-        mapId: PERF_TEST_MAP,
-        targetValue: 100000,
-        timeLimitSec: 300,
-        copsEnabled: true,
-        maxWantedLevel: 4,
-      },
+      testMatchConfig({ mapId: PERF_TEST_MAP, targetValue: 100000, copsEnabled: true }),
       { seed: 303 },
     );
     const pathfinder = new BotPathfinder(world);
@@ -307,14 +287,7 @@ describe('FPS / カクつき原因特定ベンチマーク (ON/OFF 比較)', () 
 
     // Bot 6人 ON vs OFF の step() 比較
     const worldBots = new WorldState(
-      {
-        mode: 'points',
-        mapId: PERF_TEST_MAP,
-        targetValue: 100000,
-        timeLimitSec: 300,
-        copsEnabled: true,
-        maxWantedLevel: 4,
-      },
+      testMatchConfig({ mapId: PERF_TEST_MAP, targetValue: 100000, copsEnabled: true }),
       { seed: 404 },
     );
     worldBots.addPlayer('p1', 'Human', false);

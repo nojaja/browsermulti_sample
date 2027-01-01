@@ -7,20 +7,9 @@ import { TileType } from '../src/map/MapData';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
-/**
- * テスト用ワールド生成
- *
- * 警察無効・shibuya マップのテスト用 WorldState を生成する。
- * 爆発・爆風物理の検証で共通の初期ワールドを用意するために定義。
- * @returns テスト用に初期化された WorldState インスタンス
- */
-function makeWorld() {
-  return createMinimalTestWorld({ chunksX: 2, chunksY: 2 });
-}
-
 describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理・連鎖爆破', () => {
   it('1.1 爆発イベントに ExplosionClass (SMALL/NORMAL/LARGE/NO_RING) と座標・攻撃者IDが含まれる', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('taxi', p1.x + 12, p1.y, 0);
     car.driverId = p1.id;
@@ -97,7 +86,7 @@ describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理
   });
 
   it('1.3 爆風インパルスで周辺車両・歩行者が爆心から離れる方向かつ Z軸上方向 (vz > 0) へ跳ね上がる', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.invulnTimer = 0;
     p1.hp = 200; // 生き残る程度
@@ -112,7 +101,7 @@ describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理
   });
 
   it('1.3 連鎖爆発: 密集車両が爆風で破壊された際、同フレーム全爆破せず 120〜350ms の時間差で連鎖爆破する', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const base = { x: 60, y: 60 };
     const cars = [];
     for (let i = 0; i < 5; i++) {
@@ -196,7 +185,7 @@ describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理
   });
 
   it('2.1 手榴弾は時限起爆時に EXPLODE_NORMAL の爆発イベントを発行する', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.weapons.push({ id: 'grenade', ammo: 2 });
     p1.activeWeaponIndex = p1.weapons.length - 1;
@@ -283,7 +272,7 @@ describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理
 
   it('プレイヤーが爆発または小爆発のほぼ中心に居た場合、アーマー貫通で即死し真上へ放物線吹っ飛び・回転・着地する', () => {
     for (const explosionClass of ['EXPLODE_SMALL', 'EXPLODE_NORMAL'] as const) {
-      const world = makeWorld();
+      const world = createMinimalTestWorld();
       world.vehicles.clear();
       const p1 = world.addPlayer('p1', 'Alice', false);
       p1.invulnTimer = 0;
@@ -327,7 +316,7 @@ describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理
 
   it('NPC歩行者が爆発または小爆発のほぼ中心に居た場合、即死し真上へ放物線吹っ飛び・回転・着地する', () => {
     for (const explosionClass of ['EXPLODE_SMALL', 'EXPLODE_NORMAL'] as const) {
-      const world = makeWorld();
+      const world = createMinimalTestWorld();
       world.vehicles.clear();
       world.npcManager.pedestrians.length = 0;
       const p1 = world.addPlayer('p1', 'Alice', false);
@@ -394,7 +383,7 @@ describe('仕様 第1章: 爆発クラス・カメラシェイク・爆風物理
 
 describe('爆心吹っ飛びの着地判定 (collision_dent_shadow_and_vehicle_tuning_spec §5)', () => {
   it('停まっている車両の屋根へ落ちても着地とみなして死亡を確定する（屋根で跳ね続けて生き残らない）', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     world.vehicles.clear();
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.invulnTimer = 0;
@@ -418,7 +407,7 @@ describe('爆心吹っ飛びの着地判定 (collision_dent_shadow_and_vehicle_t
   });
 
   it('吹っ飛びによる落下時は建物の屋上にも壁に遮られず侵入し、屋上高さに着地して死体Zも保持される', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     world.vehicles.clear();
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.invulnTimer = 0;

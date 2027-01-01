@@ -7,6 +7,7 @@ import { WorldState } from '../../src/game-app/game/WorldState';
 import { detectCameraOcclusion } from '../../src/map/SeeThroughShader';
 import { populateV3SceneGroup, updateV3SceneCulling } from '../../src/map/V3SceneBuilder';
 import { PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
+import { testMatchConfig } from '../helpers/testMatchConfig';
 
 /** 配列のうち重い側 1% の値と最大値を含む要約を作る */
 interface TickSummary {
@@ -42,14 +43,7 @@ function summarize(times: number[]): TickSummary {
  */
 function createBattleWorld(): WorldState {
   const world = new WorldState(
-    {
-      mode: 'points',
-      mapId: PERF_TEST_MAP,
-      targetValue: 1e9,
-      timeLimitSec: 9999,
-      copsEnabled: true,
-      maxWantedLevel: 4,
-    },
+    testMatchConfig({ mapId: PERF_TEST_MAP, targetValue: 1e9, timeLimitSec: 9999, copsEnabled: true }),
     { seed: 12345 },
   );
   world.addPlayer('p1', 'Human', false);

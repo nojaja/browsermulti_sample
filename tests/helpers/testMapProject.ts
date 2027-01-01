@@ -9,9 +9,11 @@ import {
   TERRAIN_CELLS_PER_CHUNK,
   type TerrainCell,
 } from '../../src/domain/schema/mapSchema';
+import type { MatchConfig } from '../../src/game-app/game/rules/GameRules';
 import { WorldState } from '../../src/game-app/game/WorldState';
 import { TileType } from '../../src/map/MapTypes';
 import type { applyBlockCollisions } from '../../src/map/runtime/BuildingTileRaster';
+import { testMatchConfig } from './testMatchConfig';
 
 export interface TestProjectOptions {
   chunksX?: number;
@@ -184,33 +186,18 @@ export function createMinimalTestWorld(
     tileRoles: flatPark ? buildParkTileRoles(chunksX, chunksY) : undefined,
   });
   return new WorldState(
-    {
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: options.copsEnabled ?? false,
-      maxWantedLevel: 4,
-    },
+    testMatchConfig({ copsEnabled: options.copsEnabled ?? false }),
     { project, seed: options.seed },
   );
 }
 
 /**
  * 渋谷テストマップ（shibuya_test.json）を用いた検証用 WorldState を生成する
- * @param copsEnabled 警察を有効にするか（既定 false）
- * @param maxWantedLevel 最大手配度（既定 6）
+ * @param overrides 試合設定のうち上書きする項目（既定は testMatchConfig を参照）
  * @returns テスト用 WorldState
  */
-export function createShibuyaTestWorld(copsEnabled = false, maxWantedLevel = 6): WorldState {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled,
-    maxWantedLevel,
-  });
+export function createShibuyaTestWorld(overrides: Partial<MatchConfig> = {}): WorldState {
+  return new WorldState(testMatchConfig(overrides));
 }
 
 /**

@@ -13,6 +13,7 @@ import type { RadarIndicator } from '../src/game-app/ui/RadarIndicator';
 import { ScoreHudManager } from '../src/game-app/ui/ScoreHudController';
 import { PlayerPointerOverlay } from '../src/game-app/ui/ScreenPointer';
 import { createTestMapProject } from './helpers/testMapProject';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 const SELECTED_HOTBAR_SLOT = '.hud-hotbar-slot.is-selected';
 const HOTBAR_HUD = '#hud-hotbar';
@@ -29,7 +30,7 @@ const PLAYER_POINTER = '.player-pointer';
  */
 function createMatchHud(mode: GameMode = 'points') {
   const world = new WorldState(
-    { mode, mapId: 'shibuya', targetValue: 500, timeLimitSec: 60, copsEnabled: false, maxWantedLevel: 4 },
+    testMatchConfig({ mode, targetValue: 500, timeLimitSec: 60 }),
     { project: createTestMapProject() },
   );
   const player = world.addPlayer('local', 'Local', false);

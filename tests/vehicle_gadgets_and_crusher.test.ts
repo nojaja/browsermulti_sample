@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { stepUntilAlighted } from './helpers/boarding';
-import { makeShibuyaWorld } from './helpers/shibuyaWorld';
+import { createShibuyaTestWorld } from './helpers/testMapProject';
 
 describe('車載兵器・ElectroFingers・カークラッシャー', () => {
   it('車載マシンガン: 装備中の車両で FIRE を押すと弾丸が発射される', () => {
-    const world = makeShibuyaWorld(false, 4);
+    const world = createShibuyaTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('taxi', p1.x, p1.y, 0);
     car.driverId = p1.id;
@@ -21,7 +21,7 @@ describe('車載兵器・ElectroFingers・カークラッシャー', () => {
   });
 
   it('車載オイル散布: 設置されたオイルを他車両が踏むとスリップする', () => {
-    const world = makeShibuyaWorld(false, 4);
+    const world = createShibuyaTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car1 = world.spawnVehicle('taxi', p1.x, p1.y, 0);
     car1.driverId = p1.id;
@@ -44,7 +44,7 @@ describe('車載兵器・ElectroFingers・カークラッシャー', () => {
   });
 
   it('車載地雷: 設置された地雷を車両が踏むと爆発する', () => {
-    const world = makeShibuyaWorld(false, 4);
+    const world = createShibuyaTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car1 = world.spawnVehicle('taxi', p1.x, p1.y, 0);
     car1.driverId = p1.id;
@@ -66,7 +66,7 @@ describe('車載兵器・ElectroFingers・カークラッシャー', () => {
   });
 
   it('ElectroFingers: 効果中に他プレイヤーへ接触すると 50 ダメージ＋感電スタンを与える', () => {
-    const world = makeShibuyaWorld(false, 4);
+    const world = createShibuyaTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const p2 = world.addPlayer('p2', 'Bob', false);
     p1.electroTimer = 15;
@@ -80,7 +80,7 @@ describe('車載兵器・ElectroFingers・カークラッシャー', () => {
   });
 
   it('カークラッシャー: 車両をクラッシャー位置に停めて降車すると破砕されスコアが加算される', () => {
-    const world = makeShibuyaWorld(false, 4);
+    const world = createShibuyaTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const crusher = world.map.crushers[0];
     const car = world.spawnVehicle('sports', crusher.x, crusher.y, 0);

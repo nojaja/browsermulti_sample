@@ -8,6 +8,7 @@ import { stepUntilSeated } from './helpers/boarding';
 import { findOpenFlatArea } from './helpers/openArea';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 import { createTestMapProject } from './helpers/testMapProject';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 type TestCityMap = WorldState['map'];
 
@@ -132,14 +133,7 @@ function findClearEastRoadPos(map: TestCityMap): { x: number; y: number } {
  * @returns テスト用に初期化された WorldState インスタンス
  */
 function makeWorld(copsEnabled = false) {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled,
-    maxWantedLevel: 6,
-  });
+  return new WorldState(testMatchConfig({ copsEnabled, maxWantedLevel: 6 }));
 }
 
 describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状態遷移', () => {
@@ -192,14 +186,7 @@ describe('npc_vehicle_ai_spec.md §1 & §3: 通常NPC車両・生成管理・状
     }
     const project = createTestMapProject({ chunksX: 4, chunksY: 4, tileRoles });
     const world = new WorldState(
-      {
-        mode: 'points',
-        mapId: 'shibuya',
-        targetValue: 50000,
-        timeLimitSec: 300,
-        copsEnabled: false,
-        maxWantedLevel: 6,
-      },
+      testMatchConfig({ maxWantedLevel: 6 }),
       { project },
     );
     world.vehicles.clear();

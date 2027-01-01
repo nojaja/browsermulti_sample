@@ -6,6 +6,7 @@ import {
   getActorRoleConfig,
 } from '../src/game-app/game/config/actorConfig';
 import { TileType } from '../src/map/MapData';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 describe('CharacterActor 共通スーパークラスと役割別設定', () => {
   it('PlayerActor と NpcPedestrianActor は同じ CharacterActor を継承している', () => {
@@ -181,14 +182,7 @@ describe('CharacterActor 共通スーパークラスと役割別設定', () => {
 
   it('WorldState で生成されるプレイヤーと NPC は CharacterActor インスタンスで、水没・炎上接触延焼が共通動作する', async () => {
     const { WorldState } = await import('../src/game-app/game/WorldState');
-    const world = new WorldState({
-      mode: 'frag',
-      mapId: 'shibuya',
-      targetValue: 10,
-      timeLimitSec: 0,
-      copsEnabled: false,
-      maxWantedLevel: 0,
-    });
+    const world = new WorldState(testMatchConfig({ mode: 'frag', targetValue: 10, timeLimitSec: 0, maxWantedLevel: 0 }));
     const p1 = world.addPlayer('p1', 'Alice', false);
     const ped = world.npcManager.spawnPedestrian('civilian', p1.x + 0.9, p1.y);
 

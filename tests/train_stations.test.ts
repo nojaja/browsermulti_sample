@@ -10,6 +10,7 @@ import { PLACEMENT_BLOCK_METERS } from '../src/domain/schema/mapSchema';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
 import { RAIL_TEST_MAP, readTestMapProject } from './helpers/testMaps';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /**
  * 矩形の中心
@@ -78,14 +79,7 @@ const LOOP: RailPath = {
  * @returns 列車と駅ゾーンを検証するためのワールド
  */
 function makeRailWorld() {
-  return new WorldState({
-    mode: 'points',
-    mapId: RAIL_TEST_MAP,
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
+  return new WorldState(testMatchConfig({ mapId: RAIL_TEST_MAP }));
 }
 
 describe('駅を置く場所（station の区画）', () => {

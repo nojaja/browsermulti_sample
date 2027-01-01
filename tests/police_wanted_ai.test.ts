@@ -169,7 +169,7 @@ function findRoadTileFarFrom(
 
 describe('police_wanted_ai_spec.md §1: 警戒レベル上昇・解除・視認ルール', () => {
   it('一般車両は炎上段階では反応せず、爆発した瞬間に Lv.1 が点灯する', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('compact', p1.x + 12, p1.y, 0);
     // 炎上状態にするだけでは手配度は上がらない
@@ -186,7 +186,7 @@ describe('police_wanted_ai_spec.md §1: 警戒レベル上昇・解除・視認�
   });
 
   it('市民NPC殺害は1名では Lv.1 にならず、4〜5名の撃破で Lv.1 に点灯する', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     for (let i = 0; i < 3; i++) {
       const civ = world.npcManager.spawnPedestrian('civilian', p1.x + 3 + i, p1.y);
@@ -202,7 +202,7 @@ describe('police_wanted_ai_spec.md §1: 警戒レベル上昇・解除・視認�
   });
 
   it('警官殺害とパトカー破壊は市民より重み付けが大きく、短時間で Lv.3 以上へ移行する', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     // 市民2人では Lv.0 のまま
     for (let i = 0; i < 2; i++) {
@@ -222,7 +222,7 @@ describe('police_wanted_ai_spec.md §1: 警戒レベル上昇・解除・視認�
   });
 
   it('Lv.1 は警察に視認されていない間のみ自然解除タイマーが進み、視認中は解除されない', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     // パトカー (+12m) との間に建物や段差が無い直線道路上にプレイヤーを置く
     const spot = findOpenFlatArea(world, { halfWidthTiles: 4, halfHeightTiles: 1 });
@@ -268,7 +268,7 @@ describe('police_wanted_ai_spec.md §1: 警戒レベル上昇・解除・視認�
   });
 
   it('Lv.2 以降は視界から離れても自然解除されず、警察賄賂アイテムで解除される', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     // 一般車両に轢かれないよう街区内部の安全タイル上に配置
     world.vehicles.clear();
@@ -302,7 +302,7 @@ describe('police_wanted_ai_spec.md §1: 警戒レベル上昇・解除・視認�
 
 describe('police_wanted_ai_spec.md §2: レベル別警察車両上限とロードブロック構成', () => {
   it('Lv.3 では追跡パトカー最大2台 + パトカー3台横並びロードブロックが展開される', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     world.addCrimeScore(p1.id, 650); // Lv.3
     expect(p1.wantedLevel).toBe(3);
@@ -322,7 +322,7 @@ describe('police_wanted_ai_spec.md §2: レベル別警察車両上限とロー�
   });
 
   it('長時間スポーンサイクルを回しても Lv.1/Lv.2 の警察車両が仕様上限（1台 / 2台）を超えて過剰スポーンしない', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     world.addCrimeScore(p1.id, 120); // Lv.1
     expect(p1.wantedLevel).toBe(1);
@@ -354,7 +354,7 @@ describe('police_wanted_ai_spec.md §2: レベル別警察車両上限とロー�
   });
 
   it('Lv.4 では通常パトカー最大2台 + SWATバン1台（計3台）に制限され、Lv.5 で旧パトカー・SWATが撤去される', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     // 検証対象（警察の出動台数）と無関係な一般交通・歩行者を止める
     // （自車を奪う車泥棒や、降ろされた後の一般車との接触で手配が解除され、交通の乱数次第で結果が変わらないようにするため）
     for (const z of world.map.mapZones) {
@@ -420,7 +420,7 @@ describe('police_wanted_ai_spec.md §2: レベル別警察車両上限とロー�
   });
 
   it('非手配時(Lv.0)に長時間経過しても通常交通のパトカーが上限を無視して無限にスポーンしない', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     world.addPlayer('p1', 'Alice', false);
 
     for (let i = 0; i < 120; i++) {
@@ -436,7 +436,7 @@ describe('police_wanted_ai_spec.md §2: レベル別警察車両上限とロー�
 
 describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・挟み撃ち・進入不可待機）', () => {
   it('2台以上で追跡時、1台がプレイヤー進行方向前方へ回り込んで迎撃・進路閉鎖を行う', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     const pCar = world.spawnVehicle('sports', 300, 300, 0);
     pCar.driverId = p1.id;
@@ -471,7 +471,7 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
   });
 
   it('急旋回追尾時にスキッド状態(skidding)が発生する', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = 100;
     p1.y = 130;
@@ -489,7 +489,7 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
   });
 
   it('プレイヤーが進入不可エリア（建物タイル等）にいる間、パトカーは無理に突入せず公道上で待機監視する', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     const map = world.map;
     const pair = findBuildingAndNearbyRoad(map);
@@ -522,7 +522,7 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
   });
 
   it('2台以上で追跡時、前方車両が正面進路上で横向き急制動(ボックスイン)し、後方車両がリア側へ詰め寄る', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     const pCar = world.spawnVehicle('compact', 300, 300, 0);
     pCar.driverId = p1.id;
@@ -623,7 +623,7 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
   });
 
   it('対向車線からの迎撃車はHEAD_ON_INTERCEPTORとなり、すり抜けられた場合はRECOVERYへ遷移する', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     const pCar = world.spawnVehicle('compact', 280, 300, 0);
     pCar.driverId = p1.id;
@@ -655,7 +655,7 @@ describe('police_wanted_ai_spec.md §3: 警察車両の追撃動作（迎撃・�
   });
 
   it('3台追跡時はFLANK_SEALERが割り当てられ、ブロック固定時にアンカー拘束(isAnchorPinning)が有効になる', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     const pCar = world.spawnVehicle('compact', 300, 300, 0);
     pCar.driverId = p1.id;

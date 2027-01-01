@@ -2,32 +2,13 @@
 import { describe, expect, it } from 'vitest';
 import { KillCause } from '../src/game-app/game/rules/GameRules';
 import type { TransitVehicle } from '../src/game-app/game/VehicleActor';
-import { WorldState } from '../src/game-app/game/WorldState';
 import { seatPassengers } from './helpers/occupants';
 import { findOpenFlatArea } from './helpers/openArea';
-import { createMinimalTestWorld } from './helpers/testMapProject';
-
-/**
- * テスト用ワールド生成
- *
- * 警察無効・shibuya マップのテスト用 WorldState を生成する。
- * 車両乗車中のダメージ仕様を検証するテスト用に定義。
- * @returns テスト用に初期化された WorldState インスタンス
- */
-function makeWorld() {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
-}
+import { createMinimalTestWorld, createShibuyaTestWorld } from './helpers/testMapProject';
 
 describe('車両乗車中のダメージ・爆発死亡仕様', () => {
   it('車両乗車中のプレイヤーに銃弾が命中してもプレイヤーはダメージを受けず、車両がダメージを受ける', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld();
     world.vehicles.clear();
 
     const shooter = world.addPlayer('p1', 'Shooter', false);
@@ -67,7 +48,7 @@ describe('車両乗車中のダメージ・爆発死亡仕様', () => {
   });
 
   it('車両乗車中のプレイヤーが爆発範囲内にいても直接ダメージを受けず、車両のみが爆発ダメージを受ける', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld();
     world.vehicles.clear();
 
     const attacker = world.addPlayer('p1', 'Attacker', false);
@@ -164,7 +145,7 @@ describe('車両乗車中のダメージ・爆発死亡仕様', () => {
   });
 
   it('NPCが乗車中の車両が爆発すると、運転手NPCと乗客NPCが死亡する', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld();
     world.vehicles.clear();
 
     const bus = world.spawnVehicle('bus', 20, 20, 0);

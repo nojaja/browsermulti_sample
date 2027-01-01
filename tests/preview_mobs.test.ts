@@ -11,6 +11,7 @@ import { WorldState } from '../src/game-app/game/WorldState';
 import { createPreviewSeeThrough } from '../src/map/PreviewSeeThrough';
 import { PREVIEW_CAMERA_MODE_OPTIONS, PreviewCameraRig } from '../src/shared/PreviewCameraRig';
 import { LANES_TEST_MAP, readTestMapProject } from './helpers/testMaps';
+import { testMatchConfig } from './helpers/testMatchConfig';
 import { createEmptyFlatWorld, mapCenter, setupPlayerWorld } from './helpers/worldStateTestKit';
 
 afterEach(() => {
@@ -140,7 +141,7 @@ describe('実ゲームプレビューの音', () => {
 describe('観測点（プレイヤーのいないワールドの NPC 補充の基準）', () => {
   it('既定では無く、プレイヤーのいないワールドに NPC は湧かない', () => {
     const world = new WorldState(
-      { mode: 'points', mapId: LANES_TEST_MAP, targetValue: 0, timeLimitSec: 0, copsEnabled: false, maxWantedLevel: 0 },
+      testMatchConfig({ mapId: LANES_TEST_MAP, targetValue: 0, timeLimitSec: 0, maxWantedLevel: 0 }),
       { project: readTestMapProject(LANES_TEST_MAP) },
     );
     expect(world.observer).toBeNull();

@@ -12,7 +12,7 @@ describe('スクランブル交差点の群衆制御（§9.3）', () => {
    * @returns ワールド、対象の信号、プレイヤー
    */
   function setup(dist: number) {
-    const world = createShibuyaTestWorld(false, 4);
+    const world = createShibuyaTestWorld();
     const tl = world.map.trafficLightZones.find((zone) => zone.isScramble);
     if (!tl) throw new Error('スクランブルの信号がありません');
     const player = world.addPlayer('p1', 'Alice', false);

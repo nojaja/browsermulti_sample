@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
 import { FlamethrowerVfx } from '../src/game-app/engine/vfx/FlamethrowerVfx';
 import { WorldState } from '../src/game-app/game/WorldState';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 describe('GTA2風 火炎放射器 連続リボンVFX (FlamethrowerVfx)', () => {
   it('連続リボン Mesh・AdditiveBlending・ShaderMaterial・PointLight が正しく初期化される', () => {
@@ -104,14 +105,7 @@ describe('GTA2風 火炎放射器 連続リボンVFX (FlamethrowerVfx)', () => {
   });
 
   it('SpriteStackRenderer.sync が火炎放射器発砲時に FlamethrowerVfx リボンを駆動し球体弾丸を描画しない', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const renderer = new SpriteStackRenderer('dusk', 512);
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.weapons = [{ id: 'flamethrower', ammo: 40 }];

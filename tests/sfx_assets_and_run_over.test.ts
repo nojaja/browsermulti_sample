@@ -5,6 +5,7 @@ import { measureLufs } from '../scripts/lib/audio_pipeline.mjs';
 import { AUDIO_ASSET_PATHS, AudioEngine } from '../src/game-app/engine/audio/AudioEngine';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { findOpenFlatArea } from './helpers/openArea';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /**
  * WAV ファイルサンプル読み取り
@@ -429,14 +430,7 @@ describe('効果音の音量・死亡ボイス・轢き音', () => {
   });
 
   it('WorldState: NPC歩行者とプレイヤーが車両に轢かれたときに recentVehicleRunOvers に記録される', () => {
-    const world = new WorldState({
-      mapId: 'shibuya',
-      mode: 'points',
-      targetValue: 50000,
-      timeLimitSec: 180,
-      copsEnabled: false,
-      maxWantedLevel: 6,
-    });
+    const world = new WorldState(testMatchConfig({ timeLimitSec: 180, maxWantedLevel: 6 }));
     const driver = world.addPlayer('driver', 'Driver', false);
     const victim = world.addPlayer('victim', 'Victim', true);
     victim.invulnTimer = 0;

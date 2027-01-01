@@ -63,7 +63,7 @@ function keepOnlyVehicle(world: WorldState, keepId: string): void {
 
 describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷・徒歩追尾', () => {
   it('通常パトカーが停止車両の至近距離に詰めると左右から警官が降車し、Lv.1〜3では運転席ドア付近で逮捕(BUSTED)する', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     const pCar = world.spawnVehicle('taxi', 300, 300, 0);
     pCar.driverId = p1.id;
@@ -93,7 +93,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   });
 
   it('特殊エージェント車はショットガン1名と消音SMG1名が降車し、停止車両から引きずり出して射殺を試みる', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     const pCar = world.spawnVehicle('taxi', 300, 300, 0);
     pCar.driverId = p1.id;
@@ -120,7 +120,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   });
 
   it('徒歩逃走時、Lv.1〜2の警官は歩行速度より遅く、Lv.3以降は全力疾走相当へ高速化する', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = 100;
     p1.y = 100;
@@ -144,7 +144,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   });
 
   it('警察はプレイヤーを逮捕した後、近くに乗ってきたパトカーがあれば再び乗り込んで通常道路走行へ復帰する', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     world.vehicles.clear();
     const area = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 2 });
     const p1 = world.addPlayer('p1', 'Alice', false);
@@ -186,7 +186,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   });
 
   it('警察車両および警官NPCは、全プレイヤーから140m以上離れて誰からも見えない状態になるとデスポーンする', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     const p2 = world.addPlayer('p2', 'Bob', false);
     p1.x = 240;
@@ -219,7 +219,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   });
 
   it('プレイヤーが停止直前に再加速して振り切った場合、降車済みのパトカーは無人で追跡せず停止し、警官は路上に取り残される', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     const pCar = world.spawnVehicle('sports', 300, 300, 0);
     pCar.driverId = p1.id;
@@ -256,7 +256,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   });
 
   it('Lv.1〜3の通常警官は停止車両内のプレイヤーには発砲せず、運転席ドア付近へ駆け寄って逮捕する', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     const pCar = world.spawnVehicle('taxi', 300, 300, 0);
     pCar.driverId = p1.id;
@@ -343,7 +343,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
 
   it('徒歩逃走時、警官NPCは進路上の車両を迂回してプレイヤーへ向かう', () => {
     // 徒歩の迂回だけを見るため、手配で出動するパトカー（警官を轢くことがある）は出さない
-    const world = createShibuyaTestWorld(false);
+    const world = createShibuyaTestWorld({ maxWantedLevel: 6 });
     world.vehicles.clear();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const roadPos = findHorizontalFourRoadTiles(world.map) ?? { x: 100, y: 100 };
@@ -372,7 +372,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   });
 
   it('徒歩時、警官が近くにいるが接触していない距離（1.4m）では即座にBUSTEDにならず、実際に接触する距離まで近づいてからBUSTEDになる', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const area = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 1 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = area ? area.x : 100;
@@ -400,7 +400,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   });
 
   it('徒歩時、警官とプレイヤーの間に建物（壁）がある場合は、距離が近くても壁越しにBUSTEDにならない', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     world.map.buildingBoxes = [];
     const ts = world.map.tileSize;
     // タイル (25, 25) を建物に設定し、その両側にプレイヤーと警官を配置
@@ -420,7 +420,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   });
 
   it('徒歩時、プレイヤーが車両の上や空中にいる（z >= 1.0）場合は、平面距離が近くてもBUSTEDにならない', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = 100;
     p1.y = 100;
@@ -438,7 +438,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   });
 
   it('停止車両に乗車時、警官が車両の近くにいるが車体に接触していない状態ではBUSTEDにならず、扉を開けて引きずり出してからBUSTEDになる', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     const spot = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 1 });
     expect(spot).not.toBeNull();
@@ -472,7 +472,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   });
 
   it('警官は距離35m以上離れた場合のみ射撃し、直接体力減少せず銃弾(Projectile)と発砲イベントを生成して命中時のみダメージが入る', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     world.vehicles.clear();
     // 弾道上に一般車・バスが出現して銃弾を遮らないよう、交通とバスの生成を止める（車線は道路グラフのまま残るため）
     for (const z of world.map.mapZones) z.car_density = 0;
@@ -518,7 +518,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   });
 
   it('警官は攻撃対象との距離が35m未満では銃を使わず、近距離でパンチ攻撃を行う', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     world.map.buildingBoxes = [];
     const ts = world.map.tileSize;
     for (let tx = 20; tx <= 30; tx++) {
@@ -554,7 +554,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   });
 
   it('警官とプレイヤーの間に建物（壁）がある場合は、射程内でも壁越しに発砲・ダメージを与えない', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     world.map.buildingBoxes = [];
     const ts = world.map.tileSize;
     world.map.tiles[25 * world.map.width + 25] = TileType.BUILDING;
@@ -577,7 +577,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   });
 
   it('プレイヤーが死亡すると警戒レベル・犯罪スコア・自然解除タイマーが0に初期化され、リスポーン後も0のままであること', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.invulnTimer = 0;
     world.addCrimeScore(p1.id, 600);
@@ -603,7 +603,7 @@ describe('police_wanted_ai_spec.md §4: 降車展開・逮捕(BUSTED)・殺傷�
   });
 
   it('手配度 Lv.1 で未視認の警察車両は最後の犯行地点へ急行・減速捜索し、一定時間未視認なら追跡を打ち切り自然解除する', () => {
-    const world = createShibuyaTestWorld(true);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     for (const z of world.map.mapZones) {
       z.car_density = 0;
       z.ped_density = 0;

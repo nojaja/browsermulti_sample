@@ -7,6 +7,7 @@ import { CombatVfxPool } from '../src/game-app/engine/vfx/CombatVfxPool';
 import { buildLightningBolt } from '../src/game-app/engine/vfx/LightningBolt';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { generateCityMap, TileType } from '../src/map/MapData';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 describe('仕様 第4章: ゼロGC VFXプール・電撃アーク・動的ライトプール', () => {
   it('4.1 CombatVfxPool は Additive と Alpha の 2 つの InstancedMesh (各2048枠) のみで構成される', () => {
@@ -112,14 +113,7 @@ describe('仕様 第4章: ゼロGC VFXプール・電撃アーク・動的ライ
   });
 
   it('4.1 SpriteStackRenderer は爆発時にゼロGCプール・動的ライト・焦げ跡を同期する', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const renderer = new SpriteStackRenderer('dusk', 512);
     const p1 = world.addPlayer('p1', 'Alice', false);
     world.triggerExplosionEvent(p1.x + 5, p1.y, 'EXPLODE_NORMAL', 100, p1.id);
@@ -175,14 +169,7 @@ describe('仕様 第4章: ゼロGC VFXプール・電撃アーク・動的ライ
   });
 
   it('3.1/4.1 SpriteStackRenderer は Stage 4 炎上中の車両を黒焦げ化せず、多層炎上と動的ライトを同期する', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const renderer = new SpriteStackRenderer('dusk', 512);
     const normalTex = new THREE.DataTexture(new Uint8Array(22 * 15 * 40 * 4), 22 * 15, 40);
     const burnedTex = new THREE.DataTexture(new Uint8Array(22 * 15 * 40 * 4), 22 * 15, 40);
@@ -228,14 +215,7 @@ describe('仕様 第4章: ゼロGC VFXプール・電撃アーク・動的ライ
   });
 
   it('2.1/4.1 SpriteStackRenderer は火炎瓶等の FireZone にも多層炎上VFX (fire_plume) と動的ライトを反映する', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const renderer = new SpriteStackRenderer('dusk', 512);
     world.fireZones.push({
       id: 'fz-1',

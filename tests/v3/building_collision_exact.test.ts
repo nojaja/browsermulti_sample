@@ -4,6 +4,7 @@ import type { MapProject } from '../../src/domain/schema/mapSchema';
 import { MapCollisionQuery } from '../../src/game-app/game/systems/MapCollisionQuery';
 import { WorldState } from '../../src/game-app/game/WorldState';
 import { compileV3ProjectToCityMap } from '../../src/map/V3RuntimeBridge';
+import { testMatchConfig } from '../helpers/testMatchConfig';
 
 /**
  * 点が多角形内部にあるか判定する
@@ -115,14 +116,7 @@ describe('ビル当たり判定の連続矩形化 (めり込み・余白ブロ�
   });
 
   it('車両が buildingBoxes のオーバーハング領域に衝突しても建物内にめり込まない', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const box = world.map.buildingBoxes?.[0];
     expect(box).toBeDefined();
     // 建物矩形の右端の外から高速で突入させても建物内にめり込まないこと
@@ -220,14 +214,7 @@ describe('ビル当たり判定の連続矩形化 (めり込み・余白ブロ�
     expect(query.isPointBlocked(trapBuilding!.x, trapBuilding!.y, 0.3)).toBe(true);
 
     // 車両も台形切り欠き空間に置かれても建物内判定で弾かれないこと (外接矩形内でも polygon 外なら OK)
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     // 単一の台形ビルボックスをワールドの開けた場所へ差し替えて車両 SAT 判定を直接検証
     world.map.buildingBoxes = [
       {

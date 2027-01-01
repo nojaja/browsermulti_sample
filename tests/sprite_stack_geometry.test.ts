@@ -8,6 +8,7 @@ import {
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /**
  * 1×1 の白テクスチャ
@@ -97,14 +98,7 @@ describe('レンダラーの車両スタックは atlas メタの display で表
     };
     assets.textures.set('vehicles/police', tex);
     assets.ready = true;
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 0,
-      timeLimitSec: 0,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig({ targetValue: 0, timeLimitSec: 0 }));
     world.vehicles.clear();
     world.spawnVehicle('police', 80, 80, 0);
     renderer.sync(world, 1 / 60, 'none');

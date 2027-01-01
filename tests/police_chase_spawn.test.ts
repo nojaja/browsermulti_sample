@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
-import { makeShibuyaWorld } from './helpers/shibuyaWorld';
+import { createShibuyaTestWorld } from './helpers/testMapProject';
 
 describe('手配中のパトカーの出現と追跡', () => {
   it('警察追跡AI: 手配度 Lv.1 以上でパトカーがスポーンし、対象プレイヤーへ接近する', () => {
-    const world = makeShibuyaWorld(true, 4);
+    const world = createShibuyaTestWorld({ copsEnabled: true });
     const p1 = world.addPlayer('p1', 'Alice', false);
     world.addCrimeScore(p1.id, 150);
     expect(p1.wantedLevel).toBe(1);

@@ -14,6 +14,7 @@ import { resolveHotbarHud } from '../src/game-app/ui/ScoreHudController';
 import { WorldHudRenderer } from '../src/game-app/ui/WorldHudRenderer';
 import { gameAppParts } from './helpers/gameAppParts';
 import { disposeTrackedGameApps, trackGameApp } from './helpers/gameAppTracker';
+import { testMatchConfig } from './helpers/testMatchConfig';
 import { createRect, dispatchPointer } from './helpers/touchPointerFixture';
 
 const SUB_JUMP_SELECTOR = '.touch-btn-jump-sub';
@@ -471,14 +472,7 @@ describe('スマホ仮想コントローラ操作方式（案A / 案B / 案D）�
     });
 
     it('PCスマホ共通で同種武器を拾った場合は弾薬を増やし、インベントリ枠数を消費しない', () => {
-      const world = new WorldState({
-        mapId: 'shibuya',
-        mode: 'points',
-        timeLimitSec: 180,
-        copsEnabled: false,
-        maxWantedLevel: 0,
-        targetValue: 10000,
-      });
+      const world = new WorldState(testMatchConfig({ targetValue: 10000, timeLimitSec: 180, maxWantedLevel: 0 }));
       const combat = new CombatSystem(world);
       const p = world.addPlayer('p1', 'Player1', false);
       p.x = 10;

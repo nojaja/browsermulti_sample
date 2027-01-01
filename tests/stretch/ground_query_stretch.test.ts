@@ -5,6 +5,7 @@ import type { MapProject } from '../../src/domain/schema/mapSchema';
 import { WorldState } from '../../src/game-app/game/WorldState';
 import type { MapId } from '../../src/map/MapSpecs';
 import { PERF_TEST_MAP, readTestMapProject, TERRAIN_TEST_MAP } from '../helpers/testMaps';
+import { testMatchConfig } from '../helpers/testMatchConfig';
 
 /**
  * 接地高さ・遮蔽判定クエリ（地面標高・路面・擁壁・高架・建物）の単価計測と等価性検証。
@@ -212,7 +213,7 @@ function toNum(v: number | boolean | null | undefined): number {
  */
 function buildQueryTargets(project: MapProject, mapId: MapId): QueryTargets {
   const world = new WorldState(
-    { mode: 'points', mapId, targetValue: 1, timeLimitSec: 300, copsEnabled: false, maxWantedLevel: 4 },
+    testMatchConfig({ mapId, targetValue: 1 }),
     { seed: 1, project },
   );
   return {
@@ -288,14 +289,7 @@ const FRAME_BUDGET_MS = 1000 / 60;
  */
 function createHeavyWorld(): WorldState {
   const world = new WorldState(
-    {
-      mode: 'points',
-      mapId: PERF_TEST_MAP,
-      targetValue: 100000,
-      timeLimitSec: 300,
-      copsEnabled: true,
-      maxWantedLevel: 4,
-    },
+    testMatchConfig({ mapId: PERF_TEST_MAP, targetValue: 100000, copsEnabled: true }),
     { seed: 12345 },
   );
   const p1 = world.addPlayer('p1', 'Human', false);

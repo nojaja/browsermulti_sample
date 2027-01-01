@@ -1,23 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { WorldState } from '../src/game-app/game/WorldState';
-
-/**
- * テスト用ワールド生成
- *
- * 警察無効・shibuya マップのテスト用 WorldState を生成する。
- * 各テストケースで共通の初期環境を手軽に用意するために定義。
- * @returns テスト用に初期化された WorldState インスタンス
- */
-function createTestWorld() {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
-}
+import type { WorldState } from '../src/game-app/game/WorldState';
+import { createShibuyaTestWorld } from './helpers/testMapProject';
 
 /**
  * 障害物のない平坦な座標の探索
@@ -76,7 +59,7 @@ function findOpenSpot(world: WorldState): { x: number; y: number } {
 
 describe('NPC・プレイヤー間の重なり防止・押し出し・左右回避行動', () => {
   it('プレイヤー同士は重なることができず、押されたプレイヤーは押し出される', () => {
-    const world = createTestWorld();
+    const world = createShibuyaTestWorld();
     const spot = findOpenSpot(world);
     const p1 = world.addPlayer('p1', 'Alice', false);
     const p2 = world.addPlayer('p2', 'Bob', false);
@@ -107,7 +90,7 @@ describe('NPC・プレイヤー間の重なり防止・押し出し・左右回�
   });
 
   it('プレイヤーとNPCは重なることができず、押された場合は押し出される', () => {
-    const world = createTestWorld();
+    const world = createShibuyaTestWorld();
     const spot = findOpenSpot(world);
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = spot.x - 1.5;
@@ -132,7 +115,7 @@ describe('NPC・プレイヤー間の重なり防止・押し出し・左右回�
   });
 
   it('NPC同士（通常NPC・警官・ガード含む）もお互いに重なることができない', () => {
-    const world = createTestWorld();
+    const world = createShibuyaTestWorld();
     const spot = findOpenSpot(world);
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = spot.x - 5.0;
@@ -170,7 +153,7 @@ describe('NPC・プレイヤー間の重なり防止・押し出し・左右回�
   });
 
   it('押し出されても壁（建物タイル）や停止車両の内部へめり込まない', () => {
-    const world = createTestWorld();
+    const world = createShibuyaTestWorld();
     const spot = findOpenSpot(world);
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('taxi', spot.x + 1.8, spot.y, Math.PI / 2);
@@ -191,7 +174,7 @@ describe('NPC・プレイヤー間の重なり防止・押し出し・左右回�
   });
 
   it('歩行中のNPCは前方にプレイヤーがいると左右によける行動をとって通り過ぎる', () => {
-    const world = createTestWorld();
+    const world = createShibuyaTestWorld();
     const spot = findOpenSpot(world);
     const p1 = world.addPlayer('p1', 'Alice', false);
     // プレイヤーは正面に静止
@@ -216,7 +199,7 @@ describe('NPC・プレイヤー間の重なり防止・押し出し・左右回�
   });
 
   it('正面から向かい合って歩く2体のNPCはお互いに左右によけてすれ違う', () => {
-    const world = createTestWorld();
+    const world = createShibuyaTestWorld();
     const spot = findOpenSpot(world);
 
     const pedA = world.npcManager.spawnPedestrian('civilian', spot.x - 2.0, spot.y);
@@ -238,7 +221,7 @@ describe('NPC・プレイヤー間の重なり防止・押し出し・左右回�
   });
 
   it('追跡・移動中のNPCも進路上に別のNPCがいる場合は左右によけて迂回する', () => {
-    const world = createTestWorld();
+    const world = createShibuyaTestWorld();
     const spot = findOpenSpot(world);
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = spot.x + 4.0;

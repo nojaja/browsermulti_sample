@@ -5,20 +5,14 @@ import { computeVehicleGroundPose } from '../src/game-app/engine/sprite/VehicleG
 import { WorldState } from '../src/game-app/game/WorldState';
 import { VEHICLES } from '../src/game-app/game/constants';
 import { makeSlopeProject } from './helpers/slopeProjects';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 describe('スロープ上の車両・プレイヤーの動き', () => {
   it('9. 標高差6の連続する3タイルのスロープで車両がジャンプを繰り返さず、角度も斜面と一致する', () => {
     // 標高差6の連続する3タイルのスロープ（セル1:0, セル2:6, セル3:12, セル4:18）
     const project = makeSlopeProject([0, 0, 6, 12, 18, 18, 18, 18]);
     const world = new WorldState(
-      {
-        mode: 'points',
-        mapId: 'shibuya',
-        targetValue: 10000,
-        timeLimitSec: 300,
-        copsEnabled: false,
-        maxWantedLevel: 4,
-      },
+      testMatchConfig({ targetValue: 10000 }),
       { project },
     );
     const p1 = world.addPlayer('p1', 'Driver', false);
@@ -58,14 +52,7 @@ describe('スロープ上の車両・プレイヤーの動き', () => {
   it('10. 標高差6の連続する3タイルのスロープでプレイヤーがジャンプを繰り返さず路面を走る', () => {
     const project = makeSlopeProject([0, 0, 6, 12, 18, 18, 18, 18]);
     const world = new WorldState(
-      {
-        mode: 'points',
-        mapId: 'shibuya',
-        targetValue: 10000,
-        timeLimitSec: 300,
-        copsEnabled: false,
-        maxWantedLevel: 4,
-      },
+      testMatchConfig({ targetValue: 10000 }),
       { project },
     );
     const p1 = world.addPlayer('p1', 'Runner', false);
@@ -94,14 +81,7 @@ describe('スロープ上の車両・プレイヤーの動き', () => {
     });
     const project = { ...makeSlopeProject([0, 0, 30, 60, 90, 90, 90, 90]), terrainCells };
     const world = new WorldState(
-      {
-        mode: 'points',
-        mapId: 'shibuya',
-        targetValue: 10000,
-        timeLimitSec: 300,
-        copsEnabled: false,
-        maxWantedLevel: 4,
-      },
+      testMatchConfig({ targetValue: 10000 }),
       { project },
     );
     const renderer = new SpriteStackRenderer('noon');
@@ -143,14 +123,7 @@ describe('スロープ上の車両・プレイヤーの動き', () => {
   it('14. [30,60,66,66] のスロープ頂上付近でも車両が地面に埋まらない', () => {
     const project = makeSlopeProject([30, 30, 60, 66, 66, 66, 66, 66]);
     const world = new WorldState(
-      {
-        mode: 'points',
-        mapId: 'shibuya',
-        targetValue: 10000,
-        timeLimitSec: 300,
-        copsEnabled: false,
-        maxWantedLevel: 4,
-      },
+      testMatchConfig({ targetValue: 10000 }),
       { project },
     );
     const renderer = new SpriteStackRenderer('noon');
@@ -192,14 +165,7 @@ describe('スロープ頂上でのジャンプ', () => {
   it('20. 上りスロープ頂上を高速で越えたとき車両が空中に飛び出してジャンプできる', () => {
     const project = makeSlopeProject([0, 0, 12, 24, 12, 0, 0, 0]);
     const world = new WorldState(
-      {
-        mode: 'points',
-        mapId: 'shibuya',
-        targetValue: 10000,
-        timeLimitSec: 300,
-        copsEnabled: false,
-        maxWantedLevel: 4,
-      },
+      testMatchConfig({ targetValue: 10000 }),
       { project },
     );
     const p1 = world.addPlayer('p1', 'StuntDriver', false);

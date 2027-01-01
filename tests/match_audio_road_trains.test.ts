@@ -4,6 +4,7 @@ import { AudioEngine } from '../src/game-app/engine/audio/AudioEngine';
 import type { TrainRunPlayback } from '../src/game-app/engine/audio/TrainRunModel';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { createTestMapProject } from './helpers/testMapProject';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /**
  * 音の呼び出しを記録する試合（車両・列車は空。聞く位置は (100, 200)）
@@ -11,7 +12,7 @@ import { createTestMapProject } from './helpers/testMapProject';
  */
 function createHarness() {
   const world = new WorldState(
-    { mode: 'points', mapId: 'shibuya', targetValue: 500, timeLimitSec: 60, copsEnabled: false, maxWantedLevel: 4 },
+    testMatchConfig({ targetValue: 500, timeLimitSec: 60 }),
     { project: createTestMapProject() },
   );
   world.vehicles.clear();

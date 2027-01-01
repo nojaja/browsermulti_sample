@@ -8,6 +8,7 @@ import { PlayerActor } from '../src/game-app/game/CharacterActor';
 import { TutorialSystem, type TutorialWorldPort } from '../src/game-app/game/systems/TutorialSystem';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 const TUTORIAL_MAP_PATH = 'assets/map/v3/tutorial.json';
 
@@ -263,7 +264,7 @@ describe('TutorialSystem', () => {
     const raw = fs.readFileSync(path.resolve(TUTORIAL_MAP_PATH), 'utf8');
     const project = JSON.parse(raw) as MapProject;
     const world = new WorldState(
-      { mode: 'points', mapId: 'tutorial', targetValue: 0, timeLimitSec: 0, copsEnabled: false, maxWantedLevel: 0 },
+      testMatchConfig({ mapId: 'tutorial', targetValue: 0, timeLimitSec: 0, maxWantedLevel: 0 }),
       { project },
     );
     const p = world.addPlayer('p1', 'Tester', false, 0);
@@ -376,7 +377,7 @@ describe('TutorialSystem', () => {
     expect(project.edges.filter((e) => e.kind === 'guardrail').length).toBeGreaterThanOrEqual(3);
 
     const world = new WorldState(
-      { mode: 'points', mapId: 'tutorial', targetValue: 0, timeLimitSec: 0, copsEnabled: false, maxWantedLevel: 0 },
+      testMatchConfig({ mapId: 'tutorial', targetValue: 0, timeLimitSec: 0, maxWantedLevel: 0 }),
       { project },
     );
 
@@ -405,7 +406,7 @@ describe('TutorialSystem', () => {
     const raw = fs.readFileSync(path.resolve(TUTORIAL_MAP_PATH), 'utf8');
     const project = JSON.parse(raw) as MapProject;
     const world = new WorldState(
-      { mode: 'points', mapId: 'tutorial', targetValue: 0, timeLimitSec: 0, copsEnabled: false, maxWantedLevel: 0 },
+      testMatchConfig({ mapId: 'tutorial', targetValue: 0, timeLimitSec: 0, maxWantedLevel: 0 }),
       { project },
     );
     const p = world.addPlayer('p1', 'Tester', false, 0);

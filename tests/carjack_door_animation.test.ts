@@ -2,12 +2,13 @@ import { expect, it } from 'vitest';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { makeSlopeProject } from './helpers/slopeProjects';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 describe('引きずり下ろすときの扉', () => {
   it('4. 警察やカージャッカーがプレイヤーを引きずり下ろすときにも車両の扉が開く', () => {
     const project = makeSlopeProject([0, 0, 0, 0]);
     const world = new WorldState(
-      { mode: 'points', mapId: 'shibuya', targetValue: 10000, timeLimitSec: 300, copsEnabled: true, maxWantedLevel: 4 },
+      testMatchConfig({ targetValue: 10000, copsEnabled: true }),
       { project },
     );
     const renderer = new SpriteStackRenderer('noon');
@@ -46,14 +47,7 @@ describe('NPC による車の強奪', () => {
   it('19. NPCがプレイヤーの車を奪うとき扉が開き、プレイヤーは開いた扉側に出て、NPCは扉を閉めるまで待ってから発進する', () => {
     const project = makeSlopeProject([0, 0, 0, 0, 0, 0, 0, 0]);
     const world = new WorldState(
-      {
-        mode: 'points',
-        mapId: 'shibuya',
-        targetValue: 10000,
-        timeLimitSec: 300,
-        copsEnabled: false,
-        maxWantedLevel: 4,
-      },
+      testMatchConfig({ targetValue: 10000 }),
       { project },
     );
     const p1 = world.addPlayer('p1', 'Victim', false);

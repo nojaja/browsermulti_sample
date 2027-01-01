@@ -3,17 +3,11 @@ import type { MatchConfig } from '../src/game-app/game/rules/GameRules';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { getCachedV3MapProject } from '../src/map/V3RuntimeBridge';
 import { createTestMapProject } from './helpers/testMapProject';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 const SIM_PROJECT = createTestMapProject({ chunksX: 2, chunksY: 2 });
 
-const CONFIG: MatchConfig = {
-  mode: 'points',
-  mapId: 'shibuya',
-  targetValue: 50000,
-  timeLimitSec: 300,
-  copsEnabled: true,
-  maxWantedLevel: 6,
-};
+const CONFIG: MatchConfig = testMatchConfig({ copsEnabled: true, maxWantedLevel: 6 });
 
 /**
  * プレイヤー 1 人と Bot 3 体で指定フレーム数進めたワールドの状態スナップショット

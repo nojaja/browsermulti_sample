@@ -7,6 +7,7 @@ import { MolotovVfxManager } from '../src/game-app/engine/vfx/MolotovVfx';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 import { findOpenFlatArea } from './helpers/openArea';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 const ALL_ON = { contactAo: true, smokeShading: true, vehicleSoot: true, collisionDebris: true };
 
@@ -15,14 +16,7 @@ const ALL_ON = { contactAo: true, smokeShading: true, vehicleSoot: true, collisi
  * @returns ワールド
  */
 function makeWorld(): WorldState {
-  const world = new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 0,
-    timeLimitSec: 0,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
+  const world = new WorldState(testMatchConfig({ targetValue: 0, timeLimitSec: 0 }));
   world.vehicles.clear();
   return world;
 }

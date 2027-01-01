@@ -27,6 +27,7 @@ import {
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 type Rgba = [number, number, number, number];
 const BODY: Rgba = [200, 200, 210, 255];
@@ -365,14 +366,7 @@ describe('レンダラーの灯火配置 (atlas メタの灯火位置 × 表示�
     };
     assets.textures.set('vehicles/police', new THREE.DataTexture(new Uint8Array(4), 1, 1));
     assets.ready = true;
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 0,
-      timeLimitSec: 0,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig({ targetValue: 0, timeLimitSec: 0 }));
     world.vehicles.clear();
     world.spawnVehicle('police', 80, 80, 0);
     renderer.sync(world, 1 / 60, 'none');
@@ -433,14 +427,7 @@ describe('回転灯 VFX を日本の緊急車両に合わせて派手にする (
   });
 
   it('緊急車両に路面照射と横長フレアを付け、作動中だけ赤く光らせる', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 0,
-      timeLimitSec: 0,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig({ targetValue: 0, timeLimitSec: 0 }));
     world.vehicles.clear();
     const cop = world.spawnVehicle('police', 80, 80, 0);
     const renderer = new SpriteStackRenderer('night');

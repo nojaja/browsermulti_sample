@@ -7,6 +7,7 @@ import { WorldState } from '../../src/game-app/game/WorldState';
 import { compileV3ProjectToCityMap, loadV3MapProject } from '../../src/map/V3RuntimeBridge';
 import { checkWiring, readGameAppSource } from '../helpers/gameAppSource';
 import { readTestMapProject } from '../helpers/testMaps';
+import { testMatchConfig } from '../helpers/testMatchConfig';
 
 const ROAD_ZIP_PATH = path.resolve('assets_src/kenney_city-kit-roads.zip');
 const COMMERCIAL_ZIP_PATH = path.resolve('assets_src/kenney_city-kit-commercial_2.1.zip');
@@ -61,14 +62,7 @@ describe('アセット外部ファイル化・本体v3動作 (TDD)', () => {
 
     // グローバルなマップキャッシュを書き換えず、読み込んだマップをこのワールドにだけ渡す
     const world = new WorldState(
-      {
-        mode: 'points',
-        targetValue: 50000,
-        timeLimitSec: 300,
-        copsEnabled: false,
-        maxWantedLevel: 4,
-        mapId: 'shibuya',
-      },
+      testMatchConfig(),
       { project: v3Project },
     );
     world.addPlayer('p1', 'Tester', true);

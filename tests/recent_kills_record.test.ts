@@ -1,17 +1,11 @@
 import { expect, it } from 'vitest';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { KillCause } from '../src/game-app/game/rules/GameRules';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 describe('撃破の記録', () => {
   it('WorldState: 他プレイヤーは他プレイヤーやNPC(attacker=null)に倒された場合も recentKills に記録される', () => {
-    const world = new WorldState({
-      mapId: 'shibuya',
-      mode: 'points',
-      targetValue: 50000,
-      timeLimitSec: 180,
-      copsEnabled: false,
-      maxWantedLevel: 6,
-    });
+    const world = new WorldState(testMatchConfig({ timeLimitSec: 180, maxWantedLevel: 6 }));
     const p1 = world.addPlayer('p1', 'Self', false);
     const p2 = world.addPlayer('p2', 'BotA', true);
     const p3 = world.addPlayer('p3', 'BotB', true);

@@ -9,17 +9,7 @@ import { TileType } from '../src/map/MapData';
 import { stepUntil } from './helpers/boarding';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 import { createMinimalTestWorld } from './helpers/testMapProject';
-
-/**
- * テスト用ワールド生成
- *
- * 警察無効・shibuya マップのテスト用 WorldState を生成する。
- * 車両物理パラメータおよびダメージ・ギミックの検証用に定義。
- * @returns テスト用に初期化された WorldState インスタンス
- */
-function makeWorld() {
-  return createMinimalTestWorld({ chunksX: 2, chunksY: 2 });
-}
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', () => {
   it('全車両カテゴリに nyc.gci 相当の物理パラメータが定義されている', () => {
@@ -52,7 +42,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   });
 
   it('車両が滞空 (z > 0.1) 中はアクセル・ステアリング操作が効かない', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('sports', 60, 60, 0);
     car.driverId = p1.id;
@@ -69,7 +59,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   });
 
   it('車両同士の衝突で質量比に応じた押し出しと双方への衝突ダメージが発生する', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const { x, y } = { x: 200, y: 200 };
     const truck = world.spawnVehicle('ev_delivery_truck', x - 1.25, y, 0);
     const compact = world.spawnVehicle('compact', x + 1.25, y, Math.PI);
@@ -89,7 +79,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   });
 
   it('車両爆発時、乗車中のプレイヤーは即死する', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     world.vehicles.clear();
     world.pickups.length = 0;
     for (const z of world.map.mapZones) {
@@ -115,7 +105,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   });
 
   it('オイル回避: アクセルを離して惰性通過すればスピンせず、踏んでいるとスピンする', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('sports', 60, 60, 0);
     car.driverId = p1.id;
@@ -136,7 +126,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   });
 
   it('時限爆弾 (car_bomb): FIRE で 5秒カウントダウン後に爆発する', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('taxi', 60, 60, 0);
     car.driverId = p1.id;
@@ -154,14 +144,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   });
 
   it('緊急車両 (police) は塗装・修理ショップを利用できない', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.score = 5000;
     const shop = world.map.paintShops[0];
@@ -216,7 +199,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   });
 
   it('通常ブレーキ: 高速走行から0.4秒ブレーキを踏んでも極端に即停止しない', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('taxi', 18, 18, 0);
     car.driverId = p1.id;
@@ -231,7 +214,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   });
 
   it('タイヤ痕描画: ドリフト走行中に SpriteStackRenderer.sync を呼ぶと左右2輪のデカールが連続生成される', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('sports', 18, 18, 0);
     car.driverId = p1.id;
@@ -260,7 +243,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   });
 
   it('5.1: 滞空中の車両はスキッドせず、低skidThreshold車の急発進ではホイールスピンでスキッドする', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('sports', 18, 18, 0);
     car.driverId = p1.id;
@@ -296,7 +279,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
     expect(sHuge.y).toBeGreaterThan(sSmall.y);
 
     // スキッド時にタイヤ煙パーティクルが生成されること
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('sports', 18, 18, 0);
     car.driverId = p1.id;
@@ -340,14 +323,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   }
 
   it('5.3: 壁面擦過時に火花イベントと火花パーティクルが発生し、時間で消滅する', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const ts = world.map.tileSize;
     const found = findBuildingWithWestClearance(world);
     expect(found).not.toBeNull();
@@ -382,7 +358,7 @@ describe('vehicle_physics_spec.md 車両物理・ダメージ・ギミック', (
   });
 
   it('5.3: 車両乗降時にドア開閉タイマーが作動し、ドアメッシュの回転角が変化する', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('taxi', p1.x + 1.5, p1.y, 0);
 

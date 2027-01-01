@@ -1,6 +1,7 @@
 import type { MapEdge, MapNode, MapObjectPlacement, MapProject } from '../../src/domain/schema/mapSchema';
 import { WorldState } from '../../src/game-app/game/WorldState';
 import { buildParkTileRoles, createTestMapProject } from './testMapProject';
+import { testMatchConfig } from './testMatchConfig';
 
 /**
  * テスト用ノード
@@ -117,7 +118,7 @@ export function makeRoadGraphWorld(
     configureCell: () => ({ z: 0, slopeEast: false, slopeSouth: false }),
   });
   const world = new WorldState(
-    { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled, maxWantedLevel: 4 },
+    testMatchConfig({ targetValue: 0, timeLimitSec: 0, copsEnabled }),
     { project },
   );
   for (const z of world.map.mapZones) {

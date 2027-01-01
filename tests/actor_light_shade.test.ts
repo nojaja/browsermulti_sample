@@ -2,22 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createShadowField, IN_SHADOW_BRIGHTNESS } from '../src/domain/placement/projectedShadow';
 import { UNDER_VIADUCT_BRIGHTNESS, type UnderDeckField } from '../src/domain/road/viaductShade';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
-import { WorldState } from '../src/game-app/game/WorldState';
-
-/**
- * テスト用ワールド
- * @returns ワールド
- */
-function makeWorld(): WorldState {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 0,
-    timeLimitSec: 0,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
-}
+import { createShibuyaTestWorld } from './helpers/testMapProject';
 
 /** x < 10 の範囲が建物の影 */
 const shadowField = createShadowField([
@@ -64,7 +49,7 @@ describe('車両・人物の明るさ: 建物影 × 高架下 × 雲の影（vis
     ['雲の影だけ', 50, CLOUD],
     ['日なた', 80, 1],
   ])('%s（x = %d）', (_label, x, expected) => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld({ targetValue: 0, timeLimitSec: 0 });
     world.vehicles.clear();
     const car = world.spawnVehicle('taxi', x, 5, 0);
     const p = world.addPlayer('p1', 'A', false);
@@ -80,7 +65,7 @@ describe('車両・人物の明るさ: 建物影 × 高架下 × 雲の影（vis
   });
 
   it('高架の上（床版の路面の高さ）を走る車両は高架下の暗さを受けない', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld({ targetValue: 0, timeLimitSec: 0 });
     world.vehicles.clear();
     const car = world.spawnVehicle('taxi', 20, 5, 0);
     car.z = 60;
@@ -91,7 +76,7 @@ describe('車両・人物の明るさ: 建物影 × 高架下 × 雲の影（vis
   });
 
   it('雲の影・高架下を外すと従来どおり建物影だけ', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld({ targetValue: 0, timeLimitSec: 0 });
     world.vehicles.clear();
     const car = world.spawnVehicle('taxi', 5, 5, 0);
     const r = new SpriteStackRenderer('noon');

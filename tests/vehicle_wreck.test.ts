@@ -5,6 +5,7 @@ import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 import { createTestMapProject } from './helpers/testMapProject';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 const wreckTestProject = createTestMapProject({
   tileRoles: Object.fromEntries(Array.from({ length: 24 * 24 }, (_, i) => [`${i % 24},${Math.floor(i / 24)}`, 'park'])),
@@ -19,14 +20,7 @@ const wreckTestProject = createTestMapProject({
  */
 function makeWorld() {
   return new WorldState(
-    {
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    },
+    testMatchConfig(),
     { project: wreckTestProject },
   );
 }

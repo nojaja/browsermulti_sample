@@ -5,6 +5,7 @@ import { computeWalkCycleRate, SpriteStackRenderer } from '../src/game-app/engin
 import { WorldState } from '../src/game-app/game/WorldState';
 import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 import { createMinimalTestWorld } from './helpers/testMapProject';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 const PLAYER_KEY = 'characters/player';
 const PLAYER_SLICES_PATH = 'assets/characters/player_slices.png';
@@ -132,14 +133,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     assetsAny.textures.set('items/pickup_health', dummyTex);
     assetsAny.ready = true;
 
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     world.vehicles.clear();
     const cop = world.spawnVehicle('police', 80, 80, 0);
     cop.isSmoking = true;
@@ -159,14 +153,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
 
   it('プレイヤーが倒されたときに倒れたグラフィックを表示し影を消し、数秒後(リスポーン時)に元に戻る', () => {
     const renderer = new SpriteStackRenderer('noon');
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     world.vehicles.clear();
     world.pickups.length = 0;
     world.npcManager.pedestrians.length = 0;
@@ -210,14 +197,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
 
   it('NPC歩行者が倒されたときに倒れたグラフィックを表示し影を消し、数秒後に消滅する', () => {
     const renderer = new SpriteStackRenderer('noon');
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     world.vehicles.clear();
     world.pickups.length = 0;
     world.npcManager.pedestrians.length = 0;
@@ -363,14 +343,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     assetsAny.textures.set('characters/ped_casual_downed', dummyDownedTex);
     assetsAny.ready = true;
 
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     world.vehicles.clear();
     world.pickups.length = 0;
     world.npcManager.pedestrians.length = 0;
@@ -421,14 +394,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
 
   it('ワールドからデスポーン(削除)された車両のメッシュと影が sync 後にシーンから削除される', () => {
     const renderer = new SpriteStackRenderer('noon');
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     world.vehicles.clear();
     world.pickups.length = 0;
     world.npcManager.pedestrians.length = 0;
@@ -503,14 +469,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     assetsAny.textures.set(PLAYER_DOWNED_KEY, dummyDownedTex);
     assetsAny.ready = true;
 
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     world.vehicles.clear();
     world.pickups.length = 0;
     world.npcManager.pedestrians.length = 0;
@@ -590,14 +549,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
     assetsAny.textures.set(PLAYER_DOWNED_KEY, dummyDownedTex);
     assetsAny.ready = true;
 
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     world.vehicles.clear();
     world.pickups.length = 0;
     world.npcManager.pedestrians.length = 0;
@@ -673,14 +625,7 @@ describe('SpriteStackMesh & SpriteStackRenderer 統合仕様', () => {
 
   it('ロケットランチャー発射時にリコイルと後方バックブラスト煙が発生し、飛翔中ロケット弾が煙トレイルを出すこと', () => {
     const renderer = new SpriteStackRenderer('noon');
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     world.vehicles.clear();
     world.pickups.length = 0;
     world.npcManager.pedestrians.length = 0;

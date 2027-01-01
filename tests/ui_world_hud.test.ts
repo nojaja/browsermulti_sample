@@ -5,6 +5,7 @@ import { decodeRadarPositionsPacket, encodeRadarPositionsPacket } from '../src/g
 import { getScorePopupStyle } from '../src/game-app/ui/FloatingScorePool';
 import { computeNameTags, computeOrbitArrowPositions, computeRadarIndicators } from '../src/game-app/ui/RadarIndicator';
 import { NAMETAG_SPRITE_SCALE } from '../src/game-app/ui/WorldHudRenderer';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 describe('ワールド空間 UI 仕様: フローティングスコア・公転矢印・ネームタグ', () => {
   it('フローティングスコア: アクション種別ごとのカラーコーディング体系を持つ', () => {
@@ -105,14 +106,7 @@ describe('ワールド空間 UI 仕様: フローティングスコア・公転�
 
 describe('WorldState & WebRTC UI 同期仕様', () => {
   it('自殺時はキル数が -1 され、死亡後のリスポーン時に一時バフとアーマーがクリアされる', () => {
-    const world = new WorldState({
-      mode: 'frag',
-      mapId: 'shibuya',
-      targetValue: 10,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig({ mode: 'frag', targetValue: 10 }));
     const p1 = world.addPlayer('p1', 'Alice', false);
     const p2 = world.addPlayer('p2', 'Bob', true);
     p1.invulnTimer = 0;

@@ -4,6 +4,7 @@ import { GameApp } from '../src/game-app/app/GameApp';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { gameAppParts } from './helpers/gameAppParts';
 import { disposeTrackedGameApps, trackGameApp } from './helpers/gameAppTracker';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 // 生成した GameApp を破棄し、window へ登録したリスナーを後続のテスト（別ファイル含む）へ残さない
 afterEach(() => disposeTrackedGameApps());
@@ -18,14 +19,7 @@ describe('ゲスト退出時のキルログ表示とプレイヤーリスト削�
   });
 
   it('WorldState.removePlayer はプレイヤーを players と rules.combatants から削除し乗車車両を解放する', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const host = world.addPlayer('p1', 'Host', false);
     const guest = world.addPlayer('p2', 'GuestA', false);
     const veh = world.spawnVehicle('taxi', guest.x + 2, guest.y, 0);
@@ -45,14 +39,7 @@ describe('ゲスト退出時のキルログ表示とプレイヤーリスト削�
 
   it('試合中にゲストが退出するとキルログに退出通知が追加され、プレイヤーリストと他ゲストへ同期される', () => {
     const app = trackGameApp(new GameApp(document.getElementById('app')!));
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     world.addPlayer('p1', 'Host', false);
     world.addPlayer('p2', 'GuestA', false);
 

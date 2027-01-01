@@ -7,15 +7,9 @@ import {
   MatchRulesEngine,
   wantedKillMultiplier,
 } from '../src/game-app/game/rules/GameRules';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
-const config: MatchConfig = {
-  mode: 'points',
-  mapId: 'shibuya',
-  targetValue: 0,
-  timeLimitSec: 0,
-  copsEnabled: true,
-  maxWantedLevel: 6,
-};
+const config: MatchConfig = testMatchConfig({ targetValue: 0, timeLimitSec: 0, copsEnabled: true, maxWantedLevel: 6 });
 
 /**
  * テスト用の戦闘員を作る

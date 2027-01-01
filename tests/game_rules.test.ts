@@ -5,6 +5,7 @@ import {
   type MatchConfig,
   MatchRulesEngine,
 } from '../src/game-app/game/rules/GameRules';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /**
  * テスト用プレイヤー状態生成
@@ -31,14 +32,7 @@ function makePlayer(id: string, name: string, isBot = false): CombatantState {
 
 describe('MatchRulesEngine (Frag / Points / Tag・1〜6人)', () => {
   it('Points モード: 他プレイヤー撃破で相手の点数の半分を奪い、規定値到達で即勝利判定する', () => {
-    const config: MatchConfig = {
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 5000,
-      timeLimitSec: 300,
-      copsEnabled: true,
-      maxWantedLevel: 4,
-    };
+    const config: MatchConfig = testMatchConfig({ targetValue: 5000, copsEnabled: true });
     const p1 = makePlayer('p1', 'Alice');
     const p2 = makePlayer('p2', 'Bob', true);
     p1.score = 1000;
@@ -61,14 +55,7 @@ describe('MatchRulesEngine (Frag / Points / Tag・1〜6人)', () => {
   });
 
   it('他プレイヤー撃破時のスコア移譲: 奇数は切り捨て、0点以下は移動しない', () => {
-    const config: MatchConfig = {
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 0,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    };
+    const config: MatchConfig = testMatchConfig({ targetValue: 0 });
     const p1 = makePlayer('p1', 'Alice');
     const p2 = makePlayer('p2', 'Bob', true);
     p2.score = 101;
@@ -90,14 +77,7 @@ describe('MatchRulesEngine (Frag / Points / Tag・1〜6人)', () => {
   });
 
   it('Frag モード: 自滅・警察死はフラッグ -1 だがポイントは維持される', () => {
-    const config: MatchConfig = {
-      mode: 'frag',
-      mapId: 'shibuya',
-      targetValue: 10,
-      timeLimitSec: 300,
-      copsEnabled: true,
-      maxWantedLevel: 4,
-    };
+    const config: MatchConfig = testMatchConfig({ mode: 'frag', targetValue: 10, copsEnabled: true });
     const p1 = makePlayer('p1', 'Alice');
     p1.score = 1500;
     p1.kills = 2;
@@ -109,14 +89,7 @@ describe('MatchRulesEngine (Frag / Points / Tag・1〜6人)', () => {
   });
 
   it('Tag モード: 鬼への撃破で鬼が交代し、鬼維持時間が加算される', () => {
-    const config: MatchConfig = {
-      mode: 'tag',
-      mapId: 'shibuya',
-      targetValue: 0,
-      timeLimitSec: 60,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    };
+    const config: MatchConfig = testMatchConfig({ mode: 'tag', targetValue: 0, timeLimitSec: 60 });
     const p1 = makePlayer('p1', 'Alice');
     const p2 = makePlayer('p2', 'Bob', true);
     const engine = new MatchRulesEngine(config, [p1, p2]);

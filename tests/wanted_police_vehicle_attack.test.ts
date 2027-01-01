@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
-import { makeShibuyaWorld } from './helpers/shibuyaWorld';
 import { findOpenFlatArea } from './helpers/openArea';
+import { createShibuyaTestWorld } from './helpers/testMapProject';
 
 describe('手配度 Lv.0 で警察車両への攻撃による即時 Lv.1 到達', () => {
   it('手配度 Lv.0 のプレイヤーが警察車両に銃撃を命中させると即時に手配度 Lv.1 になる', () => {
-    const world = makeShibuyaWorld(true, 6);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const spot = findOpenFlatArea(world, {
       halfWidthTiles: 3,
       halfHeightTiles: 2,
@@ -54,7 +54,7 @@ describe('手配度 Lv.0 で警察車両への攻撃による即時 Lv.1 到達'
   });
 
   it('手配度 Lv.0 のプレイヤーが爆発で警察が乗っている警察車両にダメージを与えると即時に手配度 Lv.1 になる', () => {
-    const world = makeShibuyaWorld(true, 6);
+    const world = createShibuyaTestWorld({ copsEnabled: true, maxWantedLevel: 6 });
     const spot = findOpenFlatArea(world, {
       halfWidthTiles: 3,
       halfHeightTiles: 2,

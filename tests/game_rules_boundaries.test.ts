@@ -6,6 +6,7 @@ import {
   MatchRulesEngine,
 } from '../src/game-app/game/rules/GameRules';
 import { formatKillMessage } from '../src/game-app/game/rules/KillMessageFormatter';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /**
  * テスト用プレイヤー状態生成
@@ -29,14 +30,7 @@ function makePlayer(id: string, name: string): CombatantState {
   };
 }
 
-const openMatch: MatchConfig = {
-  mode: 'points',
-  mapId: 'shibuya',
-  targetValue: 0,
-  timeLimitSec: 0,
-  copsEnabled: false,
-  maxWantedLevel: 4,
-};
+const openMatch: MatchConfig = testMatchConfig({ targetValue: 0, timeLimitSec: 0 });
 
 describe('MatchRulesEngine の境界条件', () => {
   it('制限時間を越えたら残り時間を0にし、確定後の時間・ポイント・キル更新を受け付けない', () => {

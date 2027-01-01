@@ -3,6 +3,7 @@ import { buildProceduralEnvironment } from '../../src/domain/index';
 import { BotPathfinder } from '../../src/game-app/game/systems/BotPathfinder';
 import { WorldState } from '../../src/game-app/game/WorldState';
 import { PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
+import { testMatchConfig } from '../helpers/testMatchConfig';
 
 /**
  * 指定台数の車両を格子状に配置したワールドを生成する。
@@ -11,14 +12,7 @@ import { PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
  */
 function createVehicleCollisionWorld(vehicleCount: number): WorldState {
   const world = new WorldState(
-    {
-      mode: 'points',
-      mapId: PERF_TEST_MAP,
-      targetValue: 100000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    },
+    testMatchConfig({ mapId: PERF_TEST_MAP, targetValue: 100000 }),
     { seed: 777 },
   );
   world.vehicles.clear();
@@ -79,14 +73,7 @@ describe('Perf Audit / 5観点ボトルネック計測 (tests/stretch)', () => {
 
   it('BotPathfinder の連続経路探索スループット計測', () => {
     const world = new WorldState(
-      {
-        mode: 'points',
-        mapId: PERF_TEST_MAP,
-        targetValue: 100000,
-        timeLimitSec: 300,
-        copsEnabled: false,
-        maxWantedLevel: 4,
-      },
+      testMatchConfig({ mapId: PERF_TEST_MAP, targetValue: 100000 }),
       { seed: 42 },
     );
     const pathfinder = new BotPathfinder(world);

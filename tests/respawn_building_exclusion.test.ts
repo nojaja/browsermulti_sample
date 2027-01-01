@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { TileType } from '../src/map/MapData';
-import { makeShibuyaWorld } from './helpers/shibuyaWorld';
+import { createShibuyaTestWorld } from './helpers/testMapProject';
 
 describe('リスポーン時の建物内部除外', () => {
   it('spawnPoints や歩道/公園タイル上に建物ボックスが重なっていてもリスポーン地点は建物外になる', () => {
-    const world = makeShibuyaWorld(false, 6);
+    const world = createShibuyaTestWorld({ maxWantedLevel: 6 });
     const ts = world.map.tileSize;
     // テスト用に全タイルを PARK にし、左上の小さな1点 (50, 50) 以外はすべて buildingBoxes で覆う
     for (let i = 0; i < world.map.tiles.length; i++) {

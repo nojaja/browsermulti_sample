@@ -13,6 +13,7 @@ import { VEHICLES } from '../src/game-app/game/constants';
 import { buildNightGlowMesh, collectNightGlowQuads } from '../src/map/NightGlowMesh';
 import { buildParkTreeShadowMesh } from '../src/map/WorldShadowBuilder';
 import { makeSlopeProject } from './helpers/slopeProjects';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /** スロープ組み合わせパターン種別 */
 type SlopePatternKind = 'checker_AB_BA' | 'step_AABB' | 'ridge_ABA' | 'double_AABC';
@@ -318,14 +319,7 @@ describe('スロープの組み合わせパターン', () => {
   it.each(SLOPE_PATTERN_CASES)('17. スロープ通過時の車両埋没・ジャンプ破綻なし ($label)', ({ kind, diff }) => {
     const project = makePatternProject(kind, diff);
     const world = new WorldState(
-      {
-        mode: 'points',
-        mapId: 'shibuya',
-        targetValue: 10000,
-        timeLimitSec: 300,
-        copsEnabled: false,
-        maxWantedLevel: 4,
-      },
+      testMatchConfig({ targetValue: 10000 }),
       { project },
     );
     const p1 = world.addPlayer('p1', 'Driver', false);

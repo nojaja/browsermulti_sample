@@ -9,6 +9,7 @@ import { generateCityMap, TileType } from '../src/map/MapData';
 import { getCachedV3MapProject } from '../src/map/V3RuntimeBridge';
 import { findOpenFlatArea } from './helpers/openArea';
 import { buildParkTileRoles, createTestMapProject } from './helpers/testMapProject';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /**
  * バイオーム別 NPC 人数指定テスト用のプロジェクトを構築する
@@ -66,7 +67,7 @@ describe('バイオーム定義 (spec.biomes) の歩行者 NPC 人数指定', ()
   it('ランタイムはバイオーム設定された各ロールの人数通りに歩行者NPCをスポーンする', () => {
     const proj = createBiomeCountProject();
     const world = new WorldState(
-      { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: true, maxWantedLevel: 4 },
+      testMatchConfig({ targetValue: 0, timeLimitSec: 0, copsEnabled: true }),
       { project: proj },
     );
     world.vehicles.clear();
@@ -96,7 +97,7 @@ describe('バイオーム定義 (spec.biomes) の歩行者 NPC 人数指定', ()
   it('ped_counts が未定義の場合は従来 ped_density へのフォールバックを行わずスポーンしない', () => {
     const proj = createBiomeCountProject();
     const world = new WorldState(
-      { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: true, maxWantedLevel: 4 },
+      testMatchConfig({ targetValue: 0, timeLimitSec: 0, copsEnabled: true }),
       { project: proj },
     );
     world.vehicles.clear();
@@ -120,7 +121,7 @@ describe('バイオーム定義 (spec.biomes) の歩行者 NPC 人数指定', ()
     const proj = createBiomeCountProject();
     proj.spec.biomes[0].hansyaCharCount = 0;
     const world = new WorldState(
-      { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: false, maxWantedLevel: 4 },
+      testMatchConfig({ targetValue: 0, timeLimitSec: 0 }),
       { project: proj },
     );
     world.vehicles.clear();
@@ -147,7 +148,7 @@ describe('バイオーム定義 (spec.biomes) の歩行者 NPC 人数指定', ()
   it('side_by_side_walker は先行する同ロール歩行者の横に並んで同じ方向へ歩く', () => {
     const proj = createBiomeCountProject();
     const world = new WorldState(
-      { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: false, maxWantedLevel: 4 },
+      testMatchConfig({ targetValue: 0, timeLimitSec: 0 }),
       { project: proj },
     );
     world.vehicles.clear();
@@ -186,7 +187,7 @@ describe('バイオーム定義 (spec.biomes) の歩行者 NPC 人数指定', ()
       hansyaCharCount: 0,
     };
     const world = new WorldState(
-      { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: false, maxWantedLevel: 4 },
+      testMatchConfig({ targetValue: 0, timeLimitSec: 0 }),
       { project: proj },
     );
     world.vehicles.clear();

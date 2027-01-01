@@ -3,6 +3,7 @@ import { PLAYER_COLORS, WANTED_LEVELS } from '../src/game-app/game/config/gameCo
 import { DESPAWN_DISTANCE } from '../src/game-app/game/config/npcConfig';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { createTestMapProject } from './helpers/testMapProject';
+import { testMatchConfig } from './helpers/testMatchConfig';
 import { createEmptyFlatWorld, mapCenter, setupPlayerWorld, TEST_DT, tickPlayer } from './helpers/worldStateTestKit';
 
 /**
@@ -17,7 +18,7 @@ import { createEmptyFlatWorld, mapCenter, setupPlayerWorld, TEST_DT, tickPlayer 
  */
 function makeWorldWithMode(mode: 'points' | 'tag'): WorldState {
   return new WorldState(
-    { mode, mapId: 'shibuya', targetValue: 50000, timeLimitSec: 300, copsEnabled: false, maxWantedLevel: 4 },
+    testMatchConfig({ mode }),
     { project: createTestMapProject({ chunksX: 2, chunksY: 2 }) },
   );
 }

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { MapProject } from '../src/domain/schema/mapSchema';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { TileType } from '../src/map/MapData';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 describe('car_thief 乗車車両のグラフ経路暴走とゴール到達時の解除', () => {
   it('car_thief が車両を奪うと最寄りグラフ起点からランダムなグラフゴールへ進行し、到達後に通常走行へ戻る', () => {
@@ -70,14 +71,7 @@ describe('car_thief 乗車車両のグラフ経路暴走とゴール到達時の
       tileRoles: {},
     };
     const world = new WorldState(
-      {
-        mode: 'points',
-        mapId: 'shibuya',
-        targetValue: 50000,
-        timeLimitSec: 300,
-        copsEnabled: false,
-        maxWantedLevel: 6,
-      },
+      testMatchConfig({ maxWantedLevel: 6 }),
       { project: proj },
     );
     const p1 = world.addPlayer('p1', 'Alice', false);

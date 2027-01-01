@@ -14,6 +14,7 @@ import {
   encodeSnapshotPacket,
 } from '../src/game-app/net/BinaryProtocol';
 import type { ChannelReadyState, PeerMessageChannel } from '../src/game-app/net/RoomSignaling';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 const mocks = vi.hoisted(() => ({
   packOpfsMapAsTarGz: vi.fn(),
@@ -50,14 +51,7 @@ afterAll(() => {
   vi.resetModules();
 });
 
-const CONFIG: MatchConfig = {
-  mode: 'points',
-  mapId: 'shibuya',
-  targetValue: 50000,
-  timeLimitSec: 300,
-  copsEnabled: false,
-  maxWantedLevel: 4,
-};
+const CONFIG: MatchConfig = testMatchConfig();
 
 const OV = {} as HTMLDivElement;
 

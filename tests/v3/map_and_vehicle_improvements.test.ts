@@ -13,6 +13,7 @@ import { WorldState } from '../../src/game-app/game/WorldState';
 import { generateCityMap, TileType } from '../../src/map/MapData';
 import { buildProceduralBuildingsMesh } from '../../src/map/ProceduralMeshBuilder';
 import { installFakeAudio } from '../helpers/fakeAudio';
+import { testMatchConfig } from '../helpers/testMatchConfig';
 
 /**
  * テスト用のベース v3 マッププロジェクトを生成する
@@ -414,14 +415,7 @@ describe('マップ・車両・オーディオ改善仕様', () => {
   });
 
   it('ブレーキ: 左右に曲がりながらフットブレーキを掛けるとドリフト(横滑り・スキッド)が発生する', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const p1 = world.addPlayer('p1', 'Drifter', false);
     const car = world.spawnVehicle('sports', 300, 300, 0);
     car.z = world.getGroundElevationAt(car.x, car.y);

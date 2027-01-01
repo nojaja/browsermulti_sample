@@ -12,6 +12,7 @@ import {
 } from '../src/map/MapData';
 import { getCachedV3MapProject } from '../src/map/V3RuntimeBridge';
 import { RAIL_TEST_MAP } from './helpers/testMaps';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路緑矢印・機能ゾーン', () => {
   it('特殊・公共交通・勢力・軍隊車両カテゴリがすべて定義されている', () => {
@@ -150,14 +151,7 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
   });
 
   it('1サイクルあたりの生成試行回数: 0で0、1000で車両2台・NPC3人、500で車両1台・NPC約1〜2人となる', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 6,
-    });
+    const world = new WorldState(testMatchConfig({ maxWantedLevel: 6 }));
     const mgr = world.npcManager;
 
     // 密度 0 -> 一切生成されない
@@ -180,14 +174,7 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
   });
 
   it('NPC種別の内訳計算: 特殊NPC比率合計を1000から引いた残余が一般市民(civilian)に割り当てられる', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 6,
-    });
+    const world = new WorldState(testMatchConfig({ maxWantedLevel: 6 }));
     const zone: MapZone = {
       id: 'test_zone',
       name: 'test',
@@ -215,14 +202,7 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
   });
 
   it('密度 0 のゾーンでは車両も歩行者NPCもスポーンせず、密度 > 0 では歩行者NPCも動的スポーンする', () => {
-    const worldZero = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 6,
-    });
+    const worldZero = new WorldState(testMatchConfig({ maxWantedLevel: 6 }));
     for (const z of worldZero.map.mapZones) {
       z.car_density = 0;
       z.ped_density = 0;
@@ -237,14 +217,7 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
     expect(worldZero.npcManager.pedestrians).toHaveLength(0);
 
     // 密度1000のゾーンでは歩行者NPCもスポーンする
-    const worldFull = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 6,
-    });
+    const worldFull = new WorldState(testMatchConfig({ maxWantedLevel: 6 }));
     for (const z of worldFull.map.mapZones) {
       z.ped_density = 1000;
     }
@@ -254,27 +227,13 @@ describe('npc_vehicle_ai_spec.md §1-§2, §4: 車両定数・MAP_ZONE・道路�
   });
 
   it('初期状態では道路にNPC非乗車の固定駐車車両は配置されない', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 6,
-    });
+    const world = new WorldState(testMatchConfig({ maxWantedLevel: 6 }));
     const roadVehicles = [...world.vehicles.values()].filter((v) => !v.isRailVehicle());
     expect(roadVehicles).toHaveLength(0);
   });
 
   it('MAPファイルのバイオーム別出現量設定 (biomeSpawns) に従って車両・NPCのスポーン量が制御される', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 6,
-    });
+    const world = new WorldState(testMatchConfig({ maxWantedLevel: 6 }));
     expect(world.map.biomeSpawns.shibuya_neon).toBeDefined();
     expect(world.map.biomeSpawns.marunouchi_cbd).toBeDefined();
 

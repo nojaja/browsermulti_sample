@@ -7,15 +7,9 @@ import { WorldState } from '../src/game-app/game/WorldState';
 import { decodeReplayFile, encodeReplayFile } from '../src/game-app/net/ReplayFile';
 import { ReplayPlayer } from '../src/game-app/net/ReplayPlayer';
 import { buildReplayHeaderEvents, type ReplayData, ReplayRecorder } from '../src/game-app/net/ReplayRecorder';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
-const CONFIG: MatchConfig = {
-  mode: 'points',
-  mapId: 'shibuya',
-  targetValue: 50000,
-  timeLimitSec: 300,
-  copsEnabled: false,
-  maxWantedLevel: 4,
-};
+const CONFIG: MatchConfig = testMatchConfig();
 
 describe('隠しモードの判定 (replay_and_free_camera_spec §1)', () => {
   it.each([

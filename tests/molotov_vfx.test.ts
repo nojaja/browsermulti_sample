@@ -6,6 +6,7 @@ import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRe
 import { MolotovVfxManager } from '../src/game-app/engine/vfx/MolotovVfx';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 describe('GTA2風 火炎瓶 (Molotov Cocktail) ゼロテクスチャ VFX', () => {
   it('飛翔中の火炎瓶に対してボトル＋導火線メッシュと接地ドロップシャドウ、炎トレイルを生成・回転・解放する', () => {
@@ -90,14 +91,7 @@ describe('GTA2風 火炎瓶 (Molotov Cocktail) ゼロテクスチャ VFX', () =>
   });
 
   it('CombatSystem で火炎瓶を投擲・着弾させると SpriteStackRenderer の MolotovVfx に同期される', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const renderer = new SpriteStackRenderer('night');
 
     const p1 = world.addPlayer('p1', 'Tester', false);
@@ -130,14 +124,7 @@ describe('GTA2風 火炎瓶 (Molotov Cocktail) ゼロテクスチャ VFX', () =>
   });
 
   it('延焼ゾーンに後から触れたプレイヤーとNPCにも燃え移り継続ダメージを受ける', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const renderer = new SpriteStackRenderer('night');
 
     const attacker = world.addPlayer('p1', 'Attacker', false);
@@ -174,14 +161,7 @@ describe('GTA2風 火炎瓶 (Molotov Cocktail) ゼロテクスチャ VFX', () =>
   });
 
   it('火炎瓶着弾時に recentMolotovImpacts が記録され、CameraController で小爆発の画面揺れが発生する', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const p1 = world.addPlayer('p1', 'Tester', false);
     p1.weapons.push({ id: 'molotov', ammo: 1 });
     p1.activeWeaponIndex = p1.weapons.length - 1;
@@ -221,14 +201,7 @@ describe('GTA2風 火炎瓶 (Molotov Cocktail) ゼロテクスチャ VFX', () =>
   });
 
   it('グレネード爆発時にも同じプロシージャル小爆発VFX（延焼パッチなし）が生成される', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const renderer = new SpriteStackRenderer('night');
 
     world.combat.triggerExplosionEvent(25, 30, 'EXPLODE_NORMAL', 120, 'p1', undefined, 0, 5.5, 'grenade');

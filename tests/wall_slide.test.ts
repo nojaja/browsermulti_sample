@@ -4,6 +4,7 @@ import { PlayerActor } from '../src/game-app/game/CharacterActor';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { generateCityMap } from '../src/map/MapData';
 import { getCachedV3MapProject } from '../src/map/V3RuntimeBridge';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /**
  * 45度斜めのビル壁（多角形）を持つテスト用ワールドを構築する
@@ -43,7 +44,7 @@ function createDiagonalWallWorld(): WorldState {
     terrainCells: base.terrainCells.map(() => ({ z: 0, slopeEast: false, slopeSouth: false })),
   };
   const world = new WorldState(
-    { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: false, maxWantedLevel: 4 },
+    testMatchConfig({ targetValue: 0, timeLimitSec: 0 }),
     { project },
   );
   for (const z of world.map.mapZones) {

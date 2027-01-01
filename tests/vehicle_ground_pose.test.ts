@@ -4,6 +4,7 @@ import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRe
 import { computeVehicleGroundPose } from '../src/game-app/engine/sprite/VehicleGroundPose';
 import { VEHICLES } from '../src/game-app/game/constants';
 import { WorldState } from '../src/game-app/game/WorldState';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /** 坂道・高台の地点（渋谷） */
 const SLOPE_POINTS: Array<[number, number, number]> = [
@@ -77,14 +78,7 @@ describe('車両は坂道で地面の傾きに合わせて描く（車体の四�
   });
 
   it('レンダラー: 渋谷の坂道で車体の底面の四隅が地面に埋まらない', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 0,
-      timeLimitSec: 0,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig({ targetValue: 0, timeLimitSec: 0 }));
     const renderer = new SpriteStackRenderer('noon');
     const spec = VEHICLES.taxi;
     for (const [x, y, angle] of SLOPE_POINTS) {

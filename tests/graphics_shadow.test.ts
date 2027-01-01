@@ -13,6 +13,7 @@ import {
   quantizeLightBand,
   RENDER_LAYERS,
 } from '../src/shared/LightingShadowSystem';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
   it('描画パス順序と深度オフセットが Zファイティング防止規約を満たしている', () => {
@@ -98,14 +99,7 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
   });
 
   it('車両の実態と接地影のワールド空間での回転方向が一致している', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     world.vehicles.clear();
     const angle = Math.PI / 3; // 60度（sin/cos ともに非ゼロかつ符号確認可能）
     const car = world.spawnVehicle('sports', 100, 100, angle);
@@ -163,14 +157,7 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
     chunk.setTimeOfDay('night');
     sprite.setTimeOfDay('night');
 
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: true,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig({ copsEnabled: true }));
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('taxi', p1.x, p1.y, 0);
     car.driverId = p1.id;
@@ -188,14 +175,7 @@ describe('topdown_25d_graphics_shadow_occlusion_spec.md 準拠', () => {
   });
 
   it('パトカーは赤色のパトランプ光芒・点滅グレアを持つ', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: true,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig({ copsEnabled: true }));
     const p1 = world.addPlayer('p1', 'Alice', false);
     const cop = world.spawnVehicle('police', p1.x + 8, p1.y, 0);
     cop.sirenActive = true;

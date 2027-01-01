@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getProjectTerrainSurface } from '../src/domain/road/roadCorridor';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { createTestMapProject } from './helpers/testMapProject';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 describe('エンティティの接地高さは描画している地形メッシュと一致する', () => {
   const tileRoles: Record<string, string> = {};
@@ -26,14 +27,7 @@ describe('エンティティの接地高さは描画している地形メッシ�
     }),
   });
   const world = new WorldState(
-    {
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 0,
-      timeLimitSec: 0,
-      copsEnabled: false,
-      maxWantedLevel: 6,
-    },
+    testMatchConfig({ targetValue: 0, timeLimitSec: 0, maxWantedLevel: 6 }),
     { project },
   );
   const surface = getProjectTerrainSurface(project);

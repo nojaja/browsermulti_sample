@@ -18,7 +18,7 @@ import {
   SMOKE_SHADING_FRAGMENT_FUNCS,
 } from '../src/game-app/engine/vfx/SmokeShading';
 import { attachVehicleDentShader, type VehicleDentUniforms } from '../src/game-app/engine/vfx/VehicleDentVfx';
-import { WorldState } from '../src/game-app/game/WorldState';
+import type { WorldState } from '../src/game-app/game/WorldState';
 import {
   GRAPHICS_FEATURE_DEFAULTS,
   parseGfxOverrides,
@@ -26,24 +26,10 @@ import {
   toSpriteRendererOptions,
 } from '../src/shared/GraphicsFeatures';
 import { findOpenFlatArea } from './helpers/openArea';
+import { createShibuyaTestWorld } from './helpers/testMapProject';
 
 const NOOP_RENDERER = {} as THREE.WebGLRenderer;
 const ALL_ON = { contactAo: true, smokeShading: true, vehicleSoot: true, collisionDebris: true };
-
-/**
- * テスト用ワールド（警察なし・渋谷）
- * @returns ワールド
- */
-function makeWorld(): WorldState {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 0,
-    timeLimitSec: 0,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
-}
 
 /**
  * マテリアルの onBeforeCompile を、差し込み先の include だけを持つシェーダに適用する
@@ -87,7 +73,7 @@ function sedanScene(options: ConstructorParameters<typeof SpriteStackRenderer>[2
   };
   assets.textures.set('vehicles/taxi', new THREE.DataTexture(new Uint8Array(4), 1, 1));
   assets.ready = true;
-  const world = makeWorld();
+  const world = createShibuyaTestWorld({ targetValue: 0, timeLimitSec: 0 });
   world.vehicles.clear();
   const car = world.spawnVehicle('taxi', 80, 80, 0);
   world.spawnVehicle('taxi', 120, 80, 0);
@@ -258,7 +244,7 @@ describe('SpriteStackRenderer の Phase 6 配線', () => {
     ['建物との強い擦過', 'scrape_spark', 12, true, true],
     ['弾の火花', 'bullet_spark', undefined, false, true],
   ] as const)('%s: 破片=%s', (_label, kind, impact, debris, spark) => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld({ targetValue: 0, timeLimitSec: 0 });
     const renderer = new SpriteStackRenderer('noon', 256, ALL_ON);
     world.recentSparks.push({ x: 40, y: 40, vx: 3, vy: 0, paintHex: 0x16a34a, kind, impact });
     renderer.sync(world, 1 / 60, 'none');
@@ -269,7 +255,7 @@ describe('SpriteStackRenderer の Phase 6 配線', () => {
   });
 
   it('破片の指定が無ければ衝突の破片を出さない（衝突の火花は出す）', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld({ targetValue: 0, timeLimitSec: 0 });
     const renderer = new SpriteStackRenderer('noon', 256);
     world.recentSparks.push({ x: 40, y: 40, vx: 3, vy: 0, paintHex: 0x16a34a, kind: 'crash_debris', impact: 20 });
     renderer.sync(world, 1 / 60, 'none');
@@ -325,7 +311,7 @@ describe('車両の煤・焦げ（visual_update_daytime_tokyo_spec §8.2）', ()
 
 describe('車両同士の衝突の破片イベント（visual_update_daytime_tokyo_spec §8.3）', () => {
   it('強い衝突で両車の車体色の破片イベントを 1 つずつ出し、同期される火花イベントに載せる', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld({ targetValue: 0, timeLimitSec: 0 });
     const spot = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 1 });
     expect(spot).not.toBeNull();
     const truck = world.spawnVehicle('ev_delivery_truck', (spot?.x ?? 0) - 1.25, spot?.y ?? 0, 0);

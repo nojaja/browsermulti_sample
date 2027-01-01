@@ -3,20 +3,9 @@ import { InputAction } from '../src/game-app/input/InputManager';
 import { stepUntil, stepUntilAlighted, stepUntilSeated } from './helpers/boarding';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
-/**
- * テスト用ワールド生成
- *
- * 警察無効・shibuya マップのテスト用 WorldState を生成する。
- * 操作仕様の検証で共通の初期ワールドを用意するために定義。
- * @returns テスト用に初期化された WorldState インスタンス
- */
-function createTestWorld() {
-  return createMinimalTestWorld({ chunksX: 2, chunksY: 2 });
-}
-
 describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   it('徒歩タンク操作: moveX で向きが回転し、moveY=-1 で向いている方向へ前進する', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const startAngle = p1.angle;
     const startX = p1.x;
@@ -50,7 +39,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('ジャンプ仕様: Space で Z 軸跳躍し、空中では走行車両に轢かれない', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const p2 = world.addPlayer('p2', 'Driver', false);
     const car = world.spawnVehicle('sports', p1.x - 4, p1.y, 0);
@@ -73,7 +62,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('素手攻撃: 相手を1発で殺傷せずダメージ(15)と 3秒間ノックダウン (stunTimer) を与える', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const p2 = world.addPlayer('p2', 'Bob', false);
     p2.invulnTimer = 0;
@@ -95,7 +84,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('素手攻撃: 連続パンチ（スタン中含む）でダメージが蓄積し相手を撃破できる（倍ダメも有効）', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const p2 = world.addPlayer('p2', 'Bob', false);
     p2.invulnTimer = 0;
@@ -132,7 +121,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('他プレイヤーと接触し続けても素手スタンの連続上書きで永久フリーズせず復帰して移動できる', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const attacker = world.addPlayer('p2', 'Bob', false);
     p1.invulnTimer = 0;
@@ -161,7 +150,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('素手攻撃: スタン中および復帰直後の耐性時間中は再スタンせず、乗車中や無敵中もスタンしない', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const p2 = world.addPlayer('p2', 'Bob', false);
     p2.invulnTimer = 0;
@@ -205,7 +194,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('武器の双方向切替 (PREV_WEAPON / NEXT_WEAPON) が動作する', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.weapons.push({ id: 'pistol', ammo: 20 }, { id: 'smg', ammo: 50 });
     p1.activeWeaponIndex = 0; // fist
@@ -220,7 +209,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('歩行時は 1/2/3 キーで武器スロット 0/1/2 に直接切り替わり、乗車中は切り替わらない', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.weapons.push({ id: 'pistol', ammo: 20 }, { id: 'smg', ammo: 50 });
     p1.activeWeaponIndex = 0;
@@ -249,7 +238,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('投擲武器チャージ: FIRE 長押しでチャージし、離した瞬間に発射される', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.weapons.push({ id: 'grenade', ammo: 5 });
     p1.activeWeaponIndex = 1;
@@ -268,7 +257,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('車両が停止していなくても走行中に ENTER_EXIT を押すと、減速を待たずに扉を開けて降車できる', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('sports', p1.x, p1.y, 0);
     car.driverId = p1.id;
@@ -283,7 +272,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('低速・中速走行中に ENTER_EXIT を押した場合も減速を待たずに扉を開けて降車できる', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('taxi', p1.x, p1.y, 0);
     car.driverId = p1.id;
@@ -355,7 +344,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('ジャンプ中も方向変換が可能であり、着地点に車がある場合はジャンプが延長されて車のない場所でのみ着地する', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.angle = 0;
 
@@ -407,7 +396,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('素手の場合でも殴る攻撃ができ、攻撃イベントが記録されてNPCにも攻撃できる', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     expect(p1.weapons[p1.activeWeaponIndex].id).toBe('fist');
     const ped = world.npcManager.spawnPedestrian('civilian', p1.x + 1.0, p1.y);
@@ -421,7 +410,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('アイテムは取得後、一定時間で復活し再取得できる', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     world.vehicles.clear();
     for (const z of world.map.mapZones) {
       z.car_density = 0;
@@ -464,7 +453,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('特殊車両タレット: 消防車乗車中に SPECIAL + moveX でタレット角が回転する', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const truck = world.spawnVehicle('firetruck', p1.x, p1.y, 0);
     truck.driverId = p1.id;
@@ -483,7 +472,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('一般車両乗車中に SPECIAL を押下するとクラクション (honking) が鳴り、離すか降車すると停止する', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('taxi', p1.x, p1.y, 0);
     car.driverId = p1.id;
@@ -535,7 +524,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('緊急車両 (police) では SPECIAL 単押しでサイレンが切替され、クラクション (honking) にはならない', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const cop = world.spawnVehicle('police', p1.x, p1.y, 0);
     cop.driverId = p1.id;
@@ -555,7 +544,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('プレイヤーのパンチが他プレイヤーやNPCにヒットしたとき、打撃音イベントとエフェクトが生成され、空振り時は生成されない', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const p2 = world.addPlayer('p2', 'Bob', false);
     p2.x = p1.x + 10; // 空振り距離
@@ -590,7 +579,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('素手NPC（警官など）のパンチがプレイヤーにヒットしたときも、打撃音イベントとエフェクトが生成される', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = 100;
     p1.y = 100;
@@ -610,7 +599,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('警察車両を含め、車両を奪われたプレイヤーは2秒間気絶状態になる', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const p2 = world.addPlayer('p2', 'Bob', false);
 
@@ -657,7 +646,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('警察車両を含め、車両を奪われたNPCは2秒間気絶(knockdown/downed)状態になる', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const npcCar = world.npcManager.spawnNpcVehicle('taxi', p1.x + 1.5, p1.y, 0, 'civilian');
 
@@ -681,7 +670,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
     expect(ejectedCiv!.state).not.toBe('knockdown');
 
     // 警察車両 (police) のNPCも強奪されると2秒間気絶する
-    const world2 = createTestWorld();
+    const world2 = createMinimalTestWorld();
     const p2 = world2.addPlayer('p2', 'Bob', false);
     const copCar = world2.npcManager.spawnNpcVehicle('police', p2.x + 1.5, p2.y, 0, 'police');
     world2.applyInput('p2', { seq: 1, moveX: 0, moveY: 0, aimAngle: 0, actions: InputAction.ENTER_EXIT });
@@ -700,7 +689,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('車両の正面からでも車に乗車できる（車体OBB外周からの距離判定）', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     // 長い車両（bus: lengthMeters が大きい車両）を角度 0 で配置し、正面バンパー前方にプレイヤーを配置
     const bus = world.spawnVehicle('bus', p1.x + 10, p1.y, 0);
@@ -715,7 +704,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('素手パンチアクション: FIRE入力で punchTimer が設定され、時間経過で減衰し、angle付きでイベント記録される', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.angle = 0.75;
     expect(p1.punchTimer).toBe(0);
@@ -734,7 +723,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('プレイヤーの車両ステアリングは押し始めが滑らかに立ち上がり(倍精度微調整)、長押しで最大旋回へ到達する', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('taxi', p1.x, p1.y, 0);
     car.driverId = p1.id;
@@ -760,7 +749,7 @@ describe('player_controls_spec.md 動作仕様 (WorldState)', () => {
   });
 
   it('徒歩時の後進/前進トグル(180度回転): 即時に後ろを向かず数フレームかけて滑らかに180度回転する', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.angle = 0;
 

@@ -6,6 +6,7 @@ import { MapEditorStore } from '../src/editor/MapEditorStore';
 import { renderMetaInfoPanel } from '../src/editor/MetaInfoPanel';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 interface BiomePedCountsInput {
   civilianCount?: number;
@@ -78,14 +79,7 @@ describe('バイオーム定義での歩行者 NPC 別人数指定', () => {
     });
     const cityMap = compileV3ProjectToCityMap(proj, 'shibuya');
     const world = new WorldState(
-      {
-        mode: 'points',
-        mapId: 'shibuya',
-        targetValue: 50000,
-        timeLimitSec: 300,
-        copsEnabled: false,
-        maxWantedLevel: 6,
-      },
+      testMatchConfig({ maxWantedLevel: 6 }),
       { project: proj },
     );
     const p1 = world.addPlayer('p1', 'Alice', false);

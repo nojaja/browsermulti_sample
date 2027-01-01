@@ -13,6 +13,7 @@ import { WorldState } from '../src/game-app/game/WorldState';
 import { detectCameraOcclusion } from '../src/map/SeeThroughShader';
 import { buildPreviewSceneDescriptor } from '../src/map/V3RuntimeBridge';
 import { createSlopePlateauTestProject } from './helpers/testMapProject';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 const project = createSlopePlateauTestProject();
 
@@ -22,14 +23,7 @@ const project = createSlopePlateauTestProject();
  */
 function makeWorld(): WorldState {
   return new WorldState(
-    {
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 0,
-      timeLimitSec: 0,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    },
+    testMatchConfig({ targetValue: 0, timeLimitSec: 0 }),
     { project },
   );
 }

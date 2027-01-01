@@ -15,6 +15,7 @@ import { createOccupant } from '../src/game-app/game/VehicleOccupants';
 import { VehiclePool } from '../src/game-app/game/VehiclePool';
 import { WorldActor } from '../src/game-app/game/WorldActor';
 import { seatPassengers } from './helpers/occupants';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 describe('WorldActor・VehicleActor 基底クラス階層と VehiclePool', () => {
   it('CharacterActor と VehicleActor の全サブクラスが WorldActor を継承している', () => {
@@ -226,14 +227,7 @@ describe('WorldActor・VehicleActor 基底クラス階層と VehiclePool', () =>
 
   it('WorldState で RailVehicle が world.vehicles に統合され、VehiclePool で車両が管理される', async () => {
     const { WorldState } = await import('../src/game-app/game/WorldState');
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const rail = world.getRailVehicle();
     if (rail) {
       expect(rail).toBeInstanceOf(RailVehicle);

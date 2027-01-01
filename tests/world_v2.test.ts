@@ -11,6 +11,7 @@ import {
   TileType,
 } from '../src/map/MapData';
 import { BIOME_TEST_MAP, TERRAIN_TEST_MAP } from './helpers/testMaps';
+import { testMatchConfig } from './helpers/testMatchConfig';
 import { createWorldWithStepAndRamp, paveArea } from './helpers/v3Terrain';
 
 /**
@@ -66,14 +67,7 @@ function stepWithConstantInput(
 
 describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム通知 & 高さ構造)', () => {
   it('WorldState は baseElevations に基づく地面高度を返し、expressway_pillars 中央分離帯を衝突ブロックとして扱う', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: TERRAIN_TEST_MAP,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig({ mapId: TERRAIN_TEST_MAP }));
 
     const elev2Pos = findMapTileCenter(
       world.map,
@@ -91,14 +85,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
   }, 60000);
 
   it('プレイヤーと車両の Z 座標は地形の基底高度 (baseElevations) に追従し、台地上でも正しくジャンプ・着地する', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: TERRAIN_TEST_MAP,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig({ mapId: TERRAIN_TEST_MAP }));
     const p1 = world.addPlayer('p1', 'Alice', false);
 
     // 標高 6 (3.0m) の道路タイルへ移動
@@ -139,14 +126,7 @@ describe('本体処理 v2 対応 (WorldState & ChunkRenderer & バイオーム�
   }, 90000);
 
   it('プレイヤーが異なるバイオームへ進入すると recentHudNotices にバイオーム名通知が発行され、同一バイオーム内では重複しない', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: BIOME_TEST_MAP,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig({ mapId: BIOME_TEST_MAP }));
     const p1 = world.addPlayer('p1', 'Alice', false);
 
     // 2つの異なるバイオーム位置を探す

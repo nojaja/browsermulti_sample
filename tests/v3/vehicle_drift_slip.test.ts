@@ -1,16 +1,10 @@
 import { expect, it } from 'vitest';
 import { WorldState } from '../../src/game-app/game/WorldState';
+import { testMatchConfig } from '../helpers/testMatchConfig';
 
 describe('ドリフトの横滑り', () => {
   it('1. ドリフト時のスリップし過ぎを抑え、制御可能な横滑り範囲(2〜11m/s)に収まる', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const p1 = world.addPlayer('p1', 'Drifter', false);
     const car = world.spawnVehicle('sports', 300, 300, 0);
     car.z = world.getGroundElevationAt(car.x, car.y);

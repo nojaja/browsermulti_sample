@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { VEHICLES, type VehicleCategory } from '../src/game-app/game/constants';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { buildParkTileRoles, createMinimalTestWorld, createTestMapProject } from './helpers/testMapProject';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /**
  * 指定車種をアクセル全開で走らせた到達速度
@@ -40,7 +41,7 @@ describe('車両の最高速・耐久度 (collision_dent_shadow_and_vehicle_tuni
   it('全車種がアクセル全開で maxSpeed の 95% 以上に届く（前進抵抗で頭打ちにならない）', () => {
     const project = createTestMapProject({ chunksX: 2, chunksY: 2, tileRoles: buildParkTileRoles(2, 2) });
     const w = new WorldState(
-      { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: false, maxWantedLevel: 4 },
+      testMatchConfig({ targetValue: 0, timeLimitSec: 0 }),
       { project },
     );
     for (const c of ROAD_VEHICLES) {

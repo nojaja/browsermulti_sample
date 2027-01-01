@@ -63,7 +63,7 @@ function findTwoLaneEastRoad(world: WorldState): { x: number; leftTy: number; ri
 
 describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機と左側レーン優先・追い越し制限', () => {
   it('前方にNPCが乗っている車両がある場合、通常NPC車両は横が空いていても迂回せず後ろで待機する', () => {
-    const world = createShibuyaTestWorld(false);
+    const world = createShibuyaTestWorld({ maxWantedLevel: 6 });
     const road = findTwoLaneEastRoad(world);
     expect(road).not.toBeNull();
     const ts = world.map.tileSize;
@@ -94,7 +94,7 @@ describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機
   });
 
   it('前方にプレイヤーが乗っている車両がある場合、通常NPC車両は横が空いていても迂回せず後ろで待機する', () => {
-    const world = createShibuyaTestWorld(false);
+    const world = createShibuyaTestWorld({ maxWantedLevel: 6 });
     const road = findTwoLaneEastRoad(world);
     expect(road).not.toBeNull();
     const ts = world.map.tileSize;
@@ -192,7 +192,7 @@ describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機
   });
 
   it('前方に進行方向が逆のNPC乗車車両がある場合、通常NPC車両は待機せず右側から回避する', () => {
-    const world = createShibuyaTestWorld(false);
+    const world = createShibuyaTestWorld({ maxWantedLevel: 6 });
     const road = findTwoLaneEastRoad(world);
     expect(road).not.toBeNull();
     const ts = world.map.tileSize;
@@ -224,7 +224,7 @@ describe('npc_vehicle_ai_spec.md §3: 通常NPC車両の乗車車両後方待機
   });
 
   it('前方に進行方向が逆のプレイヤー乗車車両がある場合、通常NPC車両は待機せず右側から回避する', () => {
-    const world = createShibuyaTestWorld(false);
+    const world = createShibuyaTestWorld({ maxWantedLevel: 6 });
     const road = findTwoLaneEastRoad(world);
     expect(road).not.toBeNull();
     const ts = world.map.tileSize;

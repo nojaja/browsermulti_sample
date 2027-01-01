@@ -8,6 +8,7 @@ import { VEHICLES } from '../src/game-app/game/constants';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { crossRoads } from './helpers/roadGraphWorld';
 import { buildParkTileRoles, createTestMapProject } from './helpers/testMapProject';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /**
  * バイオーム別車両台数設定テスト用の MapProject を生成する
@@ -76,7 +77,7 @@ describe('バイオーム定義 (spec.biomes) の車両台数個別設定', () =
   it('ランタイムはバイオームで設定された各車両カテゴリの目標台数通りにスポーンする', () => {
     const proj = createBiomeCarCountProject();
     const world = new WorldState(
-      { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: true, maxWantedLevel: 4 },
+      testMatchConfig({ targetValue: 0, timeLimitSec: 0, copsEnabled: true }),
       { project: proj },
     );
     world.vehicles.clear();
@@ -107,7 +108,7 @@ describe('バイオーム定義 (spec.biomes) の車両台数個別設定', () =
     proj.spec.biomes[0].hansyaCarCount = 0;
 
     const world = new WorldState(
-      { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: true, maxWantedLevel: 4 },
+      testMatchConfig({ targetValue: 0, timeLimitSec: 0, copsEnabled: true }),
       { project: proj },
     );
     world.vehicles.clear();

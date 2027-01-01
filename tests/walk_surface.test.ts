@@ -3,25 +3,10 @@ import { getProjectTerrainSurface } from '../src/domain/road/roadCorridor';
 import { buildRoadNetworkGeometry } from '../src/domain/road/roadNetwork';
 import { buildWalkSurfaceIndex } from '../src/domain/road/walkSurface';
 import { SkidMarkSystem } from '../src/game-app/engine/vfx/SkidMarkSystem';
-import { WorldState } from '../src/game-app/game/WorldState';
 import { getCachedV3MapProject } from '../src/map/V3RuntimeBridge';
+import { createShibuyaTestWorld } from './helpers/testMapProject';
 
-/**
- * テスト用ワールド（渋谷）
- * @returns ワールド
- */
-function makeWorld(): WorldState {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 0,
-    timeLimitSec: 0,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
-}
-
-const world = makeWorld();
+const world = createShibuyaTestWorld({ targetValue: 0, timeLimitSec: 0 });
 const project = getCachedV3MapProject('shibuya');
 if (!project) throw new Error('shibuya の v3 マップが未登録');
 const terrain = getProjectTerrainSurface(project);
@@ -132,7 +117,7 @@ describe('接地面 = 描画している地上の道路・歩道の上面 (地�
 describe('タイヤ痕は描画中の車道面より上に描く (地形 + 0.04m では車道 +0.25m の下に隠れる)', () => {
   it('車道上でスリップした車のタイヤ痕リボンの高さが車道面より上', () => {
     const p = groundCentroids(road.layer1RoadVertices, 40)[5];
-    const w = makeWorld();
+    const w = createShibuyaTestWorld({ targetValue: 0, timeLimitSec: 0 });
     w.vehicles.clear();
     const car = w.spawnVehicle('sports', p.x, p.y, 0);
     car.z = w.getGroundElevationAt(p.x, p.y);
@@ -158,7 +143,7 @@ describe('焦げ跡・血痕デカールも接地面の上に描く (高さ 0.04
     const { SpriteStackRenderer } = await import('../src/game-app/engine/sprite/SpriteStackRenderer');
     const THREE = await import('three');
     const p = groundCentroids(road.layer1RoadVertices, 40)[7];
-    const w = makeWorld();
+    const w = createShibuyaTestWorld({ targetValue: 0, timeLimitSec: 0 });
     w.recentExplosions.push({
       eventId: 1,
       x: p.x,

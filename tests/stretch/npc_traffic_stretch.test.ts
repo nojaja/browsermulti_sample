@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WorldState } from '../../src/game-app/game/WorldState';
 import { PERF_TEST_MAP } from '../helpers/testMaps';
+import { testMatchConfig } from '../helpers/testMatchConfig';
 
 /** 計測対象（test:mutation:game:npc:traffic の範囲 = src/game/npc/traffic/**）のサブシステム名 */
 type TrafficPart = 'avoidance' | 'driving' | 'spawner';
@@ -22,14 +23,7 @@ interface MethodStat {
  */
 function createTrafficWorld(npcVehicles: number, peds: number, spread = 1): WorldState {
   const world = new WorldState(
-    {
-      mode: 'points',
-      mapId: PERF_TEST_MAP,
-      targetValue: 100000,
-      timeLimitSec: 300,
-      copsEnabled: true,
-      maxWantedLevel: 4,
-    },
+    testMatchConfig({ mapId: PERF_TEST_MAP, targetValue: 100000, copsEnabled: true }),
     { seed: 4242 },
   );
   const p1 = world.addPlayer('p1', 'Human', false);

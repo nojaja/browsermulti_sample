@@ -5,6 +5,7 @@ import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction, InputManager } from '../src/game-app/input/InputManager';
 import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
 import { createTestMapProject } from './helpers/testMapProject';
+import { testMatchConfig } from './helpers/testMatchConfig';
 import { createEmptyFlatWorld } from './helpers/worldStateTestKit';
 
 describe('新デザイン車両アセットとパラメータ', () => {
@@ -139,14 +140,7 @@ describe('マップエディタ vehicle 配置オブジェクト', () => {
     expect(found?.angle).toBeCloseTo(0.5, 5);
 
     const world = new WorldState(
-      {
-        mode: 'points',
-        mapId: 'shibuya',
-        targetValue: 50000,
-        timeLimitSec: 300,
-        copsEnabled: false,
-        maxWantedLevel: 4,
-      },
+      testMatchConfig(),
       { project },
     );
     const spawned = [...world.vehicles.values()].find(
@@ -174,14 +168,7 @@ describe('マップエディタ vehicle 配置オブジェクト', () => {
       ],
     };
     const world = new WorldState(
-      {
-        mode: 'points',
-        mapId: 'shibuya',
-        targetValue: 50000,
-        timeLimitSec: 300,
-        copsEnabled: false,
-        maxWantedLevel: 4,
-      },
+      testMatchConfig(),
       { project },
     );
     const first = [...world.vehicles.values()].find((v) => v.category === 'tank');

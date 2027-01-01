@@ -3,6 +3,7 @@ import { MatchAudioDirector } from '../src/game-app/app/MatchAudioDirector';
 import { AudioEngine } from '../src/game-app/engine/audio/AudioEngine';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { createTestMapProject } from './helpers/testMapProject';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -13,7 +14,7 @@ describe('線路の列車と、線路の外の電車が両方いるとき', () =
     ['線路の列車が近い', 111, 'rail'],
   ])('近い方の走行音を鳴らす（%s）', (_label, x, expected) => {
     const world = new WorldState(
-      { mode: 'points', mapId: 'shibuya', targetValue: 500, timeLimitSec: 60, copsEnabled: false, maxWantedLevel: 4 },
+      testMatchConfig({ targetValue: 500, timeLimitSec: 60 }),
       { project: createTestMapProject() },
     );
     world.vehicles.clear();

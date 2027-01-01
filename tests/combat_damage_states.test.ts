@@ -4,20 +4,9 @@ import { getVehicleDamageStage } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
-/**
- * テスト用ワールド生成
- *
- * 警察無効・軽量テストマップの WorldState を生成する。
- * ダメージ状態遷移の検証で共通の初期ワールドを用意するために定義。
- * @returns テスト用に初期化された WorldState インスタンス
- */
-function makeWorld() {
-  return createMinimalTestWorld({ chunksX: 2, chunksY: 2 });
-}
-
 describe('仕様 第3章: 車両・歩行者ダメージ状態遷移と状態異常', () => {
   it('3.1 車両ダメージの Stage 0〜5 状態遷移と速度低下・炎上から5秒で大爆発 (§8.4) を満たす', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     // 走行中に NPC 車・建物・段差へ衝突して炎上猶予に入らないよう、NPC 交通を止め、
     // 約 200m の平坦な直線道路の西端から東向きに走らせる（4 秒で約 100m 進む）
     for (const z of world.map.mapZones) {
@@ -79,7 +68,7 @@ describe('仕様 第3章: 車両・歩行者ダメージ状態遷移と状態異
   });
 
   it('3.1 車両への被弾・衝突位置に応じて 4bit 部位破損マスク (damageMask) と被弾フラッシュが更新される', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.weapons.push({ id: 'pistol', ammo: 10 });
     p1.activeWeaponIndex = 1;
@@ -101,7 +90,7 @@ describe('仕様 第3章: 車両・歩行者ダメージ状態遷移と状態異
   });
 
   it('3.2 歩行者の炎上 (On Fire) はパニック疾走と接触延焼を起こし、焼死時は黒焦げ死体になる', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const pedA = world.npcManager.spawnPedestrian('civilian', 60, 60);
     const pedB = world.npcManager.spawnPedestrian('civilian', 60.5, 60);
     pedA.onFire = true;
@@ -118,7 +107,7 @@ describe('仕様 第3章: 車両・歩行者ダメージ状態遷移と状態異
   });
 
   it('3.2 銃弾被弾で BLOOD_SPARK イベントが出力され、死亡時に血溜まりフラグが立つ', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.weapons.push({ id: 'pistol', ammo: 10 });
     p1.activeWeaponIndex = 1;
@@ -143,7 +132,7 @@ describe('仕様 第3章: 車両・歩行者ダメージ状態遷移と状態異
   });
 
   it('3.3 炎上中に死亡したプレイヤーはリスポーン後に炎上状態 (onFire/fireTimer) が解除される', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.onFire = true;
     p1.fireTimer = 4.5;

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { KillCause, MatchRulesEngine } from '../src/game-app/game/rules/GameRules';
 import { formatKillMessage } from '../src/game-app/game/rules/KillMessageFormatter';
 import { WorldState } from '../src/game-app/game/WorldState';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 const EXPECTED_PISTOL_KILL_MSG = 'bot1がピストルでbot2を打ち抜いた';
 
@@ -66,14 +67,7 @@ describe('死亡メッセージの外部マスタ化と「誰が何で何をど�
   });
 
   it('WorldState でピストルによりプレイヤーが死亡したとき recentHudNotices に「誰が何で何をどうしたか」が発行される', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     world.vehicles.clear();
 
     const p1 = world.addPlayer('p1', 'bot1', true);
@@ -109,14 +103,7 @@ describe('死亡メッセージの外部マスタ化と「誰が何で何をど�
 
   it('MatchRulesEngine のフィードにも外部マスタ形式のキルメッセージが記録される', () => {
     const engine = new MatchRulesEngine(
-      {
-        mode: 'frag',
-        mapId: 'shibuya',
-        targetValue: 5,
-        timeLimitSec: 300,
-        copsEnabled: false,
-        maxWantedLevel: 4,
-      },
+      testMatchConfig({ mode: 'frag', targetValue: 5 }),
       [
         { id: 'p1', name: 'bot1', isBot: true, score: 0, kills: 0, deaths: 0, tagTimeSec: 0, isTagTarget: false },
         { id: 'p2', name: 'bot2', isBot: true, score: 0, kills: 0, deaths: 0, tagTimeSec: 0, isTagTarget: false },
@@ -145,14 +132,7 @@ describe('死亡メッセージの外部マスタ化と「誰が何で何をど�
     expect(copDirectMsg).toContain('Alice');
     expect(copDirectMsg).not.toContain('自滅');
 
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: true,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig({ copsEnabled: true }));
     world.vehicles.clear();
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.invulnTimer = 0;

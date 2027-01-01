@@ -16,6 +16,7 @@ import {
   type ScoreUIState,
   updateScoreDisplay,
 } from '../src/game-app/ui/ScoreHudController';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 describe('UI・HUD 仕様: スコアロールアップ & ステータス表示', () => {
   it('スコア・ロールアップ動作テスト: 2000点以上の獲得時に瞬時切替にならず滑らかに高速カウントアップし最終値が一致する', () => {
@@ -202,14 +203,7 @@ describe('UI・HUD 仕様: 自動収納型タイマー・通知スタック・�
 
   it('リザルト画面: YOU WIN!/YOU LOSE! と FRAGS・KILLS の2段テーブルデータを生成する', () => {
     const engine = new MatchRulesEngine(
-      {
-        mode: 'frag',
-        mapId: 'shibuya',
-        targetValue: 10,
-        timeLimitSec: 300,
-        copsEnabled: true,
-        maxWantedLevel: 4,
-      },
+      testMatchConfig({ mode: 'frag', targetValue: 10, copsEnabled: true }),
       [
         { id: 'p1', name: 'Alice', isBot: false, score: 0, kills: 0, deaths: 0, tagTimeSec: 0, isTagTarget: false },
         { id: 'p2', name: 'Bob', isBot: true, score: 0, kills: 0, deaths: 0, tagTimeSec: 0, isTagTarget: false },

@@ -15,15 +15,9 @@ import {
   type ReplayData,
   ReplayRecorder,
 } from '../src/game-app/net/ReplayRecorder';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
-const CONFIG: MatchConfig = {
-  mode: 'points',
-  mapId: 'shibuya',
-  targetValue: 12000,
-  timeLimitSec: 180,
-  copsEnabled: true,
-  maxWantedLevel: 3,
-};
+const CONFIG: MatchConfig = testMatchConfig({ targetValue: 12000, timeLimitSec: 180, copsEnabled: true, maxWantedLevel: 3 });
 
 /**
  * 指定バイト列の ArrayBuffer を作る

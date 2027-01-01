@@ -7,6 +7,7 @@ import { WEAPONS } from '../src/game-app/game/constants';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { TileType } from '../src/map/MapData';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 describe('プロシージャルGLSL爆発VFX (ExplosionVFX / ExplosionVfxManager)', () => {
   it('テクスチャを使用せず ShaderMaterial と AdditiveBlending で構成される', () => {
@@ -121,14 +122,7 @@ describe('プロシージャルGLSL爆発VFX (ExplosionVFX / ExplosionVfxManager
   });
 
   it('SpriteStackRenderer.sync で爆発イベント発生時にプロシージャル爆発VFXと二次煙・破片を両方同期する', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const renderer = new SpriteStackRenderer('night', 512);
     const p1 = world.addPlayer('p1', 'Alice', false);
     world.triggerExplosionEvent(p1.x + 6, p1.y, 'EXPLODE_LARGE', 120, p1.id);
@@ -149,14 +143,7 @@ describe('ロケットランチャー命中時の爆発処理', () => {
    * @returns テスト用 WorldState
    */
   const createRocketWorld = () =>
-    new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    new WorldState(testMatchConfig());
 
   it('他プレイヤーに高速ロケット弾が命中するとすり抜けず爆発イベントが発生する', () => {
     const { world } = makeRoadGraphWorld({

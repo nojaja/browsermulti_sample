@@ -3,6 +3,7 @@ import { createCrowActorSource } from '../../src/game-app/app/CrowActorSource';
 import { CombatVfxPool, type ParticleSlot } from '../../src/game-app/engine/vfx/CombatVfxPool';
 import { WorldState } from '../../src/game-app/game/WorldState';
 import { buildParkTileRoles, createTestMapProject } from '../helpers/testMapProject';
+import { testMatchConfig } from '../helpers/testMatchConfig';
 
 /** X 座標の読み取り回数を数える点 */
 interface CountedPoint {
@@ -129,7 +130,7 @@ describe('プレビューの Mob と鳥の負荷', () => {
       ],
     });
     const world = new WorldState(
-      { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: true, maxWantedLevel: 6 },
+      testMatchConfig({ targetValue: 0, timeLimitSec: 0, copsEnabled: true, maxWantedLevel: 6 }),
       { project },
     );
     const player = world.addPlayer('p1', 'T', false);

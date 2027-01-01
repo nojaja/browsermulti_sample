@@ -11,6 +11,7 @@ import { findOpenFlatArea } from './helpers/openArea';
 import { stepUntilPoliceDismount } from './helpers/policeDismount';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 import { RAIL_TEST_MAP } from './helpers/testMaps';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /**
  * テスト用ワールド生成
@@ -22,14 +23,7 @@ import { RAIL_TEST_MAP } from './helpers/testMaps';
  * @returns テスト用に初期化された WorldState インスタンス
  */
 function makeWorld(mapId: MapId = 'shibuya', copsEnabled = true) {
-  return new WorldState({
-    mode: 'points',
-    mapId,
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled,
-    maxWantedLevel: 6,
-  });
+  return new WorldState(testMatchConfig({ mapId, copsEnabled, maxWantedLevel: 6 }));
 }
 
 describe('npc_vehicle_ai_spec.md §4: 特殊・緊急・勢力・公共交通車両AI', () => {

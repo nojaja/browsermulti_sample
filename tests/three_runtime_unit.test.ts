@@ -13,6 +13,7 @@ import {
 import { getWorldShadowMaterial } from '../src/map/WorldShadowBuilder';
 import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 import { testMapPath } from './helpers/testMaps';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /**
  * テスト用の V3 マッププロジェクト (shibuya) を読み込む
@@ -127,14 +128,7 @@ describe('Three.js ランタイム最適化ユニットテスト', () => {
   });
 
   it('SpriteStackRenderer のハザード・弾丸 InstancedMesh が初期値・座標・色・256上限クランプ・非表示遷移を正しく行う', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const p1 = world.addPlayer('p1', 'Alice', false);
     const renderer = new SpriteStackRenderer('noon', 64);
 
@@ -220,14 +214,7 @@ describe('Three.js ランタイム最適化ユニットテスト', () => {
   });
 
   it('SpriteStackRenderer.dispose() が全サブシステム・エンティティ・プールを解放し共有影マテリアルを保護すること', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const p1 = world.addPlayer('p1', 'Alice', false);
     world.spawnVehicle('taxi', p1.x + 4, p1.y, 0);
     world.npcManager.spawnPedestrian('civilian', p1.x - 3, p1.y);

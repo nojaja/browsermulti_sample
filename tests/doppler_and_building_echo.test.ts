@@ -21,6 +21,7 @@ import { WorldState } from '../src/game-app/game/WorldState';
 import { flushPromises } from './helpers/fakeAudio';
 import { createRecordingAudioContext, type RecordedNode } from './helpers/recordingAudioGraph';
 import { createTestMapProject } from './helpers/testMapProject';
+import { testMatchConfig } from './helpers/testMatchConfig';
 import { installTracedAudio, nodeOf, type TracedAudio, type TracedNode } from './helpers/tracedAudio';
 
 const STILL = { x: 0, y: 0 };
@@ -311,7 +312,7 @@ describe('ドップラー効果と反響の再生', () => {
 
   it('試合では、周りの車両の速度と建物から、ドップラー効果と反響を求めて渡す', () => {
     const world = new WorldState(
-      { mode: 'points', mapId: 'shibuya', targetValue: 500, timeLimitSec: 60, copsEnabled: false, maxWantedLevel: 4 },
+      testMatchConfig({ targetValue: 500, timeLimitSec: 60 }),
       { project: createTestMapProject() },
     );
     const local = world.addPlayer('local', 'Local', false);

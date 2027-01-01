@@ -9,6 +9,7 @@ import { WorldState } from '../src/game-app/game/WorldState';
 import type { ProjectileEntity } from '../src/game-app/game/WorldTypes';
 import { InputAction, type PlayerInputState } from '../src/game-app/input/InputManager';
 import { createTestMapProject } from './helpers/testMapProject';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /** 空間音響へ渡す値 */
 type SpatialAmbienceParams = Parameters<AudioEngine['updateSpatialAmbience']>[0];
@@ -24,7 +25,7 @@ const MUSIC_CAR = 'adtruck';
  */
 function createHarness() {
   const world = new WorldState(
-    { mode: 'points', mapId: 'shibuya', targetValue: 500, timeLimitSec: 60, copsEnabled: false, maxWantedLevel: 4 },
+    testMatchConfig({ targetValue: 500, timeLimitSec: 60 }),
     { project: createTestMapProject() },
   );
   const local = world.addPlayer('local', 'Local', false);

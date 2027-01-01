@@ -14,6 +14,7 @@ import {
 import { generateDefaultTopology } from '../src/map/MapTopology';
 import { createTestMapProject } from './helpers/testMapProject';
 import { LANES_TEST_MAP } from './helpers/testMaps';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 type CompiledCityMap = ReturnType<typeof compileCityMap>;
 
@@ -218,14 +219,7 @@ describe('左側通行 (Left-Hand Traffic) 仕様', () => {
   it('NPC車両は対向車線（右側）にいる場合、左側車線へ復帰するように操舵すること', () => {
     const project = createTestMapProject();
     const world = new WorldState(
-      {
-        mode: 'points',
-        mapId: 'shibuya',
-        targetValue: 50000,
-        timeLimitSec: 300,
-        copsEnabled: false,
-        maxWantedLevel: 4,
-      },
+      testMatchConfig(),
       { project },
     );
     (world as unknown as { laneNetwork: null }).laneNetwork = null;
@@ -284,14 +278,7 @@ describe('左側通行 (Left-Hand Traffic) 仕様', () => {
   });
 
   it('NPC車両は各道路の車線数に合わせて走行し、レーン中心に沿って走ること（1車線・2車線・3車線・交差点旋回後）', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: LANES_TEST_MAP,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig({ mapId: LANES_TEST_MAP }));
     const { map } = world;
     const ts = map.tileSize;
 

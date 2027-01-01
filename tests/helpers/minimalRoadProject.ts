@@ -1,5 +1,6 @@
 import type { MapProject } from '../../src/domain/schema/mapSchema';
 import { WorldState } from '../../src/game-app/game/WorldState';
+import { testMatchConfig } from './testMatchConfig';
 
 /**
  * テスト用の最小 v3 プロジェクトを生成する
@@ -50,14 +51,7 @@ export function makeMinimalProject(): MapProject {
  */
 export function makeTestWorld(seed = 42): WorldState {
   return new WorldState(
-    {
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: true,
-      maxWantedLevel: 6,
-    },
+    testMatchConfig({ copsEnabled: true, maxWantedLevel: 6 }),
     { project: makeMinimalProject(), seed },
   );
 }

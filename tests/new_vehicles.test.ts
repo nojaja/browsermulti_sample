@@ -5,10 +5,10 @@ import { getEngineSoundProfile, getHornSoundProfile } from '../src/game-app/engi
 import { listVehicleVariantTextures } from '../src/game-app/engine/sprite/SpriteStackAssets';
 import { VEHICLES } from '../src/game-app/game/constants';
 import type { VehicleCategory } from '../src/game-app/game/GameTypes';
-import { WorldState } from '../src/game-app/game/WorldState';
 import { applyInterpolatedSnapshot } from '../src/game-app/net/GuestSnapshot';
 import { buildHostSnapshotEntities } from '../src/game-app/net/HostSnapshot';
 import type { MapZone } from '../src/map/MapData';
+import { createShibuyaTestWorld } from './helpers/testMapProject';
 
 const ROOT = process.cwd();
 const ATLAS_META_PATH = path.join(ROOT, 'public', 'assets', 'assets_atlas_meta.json');
@@ -40,21 +40,6 @@ const PROVIDED_WITH_DIMS = [
   'crossover_suv',
   'hatchback',
 ] as const;
-
-/**
- * テスト用ワールド
- * @returns ワールド
- */
-function makeWorld(): WorldState {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 0,
-    timeLimitSec: 0,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
-}
 
 describe('リソース作成チーム提供の新車種 (宣伝トラック・軽トラック・郵便配達バン)', () => {
   it.each([
@@ -95,7 +80,7 @@ describe('リソース作成チーム提供の新車種 (宣伝トラック・�
   });
 
   it('一般車両の交通スポーン候補に含まれる', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld({ targetValue: 0, timeLimitSec: 0 });
     const zone = {
       good_car_ratio: 0,
       bad_car_ratio: 1000,
@@ -108,8 +93,8 @@ describe('リソース作成チーム提供の新車種 (宣伝トラック・�
   });
 
   it.each([...NEW_VEHICLES, ...ADDED_VEHICLES])('%s の車種はマルチプレイのスナップショットで正しく同期される', (id) => {
-    const host = makeWorld();
-    const guest = makeWorld();
+    const host = createShibuyaTestWorld({ targetValue: 0, timeLimitSec: 0 });
+    const guest = createShibuyaTestWorld({ targetValue: 0, timeLimitSec: 0 });
     host.vehicles.clear();
     guest.vehicles.clear();
     host.spawnVehicle(id as VehicleCategory, 80, 80, 0);
@@ -151,7 +136,7 @@ describe('車両の破損・黒焦げ差分テクスチャは atlas メタから
     expect(getEngineSoundProfile('luxury_minivan')).toBe('sedan');
     expect(getHornSoundProfile('luxury_minivan')).toBe('car');
 
-    const world = makeWorld();
+    const world = createShibuyaTestWorld({ targetValue: 0, timeLimitSec: 0 });
     const goodZone = {
       good_car_ratio: 1000,
       bad_car_ratio: 0,

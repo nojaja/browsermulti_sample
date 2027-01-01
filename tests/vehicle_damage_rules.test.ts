@@ -13,6 +13,7 @@ import {
 } from '../src/domain/vfx/vehicleDamageVfx';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { findOpenFlatArea } from './helpers/openArea';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /**
  * 演出判定の書き込み先を作る
@@ -37,14 +38,7 @@ function effectsAt(ratio: number, onFire = false): VehicleDamageEffects {
  * @returns ワールドと車両
  */
 function drivingScene() {
-  const world = new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
+  const world = new WorldState(testMatchConfig());
   for (const z of world.map.mapZones) {
     z.car_density = 0;
     z.ped_density = 0;

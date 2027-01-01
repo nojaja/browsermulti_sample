@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { TileType } from '../src/map/MapData';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /**
  * テスト用ワールド生成
@@ -11,14 +12,7 @@ import { TileType } from '../src/map/MapData';
  * @returns テスト用に初期化された WorldState インスタンス
  */
 function makeWorld(mapId: 'shibuya' | 'shinjuku' | 'tokyo' = 'shibuya') {
-  return new WorldState({
-    mode: 'points',
-    mapId,
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled: true,
-    maxWantedLevel: 6,
-  });
+  return new WorldState(testMatchConfig({ mapId, copsEnabled: true, maxWantedLevel: 6 }));
 }
 
 describe('ロードブロックの道路限定・車線数対応配置', () => {

@@ -13,24 +13,8 @@ import { applyInterpolatedSnapshot } from '../src/game-app/net/GuestSnapshot';
 import { buildHostSnapshotEntities } from '../src/game-app/net/HostSnapshot';
 import { TileType } from '../src/map/MapData';
 import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
-
-/**
- * テスト用ワールド生成
- *
- * 警察無効・shibuya マップのテスト用 WorldState を生成する。
- * タイヤ痕システムの挙動検証で共通の初期環境を用意するために定義。
- * @returns テスト用に初期化された WorldState インスタンス
- */
-function makeWorld() {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
-}
+import { createShibuyaTestWorld } from './helpers/testMapProject';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 describe('topdown_25d_tire_marks_spec.md 準拠', () => {
   it('2.1: 4輪ワールド接地点 (FL, FR, RL, RR) が車体角度に応じて正しく算出される', () => {
@@ -99,7 +83,7 @@ describe('topdown_25d_tire_marks_spec.md 準拠', () => {
 
   it('4.1 / 4.2: 滞空切断・ワープ距離切断・急反転ねじれ防止が機能する', () => {
     const sys = new SkidMarkSystem(64);
-    const world = makeWorld();
+    const world = createShibuyaTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('sports', 18, 18, 0);
     car.driverId = p1.id;
@@ -126,7 +110,7 @@ describe('topdown_25d_tire_marks_spec.md 準拠', () => {
 
   it('2.3: 汚れ付着 (血痕 RED / 泥 BROWN / 水 WHITE) が通過後も一定距離だけ転写減衰する', () => {
     const sys = new SkidMarkSystem(128);
-    const world = makeWorld();
+    const world = createShibuyaTestWorld();
     const car = world.spawnVehicle('taxi', 18, 18, 0);
     car.vx = 12;
 
@@ -150,8 +134,8 @@ describe('topdown_25d_tire_marks_spec.md 準拠', () => {
   });
 
   it('6: WebRTC マルチプレイ同期で IS_SKIDDING と TIRE_COAT が flags にエンコード/デコードされる', () => {
-    const hostWorld = makeWorld();
-    const clientWorld = makeWorld();
+    const hostWorld = createShibuyaTestWorld();
+    const clientWorld = createShibuyaTestWorld();
     clientWorld.vehicles.clear();
     const clientCar = clientWorld.spawnVehicle('sports', 30, 30, 0);
     // ID配列順を合わせるため hostWorld 側もクリアして1台にする
@@ -168,7 +152,7 @@ describe('topdown_25d_tire_marks_spec.md 準拠', () => {
   });
 
   it('7: SpriteStackRenderer.sync でドリフト時に SkidMarkSystem へ連続リボンが生成される', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('sports', 18, 18, 0);
     car.driverId = p1.id;
@@ -202,14 +186,7 @@ describe('topdown_25d_tire_marks_spec.md 準拠', () => {
   });
 
   it('高台（groundZ > 0）上でもタイヤ痕Y座標が groundZ + SKID_MARK_LIFT に配置され埋没しない', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: true,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig({ copsEnabled: true }));
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('taxi', p1.x, p1.y, 0);
     car.driverId = p1.id;

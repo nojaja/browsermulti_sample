@@ -1,17 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AudioEngine } from '../src/game-app/engine/audio/AudioEngine';
 import { WorldState } from '../src/game-app/game/WorldState';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 describe('NPC歩行アニメーション速度同期と環境音音量', () => {
   it('NPC が逃走(flee)状態などで移動するときも vx, vy が更新され、歩行アニメ閾値(0.4m/s)を超える', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const ped = world.npcManager.spawnPedestrian('civilian', 200, 200);
     ped.state = 'flee';
     ped.vx = 0;

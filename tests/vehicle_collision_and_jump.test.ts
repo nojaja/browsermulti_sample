@@ -6,28 +6,11 @@ import { TileType } from '../src/map/MapData';
 import { findOpenFlatArea } from './helpers/openArea';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 import { createMinimalTestWorld } from './helpers/testMapProject';
-
-/**
- * テスト用ワールド生成
- *
- * 警察無効・shibuya マップのテスト用 WorldState を生成する。
- * 車両衝突・ジャンプ挙動の検証で共通の初期環境を用意するために定義。
- * @returns テスト用に初期化された WorldState インスタンス
- */
-function createTestWorld() {
-  return createMinimalTestWorld({ chunksX: 2, chunksY: 2 });
-}
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存ダメージ仕様', () => {
   it('プレイヤーのジャンプ最高高度は全車両の高さ(heightMeters)より高い', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const p1 = world.addPlayer('p1', 'Alice', false);
 
     // 全車種が heightMeters を持つこと
@@ -63,7 +46,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
   });
 
   it('プレイヤーは停止中の車両をすり抜けられず、車両より高くジャンプすれば飛び越えられる', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('taxi', p1.x + 3.0, p1.y, Math.PI / 2); // 横向きに停車
     const spec = VEHICLES.taxi;
@@ -110,7 +93,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
   });
 
   it('NPC(歩行者・追跡AI)も停止中の車両をすり抜けることはできない', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const car = world.spawnVehicle('taxi', p1.x + 3.0, p1.y, Math.PI / 2);
     const halfW = VEHICLES.taxi.widthMeters * 0.5;
@@ -134,7 +117,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
   it('車両の移動速度と衝突角度に応じてプレイヤーへのダメージが変化し、静止・非進行方向はダメージ0になる', () => {
     // 1. 静止中の車に接触してもダメージ0
     {
-      const world = createTestWorld();
+      const world = createMinimalTestWorld();
       const p1 = world.addPlayer('p1', 'Victim', false);
       const p2 = world.addPlayer('p2', 'Driver', false);
       p1.invulnTimer = 0;
@@ -151,7 +134,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
 
     // 2. 進行していない方向（車が右へ前進中に、車の後方に接触）はダメージ0
     {
-      const world = createTestWorld();
+      const world = createMinimalTestWorld();
       const p1 = world.addPlayer('p1', 'Victim', false);
       const p2 = world.addPlayer('p2', 'Driver', false);
       p1.invulnTimer = 0;
@@ -168,7 +151,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
     // 3. 低速正面衝突 vs 高速正面衝突（高速のほうが大ダメージ）
     let lowSpeedDamage: number;
     {
-      const world = createTestWorld();
+      const world = createMinimalTestWorld();
       const p1 = world.addPlayer('p1', 'Victim', false);
       const p2 = world.addPlayer('p2', 'Driver', false);
       p1.invulnTimer = 0;
@@ -186,7 +169,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
 
     let highSpeedDamage: number;
     {
-      const world = createTestWorld();
+      const world = createMinimalTestWorld();
       const p1 = world.addPlayer('p1', 'Victim', false);
       const p2 = world.addPlayer('p2', 'Driver', false);
       p1.invulnTimer = 0;
@@ -205,7 +188,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
     // 4. 同じ中高速(14 m/s)でも、正面衝突のほうが斜め衝突よりダメージが大きい
     let headOnDmg: number;
     {
-      const world = createTestWorld();
+      const world = createMinimalTestWorld();
       const p1 = world.addPlayer('p1', 'Victim', false);
       const p2 = world.addPlayer('p2', 'Driver', false);
       p1.invulnTimer = 0;
@@ -220,7 +203,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
 
     let obliqueDmg: number;
     {
-      const world = createTestWorld();
+      const world = createMinimalTestWorld();
       const p1 = world.addPlayer('p1', 'Victim', false);
       const p2 = world.addPlayer('p2', 'Driver', false);
       p1.invulnTimer = 0;
@@ -239,7 +222,7 @@ describe('車両高さ・ジャンプ・すり抜け防止・速度角度依存�
   });
 
   it('歩行者NPCに対しても速度・衝突角度に応じたダメージとなり、気絶中は即死する', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const p1 = world.addPlayer('p1', 'Driver', false);
     const roadX = p1.x;
     const roadY = p1.y;
@@ -327,14 +310,7 @@ function getVehicleObbCorners(car: { x: number; y: number; angle: number; catego
 
 describe('車両と建物の衝突・めり込み・スタック防止仕様', () => {
   it('高速・斜めで建物に衝突しても車体OBBが建物タイル内部に入り込まない', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const { tx, ty } = findBuildingWithLeftClearance(world);
     const ts = world.map.tileSize;
     const wallLeftEdge = tx * ts;
@@ -359,14 +335,7 @@ describe('車両と建物の衝突・めり込み・スタック防止仕様', (
   });
 
   it('建物際で他車に衝突して押し出されても建物内部に押し込まれずスタックしない', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const { tx, ty } = findBuildingWithLeftClearance(world);
     const ts = world.map.tileSize;
     const centerY = (ty + 0.5) * ts;
@@ -406,14 +375,7 @@ describe('車両と建物の衝突・めり込み・スタック防止仕様', (
   });
 
   it('車体の一部が建物にめり込んだ状態になってもスタックせず外へ押し出されて走行可能', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const { tx, ty } = findBuildingWithLeftClearance(world);
     const ts = world.map.tileSize;
     const wallLeftEdge = tx * ts;
@@ -440,7 +402,7 @@ describe('車両と建物の衝突・めり込み・スタック防止仕様', (
 
 describe('車両同士の衝突角度に合わせた反作用押し出し仕様', () => {
   it('斜めに配置された車両へ衝突すると、OBBの衝突角度に合わせた法線方向へ反作用で押し出される', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     world.vehicles.clear();
     const area = findOpenFlatArea(world, {
       halfWidthTiles: 2,
@@ -470,7 +432,7 @@ describe('車両同士の衝突角度に合わせた反作用押し出し仕様'
   });
 
   it('NPC車両に低速〜中速で衝突した場合も、反作用による押し出し速度が消されず押し出される方向に動く', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     world.vehicles.clear();
     const area = findOpenFlatArea(world, {
       halfWidthTiles: 2,
@@ -506,7 +468,7 @@ describe('車両同士の衝突角度に合わせた反作用押し出し仕様'
 
 describe('車両同士の2D OBB力積衝突と異方性摩擦減衰仕様', () => {
   it('完全正面衝突では回転(omega)が生じず、逆向きに短く跳ね返ったあと減速して踏みとどまる', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     world.vehicles.clear();
 
     const a = world.spawnVehicle('taxi', 46, 50, 0);
@@ -548,7 +510,7 @@ describe('車両同士の2D OBB力積衝突と異方性摩擦減衰仕様', () =
   });
 
   it('オフセット正面衝突では接触点ズレにより角速度omegaと小さなヨー角変化が生じ、その後収束する', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     world.vehicles.clear();
     const area = findOpenFlatArea(world, {
       halfWidthTiles: 3,
@@ -622,7 +584,7 @@ describe('車両同士の2D OBB力積衝突と異方性摩擦減衰仕様', () =
   });
 
   it('質量差のある正面衝突では軽い車が大きく跳ね返され、重い車は押し戻されにくい', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     world.vehicles.clear();
     world.map.buildingBoxes = undefined;
     for (let ty = 11; ty <= 13; ty++) {
@@ -654,7 +616,7 @@ describe('車両同士の2D OBB力積衝突と異方性摩擦減衰仕様', () =
 
 describe('ジャンプ中の弾丸回避仕様', () => {
   it('プレイヤーはジャンプ中の間は銃弾が当たらず、着地後は銃弾が当たる', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const area = findOpenFlatArea(world, {
       halfWidthTiles: 3,
       halfHeightTiles: 3,
@@ -712,7 +674,7 @@ describe('ジャンプ中の弾丸回避仕様', () => {
   });
 
   it('NPC歩行者はジャンプ中（空中にいる間）は銃弾が当たらない', () => {
-    const world = createTestWorld();
+    const world = createMinimalTestWorld();
     const shooter = world.addPlayer('p1', 'Shooter', false);
     const ped = world.npcManager.spawnPedestrian('civilian', shooter.x + 6, shooter.y);
     const initialHp = ped.hp;

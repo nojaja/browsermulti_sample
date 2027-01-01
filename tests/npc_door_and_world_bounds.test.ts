@@ -5,6 +5,7 @@ import { WorldState } from '../src/game-app/game/WorldState';
 import { TileType } from '../src/map/MapData';
 import { findOpenFlatArea } from './helpers/openArea';
 import { stepUntilPoliceDismount } from './helpers/policeDismount';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /**
  * テスト用の最小 NPC ドライバー AI 状態を生成する
@@ -36,14 +37,7 @@ function makeAiDriver(overrides: Partial<NpcDriverAI>): NpcDriverAI {
  * @returns WorldState インスタンス
  */
 function makeWorld(copsEnabled = true) {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled,
-    maxWantedLevel: 6,
-  });
+  return new WorldState(testMatchConfig({ copsEnabled, maxWantedLevel: 6 }));
 }
 
 describe('NPC 降車時の車両ドア開閉', () => {

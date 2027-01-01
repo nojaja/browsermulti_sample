@@ -9,10 +9,10 @@ import {
   type ShadowSunLike,
 } from '../src/domain/placement/projectedShadow';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
-import { WorldState } from '../src/game-app/game/WorldState';
 import { GRASS_VISIBLE_SHAPE, buildGrassClumpGroup } from '../src/map/ProceduralMeshBuilder';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { buildGrassShadowMesh, getWorldShadowMaterial } from '../src/map/WorldShadowBuilder';
+import { createShibuyaTestWorld } from './helpers/testMapProject';
 import { readTestMapProject } from './helpers/testMaps';
 
 /**
@@ -28,21 +28,6 @@ function area(pts: Array<[number, number]>): number {
     a += x0 * y1 - x1 * y0;
   }
   return a / 2;
-}
-
-/**
- * テスト用ワールド
- * @returns ワールド
- */
-function makeWorld(): WorldState {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 0,
-    timeLimitSec: 0,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
 }
 
 const k = SHADOW_LENGTH_PER_METER * Math.SQRT1_2;
@@ -129,7 +114,7 @@ describe('車両の投影シャドウ (shadow_sfx_and_casual_controls_spec §1.2
   });
 
   it('車両の影は建物と共有の影マテリアルで、車体からはみ出して見える', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld({ targetValue: 0, timeLimitSec: 0 });
     world.vehicles.clear();
     const car = world.spawnVehicle('taxi', 80, 80, 0);
     const r = new SpriteStackRenderer('noon');
@@ -196,7 +181,7 @@ describe('建物の影の反映 (§1.4)', () => {
   });
 
   it('影の中の車両・人物はマテリアルの明るさを下げ、影の外では元に戻す', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld({ targetValue: 0, timeLimitSec: 0 });
     world.vehicles.clear();
     const car = world.spawnVehicle('taxi', 5, 5, 0);
     const p = world.addPlayer('p1', 'A', false);

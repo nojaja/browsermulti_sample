@@ -21,6 +21,7 @@ import {
   getWorldShadowMaterial,
 } from '../src/map/WorldShadowBuilder';
 import { computeDropShadowOffset } from '../src/shared/LightingShadowSystem';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /**
  * 多角形の面積（符号なし）
@@ -260,7 +261,7 @@ describe('v3 シーンに建物・高架・草の影を組み込む', () => {
     expect(z ?? 0).toBeCloseTo(surf.meshHeightAt(255, 235) + 0.12, 3);
 
     const world = new WorldState(
-      { mode: 'points', mapId: 'shibuya', targetValue: 0, timeLimitSec: 0, copsEnabled: false, maxWantedLevel: 4 },
+      testMatchConfig({ targetValue: 0, timeLimitSec: 0 }),
       { project: parkProj },
     );
     expect(world.getGroundElevationAt(255, 235)).toBeCloseTo(surf.meshHeightAt(255, 235) + 0.12, 3);

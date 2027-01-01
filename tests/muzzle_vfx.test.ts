@@ -5,6 +5,7 @@ import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRe
 import { MuzzleVfxManager } from '../src/game-app/engine/vfx/MuzzleVfx';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 describe('GTA2風プロシージャル発砲VFX (MuzzleVfxManager / PointLight / Tracer)', () => {
   it('ピストルとマシンガンで異なるマズルフラッシュ種別(uWeaponType)が設定され短時間で減衰消滅する', () => {
@@ -58,14 +59,7 @@ describe('GTA2風プロシージャル発砲VFX (MuzzleVfxManager / PointLight /
   });
 
   it('SpriteStackRenderer はピストル・SMG発射時にプロシージャルフラッシュ・トレーサー・PointLightを同期する', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const renderer = new SpriteStackRenderer('night', 512);
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.weapons.push({ id: 'smg', ammo: 50 });
@@ -87,14 +81,7 @@ describe('GTA2風プロシージャル発砲VFX (MuzzleVfxManager / PointLight /
   });
 
   it('2丁ピストル (dual_pistol) は左右2つのピストル型マズルフラッシュと2発のトレーサーを同期する', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const renderer = new SpriteStackRenderer('night', 512);
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.weapons.push({ id: 'dual_pistol', ammo: 40 });
@@ -110,14 +97,7 @@ describe('GTA2風プロシージャル発砲VFX (MuzzleVfxManager / PointLight /
   });
 
   it('サイレントピストル (isSilenced: true) でも通常ピストルと同じ輝度のフラッシュとPointLightを同期する', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const renderer = new SpriteStackRenderer('night', 512);
     const p1 = world.addPlayer('p1', 'Alice', false);
     world.recentShots.push({

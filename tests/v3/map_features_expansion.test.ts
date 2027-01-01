@@ -13,6 +13,7 @@ import { getTrafficLightState, isScramblePedestrianPhase } from '../../src/game-
 import { WorldState } from '../../src/game-app/game/WorldState';
 import { InputAction } from '../../src/game-app/input/InputManager';
 import { compileV3ProjectToCityMap } from '../../src/map/V3RuntimeBridge';
+import { testMatchConfig } from '../helpers/testMatchConfig';
 
 /**
  * テスト用の最小 v3 MapProject を生成する
@@ -373,7 +374,7 @@ describe('駅タイル・初期タイル広場化・チャンク+2拡張・ワ�
     expect(bounds).toEqual({ minX: 200, maxX: 600, minY: 200, maxY: 600, hasBorder: true });
 
     const world = new WorldState(
-      { mode: 'points', mapId: 'shibuya', targetValue: 1000, timeLimitSec: 60, copsEnabled: false, maxWantedLevel: 4 },
+      testMatchConfig({ targetValue: 1000, timeLimitSec: 60 }),
       { project: expanded },
     );
     const p1 = world.addPlayer('p1', 'Tester', false);

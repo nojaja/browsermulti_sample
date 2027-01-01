@@ -8,6 +8,7 @@ import { WorldState } from '../../src/game-app/game/WorldState';
 import { buildGrassClumpGroup } from '../../src/map/ProceduralMeshBuilder';
 import { populateV3SceneGroup, updateV3SceneCulling, type V3ChunkRenderEntry } from '../../src/map/V3SceneBuilder';
 import { PERF_TEST_MAP } from '../helpers/testMaps';
+import { testMatchConfig } from '../helpers/testMatchConfig';
 
 /**
  * テスト用の複数チャンクプロジェクトを生成する
@@ -92,14 +93,7 @@ describe('Render / GPU・カリング・描画最適化負荷テスト (tests/st
   });
 
   it('SpriteStackRenderer.sync は描画範囲外 (160m超) の車両・歩行者をカリングして更新負荷を抑える', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: PERF_TEST_MAP,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig({ mapId: PERF_TEST_MAP }));
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = 300;
     p1.y = 300;

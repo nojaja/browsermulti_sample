@@ -1,32 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { WEAPONS } from '../src/game-app/game/constants';
-import { WorldState } from '../src/game-app/game/WorldState';
+import type { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import { findOpenFlatArea } from './helpers/openArea';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
-
-/**
- * テスト用ワールド生成
- *
- * 警察無効・shibuya マップのテスト用 WorldState を生成する。
- * 各種武器の挙動検証で共通の初期ワールドを用意するために定義。
- * @returns テスト用に初期化された WorldState インスタンス
- */
-function makeWorld() {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
-}
+import { createShibuyaTestWorld } from './helpers/testMapProject';
 
 describe('仕様 第2章: 銃器・特殊武器・投擲物理・放水銃', () => {
   it('2.1 Silenced S-Uzi は AI 聴覚イベント (gunshot) を発行せず、低輝度フラグを持つ', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld();
     expect(WEAPONS.silenced_smg).toBeDefined();
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.weapons.push({ id: 'silenced_smg', ammo: 30 });
@@ -41,7 +24,7 @@ describe('仕様 第2章: 銃器・特殊武器・投擲物理・放水銃', () 
   });
 
   it('2.1 ElectroGun は前方コーンの複数ターゲットに同時分岐接続し、1.0秒で離すと復帰、2.0秒継続で感電死させる', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld();
     expect(WEAPONS.electro_gun).toBeDefined();
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.weapons.push({ id: 'electro_gun', ammo: 100 });
@@ -190,7 +173,7 @@ describe('仕様 第2章: 銃器・特殊武器・投擲物理・放水銃', () 
   });
 
   it('2.1 火炎瓶は着弾と同時に炎上ゾーンを展開し、車両・歩行者を即時着火する', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const area = findOpenFlatArea(world, {
       halfWidthTiles: 3,
@@ -220,7 +203,7 @@ describe('仕様 第2章: 銃器・特殊武器・投擲物理・放水銃', () 
   });
 
   it('2.1 消防車の放水銃 (Water Cannon) は炎上中の車両・歩行者・路面火災を消火し歩行者を押し戻す', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const firetruck = world.spawnVehicle('firetruck', p1.x, p1.y, 0);
     firetruck.driverId = p1.id;

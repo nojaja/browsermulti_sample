@@ -1,29 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { WorldState } from '../src/game-app/game/WorldState';
 import { stepUntil } from './helpers/boarding';
 import { findOpenFlatArea } from './helpers/openArea';
-
-/**
- * テスト用ワールド生成
- *
- * 警察無効・shibuya マップのテスト用 WorldState を生成する。
- * NPC インタラクションおよびエンジン制御コマンドの検証用に定義。
- * @returns テスト用に初期化された WorldState インスタンス
- */
-function makeWorld() {
-  return new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled: false,
-    maxWantedLevel: 6,
-  });
-}
+import { createShibuyaTestWorld } from './helpers/testMapProject';
 
 describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エンジン制御コマンド', () => {
   it('歩行者は信号機交差点で車両側が赤信号になるまで横断待ちし、轢殺時は救急車が自動出動する', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld({ maxWantedLevel: 6 });
     world.vehicles.clear();
     const p1 = world.addPlayer('p1', 'Alice', false);
     const tl =
@@ -56,7 +38,7 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
   });
 
   it('カーシーフが勢力車を強奪すると同勢力メンバーが即座に交戦を開始する', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld({ maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = 260;
     p1.y = 260;
@@ -78,7 +60,7 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
   });
 
   it('敵対関係にある勢力NPC同士が遭遇するとプレイヤー無関係に銃撃戦へ発展する', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld({ maxWantedLevel: 6 });
     // 互いの射線が建物や段差で遮られない開けた平坦地で遭遇させる
     const spot = findOpenFlatArea(world, { halfWidthTiles: 2, halfHeightTiles: 1 });
     expect(spot).not.toBeNull();
@@ -99,7 +81,7 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
   });
 
   it('§6 エンジン制御コマンド: GOTO_AREA, FOLLOW_CAR, STAY_IN_CAR, AGGRESSION, MAX_SPEED, BRAKE, JAMMED_ACCELERATOR が機能する', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld({ maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = 245;
     p1.y = 245;
@@ -150,7 +132,7 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
   });
 
   it('§6 エンジン制御コマンド: SET_CHAR_TO_USE_CAR_WEAPON と SET_CHAR_THREAT_SEARCH が機能する', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld({ maxWantedLevel: 6 });
     world.addPlayer('p1', 'Alice', false);
     const tank = world.npcManager.spawnNpcVehicle('tank', 20, 20, 0);
     world.npcManager.setCharToUseCarWeapon(tank.id, true);
@@ -162,7 +144,7 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
   });
 
   it('§6 エンジン制御コマンド: 運転者のいる車には運転者を足さず、いなければ NPC を乗せる', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld({ maxWantedLevel: 6 });
     const manned = world.spawnVehicle('taxi', 200, 200, 0);
     manned.driverId = 'p1';
     const empty = world.spawnVehicle('taxi', 230, 200, 0);
@@ -173,14 +155,14 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
   });
 
   it('衝突で乗員が投げ出されたオープン車両は、AI の運転をやめる', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld({ maxWantedLevel: 6 });
     const board = world.npcManager.trafficManager.spawnNpcVehicle('kickboard', 200, 200, 0);
     world.npcManager.knockOffRider(board);
     expect([board.isNpc, board.aiDriver, board.honking]).toEqual([false, undefined, false]);
   });
 
   it('歩行者NPCは歩道上を自律歩行し、遠方へ離れるとデスポーンする', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld({ maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
 
     // 歩道タイルを探して歩行者をスポーン
@@ -219,7 +201,7 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
   });
 
   it('歩道上のカーシーフは近くの車両を発見すると強奪状態(steal_car)へ遷移する', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld({ maxWantedLevel: 6 });
     const p1 = world.addPlayer('p1', 'Alice', false);
     p1.x = 230;
     p1.y = 240;
@@ -235,7 +217,7 @@ describe('npc_vehicle_ai_spec.md §5 & §6: AI間インタラクション・エ�
   });
 
   it('カーシーフに車両を奪われたプレイヤーは2秒間、NPCは2秒間気絶状態になる', () => {
-    const world = makeWorld();
+    const world = createShibuyaTestWorld({ maxWantedLevel: 6 });
     const area = findOpenFlatArea(world, { halfWidthTiles: 5, halfHeightTiles: 2 });
     const baseX = area ? area.x : 240;
     const baseY = area ? area.y : 240;

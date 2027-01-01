@@ -8,6 +8,7 @@ import {
   type VehicleDentUniforms,
 } from '../src/game-app/engine/vfx/VehicleDentVfx';
 import { WorldState } from '../src/game-app/game/WorldState';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 const L = 4.4;
 const W = 2.0;
@@ -86,14 +87,7 @@ describe('SpriteStackRenderer は車両の損傷から凹みを描く', () => {
     };
     assets.textures.set('vehicles/taxi', new THREE.DataTexture(new Uint8Array(4), 1, 1));
     assets.ready = true;
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 0,
-      timeLimitSec: 0,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig({ targetValue: 0, timeLimitSec: 0 }));
     world.vehicles.clear();
     const car = world.spawnVehicle('taxi', 80, 80, 0);
     renderer.sync(world, 1 / 60, 'none');

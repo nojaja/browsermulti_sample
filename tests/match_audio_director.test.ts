@@ -6,6 +6,7 @@ import { VEHICLES } from '../src/game-app/game/constants';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { createTestMapProject } from './helpers/testMapProject';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /**
  * 小規模マップで試合の音響境界を検証する。
@@ -13,7 +14,7 @@ import { createTestMapProject } from './helpers/testMapProject';
  */
 function createMatchAudio() {
   const world = new WorldState(
-    { mode: 'points', mapId: 'shibuya', targetValue: 500, timeLimitSec: 60, copsEnabled: false, maxWantedLevel: 4 },
+    testMatchConfig({ targetValue: 500, timeLimitSec: 60 }),
     { project: createTestMapProject() },
   );
   const local = world.addPlayer('local', 'Local', false);

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { TileType } from '../src/map/MapData';
-import { makeShibuyaWorld } from './helpers/shibuyaWorld';
+import { createShibuyaTestWorld } from './helpers/testMapProject';
 
 describe('正面対向時の片側バックによる譲り合い', () => {
   it('狭い道で2台のNPC車両が正面同士で向き合って進めないとき、片方がバックして道を譲りもう片方が待機する', () => {
-    const world = makeShibuyaWorld(false, 6);
+    const world = createShibuyaTestWorld({ maxWantedLevel: 6 });
     world.vehicles.clear();
     // テスト用に周囲を建物で挟んだ幅 6m の狭い1本道を作る（左右迂回不可）
     for (let i = 0; i < world.map.tiles.length; i++) {

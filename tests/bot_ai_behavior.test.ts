@@ -7,14 +7,7 @@ import { stepUntil } from './helpers/boarding';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 import { createWorldWithStepAndRamp, paveArea } from './helpers/v3Terrain';
 import { botParts } from './helpers/botParts';
-
-/**
- * BOT の行動検証に使う平坦なワールドを生成する。
- * @returns ワールド
- */
-function makeWorld() {
-  return createMinimalTestWorld({ chunksX: 2, chunksY: 2 });
-}
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /**
  * 目的スタックを使わない Frag 戦のテストワールドを作る。
@@ -23,7 +16,7 @@ function makeWorld() {
  * @returns テストワールド
  */
 function makeFragWorld() {
-  const world = makeWorld();
+  const world = createMinimalTestWorld();
   (world.rules.config as { mode: GameMode }).mode = 'frag';
   return world;
 }
@@ -77,7 +70,7 @@ function prepareFlatTestArena(
 
 describe('BOT プレイヤー AI 行動仕様', () => {
   it('素手のBOTは他のプレイヤーに向かわず、最寄りの武器ピックアップを探す事を優先する', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const bot = world.addPlayer('bot1', 'Bot-1', true);
     const enemy = world.addPlayer('p1', 'Alice', false);
     // 敵を東側 (+X, 距離 22m) に配置（逃走閾値より外）
@@ -103,7 +96,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('素手のBOTは近くにプレイヤーがいると逃げる行動をとる', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const bot = world.addPlayer('bot1', 'Bot-1', true);
     const threat = world.addPlayer('p1', 'Alice', false);
     // 脅威をすぐ東 (+X, 距離 5m) に配置
@@ -130,7 +123,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('素手のBOTは近くにプレイヤーがいて逃げられる車が近くにある場合、車で逃げる事ができる', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const bot = world.addPlayer('bot1', 'Bot-1', true);
     const threat = world.addPlayer('p1', 'Alice', false);
     threat.x = bot.x + 7;
@@ -150,7 +143,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('武器所有BOTは一番近いプレイヤー(BOT含む)2名からランダム選定して向かい、3番目以降の遠いプレイヤーは選ばない', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const bot = world.addPlayer('bot1', 'Bot-1', true);
     bot.weapons.push({ id: 'smg', ammo: 50 });
     bot.activeWeaponIndex = 1;
@@ -179,7 +172,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('武器所有BOTはターゲットまで距離があるときは一番近い車に乗車して車で向かう', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const bot = world.addPlayer('bot1', 'Bot-1', true);
     bot.weapons.push({ id: 'pistol', ammo: 30 });
     bot.activeWeaponIndex = 1;
@@ -203,7 +196,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('車両に乗っているBOTは武器の有無にかかわらず、まず他のプレイヤーを轢き殺そうと向かう', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const bot = world.addPlayer('bot1', 'Bot-1', true);
     const target = world.addPlayer('p1', 'Target', false);
     target.x = bot.x + 12;
@@ -278,7 +271,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('武装した乗車中のBOTは生存中の対戦相手がいなくても自律走行（ローミング）を行う', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const bot = world.addPlayer('bot1', 'Bot-1', true);
     bot.weapons.push({ id: 'pistol', ammo: 30 });
     const car = world.spawnVehicle('compact', bot.x, bot.y, bot.angle);
@@ -319,7 +312,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('車両探索は爆発済み・乗車中の車両と探索半径の境界を除き、最寄りの空車を返す', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const far = world.spawnVehicle('compact', 104, 100, 0);
     const exploded = world.spawnVehicle('compact', 100, 101, 0);
     exploded.exploded = true;
@@ -333,7 +326,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('武器所有BOTは60m以内のターゲットとの間に建物壁があってもA*で迂回して到達できる', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const map = world.map;
     const baseTx = 70;
     const baseTy = 70;
@@ -369,7 +362,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('武器所有BOTはターゲットとの間に車両障害物が並んでいてもA*で迂回して到達できる', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const map = world.map;
     const baseTx = 70;
     const baseTy = 70;
@@ -411,7 +404,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('車両に乗っているBOTも60m以内のターゲットとの間に建物壁がある場合に迂回して接近できる', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const map = world.map;
     const baseTx = 25;
     const baseTy = 25;
@@ -449,7 +442,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('車両に乗りに行く際も間に建物壁があればA*で迂回して搭乗できる', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const map = world.map;
     const baseTx = 70;
     const baseTy = 70;
@@ -492,7 +485,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('両側を建物に囲まれた幅4mの1タイル道路でも乗車BOTがA*で通過してターゲットに到達できる', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const map = world.map;
     const baseTx = 72;
     const baseTy = 72;
@@ -533,7 +526,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
 
   it('武器所有BOTは段差壁(1.5m)を避けて迂回路またはスロープ経由でターゲットに到達できる', () => {
     // v3 の段差は 25m 地形セルで決まるため、低台と高台の間を 1.5m の崖とし、北側の帯だけスロープで繋ぐ
-    const { world, layout } = createWorldWithStepAndRamp(makeWorld().rules.config);
+    const { world, layout } = createWorldWithStepAndRamp(createMinimalTestWorld().rules.config);
     {
       const { stepX, lowZ, highZ } = layout;
       const cliffY = (layout.cliffY0 + layout.cliffY1) / 2;
@@ -577,7 +570,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('到達不能なターゲットに対してもキャッシュのクールダウンにより毎フレームA*を再実行しない', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     const map = world.map;
     const baseTx = 70;
     const baseTy = 70;
@@ -621,7 +614,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('Type1 操作モード時は Bot が方向転換時に旋回を行ってから前進する', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     world.vehicles.clear();
     world.map.buildingBoxes = [];
     prepareFlatTestArena(world, 75, 75, 10, TileType.SIDEWALK);
@@ -656,14 +649,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('正面に建物がある場合、Bot と NPC 歩行者は衝突前に左右へ方向転換してスタックしない', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     world.vehicles.clear();
     paveArea(world, 240, 240, 300, 300, TileType.SIDEWALK);
     world.controlPreset = 'casual';
@@ -705,14 +691,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('ビルの間の袋小路で移動が停滞した場合、スタック検知して脱出方向へ移動する', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     world.vehicles.clear();
     paveArea(world, 240, 240, 310, 310, TileType.SIDEWALK);
     world.controlPreset = 'casual';
@@ -747,7 +726,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('ターゲットが車両に乗っている場合、近距離でも近くの車両に乗って追跡する', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     world.vehicles.clear();
     paveArea(world, 220, 220, 320, 320, TileType.ROAD);
     const bot = world.addPlayer('bot1', 'Bot-1', true);
@@ -779,7 +758,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('斜め壁（45度境界）に沿って移動する際、Botが壁に引っかかってスタックしない', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     world.vehicles.clear();
     prepareFlatTestArena(world, 67, 65, 12, TileType.SIDEWALK);
     world.controlPreset = 'casual';
@@ -815,7 +794,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('車両乗車中のBotは、狭い道で車両通過が困難な場合に降車して徒歩でターゲットへ向かう', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     world.vehicles.clear();
     paveArea(world, 220, 220, 330, 330, TileType.ROAD);
     world.controlPreset = 'casual';
@@ -855,7 +834,7 @@ describe('BOT プレイヤー AI 行動仕様', () => {
   });
 
   it('歩行中のBotは進行方向に車両があって進めない場合、ジャンプして乗り越えるかその車両に乗る', () => {
-    const world = makeWorld();
+    const world = createMinimalTestWorld();
     world.vehicles.clear();
     prepareFlatTestArena(world, 67, 65, 12, TileType.ROAD);
     world.controlPreset = 'casual';

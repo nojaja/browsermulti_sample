@@ -10,6 +10,7 @@ import {
   computeVehicleContactAoTransform,
   RENDER_LAYERS,
 } from '../src/shared/LightingShadowSystem';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 // visual_update_daytime_tokyo_spec §3.4
 describe('computeVehicleContactAoTransform（車両の接地 AO の配置）', () => {
@@ -41,14 +42,7 @@ describe('computeVehicleContactAoTransform（車両の接地 AO の配置）', (
 function syncOneVehicle(contactAo: boolean | undefined): SpriteStackRenderer {
   const renderer =
     contactAo === undefined ? new SpriteStackRenderer('noon') : new SpriteStackRenderer('noon', 2048, { contactAo });
-  const world = new WorldState({
-    mode: 'points',
-    mapId: 'shibuya',
-    targetValue: 50000,
-    timeLimitSec: 300,
-    copsEnabled: false,
-    maxWantedLevel: 4,
-  });
+  const world = new WorldState(testMatchConfig());
   world.vehicles.clear();
   world.spawnVehicle('taxi', 80, 80, 0.4);
   world.addPlayer('p1', 'Tester', true);

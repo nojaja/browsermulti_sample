@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WorldState } from '../src/game-app/game/WorldState';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 /**
  * テスト用ワールド生成
@@ -17,7 +18,7 @@ import { WorldState } from '../src/game-app/game/WorldState';
  */
 function makeWorld(copsEnabled = true, seed?: number) {
   return new WorldState(
-    { mode: 'points', mapId: 'shibuya', targetValue: 50000, timeLimitSec: 300, copsEnabled, maxWantedLevel: 6 },
+    testMatchConfig({ copsEnabled, maxWantedLevel: 6 }),
     { seed },
   );
 }

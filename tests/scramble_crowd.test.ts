@@ -16,6 +16,7 @@ import { getProjectRoadSurfaces } from '../src/domain/road/walkSurface';
 import { CROWD_RESERVE_PER_JUNCTION } from '../src/game-app/game/npc/ScrambleCrowd';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { readTestMapProject } from './helpers/testMaps';
+import { testMatchConfig } from './helpers/testMatchConfig';
 
 const project = readTestMapProject('shibuya');
 const node = project.nodes.find((n) => n.override === 'scramble');
@@ -91,14 +92,7 @@ describe('ゲーム: スクランブル交差点の群衆の波（§9.3）', () 
    * @returns ワールドと信号
    */
   function setup(crowdWave: boolean, dist: number) {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: 'shibuya',
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig());
     const tl = world.map.trafficLightZones.find((z) => z.isScramble);
     if (!tl) throw new Error('スクランブルの信号がありません');
     const p = world.addPlayer('p1', 'Alice', false);

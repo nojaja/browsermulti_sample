@@ -18,6 +18,7 @@ function fixedRandom(): number {
 }
 
 import { buildSlopePatternProject, SLOPE_PATTERN_CASES } from '../slope_patterns/slopePatternFixture';
+import { testMatchConfig } from '../helpers/testMatchConfig';
 
 /**
  * terrain_elevation_and_road_draping_spec.md §8 地形表面を参照する処理の統一
@@ -166,7 +167,7 @@ describe('地形表面の共有（§8）', () => {
     const wallY = southWall!.y0;
 
     const world = new WorldState(
-      { mapId: 'shibuya', mode: 'frag', timeLimitSec: 300, targetValue: 10, copsEnabled: false, maxWantedLevel: 0 },
+      testMatchConfig({ mode: 'frag', targetValue: 10, maxWantedLevel: 0 }),
       { project: wallProj },
     );
     const groundZ = world.getGroundElevationAt(100, wallY + 2);
