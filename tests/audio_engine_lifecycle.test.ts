@@ -180,7 +180,7 @@ describe('AudioEngine の音源読み込み', () => {
 
   it('AudioContext が無いときや未知のキーは取得を始めない', async () => {
     expect(await audio['loadBuffer'](COLLISION_KEY)).toBe(false);
-    expect(await audio['prefetchRawBuffer']('sfx/unknown')).toBeNull();
+    expect(await audio['loader'].prefetchRawBuffer('sfx/unknown')).toBeNull();
     await audio.preloadAssets();
     expect(fake.fetched).toEqual([]);
   });
@@ -189,7 +189,7 @@ describe('AudioEngine の音源読み込み', () => {
     const raw = new ArrayBuffer(8);
     stubAudioFetch(raw);
     await audio.preloadNonBgmAssets();
-    const keys = [...audio['rawAudioCache'].keys()];
+    const keys = [...audio['loader'].rawAudioCache.keys()];
     expect(keys).toEqual(Object.keys(AUDIO_ASSET_PATHS).filter((key) => !isLazyAudioKey(key)));
     expect(keys).toContain(COLLISION_KEY);
     expect(keys).not.toContain('bgm/radio_kirakira');
@@ -227,9 +227,9 @@ describe('AudioEngine の音源読み込み', () => {
     const passed = decode.mock.calls[0][0] as ArrayBuffer;
     expect(passed).not.toBe(raw);
     expect(passed.byteLength).toBe(8);
-    expect(audio['rawAudioCache'].has(COLLISION_KEY)).toBe(false);
+    expect(audio['loader'].rawAudioCache.has(COLLISION_KEY)).toBe(false);
     expect(await audio['loadBuffer'](SONG_KEY)).toBe(true);
-    expect(audio['rawAudioCache'].get(SONG_KEY)).toBe(raw);
+    expect(audio['loader'].rawAudioCache.get(SONG_KEY)).toBe(raw);
   });
 
   it('同じ音源を同時に求められても、デコードは 1 回だけ行う', async () => {

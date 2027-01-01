@@ -1,6 +1,7 @@
 import type { PedestrianSignalAudioMode } from '../../../domain/road/signalTiming';
 import type { VehicleCategory, WeaponId } from '../../game/constants';
 import { type AirExhaustKind, computeAirBrakeGain, playAirExhaust } from './AirBrakeAudio';
+import { AudioBufferLoader } from './AudioBufferLoader';
 import {
   AUDIO_ASSET_PATHS,
   BGM_IDLE_RELEASE_SEC,
@@ -106,10 +107,8 @@ export class AudioEngine {
   private outdoorBus: BuildingEchoBus | null = null;
   private bgmVolume = 0.5;
   private seVolume = 0.8;
-  private buffers = new Map<string, AudioBuffer>();
-  private rawAudioCache = new Map<string, ArrayBuffer>();
-  /** 読み込み中の音源（同じ音源を二重にデコードしないため） */
-  private readonly inflightLoads = new Map<string, Promise<boolean>>();
+  private readonly loader = new AudioBufferLoader();
+  private readonly buffers = this.loader.buffers;
   /** 鳴らしていない曲の、鳴らさなくなってからの時間 [秒] */
   private readonly idleBgmSec = new Map<string, number>();
   /** 遅延読み込み中・取得に失敗した音声アセットキー */
@@ -303,71 +302,19 @@ export class AudioEngine {
         if (this.ctx) {
           await this.loadBuffer(key);
         } else {
-          await this.prefetchRawBuffer(key);
+          await this.loader.prefetchRawBuffer(key);
         }
       }),
     );
   }
 
   /**
-   * 音源の生バイト列を事前フェッチしてメモリキャッシュする
-   * @param key 音声アセットキー
-   * @returns 取得した ArrayBuffer（失敗時は null）
-   */
-  private async prefetchRawBuffer(key: string): Promise<ArrayBuffer | null> {
-    const cached = this.rawAudioCache.get(key);
-    if (cached) return cached;
-    const urlOrUrls = AUDIO_ASSET_PATHS[key];
-    if (!urlOrUrls) return null;
-    const candidates = Array.isArray(urlOrUrls) ? urlOrUrls : [urlOrUrls];
-    for (const url of candidates) {
-      try {
-        const res = await fetch(url);
-        if (!res.ok) continue;
-        const arr = await res.arrayBuffer();
-        this.rawAudioCache.set(key, arr);
-        return arr;
-      } catch {
-        // 次の候補フォーマットを試行（fetch の無い環境もここで失敗扱いになる）
-      }
-    }
-    return null;
-  }
-
-  /**
-   * 音源 1 件の取得・デコード
-   * 候補 URL を順に試し、最初に成功したものをバッファへキャッシュする。
+   * 現在の再生環境で音源を読み込む。
    * @param key 音声アセットキー
    * @returns 読み込めたら true
    */
   private loadBuffer(key: string): Promise<boolean> {
-    if (this.buffers.has(key)) return Promise.resolve(true);
-    if (!this.ctx || !AUDIO_ASSET_PATHS[key]) return Promise.resolve(false);
-    const load = this.inflightLoads.get(key) ?? this.fetchAndDecode(key, this.ctx);
-    this.inflightLoads.set(key, load);
-    return load;
-  }
-
-  /**
-   * 音源 1 件を取得してデコードし、バッファへ入れる（loadBuffer から、読み込み中でないときだけ呼ぶ）
-   * 圧縮された元データは、手放して読み直すことのある曲（bgm/*）の分だけ残す。
-   * @param key 音声アセットキー
-   * @param ctx デコードに使う AudioContext
-   * @returns 読み込めたら true
-   */
-  private async fetchAndDecode(key: string, ctx: AudioContext): Promise<boolean> {
-    try {
-      const raw = await this.prefetchRawBuffer(key);
-      if (!raw) return false;
-      const rawForDecode = typeof raw.slice === 'function' ? raw.slice(0) : raw;
-      this.buffers.set(key, await ctx.decodeAudioData(rawForDecode));
-      if (!isBgmKey(key)) this.rawAudioCache.delete(key);
-      return true;
-    } catch {
-      return false;
-    } finally {
-      this.inflightLoads.delete(key);
-    }
+    return this.loader.loadBuffer(key, this.ctx);
   }
 
   /**

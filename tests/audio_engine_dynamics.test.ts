@@ -162,8 +162,8 @@ describe('曲の読み込みと解放', () => {
 describe('音声を使う前の準備', () => {
   it('事前読み込みは、すべての効果音を取得し終えてから完了する', async () => {
     await audio.preloadNonBgmAssets();
-    expect(audio['rawAudioCache'].has('sfx/collision')).toBe(true);
-    expect(audio['rawAudioCache'].size).toBeGreaterThan(10);
+    expect(audio['loader'].rawAudioCache.has('sfx/collision')).toBe(true);
+    expect(audio['loader'].rawAudioCache.size).toBeGreaterThan(10);
   });
 
   it('準備前にループを始めようとしたら、理由を示して失敗する', () => {

@@ -222,6 +222,7 @@
     "keywords": "SE、エンジン、走行音、列車、ラジオ、空間音響",
     "specs": "[効果音](../specs/shadow_sfx_and_casual_controls.md)・[車載ラジオ](../specs/env_water_grass_and_emergency_vfx.md)",
     "rows": [
+      ["音源の事前取得・デコード・キャッシュ", "@AudioBufferLoader.prefetchRawBuffer、@AudioBufferLoader.loadBuffer", "同時要求は共有し、デコード後の生データの保持は @AudioBufferLoader.fetchAndDecode で決める", "audio_buffer_loader audio_engine_lifecycle audio_engine_dynamics"],
       ["素材と再生経路", "@audioConfig.AUDIO_ASSET_PATHS、@AudioEngine.playBufferOrFallback", "読み込みは @AudioEngine.preloadAssets、端末での再開は @AudioEngine.unlock と @AudioEngine.resumeIfStopped", "audio_engine_playback audio_engine_lifecycle mobile_audio_fixes"],
       ["発砲・爆発", "@MatchAudioDirector.processHostAudioEvents", "ゲスト側の再生は @GameSceneRuntime.playGuestCombatAudio、音色は @AudioEngine.playShot と @AudioEngine.playExplosion", "match_audio_director audio_engine_effects"],
       ["目的地の成功音", "@MatchNetBridge.deliverMissionCompleteSfx", "所有者宛の `MISSION_COMPLETE_SFX` と @AudioEngine.playMissionComplete。チュートリアルからの呼び出しは @GameApp.updateTutorialPresentation", "match_net_bridge audio_engine_playback"],
