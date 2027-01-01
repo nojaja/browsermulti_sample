@@ -30,7 +30,7 @@
     "rows": [
       ["タッチ操作方式の復元とボタン表示", "@TouchControlMode.normalizeTouchControlMode、@TouchControlMode.resolveEffectiveControlPreset", "乗車時のボタンは @TouchControlMode.fireLabelFor と @TouchControlMode.jumpLabelFor、イベント処理は @TouchOverlay", "touch_control_plan_f touch_control_modes touch_overlay_unit"],
       ["入力の割り当て", "@InputManager.sampleState", "ボタンのビットは @InputManager.InputAction、パッドは @InputManager.pollGamepad、操作説明は @controlHelp", "input gamepad_controls"],
-      ["マウス照準", "@GameSceneRuntime.updateMouseAim、@PlayerFootInput.applyDirectFootMovement", "座標の変換は @mouseAim、プリセットの切替は @InputManager.setPreset", "mouse_aim casual_controls"],
+      ["マウス照準", "@GameSceneLighting.updateMouseAim、@PlayerFootInput.applyDirectFootMovement", "座標の変換は @mouseAim、プリセットの切替は @InputManager.setPreset", "mouse_aim casual_controls"],
       ["徒歩・後退・ジャンプ", "@PlayerFootInput.applyPlayerFootInput、@PlayerFootInput.applyTankMovement", "標高と座標の反映は @WorldState.processFootMovement、衝突は @WorldEntities.moveActorOnFoot", "player_foot_input world_state_foot_and_boarding world_state_player_update"],
       ["タッチ配置・操作方式", "@TouchOverlay、@vpadLayout", "配置の制約は @vpadPlacement、縦持ち時の座標は @orientation", "touch_control_plan_f vpad_placement_rules ui_portrait_rotation"],
       ["ゲスト入力の項目追加", "@InputManager.PlayerInputState", "@BinaryProtocol.encodeInputPacket と @BinaryProtocol.decodeInputPacket の幅・既定値、@GameApp.stepSimulationTick の送信条件", "binary_protocol gameapp_frame_update"],
@@ -207,9 +207,9 @@
       ["描画順・リソース", "@GameSceneRuntime.initThreeScene、@GameSceneRuntime.updateWorldHudAndRender", "描画を省く場合は @GameSceneRuntime.updateWithoutRendering、再戦時の解放は @GameSceneRuntime.disposeThreeScene", "gameapp_three_scene gameapp_frame_update"],
       ["スプライトの積層", "@SpriteStackRenderer.sync、@SpriteStackAssets.loadAll", "車体は @VehicleStackVisuals.syncVehicles、人物は @CharacterStackVisuals、積層の形状は @SpriteStackMesh", "sprite_stack_assets sprite_stack_geometry renderer_stack_visuals"],
       ["カメラ・遮蔽", "@GameSceneRuntime.updateCameraAndSeeThrough", "距離と追跡は @BaseCameraController、建物の透過は @SeeThroughShader.computeSeeThroughFade、人物は @ActorSeeThrough", "base_camera_controller see_through see_through_actors"],
-      ["昼夜・影", "@GameSceneRuntime.updateDayCycle、@DaylightScene.setupDaylightScene", "太陽は @sunPath、影は @SceneShadows.buildSceneShadowField、夜の光は @NightGlowMesh", "day_cycle_render sun_shadow_field night_glow_mesh"],
+      ["昼夜・影", "@GameSceneLighting.updateDayCycle、@DaylightScene.setupDaylightScene", "太陽は @sunPath、影は @SceneShadows.buildSceneShadowField、夜の光は @NightGlowMesh", "day_cycle_render sun_shadow_field night_glow_mesh"],
       ["車両灯火", "@VehicleStackVisuals.placeVehicleLights、@VehicleLights", "前照灯は @vehicleHeadlights、光源の再利用は @VehicleLightPoolRenderer、緊急灯は @SirenVfx", "vehicle_headlights vehicle_light_pools siren_vfx"],
-      ["画質・後処理", "@GraphicsFeatures.resolveGraphicsFeatures、@PostFxPipeline.createPostFxPipeline", "URL指定は @GraphicsFeatures.parseGfxOverrides、ゲームへの適用は @GameSceneRuntime.updatePostFx、色調は @PostFxGrade", "graphics_features post_fx_pipeline post_fx_wiring"]
+      ["画質・後処理", "@GraphicsFeatures.resolveGraphicsFeatures、@PostFxPipeline.createPostFxPipeline", "URL指定は @GraphicsFeatures.parseGfxOverrides、ゲームへの適用は @GameSceneLighting.updatePostFx、色調は @PostFxGrade", "graphics_features post_fx_pipeline post_fx_wiring"]
     ],
     "note": "共通設定は [エディタのプレビュー](editor.md) とゲームの両方を確認。路面や建物の生成は [道路](road.md)・[建物](buildings.md)、単発演出は [戦闘VFX](combat-vfx.md) へ。"
   },

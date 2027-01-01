@@ -1,12 +1,14 @@
 import { expect } from 'vitest';
 import GameAppSource from '../../src/game-app/app/GameApp.ts?raw';
 import GameReplayControlsSource from '../../src/game-app/app/GameReplayControls.ts?raw';
+import GameSceneLightingSource from '../../src/game-app/app/GameSceneLighting.ts?raw';
 import GameSceneRuntimeSource from '../../src/game-app/app/GameSceneRuntime.ts?raw';
 import GameViewportSource from '../../src/game-app/app/GameViewport.ts?raw';
 
 /** ゲーム本体（GameApp）を成す継承の層。下の層から順に並べる */
 export const GAME_APP_SOURCE_PATHS = [
   'src/game-app/app/GameViewport.ts',
+  'src/game-app/app/GameSceneLighting.ts',
   'src/game-app/app/GameSceneRuntime.ts',
   'src/game-app/app/GameReplayControls.ts',
   'src/game-app/app/GameApp.ts',
@@ -17,7 +19,13 @@ export const GAME_APP_SOURCE_PATHS = [
  * @returns 全層のソース
  */
 export function readGameAppSource(): string {
-  return [GameViewportSource, GameSceneRuntimeSource, GameReplayControlsSource, GameAppSource].join('\n');
+  return [
+    GameViewportSource,
+    GameSceneLightingSource,
+    GameSceneRuntimeSource,
+    GameReplayControlsSource,
+    GameAppSource,
+  ].join('\n');
 }
 
 /**
