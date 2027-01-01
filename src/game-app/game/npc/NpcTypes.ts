@@ -169,3 +169,5 @@ export type NpcPedState =
   | 'arrest'
   | 'dead'
   | 'revived';
+
+export const POLICE_PED_ROLES = new Set<NpcPedRole>(['cop', 'swat_trooper', 'agent', 'soldier']);

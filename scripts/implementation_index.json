@@ -127,6 +127,7 @@
     "keywords": "出現数、車線、信号、回避、救急、歩行者",
     "specs": "[交通AI](../specs/npc_vehicle_ai.md)・[バイオーム](../specs/map_architecture_and_editor.md)",
     "rows": [
+      ["歩行者の壁抜け・視界外の退場", "@PedestrianRecovery.pushPedestrianOutOfWall、@PedestrianRecovery.shouldDespawnPedestrian", "@NpcPedestrianManager.updatePedestrians", "pedestrian_exit_and_push_out"],
       ["緊急車両の現場到着・撤収", "@EmergencyDriving.handleSpecialAiStates", "@TrafficDriving.updateNpcVehicle", "traffic_driving_emergency"],
       ["車両前方の歩行者・連結車両の除外", "@TrafficObstacles.isPointInVehicleCorridor、@TrafficObstacles.isBlockingCandidate", "長い車体は @TrafficObstacles.isPointNearVehicleBody、進路の走査は @TrafficAvoidance.isPathBlocked", "traffic_obstacles traffic_avoidance_unit"],
       ["歩行者の静止と往復による停滞", "@PedestrianProgress.watchStandstill、@PedestrianProgress.watchNoProgress", "監視開始は @PedestrianProgress.startStuckWatch、復帰処理は @NpcPedestrianManager", "pedestrian_progress npc_spawn_and_stuck_recovery"],

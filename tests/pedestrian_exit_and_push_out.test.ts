@@ -3,13 +3,13 @@ import { resolveVehicleDoors } from '../src/domain/vfx/vehicleDoors';
 import { VEHICLES } from '../src/game-app/game/constants';
 import { NpcPedestrianManager } from '../src/game-app/game/npc/NpcPedestrianManager';
 import type { NpcDriverRole, NpcPedRole } from '../src/game-app/game/npc/NpcTypes';
+import { PedestrianRecovery } from '../src/game-app/game/npc/PedestrianRecovery';
 import type { INpcVehicleManager, NpcPedestrian, VehicleActor } from '../src/game-app/game/WorldTypes';
 import { TileType } from '../src/map/MapData';
 import { addNpcVehicle, internals, STUB_TILE, TrafficStubWorld } from './helpers/trafficStubWorld';
 
 /** 直接確かめる内部の処理 */
 interface Internals {
-  pushPedestrianOutOfWall: (ped: NpcPedestrian) => void;
   returnIntoVehicle: (ped: NpcPedestrian, veh: VehicleActor, dt: number) => boolean;
   walkAndCarTheft: { updateWalkingPedestrian: (ped: NpcPedestrian, dt: number) => void };
 }
@@ -116,7 +116,7 @@ describe('壁にめり込んだ歩行者の押し出し', () => {
    * @returns 押し出された先の、向きの番号と距離
    */
   function pushOut(free: ReadonlyArray<readonly [number, number]>, water?: number): readonly number[] {
-    const { world, peds, inner } = createScene();
+    const { world, peds } = createScene();
     const at = STUB_TILE * 10;
     const ped = Object.assign(peds.spawnPedestrian('civilian', at, at), { angle: 0.1 });
     const spots = free.map(([i, d]) => [at + Math.cos(0.1 + i * STEP) * d, at + Math.sin(0.1 + i * STEP) * d]);
@@ -131,7 +131,7 @@ describe('壁にめり込んだ歩行者の押し出し', () => {
       const [wx, wy] = spots[water];
       world.setTile(Math.floor(wx / STUB_TILE), Math.floor(wy / STUB_TILE), TileType.WATER);
     }
-    inner.pushPedestrianOutOfWall(ped);
+    new PedestrianRecovery(world.asWorld(), peds.pedestrians).pushPedestrianOutOfWall(ped);
     const index = free.findIndex((_, i) => Math.hypot(spots[i][0] - ped.x, spots[i][1] - ped.y) < 1e-6);
     return free[index] ?? [];
   }
