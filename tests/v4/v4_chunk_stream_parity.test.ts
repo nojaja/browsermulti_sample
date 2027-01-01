@@ -82,6 +82,24 @@ function forestAcrossChunks(): MapProject {
   return project;
 }
 
+/** 全域を一度に作ったシーン（マップごとに 1 度だけ作る。比べる相手として読むだけで、書き換えない） */
+const wholeScenes = new Map<() => MapProject, Promise<{ project: MapProject; whole: THREE.Group }>>();
+
+/**
+ * マップと、全域を一度に作ったシーンを返す
+ * @param build マップを作る関数
+ * @returns マップとシーン
+ */
+function wholeSceneOf(build: () => MapProject): Promise<{ project: MapProject; whole: THREE.Group }> {
+  const cached = wholeScenes.get(build);
+  if (cached) return cached;
+  const project = build();
+  const whole = new THREE.Group();
+  const scene = populateV3SceneGroup(whole, project, SCENE).then(() => ({ project, whole }));
+  wholeScenes.set(build, scene);
+  return scene;
+}
+
 /**
  * チャンクの中のメッシュを、名前・素材と頂点数の一覧にする（まとめ方の違う光のメッシュは除く）
  * @param group シーン
@@ -153,9 +171,7 @@ describe('ゲーム本体の逐次読込と、全域を一度に作る描画の�
   ])(
     '%s: 最初に読み込むチャンクも、後から読み込むチャンクも、離れて戻ったチャンクも、同じ物を描く',
     async (_name, build, required) => {
-      const project = build();
-      const whole = new THREE.Group();
-      await populateV3SceneGroup(whole, project, SCENE);
+      const { project, whole } = await wholeSceneOf(build);
 
       const { streamed, streamer } = await startStreaming(project);
       expect(streamer.getLoadedChunkKeys()).toEqual(['0,0']);
@@ -176,9 +192,7 @@ describe('ゲーム本体の逐次読込と、全域を一度に作る描画の�
   );
 
   it('影の場とカラスの止まり場は、最初に読み込む範囲の外の建物からも求める', async () => {
-    const project = hillyTown();
-    const whole = new THREE.Group();
-    await populateV3SceneGroup(whole, project, SCENE);
+    const { project, whole } = await wholeSceneOf(hillyTown);
     const { streamed, streamer } = await startStreaming(project);
 
     const expected = whole.userData.shadowField as ShadowField;
@@ -190,9 +204,7 @@ describe('ゲーム本体の逐次読込と、全域を一度に作る描画の�
   });
 
   it('建物の光と航空障害灯は、読み込んだチャンクの建物と一緒に現れて消え、合わせると全域の分になる', async () => {
-    const project = hillyTown();
-    const whole = new THREE.Group();
-    await populateV3SceneGroup(whole, project, SCENE);
+    const { project, whole } = await wholeSceneOf(hillyTown);
     const { streamed, streamer } = await startStreaming(project);
     /**
      * 読み込み済みのチャンクが持つ光の大きさ

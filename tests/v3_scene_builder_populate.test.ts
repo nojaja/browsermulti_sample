@@ -30,7 +30,7 @@ import {
 } from '../src/map/V3SceneBuilder';
 import { buildShadowCastersMesh } from '../src/map/WorldShadowBuilder';
 import { crossRoads, gedge, gnode } from './helpers/roadGraphWorld';
-import { buildParkTileRoles, createTestMapProject } from './helpers/testMapProject';
+import { buildParkTileRoles, buildPlazaTileRoles, createTestMapProject } from './helpers/testMapProject';
 
 /**
  * 建物の無い公園だけの小さなプロジェクト
@@ -322,7 +322,7 @@ describe('populateV3SceneGroup の構築', () => {
   });
 
   it('境界のあるマップでは境界壁を置き、skipWorldBorder で省く', async () => {
-    const project = parkProject(3);
+    const project = parkProject(3, { tileRoles: buildPlazaTileRoles(3, 3) });
     project.spec.hasBorderPadding = true;
     const withBorder = new THREE.Group();
     await populateV3SceneGroup(withBorder, project);
@@ -664,7 +664,7 @@ describe('範囲を絞った信号機・夜の光・環境', () => {
   }
 
   it('信号の灯は対象チャンクの柱の分だけ置き、信号の無いチャンクだけなら置かない', async () => {
-    const project = parkProject(3, crossRoads(true));
+    const project = parkProject(3, { ...crossRoads(true), tileRoles: buildPlazaTileRoles(3, 3) });
     const full = new THREE.Group();
     await populateV3SceneGroup(full, project);
     const parts = await Promise.all(['0,0', '1,0', '0,1', '1,1'].map((key) => onlyChunk(project, key)));

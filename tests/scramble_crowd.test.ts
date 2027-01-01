@@ -198,13 +198,17 @@ describe('ゲーム: スクランブル交差点の群衆の波（§9.3）', () 
     expect(world.npcManager.scrambleCrowd.ambientReserve()).toBe(
       Math.max(0, CROWD_RESERVE_PER_JUNCTION - crowdOf(world, tl.id).length),
     );
+    const target = Math.min(first, CROWD_MAX_PER_JUNCTION) * 0.8;
+    const nextGreenAt = world.elapsedSec + tl.cycleSec - 2.4;
     let second = 0;
-    run(world, tl.cycleSec - 2.4, () => {
-      if (pedestrianLampAt(tl, world.elapsedSec, 0) !== 'stop') return;
+    // 目標の人数が集まった時点で結果が決まるので、残りの周期は進めない
+    while (second < target && world.elapsedSec < nextGreenAt) {
+      run(world, 1 / 20);
+      if (pedestrianLampAt(tl, world.elapsedSec, 0) !== 'stop') continue;
       const waiting = crowdOf(world, tl.id).filter((p) => p.state === 'wait_crosswalk').length;
       if (waiting > second) second = waiting;
-    });
-    expect(second).toBeGreaterThanOrEqual(Math.min(first, CROWD_MAX_PER_JUNCTION) * 0.8);
+    }
+    expect(second).toBeGreaterThanOrEqual(target);
   });
 
   it('渡り終えた人は、どのプレイヤーにも見えなければ消える', () => {
@@ -270,7 +274,10 @@ describe('ゲーム: スクランブル交差点の群衆の波（§9.3）', () 
 
   it('無効なら人だまりを作らない', () => {
     const { world, tl } = setup(false, 50);
-    run(world, tl.cycleSec);
+    // 有効なら人だまりができる時間帯（上のテストと同じ）から、歩行者用の青になるまで進める
+    gather(world, tl.cycleSec * 0.7 - tl.phaseOffsetSec);
+    expect(crowdOf(world, tl.id)).toHaveLength(0);
+    run(world, CROWD_RELEASE_STAGGER);
     expect(crowdOf(world, tl.id)).toHaveLength(0);
   });
 });

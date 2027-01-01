@@ -101,10 +101,32 @@ export function createTestMapProject(options: TestProjectOptions = {}): MapProje
  * @returns tileRoles
  */
 export function buildParkTileRoles(chunksX: number, chunksY: number): Record<string, string> {
+  return buildUniformTileRoles(chunksX, chunksY, 'park');
+}
+
+/**
+ * 全配置ブロックを広場として埋めた tileRoles を生成する。
+ * 建物も草も生えずシーン構築が最も速いので、地面の中身を検証しないテストで使う。
+ * @param chunksX 横チャンク数
+ * @param chunksY 縦チャンク数
+ * @returns tileRoles
+ */
+export function buildPlazaTileRoles(chunksX: number, chunksY: number): Record<string, string> {
+  return buildUniformTileRoles(chunksX, chunksY, 'plaza');
+}
+
+/**
+ * 全配置ブロックを同じ用途で埋めた tileRoles を生成する
+ * @param chunksX 横チャンク数
+ * @param chunksY 縦チャンク数
+ * @param role 用途
+ * @returns tileRoles
+ */
+function buildUniformTileRoles(chunksX: number, chunksY: number, role: string): Record<string, string> {
   const tileRoles: Record<string, string> = {};
   for (let by = 0; by < chunksY * PLACEMENT_BLOCKS_PER_CHUNK; by++) {
     for (let bx = 0; bx < chunksX * PLACEMENT_BLOCKS_PER_CHUNK; bx++) {
-      tileRoles[`${bx},${by}`] = 'park';
+      tileRoles[`${bx},${by}`] = role;
     }
   }
   return tileRoles;

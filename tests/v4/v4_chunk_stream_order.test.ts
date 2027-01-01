@@ -10,7 +10,7 @@ import {
 import type { V3ChunkRenderEntry } from '../../src/map/V3SceneBuilder';
 import { V4ChunkSceneStreamer, type V4ChunkStreamerOptions } from '../../src/map/v4ChunkStreamer';
 import { packV4MapTarGz } from '../../src/map/v4TarGz';
-import { createTestMapProject } from '../helpers/testMapProject';
+import { buildPlazaTileRoles, createTestMapProject } from '../helpers/testMapProject';
 
 const MAP_ID = 'stream_order_test';
 /** 読み込んだチャンクだけを、すぐ解放する半径 */
@@ -51,7 +51,11 @@ describe('チャンクの逐次読込の順序と後始末', () => {
     fs = new InMemoryMapFsAdapter();
     setV4MapStorageAdapter(fs);
     group = new THREE.Group();
-    const project: MapProject = createTestMapProject({ chunksX: 5, chunksY: 3 });
+    const project: MapProject = createTestMapProject({
+      chunksX: 5,
+      chunksY: 3,
+      tileRoles: buildPlazaTileRoles(5, 3),
+    });
     await extractTarGzToOpfs(MAP_ID, packV4MapTarGz(project), 'cache');
     reads = [];
     noData = '';
