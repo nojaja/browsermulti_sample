@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { KillCause } from '../src/game-app/game/rules/GameRules';
 import type { TransitVehicle } from '../src/game-app/game/VehicleActor';

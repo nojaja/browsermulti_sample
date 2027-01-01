@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type WeaponId, WEAPONS } from '../src/game-app/game/constants';
 import { MatchTimerHud } from '../src/game-app/ui/MatchTimerHud';

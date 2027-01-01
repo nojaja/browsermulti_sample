@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import type { MapProject } from '../src/domain/schema/mapSchema';
 import { WorldState } from '../src/game-app/game/WorldState';

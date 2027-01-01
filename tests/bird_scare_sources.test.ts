@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { type ActorVehicle, createCrowActorSource, type CrowActorWorld } from '../src/game-app/app/CrowActorSource';
 
