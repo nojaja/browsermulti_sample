@@ -7,7 +7,7 @@ import type { NpcPedestrian } from '../WorldTypes';
 import { findTrafficLightAt } from './RoadNavigation';
 
 /**
- * 歩行者の道路の歩き方と市民の逃走（npc_vehicle_ai_spec.md §7.6）
+ * 歩行者の道路の歩き方と市民の逃走（npc_vehicle_ai.md §7.6）
  * 車道を避けて歩道を歩き、車道は横断歩道でだけ渡る（信号があれば歩行者用の青を待つ）。
  * 市民は銃声・爆発・死体・被弾で危険から遠ざかる向きに逃げ、逃走開始地点から離れたら通常の歩行に戻る。
  */

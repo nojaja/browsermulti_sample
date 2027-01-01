@@ -60,7 +60,7 @@ export class BotVehicleDecisions extends BotFootMovement {
   protected readonly unarmedFleeing = new Set<string>();
 
   /**
-   * Bot の現在の目標と目的スタックを返す（隠しモードの参照モード F4 表示用。replay_and_free_camera_spec §5.2）。
+   * Bot の現在の目標と目的スタックを返す（隠しモードの参照モード F4 表示用。replay_and_free_camera.md §5.2）。
    * @param botId Bot ID
    * @returns 表示用情報（この端末でまだ判断していなければ null）
    */

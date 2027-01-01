@@ -1,5 +1,5 @@
 /**
- * カラスの群れ（visual_update_daytime_tokyo_spec §9.1）
+ * カラスの群れ（visual_update_daytime_tokyo.md §9.1）
  *
  * 屋上・街路の止まり場に 3〜8 羽の群れを置き、車両・人物が 12m 以内に近づくと
  * 近づいたものから遠ざかる向きへ飛び立って画面外へ去る。一定時間後に、近くに誰もいない別の止まり場へ再出現する。
@@ -407,7 +407,7 @@ export function crowBirdPose(flock: CrowFlock, bird: CrowBird, roost: CrowRoost,
  * 飛行中の影の位置のずれ（建物の投影影と同じ向き・長さ）
  * @param heightAboveGround 地面からの高さ [m]
  * @param out 出力先（x, y にずれを書く）
- * @param sun 今の太陽の影の向きと長さ（省略時は固定の太陽。visual_update_daytime_tokyo_spec §10.6）
+ * @param sun 今の太陽の影の向きと長さ（省略時は固定の太陽。visual_update_daytime_tokyo.md §10.6）
  * @returns out
  */
 export function crowShadowOffset(heightAboveGround: number, out: CrowThreat, sun?: ShadowSunLike): CrowThreat {

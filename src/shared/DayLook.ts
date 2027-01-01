@@ -28,7 +28,7 @@ import { setWindowGlowStrength } from '../map/WindowGlowShader';
 import { getTimeOfDayPalette, lerpTimeOfDayPalette, type TimeOfDayPalette } from './LightingShadowSystem';
 
 /**
- * 時刻の見た目（visual_update_daytime_tokyo_spec §10.1・§10.6・§10.7・§10.11）
+ * 時刻の見た目（visual_update_daytime_tokyo.md §10.1・§10.6・§10.7・§10.11）
  *
  * 時計の時刻から、パレット・雲の影と照り返しの強さ・灯りの強さ・太陽を求め、シーンと共有の描画状態へ反映する。
  * ゲーム本体（GameApp）とマップエディタの 3D 簡易プレビュー（時刻スライダー）で同じ反映を使う。

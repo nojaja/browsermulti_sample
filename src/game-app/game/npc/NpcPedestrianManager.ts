@@ -77,7 +77,7 @@ const PED_KILL_CRIME_SCORE: Partial<Record<NpcPedRole, number>> = {
   soldier: CRIME_SCORE_WEIGHTS.militaryKill,
 };
 
-const RETALIATE_PED_ROLES = new Set<NpcPedRole>(['cop', 'swat_trooper', 'agent', 'soldier', 'hansya_member']);
+const RETALIATE_PED_ROLES = new Set<NpcPedRole>([...POLICE_PED_ROLES, 'hansya_member']);
 
 /**
  * 歩行者NPCのスポーン・AI更新・衝突・負傷/蘇生判定を管理するマネージャー
@@ -188,7 +188,7 @@ export class NpcPedestrianManager {
       ped.targetId = attackerId;
       return;
     }
-    // 市民はダメージを受けたら攻撃者から（分からなければ今の向きへ）逃げる（npc_vehicle_ai_spec.md §7.6）
+    // 市民はダメージを受けたら攻撃者から（分からなければ今の向きへ）逃げる（npc_vehicle_ai.md §7.6）
     if (canCivilianFlee(ped) || (ped.role === 'civilian' && ped.state === 'flee')) {
       const attacker = attackerId ? this.findActorPosition(attackerId) : null;
       startCivilianFlee(ped, attacker?.x ?? ped.x - Math.cos(ped.angle), attacker?.y ?? ped.y - Math.sin(ped.angle));
@@ -208,7 +208,7 @@ export class NpcPedestrianManager {
   }
 
   /**
-   * 銃声・爆発の周りの市民を逃がす（半径 20m。npc_vehicle_ai_spec.md §7.6）
+   * 銃声・爆発の周りの市民を逃がす（半径 20m。npc_vehicle_ai.md §7.6）
    * @param x - 発生X座標
    * @param y - 発生Y座標
    */

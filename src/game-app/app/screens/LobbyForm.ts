@@ -4,7 +4,7 @@ import { type MapId } from '../../game/constants';
 import type { GameMode } from '../../game/rules/GameRules';
 import type { HostLobbySettings } from '../StorageService';
 import { buildMaxGuestOptionsHtml, buildStartTimeOptionsHtml, selectedAttr } from './SettingsAndResultScreens';
-/** ホストロビーの「記録」（隠しモードのみ・ホストだけが持ちゲストへ送らない。replay_and_free_camera_spec §2.1） */
+/** ホストロビーの「記録」（隠しモードのみ・ホストだけが持ちゲストへ送らない。replay_and_free_camera.md §2.1） */
 const RECORD_FIELD_HTML = `
        <div class="field">
          <label>記録</label>
@@ -62,7 +62,7 @@ export function buildLobbyOverlayHtml(
          </select>
        </div>${recordField}`
     : '';
-  // 隠しモードのマッチ設定（1人 / Bot戦）だけにリプレイ再生を置く（replay_and_free_camera_spec §3.1）
+  // 隠しモードのマッチ設定（1人 / Bot戦）だけにリプレイ再生を置く（replay_and_free_camera.md §3.1）
   const replayButton =
     hiddenMode && !isMultiplayerHost ? '<button id="btn-replay-play" class="btn">🎞 リプレイ再生</button>' : '';
   const inviteSection = isMultiplayerHost

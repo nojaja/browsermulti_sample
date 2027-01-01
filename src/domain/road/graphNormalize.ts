@@ -163,7 +163,7 @@ function crossingsBetween(A: SampledEdge, B: SampledEdge): EdgeCrossing[] {
 }
 
 /**
- * 同一平面でノード無しに交差するエッジ組を列挙する（road_geometry_and_junction_spec §7）
+ * 同一平面でノード無しに交差するエッジ組を列挙する（road_geometry_and_junction.md §7）
  * @param nodes ノード
  * @param edges エッジ
  * @param options 対象エッジの絞り込み

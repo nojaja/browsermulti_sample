@@ -196,7 +196,7 @@ export class EmergencyServiceManager {
 
   /**
    * v3 マップの緊急車両のスポーン位置（現場へ向かう向きの車線の中心線上で、目標距離に最も近い点。可視範囲外を優先）
-   * 車道限定のスポーン（npc_vehicle_ai_spec.md §7.5）のため、タイルではなく車線上の点から選ぶ。
+   * 車道限定のスポーン（npc_vehicle_ai.md §7.5）のため、タイルではなく車線上の点から選ぶ。
    * @param targetX - 現場X座標
    * @param targetY - 現場Y座標
    * @param spawnDist - 目標スポーン距離

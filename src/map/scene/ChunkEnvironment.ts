@@ -101,19 +101,19 @@ interface ChunkEnvBucket {
   plazaPads: PreviewSceneDescriptor['proceduralEnv']['plazaPads'];
   waterShoreCurves: PreviewSceneDescriptor['proceduralEnv']['waterShoreCurves'];
   dualWaterCells: PreviewSceneDescriptor['proceduralEnv']['dualWaterCells'];
-  /** 種別が混ざるセルの地面と、岸のレンガの縁（env_water_grass_and_emergency_vfx_spec §3.5・§3.6） */
+  /** 種別が混ざるセルの地面と、岸のレンガの縁（env_water_grass_and_emergency_vfx.md §3.5・§3.6） */
   groundEdgePads: GroundEdgePadDescriptor[];
   brickCurbs: BrickCurbDescriptor[];
   /** 河川エッジの水面の帯（river_and_bridge §4） */
   riverStrips: PreviewSceneDescriptor['proceduralEnv']['riverStrips'];
   grassClumps: PreviewSceneDescriptor['proceduralEnv']['grassClumps'];
   parkTrees: PreviewSceneDescriptor['proceduralEnv']['parkTrees'];
-  /** 森の樹冠（visual_update_daytime_tokyo_spec §7.2.2） */
+  /** 森の樹冠（visual_update_daytime_tokyo.md §7.2.2） */
   forestRim: ForestCrown[];
   /** 森の内側の木（幹と影を省く） */
   forestInner: ForestCrown[];
   retainingWalls: PreviewSceneDescriptor['proceduralEnv']['retainingWalls'];
-  /** 日除け・のぼり旗（visual_update_daytime_tokyo_spec §9.2） */
+  /** 日除け・のぼり旗（visual_update_daytime_tokyo.md §9.2） */
   awnings: AwningPlacement[];
   /** 日除けの下の入口（Phase 7 フィードバック） */
   entrances: EntrancePlacement[];
@@ -124,7 +124,7 @@ interface ChunkEnvBucket {
   streetLights: StreetLightPlacement[];
   /** 4車線道路のバス停標識柱 */
   busStops: BusStopPlacement[];
-  /** 街路樹（visual_update_daytime_tokyo_spec §7.2.1） */
+  /** 街路樹（visual_update_daytime_tokyo.md §7.2.1） */
   streetTrees: StreetTreePlacement[];
   /** 駅のホーム・上屋・駅舎と看板（rail_station §3） */
   station: StationStructure;
@@ -389,7 +389,7 @@ export function buildChunkGrassGroup(
 }
 
 /**
- * 公園の木・街路樹・森と、その影（チャンクごとに各 1 メッシュ。影を先に描く。visual_update_daytime_tokyo_spec §7.2）
+ * 公園の木・街路樹・森と、その影（チャンクごとに各 1 メッシュ。影を先に描く。visual_update_daytime_tokyo.md §7.2）
  * @param bucket チャンクバケット
  * @param assets 共有アセット
  * @returns 影と木（描かない指定なら空、木が無ければ null）
@@ -406,7 +406,7 @@ function buildChunkParkTrees(bucket: ChunkEnvBucket, assets: ChunkEnvAssets): Ar
 }
 
 /**
- * 建物の影を落とす物体に、同じ影のメッシュで描く日除け・のぼり旗を加える（足元 AO には加えない。visual_update_daytime_tokyo_spec §9.2）
+ * 建物の影を落とす物体に、同じ影のメッシュで描く日除け・のぼり旗を加える（足元 AO には加えない。visual_update_daytime_tokyo.md §9.2）
  * @param buildingCasters 建物の影を落とす物体
  * @param bucket チャンク環境バケット
  * @param groundAt 地面の高さ
@@ -490,7 +490,7 @@ export function buildChunkEnvGroup(
     markGround(buildParkingLotsMesh(bucket.parkingLots, groundAt)),
     markGround(buildWaterShoreCurvesMesh(bucket.waterShoreCurves)),
   ];
-  // 水面は四角い水域パッドではなく Dual-Grid の表示格子セルで描く（env_water_grass_and_emergency_vfx_spec §3・§4）
+  // 水面は四角い水域パッドではなく Dual-Grid の表示格子セルで描く（env_water_grass_and_emergency_vfx.md §3・§4）
   const water = buildDualGridWaterMeshes(bucket.dualWaterCells, windUniform);
   const river = buildRiverWaterMeshes(bucket.riverStrips, windUniform);
   candidates.push(
@@ -503,7 +503,7 @@ export function buildChunkEnvGroup(
     buildChunkRetainingWalls(bucket, assets),
   );
   candidates.push(...buildChunkShadowMeshes(bucket, assets, roofs));
-  // 窓ガラスの照り返し（チャンクごとに 1 メッシュ。visual_update_daytime_tokyo_spec §7.3）
+  // 窓ガラスの照り返し（チャンクごとに 1 メッシュ。visual_update_daytime_tokyo.md §7.3）
   if (assets.glassGlare) candidates.push(markSeeThroughKind(buildGlassGlareMesh(bucket.buildings, groundAt), 'solid'));
   candidates.push(...buildChunkParkTrees(bucket, assets));
   // のぼり旗・日除け（チャンクごとに静的メッシュ 1 つと旗の布の InstancedMesh 1 つ。§9.2）
@@ -583,14 +583,14 @@ function buildChunkShadowMeshes(
   const out: Array<THREE.Object3D | null> = [];
   const buildingCasters = bucket.buildings.flatMap(buildingShadowCasters);
   if (assets.footprintAo) {
-    // 建物の足元の接地 AO 帯（影と同じ描画順で影より先に追加する。visual_update_daytime_tokyo_spec §3.4）
+    // 建物の足元の接地 AO 帯（影と同じ描画順で影より先に追加する。visual_update_daytime_tokyo.md §3.4）
     const ao = markGround(buildFootprintAoMesh(buildingCasters, groundAt));
     if (ao) ao.name = 'footprintAo';
     out.push(ao);
   }
-  // 建物の投影シャドウ（collision_dent_shadow_and_vehicle_tuning_spec §3）
+  // 建物の投影シャドウ（collision_dent_shadow_and_vehicle_tuning.md §3）
   out.push(markGround(buildShadowCastersMesh(withDressingCasters(buildingCasters, bucket, groundAt), groundAt)));
-  // 屋上設備・パラペットの影（屋上設備のあるチャンクだけ 1 メッシュ。今の太陽へずらす。visual_update_daytime_tokyo_spec §10.6）
+  // 屋上設備・パラペットの影（屋上設備のあるチャンクだけ 1 メッシュ。今の太陽へずらす。visual_update_daytime_tokyo.md §10.6）
   const rooftopShadows = roofs?.userData.rooftopShadows as RooftopShadow[] | undefined;
   if (rooftopShadows) out.push(markSeeThroughKind(markNoOcclusion(buildRooftopShadowMesh(rooftopShadows)), 'solid'));
   return out;

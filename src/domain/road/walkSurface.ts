@@ -23,7 +23,7 @@ import type { ViaductBarrierSegment, ViaductPillarBox } from './viaductStructure
 const PAD_SURFACE_ELEVATION = 0.12;
 
 /**
- * 接地面（terrain_elevation_and_road_draping_spec §5.4）
+ * 接地面（terrain_elevation_and_road_draping.md §5.4）
  * 地上の車道・歩道は地形メッシュより少し上（車道 +0.05m・歩道 +0.12m）に貼られているため、
  * その上にいるエンティティの接地高さは地形ではなく描画している車道・歩道の上面にする。
  */
@@ -621,7 +621,7 @@ export type WheelSurface = 'road' | 'sidewalk' | 'park' | 'rail';
 
 export type WalkProject = RoadProject;
 
-/** 地上の車道・歩道の範囲（歩行者が車道か歩道かを見分ける。npc_vehicle_ai_spec.md §7.6） */
+/** 地上の車道・歩道の範囲（歩行者が車道か歩道かを見分ける。npc_vehicle_ai.md §7.6） */
 export interface RoadSurfaceQuery {
   /** 車両の接地高さで地上と高架を区別した路面。範囲外は null */
   wheelSurfaceAt?(x: number, y: number, z: number): WheelSurface | null;

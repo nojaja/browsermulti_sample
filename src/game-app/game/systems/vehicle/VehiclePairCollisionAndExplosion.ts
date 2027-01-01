@@ -249,7 +249,7 @@ export class VehicleCombatAndPairResolver {
   }
 
   /**
-   * 車両同士の衝突の破片イベント（visual_update_daytime_tokyo_spec §8.3）
+   * 車両同士の衝突の破片イベント（visual_update_daytime_tokyo.md §8.3）
    * 両車の平均速度に、それぞれが押し戻される向きを足した向きへ、各車の車体色の破片を飛ばす。
    * @param a 車両A（法線の始点側）
    * @param b 車両B

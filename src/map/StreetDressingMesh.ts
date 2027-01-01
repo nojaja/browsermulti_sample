@@ -1,5 +1,5 @@
 /**
- * のぼり旗・日除けの描画（visual_update_daytime_tokyo_spec §9.2）
+ * のぼり旗・日除けの描画（visual_update_daytime_tokyo.md §9.2）
  *
  * チャンクごとに、日除けとのぼり旗の竿を 1 つの静的メッシュ（頂点カラー）に、
  * 旗の布を 1 つの InstancedMesh（色はインスタンスカラー、揺れは草・木と共有の風の uniform）にまとめる。
@@ -283,7 +283,7 @@ export function pushFlagPole(sink: Sink, f: FlagPlacement): void {
   }
 }
 
-/** 街灯の柱・腕の色と灯具の色（visual_update_daytime_tokyo_spec §10.8） */
+/** 街灯の柱・腕の色と灯具の色（visual_update_daytime_tokyo.md §10.8） */
 const STREET_LIGHT_POLE_COLOR = new THREE.Color(0x646c76);
 const STREET_LIGHT_LUMINAIRE_COLOR = new THREE.Color(0xe6eaef);
 const POLE_BASE_AO_COLOR = new THREE.Color(0x282d35);

@@ -101,7 +101,7 @@ const PARKING_LOT_VEHICLE_CATEGORIES: readonly VehicleCategory[] = [
 ];
 
 /**
- * 工事で塞がれた車線の区間の初期値（プレイ可能範囲の工事現場。visual_update_daytime_tokyo_spec §9.2）
+ * 工事で塞がれた車線の区間の初期値（プレイ可能範囲の工事現場。visual_update_daytime_tokyo.md §9.2）
  * @param net 車線ネットワーク
  * @param project マップ
  * @returns 車線 ID → 塞がれた区間
@@ -155,9 +155,9 @@ export class WorldEntities implements IWorldState {
   readonly laneNetwork: LaneNetwork | null;
   /** 高速道路（高架）の車線網（高速道路の無いマップは null。npc_vehicle_ai.md §7.7） */
   readonly expresswayLanes: ExpresswayLanes | null;
-  /** 工事で塞いだ車線の区間（車線 ID → 弧長の区間。visual_update_daytime_tokyo_spec §9.2） */
+  /** 工事で塞いだ車線の区間（車線 ID → 弧長の区間。visual_update_daytime_tokyo.md §9.2） */
   readonly laneClosures: Map<string, LaneClosure[]>;
-  /** スクランブル交差点の群衆の波を作るか（グラフィック機能 crowdWave。ホストが設定する。visual_update_daytime_tokyo_spec §9.3） */
+  /** スクランブル交差点の群衆の波を作るか（グラフィック機能 crowdWave。ホストが設定する。visual_update_daytime_tokyo.md §9.3） */
   crowdWaveEnabled = false;
   /** 観測点（プレイヤーのいない実ゲームプレビューで NPC の補充の基準にする。試合では null） */
   observer: WorldObserver | null = null;

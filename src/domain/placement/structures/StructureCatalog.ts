@@ -205,7 +205,7 @@ export function resolveZoneRole(
   return { role: project.tileRoles === undefined ? 'commercial' : 'plaza', ...zone };
 }
 
-/** 建物の最高高さ（地面から屋上面まで）[m]（visual_update_daytime_tokyo_spec §5.3） */
+/** 建物の最高高さ（地面から屋上面まで）[m]（visual_update_daytime_tokyo.md §5.3） */
 export const MAX_BUILDING_HEIGHT = 650;
 
 /** 中層階 1 階の高さ・最上層（パラペット）の高さ [m] */

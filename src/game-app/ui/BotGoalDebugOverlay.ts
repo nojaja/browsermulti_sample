@@ -63,7 +63,7 @@ function describeGoalStack(goals: readonly BotGoal[], nameOf: (id: string) => st
 }
 
 /**
- * Bot の目標の表示行を作る（replay_and_free_camera_spec §5.2）
+ * Bot の目標の表示行を作る（replay_and_free_camera.md §5.2）
  * @param bot 表示する Bot
  * @param info 目標の表示用情報（この端末で Bot AI を実行していなければ null）
  * @param nowSec 現在の試合経過時間 [秒]
@@ -90,7 +90,7 @@ export function formatBotGoalDebugLines(
 }
 
 /**
- * 参照モードで表示中の Bot の目標を画面左上に出すデバッグパネル（隠しモード F4。replay_and_free_camera_spec §5.1）
+ * 参照モードで表示中の Bot の目標を画面左上に出すデバッグパネル（隠しモード F4。replay_and_free_camera.md §5.1）
  */
 export class BotGoalDebugOverlay {
   private readonly container: HTMLDivElement;

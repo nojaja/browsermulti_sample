@@ -118,7 +118,7 @@ export class PedestrianRecovery {
    */
   private isGoneOutOfSight(ped: NpcPedestrian): boolean {
     if (isOutsidePlayableAndInvisible(this.world, ped.x, ped.y)) return true;
-    // 渡り終えた群衆は見えなくなれば消す（次の人だまりの枠を空ける。visual_update_daytime_tokyo_spec §9.3）
+    // 渡り終えた群衆は見えなくなれば消す（次の人だまりの枠を空ける。visual_update_daytime_tokyo.md §9.3）
     return Boolean(ped.crowdRetired) && this.world.isOutsideAllPlayersVisibility(ped.x, ped.y);
   }
 

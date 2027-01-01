@@ -5,11 +5,9 @@ import { deckLevelOf, isOffFloor, isOtherLevel } from '../../systems/vehicle/Veh
 import { computeVehicleObbContact } from '../../systems/VehiclePhysicsSystem';
 import type { VehicleActor } from '../../VehicleActor';
 import type { IWorldState, NpcPedestrian, PlayerEntity } from '../../WorldTypes';
-import type { NpcPedRole } from '../NpcTypes';
+import { POLICE_PED_ROLES } from '../NpcTypes';
 import { hasLineOfSightInMap } from '../PoliceDispatchSystem';
 import type { PedestrianSpatialDodge } from './PedestrianSpatialDodge';
-
-const POLICE_PED_ROLES = new Set<NpcPedRole>(['cop', 'swat_trooper', 'agent', 'soldier']);
 
 interface LawVsPlayerContext {
   ped: NpcPedestrian;

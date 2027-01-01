@@ -2,8 +2,8 @@ import { drapeTriangle } from '../terrain/terrainDrape';
 import type { TerrainSurface } from '../terrain/terrainSurface';
 
 /**
- * 路面標示（横断歩道の縞・停止線・スクランブル表示）のメッシュ（terrain_elevation_and_road_draping_spec §7）
- * 寸法は road_geometry_and_junction_spec §5（縞 2.4m × 0.48m・ピッチ 1.05m、停止線 0.45m × 幅）。
+ * 路面標示（横断歩道の縞・停止線・スクランブル表示）のメッシュ（terrain_elevation_and_road_draping.md §7）
+ * 寸法は road_geometry_and_junction.md §5（縞 2.4m × 0.48m・ピッチ 1.05m、停止線 0.45m × 幅）。
  */
 
 export type Vec2 = [number, number];

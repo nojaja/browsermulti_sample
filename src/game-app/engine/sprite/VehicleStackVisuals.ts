@@ -154,7 +154,7 @@ export class VehicleStackVisuals {
     const geo = this.geoCache.getOrCreate(key, size, RENDER_LAYERS.VEHICLE.yOffset);
     if (!geo) return;
     this.geoCache.attachStackMesh(g, geo, tex, RENDER_LAYERS.VEHICLE.renderOrder);
-    // 損傷象限と耐久比から凹み・歪みを描くシェーダ（collision_dent_shadow_and_vehicle_tuning_spec §2）
+    // 損傷象限と耐久比から凹み・歪みを描くシェーダ（collision_dent_shadow_and_vehicle_tuning.md §2）
     const stackMesh = g.userData.stackMesh as THREE.Mesh;
     attachVehicleDentShader(stackMesh.material as THREE.MeshLambertMaterial, { soot: this.vehicleSootEnabled });
     g.userData.sliceCount = meta.sliceCount;
@@ -243,7 +243,7 @@ export class VehicleStackVisuals {
       g.userData.damageMarker = damageMarker;
       g.add(damageMarker);
 
-      // 運転席側ドア開閉デルタ用ピボット (vehicle_physics_spec 5.3節)
+      // 運転席側ドア開閉デルタ用ピボット (vehicle_physics.md 5.3節)
       if (VEHICLES[category].hasDoors !== false) {
         const doorPivot = this.createDoorPivot(category, 0);
         // 閉じた扉は車体の絵に描かれているため、開くときだけ見せる
@@ -310,7 +310,7 @@ export class VehicleStackVisuals {
     g.userData.sirenGroundWash = undefined;
 
     if (SIREN_CATEGORIES.has(category)) {
-      // 回転灯 VFX（マゼンダ=回転式の対向光束、青=点滅式の放射グレア）と路面照射（env_water_grass_and_emergency_vfx_spec §5）
+      // 回転灯 VFX（マゼンダ=回転式の対向光束、青=点滅式の放射グレア）と路面照射（env_water_grass_and_emergency_vfx.md §5）
       g.userData.sirenLights = layout.siren.map((l) => {
         const light = createSirenLight(l);
         g.add(light);
@@ -322,7 +322,7 @@ export class VehicleStackVisuals {
     }
     if (category === 'train') return;
 
-    // ブレーキランプ (vehicle_physics_spec 5.3節)。尾灯の範囲に重ねる
+    // ブレーキランプ (vehicle_physics.md 5.3節)。尾灯の範囲に重ねる
     g.userData.brakeLights = layout.tail.map((l) => {
       const brake = new THREE.Mesh(
         new THREE.BoxGeometry(Math.max(l.size.x, 0.05), Math.max(l.size.y, 0.05), Math.max(l.size.z, 0.05)),
@@ -373,7 +373,7 @@ export class VehicleStackVisuals {
    * @returns 車両用ドロップシャドウメッシュ
    */
   private createVehicleShadow(): THREE.Mesh {
-    // 車体の高さで投影した凸包（最大 8 頂点）を毎フレーム書き換える扇形（shadow_sfx_and_casual_controls_spec §1.2）
+    // 車体の高さで投影した凸包（最大 8 頂点）を毎フレーム書き換える扇形（shadow_sfx_and_casual_controls.md §1.2）
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(VEHICLE_SHADOW_MAX_POINTS * 3), 3));
     // 共有の影のマテリアルはシェーダで shadowH だけずらす。車両の影は今の太陽で投影済みなのでずらさない（§10.6）

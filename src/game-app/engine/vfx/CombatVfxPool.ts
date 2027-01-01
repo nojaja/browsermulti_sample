@@ -603,7 +603,7 @@ export class CombatVfxPool {
   }
 
   /**
-   * 衝突の強さに応じた数の火花を衝突箇所に散らす（visual_update_daytime_tokyo_spec §8.4）
+   * 衝突の強さに応じた数の火花を衝突箇所に散らす（visual_update_daytime_tokyo.md §8.4）
    * @param x 衝突 X 座標
    * @param y 衝突 Y 座標
    * @param dirX 飛ばす向き X（長さは問わない。0 なら全方向）
@@ -646,7 +646,7 @@ export class CombatVfxPool {
   }
 
   /**
-   * 耐久度の低い車両のタイヤ付近から擦れた火花を 1 つ出す（visual_update_daytime_tokyo_spec §8.4）
+   * 耐久度の低い車両のタイヤ付近から擦れた火花を 1 つ出す（visual_update_daytime_tokyo.md §8.4）
    * 車体に隠れないよう、車体の側面の外側から外向き（nx, ny）に飛ばす。
    * @param x 出す X 座標（車体の側面の外側）
    * @param y 出す Y 座標
@@ -842,7 +842,7 @@ export class CombatVfxPool {
   }
 
   /**
-   * 煙のノイズ溶解と片側からの光を有効・無効にする（visual_update_daytime_tokyo_spec §8.1。煙はアルファ合成プールだけ）
+   * 煙のノイズ溶解と片側からの光を有効・無効にする（visual_update_daytime_tokyo.md §8.1。煙はアルファ合成プールだけ）
    * @param enabled 有効にするか
    */
   setSmokeShading(enabled: boolean): void {
@@ -850,7 +850,7 @@ export class CombatVfxPool {
   }
 
   /**
-   * 衝突時の破片（車体色の小片）を衝突の向きへ扇形に散らす（visual_update_daytime_tokyo_spec §8.3）
+   * 衝突時の破片（車体色の小片）を衝突の向きへ扇形に散らす（visual_update_daytime_tokyo.md §8.3）
    * @param x 衝突点 X
    * @param y 衝突点 Y
    * @param dirX 飛ばす向き X（大きさは問わない。0 なら全方向）

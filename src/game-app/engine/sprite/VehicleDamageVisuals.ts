@@ -118,7 +118,7 @@ export class VehicleDamageVisuals {
     const uniforms = (stackMesh.material as THREE.Material).userData.dentUniforms as VehicleDentUniforms | undefined;
     const size = mesh.userData.displaySize as StackDisplaySize | undefined;
     if (!uniforms || !size) return;
-    // 煤・焦げ（visual_update_daytime_tokyo_spec §8.2）: 損傷段階と炎上状態から量を決める
+    // 煤・焦げ（visual_update_daytime_tokyo.md §8.2）: 損傷段階と炎上状態から量を決める
     const soot = this.vehicleSootEnabled ? computeVehicleSootAmount(getVehicleDamageStage(v), v.onFire) : 0;
     uniforms.uSoot.value = soot;
     const turretPivot = mesh.userData.turretPivot as THREE.Group | undefined;

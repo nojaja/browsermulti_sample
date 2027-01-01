@@ -12,7 +12,7 @@ export interface SyncedVehicleWeapon {
   vehicleWeaponAmmo: number;
 }
 
-/** 車両の損傷状態（煤・凹み・火花・煙・炎の演出をゲスト側でも出すため。visual_update_daytime_tokyo_spec §8.4） */
+/** 車両の損傷状態（煤・凹み・火花・煙・炎の演出をゲスト側でも出すため。visual_update_daytime_tokyo.md §8.4） */
 export interface SyncedVehicleDamage {
   id: string;
   hp: number;

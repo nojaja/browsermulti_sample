@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { getSmokeShadingUniforms, SMOKE_SHADING_FRAGMENT_FUNCS } from './SmokeShading';
 
-// 煙のノイズ溶解と片側からの光（visual_update_daytime_tokyo_spec §8.1）。SMOKE_SHADING が定義されたプールだけで有効
+// 煙のノイズ溶解と片側からの光（visual_update_daytime_tokyo.md §8.1）。SMOKE_SHADING が定義されたプールだけで有効
 const SMOKE_VARYINGS = `varying float vSmoke;
 varying vec2 vSmokeQ;
 varying vec2 vSmokeSeed;

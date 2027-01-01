@@ -4,7 +4,7 @@ import { IN_SHADOW_BRIGHTNESS, type ShadowField } from '../domain/placement/proj
 import { attachShellWindShader, type ShellSway, type WindUniform } from './ShellWindShader';
 
 /**
- * 公園の木の描画（visual_update_daytime_tokyo_spec §7.2）
+ * 公園の木の描画（visual_update_daytime_tokyo.md §7.2）
  *
  * 草と同じシェル方式で、樹冠を高さ方向の水平な断面（葉の塊の抜きテクスチャ）の重なりで描く。
  * 幹は十字の板 2 枚。1 チャンクの木をまとめて InstancedMesh 1 個（1 ドローコール）にする。

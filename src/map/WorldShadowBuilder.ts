@@ -16,7 +16,7 @@ import { chainShaderInjection } from './ShaderChain';
 import { applySunShadow, getSunShadowUniforms, registerSunStrength } from './SunShadow';
 
 /**
- * ワールドの投影シャドウの描画（collision_dent_shadow_and_vehicle_tuning_spec §3）
+ * ワールドの投影シャドウの描画（collision_dent_shadow_and_vehicle_tuning.md §3）
  *
  * 建物・高架・草・配置物の影を、地面に貼った半透明の黒いポリゴンで描く。
  * 影のマテリアルはステンシルで 1 画素 1 回だけ描き、重なった影が二重に濃くならないようにする
@@ -25,7 +25,7 @@ import { applySunShadow, getSunShadowUniforms, registerSunStrength } from './Sun
  * 建物の影の中に落ちた木の影は建物の影に重なってさらに暗くなる（同じビットだと先に描いた側だけが残り、
  * 木漏れ日で薄くした木の影が建物の影を打ち消して明るく見えていた）。
  * 影の頂点は固定の太陽で投影した位置に置き、頂点（植物はインスタンス）ごとに影を落とす高さ shadowH を持たせて、
- * シェーダで今の太陽へずらす（visual_update_daytime_tokyo_spec §10.6。SunShadow）。
+ * シェーダで今の太陽へずらす（visual_update_daytime_tokyo.md §10.6。SunShadow）。
  */
 
 /** 影をずらしうる最大の量（高さ 1m あたり。境界球を広げる量） */
@@ -105,7 +105,7 @@ function attachFlatShadowAlpha(material: THREE.Material): void {
 
 /**
  * 植物（草むら）の影の共有マテリアル（円形の alphaTest で縁を切る。半透明の縁はステンシルを汚すため使わない）
- * 建物影と別のマテリアルにして、木漏れ日（visual_update_daytime_tokyo_spec §7.2）の変調をこの影だけに掛ける。
+ * 建物影と別のマテリアルにして、木漏れ日（visual_update_daytime_tokyo.md §7.2）の変調をこの影だけに掛ける。
  * @returns マテリアル
  */
 export function getVegetationShadowMaterial(): THREE.MeshBasicMaterial {
@@ -286,7 +286,7 @@ export function buildShadowCastersMesh(casters: ShadowCaster[], groundAt: Ground
   return buildShadowTrianglesMesh(sink.pos, sink.h);
 }
 
-/** 屋上の影の頂点シェーダの宣言（visual_update_daytime_tokyo_spec §10.6） */
+/** 屋上の影の頂点シェーダの宣言（visual_update_daytime_tokyo.md §10.6） */
 const ROOFTOP_SHADOW_HEADER = `attribute float shadowH;
 attribute vec4 roofClip;
 attribute vec2 roofAxis;
@@ -369,7 +369,7 @@ let sharedFootprintAoMaterial: THREE.MeshBasicMaterial | null = null;
 
 /**
  * 建物の足元の AO 帯の共有マテリアル（RGBA 頂点カラーの黒。ステンシルは使わない）
- * 帯の重なりで段差が出ないよう、ワールド影のステンシル（1 画素 1 回）には関与させない（visual_update_daytime_tokyo_spec §3.4）。
+ * 帯の重なりで段差が出ないよう、ワールド影のステンシル（1 画素 1 回）には関与させない（visual_update_daytime_tokyo.md §3.4）。
  * @returns マテリアル
  */
 function getFootprintAoMaterial(): THREE.MeshBasicMaterial {
@@ -387,7 +387,7 @@ function getFootprintAoMaterial(): THREE.MeshBasicMaterial {
 }
 
 /**
- * 建物の足元の接地 AO 帯メッシュ（フットプリント外周から外へ減衰する暗い帯。visual_update_daytime_tokyo_spec §3.4）
+ * 建物の足元の接地 AO 帯メッシュ（フットプリント外周から外へ減衰する暗い帯。visual_update_daytime_tokyo.md §3.4）
  * 影と同じ描画順で、影より先に追加すること（帯の上に影が重なる）。
  * @param casters 影を落とす物体（フットプリントだけを使う）
  * @param groundAt 地面の高さ
@@ -521,7 +521,7 @@ function buildDiscShadowInstances(discs: DiscShadow[], groundAt?: GroundHeightFn
 }
 
 /**
- * 草パッチ 1 つの円い影（見えている草の真下に、見えている高さの分だけずらして置く。shadow_sfx_and_casual_controls_spec §1.3）
+ * 草パッチ 1 つの円い影（見えている草の真下に、見えている高さの分だけずらして置く。shadow_sfx_and_casual_controls.md §1.3）
  * @param c 草パッチ
  * @param widthMeters 草パッチの幅 [m]
  * @param heightMeters 草の高さ [m]
@@ -567,7 +567,7 @@ export function buildGrassShadowMesh(
 const TREE_SHADOW_CANOPY_T = 0.35;
 
 /**
- * 公園の木の円い影（樹冠の中ほどの高さに応じて太陽と反対へずらす。visual_update_daytime_tokyo_spec §7.2）
+ * 公園の木の円い影（樹冠の中ほどの高さに応じて太陽と反対へずらす。visual_update_daytime_tokyo.md §7.2）
  * 草と同じ植生の影のマテリアルを使うため、木漏れ日（§7.2）がこの影に入る。
  * @param trees 木の配置
  * @param groundAt 地面高さ取得関数（スロープ追従用）

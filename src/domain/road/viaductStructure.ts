@@ -37,7 +37,7 @@ export interface ViaductBarrierSegment {
 
 /**
  * 高架の床版の外形（壁高欄の外側の左右の縁。中心線の各点に対応し、高さは路面の標高）
- * 投影影の桁の縞と、高架下の暗さの判定に使う（visual_update_daytime_tokyo_spec §7.5）。
+ * 投影影の桁の縞と、高架下の暗さの判定に使う（visual_update_daytime_tokyo.md §7.5）。
  */
 export interface ViaductDeckOutline {
   /** 鉄道の外側に鋼製の桁を描く床版。物理判定には使用しない。 */

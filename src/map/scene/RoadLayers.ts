@@ -58,7 +58,7 @@ function createViaductMaterials(): Pick<
  * @param worldGroup 追加先
  * @param desc シーン記述子
  * @param chunkEntries チャンクエントリ辞書
- * @param roadSurface 路面ディテール・路面標示・植栽（visual_update_daytime_tokyo_spec §4）
+ * @param roadSurface 路面ディテール・路面標示・植栽（visual_update_daytime_tokyo.md §4）
  * @param groundAt 地面高さ取得関数（地上・スロープ面と高架面の分離に使用）
  */
 export function addRoadLayers(
@@ -123,9 +123,9 @@ export function addRoadLayers(
   }
   addChunkedTintMesh(worldGroup, layers.tintVertices, layers.tintColors, mats.tint, chunkEntries);
   addChunkedTriangleMesh(worldGroup, desc.lineVertices, getRoadLineMaterial(), chunkEntries, 'noOcclusion');
-  // 坂で片側が沈まないよう、ドメインが地形に密着させたメッシュをそのまま描く（terrain_elevation_and_road_draping_spec §7）
+  // 坂で片側が沈まないよう、ドメインが地形に密着させたメッシュをそのまま描く（terrain_elevation_and_road_draping.md §7）
   addChunkedTriangleMesh(worldGroup, layers.decalVertices, getRoadDecalMaterial(), chunkEntries, 'noOcclusion');
-  // 床版の陰の橋脚は暗くする（visual_update_daytime_tokyo_spec §7.5）
+  // 床版の陰の橋脚は暗くする（visual_update_daytime_tokyo.md §7.5）
   const finish = viaductFinish(desc.viaductStructureVertices, desc.viaductDecks);
   const viaductMats = createViaductMaterials();
   addChunkedTintMesh(worldGroup, finish.verts, finish.colors, viaductMats.viaductMat, chunkEntries);

@@ -9,7 +9,7 @@ import type { GrassSubCellEntry, V3ChunkRenderEntry } from './SceneTypes';
 /** チャンク中心と注視点のチェビシェフ距離による描画上限 [m] */
 export const CHUNK_CULL_RADIUS_METERS = 380;
 
-/** 草を描くチャンクの距離 [m]（チャンク中心とのチェビシェフ距離。collision_dent_shadow_and_vehicle_tuning_spec §4） */
+/** 草を描くチャンクの距離 [m]（チャンク中心とのチェビシェフ距離。collision_dent_shadow_and_vehicle_tuning.md §4） */
 export const GRASS_CULL_RADIUS_METERS = 150;
 
 /** 草パッチを細分化カリングするサブセル幅 [m]（2x2分割でドローコール増を抑えつつカリング） */

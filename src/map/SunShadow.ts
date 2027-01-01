@@ -4,7 +4,7 @@ import { FIXED_SUN, type SunState } from '../domain/vfx/sunPath';
 import { chainShaderInjection } from './ShaderChain';
 
 /**
- * ワールドの投影影を今の太陽へずらす共有の状態（visual_update_daytime_tokyo_spec §10.6）
+ * ワールドの投影影を今の太陽へずらす共有の状態（visual_update_daytime_tokyo.md §10.6）
  *
  * 影の頂点は固定の太陽で投影した位置に置き、頂点ごとの影を落とす高さ shadowH を持つ。
  * 頂点シェーダで (今の影のずれ − 固定の影のずれ) × shadowH だけ水平にずらす（uniform 1 つ。作り直さない）。

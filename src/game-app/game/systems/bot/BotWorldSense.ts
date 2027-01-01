@@ -1,4 +1,5 @@
 import { TileType } from '../../../../map/MapData';
+import { POLICE_PED_ROLES } from '../../npc/NpcTypes';
 import type { VehicleActor } from '../../VehicleActor';
 import type { IWorldState, NpcPedestrian, PickupEntity, PlayerEntity } from '../../WorldTypes';
 import type { LaneBounds } from '../BotLaneRouter';
@@ -19,8 +20,6 @@ const POLICE_PED_THREAT_RELEASE_DIST = 20.0;
 const POLICE_THREAT_HOLD_SEC = 1.0;
 
 const POLICE_VEH_THREAT_DIST = 22.0;
-
-const POLICE_PED_ROLES: ReadonlySet<string> = new Set(['cop', 'swat_trooper', 'agent', 'soldier']);
 
 const SHOT_LOS_STEP_METERS = 0.75;
 

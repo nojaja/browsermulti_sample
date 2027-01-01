@@ -20,8 +20,8 @@ import {
 } from '../lighting/VehicleLights';
 
 /**
- * 緊急車両の回転灯 VFX（env_water_grass_and_emergency_vfx_spec §5）
- * 日本の緊急車両に合わせた赤一色の光を、ヘッドライトの路面照射（visual_update_daytime_tokyo_spec §10.4）と同じく、
+ * 緊急車両の回転灯 VFX（env_water_grass_and_emergency_vfx.md §5）
+ * 日本の緊急車両に合わせた赤一色の光を、ヘッドライトの路面照射（visual_update_daytime_tokyo.md §10.4）と同じく、
  * 光の式を減衰のテクスチャに焼いた加算合成の板で描く（回転式の光束・点滅式の円・路面照射）。
  * 光束・点滅の板は灯火マスクで決めた灯の位置（高さ）に置き、車両自体も照らす。路面照射の板だけ路面に置く。
  * 灯体の中心のグレアは対向する 2 枚の扇状のグレア、横長のフレアは残す。

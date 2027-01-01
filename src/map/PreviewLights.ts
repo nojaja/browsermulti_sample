@@ -1,5 +1,5 @@
 /**
- * プレビュー共通のライト（visual_update_daytime_tokyo_spec §3.2）
+ * プレビュー共通のライト（visual_update_daytime_tokyo.md §3.2）
  *
  * 実ゲームプレビュー（?preview=1）とマップエディタの 3D 簡易プレビューで同じ見え方にするため、
  * 半球光と、投影影と同じ北西向きの太陽光をまとめて加える。

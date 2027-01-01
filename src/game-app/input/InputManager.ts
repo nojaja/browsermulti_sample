@@ -22,7 +22,7 @@ export enum InputAction {
   BACK_PEDAL = 1 << 15,
 }
 
-/** 操作プリセット: type1 = 矢印タンク、casual = キーボード＋マウス（shadow_sfx_and_casual_controls_spec §3） */
+/** 操作プリセット: type1 = 矢印タンク、casual = キーボード＋マウス（shadow_sfx_and_casual_controls.md §3） */
 export type ControlPreset = 'type1' | 'casual';
 
 /** チュートリアル 1 ステップ目で検出する移動入力方式 */

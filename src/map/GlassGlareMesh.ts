@@ -14,7 +14,7 @@ import { getSunShadowUniforms } from './SunShadow';
 import type { GroundHeightFn } from './WorldShadowBuilder';
 
 /**
- * 窓ガラスの照り返しの描画（visual_update_daytime_tokyo_spec §7.3）
+ * 窓ガラスの照り返しの描画（visual_update_daytime_tokyo.md §7.3）
  *
  * 建物ごとの平行四辺形（planGlassGlare）をチャンクごとに 1 メッシュへ結合し、路面へ加算合成で貼る。
  * 昼だけ表示する（共有マテリアルの visible を時間帯で切り替えるため、メッシュを辿らない）。
@@ -94,7 +94,7 @@ export function setGlassGlareTimeOfDay(tod: string): void {
 }
 
 /**
- * 照り返しの強さ（時間帯の補間で昼の割合を渡す。visual_update_daytime_tokyo_spec §10.1）
+ * 照り返しの強さ（時間帯の補間で昼の割合を渡す。visual_update_daytime_tokyo.md §10.1）
  * @param strength 強さ（0〜1。0 なら描かない）
  */
 export function setGlassGlareStrength(strength: number): void {

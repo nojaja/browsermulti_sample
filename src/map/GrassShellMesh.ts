@@ -14,11 +14,11 @@ export interface GrassSliceOptions {
   textureSliceCount?: number;
   /** 描画する草パッチの上限（省略時は無制限） */
   maxInstances?: number;
-  /** 建物・高架の影の場（影の中の草パッチを暗くする。shadow_sfx_and_casual_controls_spec §1.4） */
+  /** 建物・高架の影の場（影の中の草パッチを暗くする。shadow_sfx_and_casual_controls.md §1.4） */
   shadowField?: ShadowField;
 }
 
-/** 草シェルの層数（collision_dent_shadow_and_vehicle_tuning_spec §4） */
+/** 草シェルの層数（collision_dent_shadow_and_vehicle_tuning.md §4） */
 export const GRASS_SHELL_LAYERS = 4;
 /** 1 チャンクで描く草パッチの上限（超過分は決定論的に間引く） */
 export const GRASS_MAX_INSTANCES_PER_CHUNK = 1500;

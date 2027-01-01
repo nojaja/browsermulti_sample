@@ -20,7 +20,7 @@ export type NpcPedestrian = NpcPedestrianActor;
 
 export interface INpcVehicleManager {
   readonly pedestrians: NpcPedestrian[];
-  /** スクランブル交差点の群衆の波（visual_update_daytime_tokyo_spec §9.3） */
+  /** スクランブル交差点の群衆の波（visual_update_daytime_tokyo.md §9.3） */
   readonly scrambleCrowd: {
     updateWaiting(ped: NpcPedestrian, dt: number): boolean;
     steerWalker(ped: NpcPedestrian, surfaces: RoadSurfaceQuery | null, dt: number): boolean;
@@ -178,7 +178,7 @@ export interface SparkEvent {
   vx: number;
   vy: number;
   paintHex?: number;
-  /** crash_debris: 車両同士の衝突の破片（vx・vy は飛ばす向き。visual_update_daytime_tokyo_spec §8.3） */
+  /** crash_debris: 車両同士の衝突の破片（vx・vy は飛ばす向き。visual_update_daytime_tokyo.md §8.3） */
   kind?: 'bullet_spark' | 'scrape_spark' | 'crash_debris';
   /** 衝突速度 [m/秒]（火花・破片の数を決める。衝突の火花・破片だけ） */
   impact?: number;

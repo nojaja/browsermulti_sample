@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { chainShaderInjection } from './ShaderChain';
 
 /**
- * 路面ディテール（visual_update_daytime_tokyo_spec §4.1）
+ * 路面ディテール（visual_update_daytime_tokyo.md §4.1）
  *
  * 道路・歩道・路面の色付き層の Lambert マテリアルへ、ワールド座標 UV で引くタイルテクスチャのディテールを差し込む。
  * ノイズは毎画素計算せず、起動時に 1 度だけ生成したテクスチャを最大 2 回引く（§2.1 フィルレート優先）。

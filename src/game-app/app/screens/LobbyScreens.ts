@@ -58,7 +58,7 @@ export interface HostSessionEntry {
  */
 export interface LobbyScreenContext {
   storage: StorageService;
-  /** 隠しモード（?hidden=1）か（replay_and_free_camera_spec §1） */
+  /** 隠しモード（?hidden=1）か（replay_and_free_camera.md §1） */
   hiddenMode?: boolean;
   createOverlay: (html: string) => HTMLDivElement;
   buildKeyControlsHelpHtml: () => string;

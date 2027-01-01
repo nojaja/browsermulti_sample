@@ -56,7 +56,7 @@ export interface BuildingModuleFaces {
 export interface BuildingAtlasMeta {
   atlasWidth: number;
   atlasHeight: number;
-  /** 窓マスクの画像（アトラスと同じ並び。白 = 窓。visual_update_daytime_tokyo_spec §10.2） */
+  /** 窓マスクの画像（アトラスと同じ並び。白 = 窓。visual_update_daytime_tokyo.md §10.2） */
   windowMask?: string;
   modules: Record<string, BuildingModuleFaces>;
 }
@@ -227,7 +227,7 @@ function emitWallRelief(
  * @param b 建物記述子
  * @param layer 層記述子
  * @param meta アトラスメタデータ
- * @param roofFinishHex 屋上の防水面の色（最上層と、上の層が後退する層の上面だけ。指定時はアトラスの白い 1 点を参照する。visual_update_daytime_tokyo_spec §5.0）
+ * @param roofFinishHex 屋上の防水面の色（最上層と、上の層が後退する層の上面だけ。指定時はアトラスの白い 1 点を参照する。visual_update_daytime_tokyo.md §5.0）
  */
 function emitBuildingLayer(
   builder: GeometryBufferBuilder,
@@ -307,7 +307,7 @@ function isRoofLayer(layers: readonly ProceduralBuildingLayer[], index: number):
  * @param meta アトラスメタデータ（未ロード時は null）
  * @param atlasTex アトラステクスチャ（未ロード時は null）
  * @param opts 追加の指定
- * @param opts.roofFinish 陸屋根の上面を防水面の色で描くか（屋上設備が有効なとき。visual_update_daytime_tokyo_spec §5.0）
+ * @param opts.roofFinish 陸屋根の上面を防水面の色で描くか（屋上設備が有効なとき。visual_update_daytime_tokyo.md §5.0）
  * @returns 結合済み建物 Mesh（建物 0 件時は null）
  */
 export function buildProceduralBuildingsMesh(
@@ -357,7 +357,7 @@ function buildingRoofMaterial(atlasTex: THREE.Texture | null): THREE.MeshLambert
 }
 
 /**
- * 建物の壁のマテリアル（夕方・夜の窓の発光を差し込む。visual_update_daytime_tokyo_spec §10.2。昼は分岐で何もしない）
+ * 建物の壁のマテリアル（夕方・夜の窓の発光を差し込む。visual_update_daytime_tokyo.md §10.2。昼は分岐で何もしない）
  * @param atlasTex アトラステクスチャ（未ロード時は null = 発光なし）
  * @returns マテリアル
  */
@@ -413,7 +413,7 @@ export function buildProceduralBuildingsXrayCapsMesh(buildings: ProceduralBuildi
 
 /**
  * 陸屋根の上の従来の構造物（stepped_crown の頂部の箱とアンテナ、flat_parapet の小箱）
- * 屋上設備があるときは、flat_parapet の小箱は描かず、stepped_crown の頂部の箱を塔屋（機械室。色は塔屋と同じ決め方）として描く（visual_update_daytime_tokyo_spec §5.1）
+ * 屋上設備があるときは、flat_parapet の小箱は描かず、stepped_crown の頂部の箱を塔屋（機械室。色は塔屋と同じ決め方）として描く（visual_update_daytime_tokyo.md §5.1）
  * @param ctx 屋根出力コンテキスト
  * @param withEquipment 屋上設備を描くか
  */
@@ -696,7 +696,7 @@ function roofSurfaceCode(plan: RooftopPlan): number {
  * @param buildings 建物記述子配列
  * @param meta アトラスメタデータ
  * @param atlasTex アトラステクスチャ
- * @param rooftop 屋上設備（visual_update_daytime_tokyo_spec §5。指定時は陸屋根の小箱の代わりに、配置した設備・パラペットを同じメッシュへ結合し、影は userData.rooftopShadows に渡す）
+ * @param rooftop 屋上設備（visual_update_daytime_tokyo.md §5。指定時は陸屋根の小箱の代わりに、配置した設備・パラペットを同じメッシュへ結合し、影は userData.rooftopShadows に渡す）
  * @returns 結合済み屋根 Mesh（対象 0 件時は null）
  */
 export function buildProceduralRoofsMesh(
@@ -731,7 +731,7 @@ export function buildProceduralRoofsMesh(
   applyRoofDetails(material);
   const mesh = new THREE.Mesh(geo, material);
   mesh.name = 'proceduralRoofs';
-  // 屋上設備・パラペットの影は別メッシュ（buildRooftopShadowMesh）で描く（visual_update_daytime_tokyo_spec §10.6）
+  // 屋上設備・パラペットの影は別メッシュ（buildRooftopShadowMesh）で描く（visual_update_daytime_tokyo.md §10.6）
   if (tris) mesh.userData.rooftopShadows = tris.shadows;
   return mesh;
 }

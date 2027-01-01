@@ -119,7 +119,7 @@ export const AUDIO_ASSET_PATHS: Record<string, string | string[]> = {
   'sfx/player_death_laugh_2': 'assets/sfx/player_death_laugh_2.wav',
   'sfx/player_death_laugh_3': 'assets/sfx/player_death_laugh_3.wav',
   'sfx/player_death_laugh_4': 'assets/sfx/player_death_laugh_4.wav',
-  // Pixabay 外部 SE（shadow_sfx_and_casual_controls_spec §2）
+  // Pixabay 外部 SE（shadow_sfx_and_casual_controls.md §2）
   'sfx/rocket_loop': 'assets/sfx/rocket_loop.wav',
   'sfx/player_blown_scream': 'assets/sfx/player_blown_scream.wav',
   'sfx/match_start_applause': 'assets/sfx/match_start_applause.wav',

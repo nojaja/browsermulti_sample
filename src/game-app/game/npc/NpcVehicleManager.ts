@@ -22,7 +22,7 @@ export class NpcVehicleManager {
   readonly policeSystem: PoliceDispatchSystem;
   readonly pedManager: NpcPedestrianManager;
   readonly trafficManager: NpcTrafficManager;
-  /** スクランブル交差点の群衆の波（visual_update_daytime_tokyo_spec §9.3） */
+  /** スクランブル交差点の群衆の波（visual_update_daytime_tokyo.md §9.3） */
   readonly scrambleCrowd: ScrambleCrowdSystem;
 
   private seq = 1;
@@ -265,7 +265,7 @@ export class NpcVehicleManager {
   ): void {
     this.trafficManager.notifyDangerEvent(x, y, kind, sourceId, onDeck);
     if (onDeck) return;
-    // 周りの市民も逃げ出す（npc_vehicle_ai_spec.md §7.6）
+    // 周りの市民も逃げ出す（npc_vehicle_ai.md §7.6）
     this.pedManager.alertPedestriansToDanger(x, y);
   }
 

@@ -535,7 +535,7 @@ export class EditorSelectionController {
       return station;
     }
     // 既存エッジとノード無しで同一平面交差する箇所には交点ノードを挿入して分割する
-    // (road_geometry_and_junction_spec §7)。端点の接続分割も含めて 1 回の Undo で追加前へ戻す
+    // (road_geometry_and_junction.md §7)。端点の接続分割も含めて 1 回の Undo で追加前へ戻す
     const normalized = splitEdgesAtCrossings(
       { nodes: end.nodes, edges: [...end.edges, newEdge] },
       { edgeIds: [newEdge.id] },

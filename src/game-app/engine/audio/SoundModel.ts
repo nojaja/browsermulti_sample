@@ -94,7 +94,7 @@ export function computeSpatialAttenuationAndPan(
   return { distance, attenuation, pan };
 }
 
-/** ロケット飛行音: 最大音量と聞こえる距離 [m]（shadow_sfx_and_casual_controls_spec §2.2） */
+/** ロケット飛行音: 最大音量と聞こえる距離 [m]（shadow_sfx_and_casual_controls.md §2.2） */
 const ROCKET_LOOP_GAIN = 0.32;
 const ROCKET_LOOP_MAX_DISTANCE = 80;
 /** 吹き飛び悲鳴: 最大音量と聞こえる距離 [m] */

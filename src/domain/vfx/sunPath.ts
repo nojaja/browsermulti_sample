@@ -2,7 +2,7 @@ import { smoothstep } from '../math/scalar';
 import { SHADOW_DIR, SHADOW_LENGTH_PER_METER } from '../placement/projectedShadow';
 
 /**
- * 太陽の動きと影（visual_update_daytime_tokyo_spec §10.6）
+ * 太陽の動きと影（visual_update_daytime_tokyo.md §10.6）
  *
  * 時計の時刻から太陽の向き・高さを求め、影の向き・長さ・濃さにする。
  * 6 時に東から昇り、12 時に南で最も高く、18 時に西へ沈む。座標は +X = 東、+Y = 南。

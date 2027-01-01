@@ -1,5 +1,5 @@
 /**
- * 加算合成の光の板に使う減衰のテクスチャ（白・不透明度に減衰。visual_update_daytime_tokyo_spec §10.3〜§10.5）
+ * 加算合成の光の板に使う減衰のテクスチャ（白・不透明度に減衰。visual_update_daytime_tokyo.md §10.3〜§10.5）
  */
 
 import * as THREE from 'three';

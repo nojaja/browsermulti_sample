@@ -8,12 +8,12 @@ import { type LayoutNode, resolveRoadLayout, type RoadLayout } from './roadLayou
 import { collectTrafficSignalJunctions } from './trafficSignals';
 
 /**
- * 車線ネットワーク（npc_vehicle_ai_spec.md §7.2）
+ * 車線ネットワーク（npc_vehicle_ai.md §7.2）
  * 地上の車道エッジごとに、進行方向の左（左側通行）へ車線の中心だけオフセットした車線と、
  * ノードで進入車線の終点と退出車線の始点を 3 次ベジェで結ぶ接続路を作る。NPC 車両はこの経路に沿って走る。
  */
 
-/** 停止線の口元からの距離 [m]（road_geometry_and_junction_spec.md §5: ノードから t + 5.2m） */
+/** 停止線の口元からの距離 [m]（road_geometry_and_junction.md §5: ノードから t + 5.2m） */
 export const STOP_LINE_FROM_MOUTH = 5.2;
 /** 横断歩道 1 本の直進 pedestrian_crossing の停止線のノードからの距離 [m] */
 const STRAIGHT_CROSSING_STOP_FROM_NODE = 3.2;
@@ -69,7 +69,7 @@ export interface LanePath {
   mergeIds?: string[];
 }
 
-/** 横断歩道の範囲（歩行者が車道を渡れる場所。npc_vehicle_ai_spec.md §7.6） */
+/** 横断歩道の範囲（歩行者が車道を渡れる場所。npc_vehicle_ai.md §7.6） */
 export interface CrosswalkArea {
   /** 中心 */
   x: number;
@@ -814,7 +814,7 @@ export function buildLaneNetwork(nodes: MapNode[], edges: MapEdge[]): LaneNetwor
     connectNode(node.id, incoming, outgoing, paths);
   }
 
-  // 横断歩道は描画と同じ配置（road_geometry_and_junction_spec.md §5）を使う
+  // 横断歩道は描画と同じ配置（road_geometry_and_junction.md §5）を使う
   const crosswalks = collectCrosswalks(nodes, edges.filter(isGroundRoad));
   const signalNodeIds = new Set(collectTrafficSignalJunctions(nodes, edges).map((s) => s.nodeId));
   return {

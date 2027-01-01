@@ -1,5 +1,5 @@
 /**
- * カラスの群れの描画（visual_update_daytime_tokyo_spec §9.1）
+ * カラスの群れの描画（visual_update_daytime_tokyo.md §9.1）
  *
  * 鳥は 1 つの InstancedMesh（真上から見た板。翼を上げる・下げる・たたむの 3 コマを頂点シェーダで切り替える）、
  * 飛行中の地面の影はもう 1 つの InstancedMesh で描く（合わせて 2 ドローコール）。

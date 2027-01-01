@@ -1,5 +1,5 @@
 /**
- * 煙のノイズ溶解と片側からの光（visual_update_daytime_tokyo_spec §8.1）
+ * 煙のノイズ溶解と片側からの光（visual_update_daytime_tokyo.md §8.1）
  *
  * タイヤ煙・爆発煙・炎上の煙の板ポリゴンに、寿命に応じたノイズ溶解
  * smoothstep(life × 0.72, life × 0.72 + 0.38, noise) と、板の上の擬似法線（半球）による

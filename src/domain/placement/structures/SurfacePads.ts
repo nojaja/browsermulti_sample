@@ -82,7 +82,7 @@ export function pushGrassClumpsInRect(
       y: gy,
       z: terrainMeshHeight(surface, gx, gy),
       rotationRad: ((hx % 360) * Math.PI) / 180,
-      // 数を減らした分を大きさで補う（0.8〜1.6。collision_dent_shadow_and_vehicle_tuning_spec §4）
+      // 数を減らした分を大きさで補う（0.8〜1.6。collision_dent_shadow_and_vehicle_tuning.md §4）
       scale: 0.8 + (hy % 81) / 100,
       scaleY: 0.4 + ((hx >> 8) % 200) / 100,
     });

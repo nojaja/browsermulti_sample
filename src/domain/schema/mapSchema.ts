@@ -283,7 +283,7 @@ export interface MapSpecMeta {
   seed: number;
   hasCircularTrain: boolean;
   hasBorderPadding?: boolean;
-  /** 公園・緑地のタイルが並ぶ所を森にするか（省略時はまばらな木。visual_update_daytime_tokyo_spec §7.2.2） */
+  /** 公園・緑地のタイルが並ぶ所を森にするか（省略時はまばらな木。visual_update_daytime_tokyo.md §7.2.2） */
   forestParks?: boolean;
   biomes: BiomeDefinition[];
 }

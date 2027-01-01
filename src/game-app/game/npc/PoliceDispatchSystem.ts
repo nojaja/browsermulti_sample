@@ -5,7 +5,7 @@ import { KillCause } from '../rules/GameRules';
 import type { VehicleActor } from '../VehicleActor';
 import type { INpcVehicleManager, IWorldState, PlayerEntity } from '../WorldTypes';
 import { snapToLane } from './LaneDriving';
-import type { NpcDriverRole, NpcPedRole } from './NpcTypes';
+import { type NpcDriverRole, type NpcPedRole, POLICE_PED_ROLES } from './NpcTypes';
 import { hasLineOfSightInMap, isRestrictedRoadArea, selectPoliceVehicleCategory } from './PoliceDispatchRules';
 import { PolicePursuit } from './PolicePursuit';
 import { assignPolicePursuitRoles, type PoliceRelativeMetrics } from './PolicePursuitTactics';
@@ -260,7 +260,7 @@ export class PoliceDispatchSystem {
       8,
       Math.min(this.world.map.height * this.world.map.tileSize - 8, p.y + Math.sin(angle) * spawnRadius),
     );
-    // v3 マップは車線の中心線上へ寄せてから可視範囲外を確かめる（車道限定のスポーン。npc_vehicle_ai_spec.md §7.5）
+    // v3 マップは車線の中心線上へ寄せてから可視範囲外を確かめる（車道限定のスポーン。npc_vehicle_ai.md §7.5）
     const lanePos = this.world.laneNetwork ? snapToLane(this.world.laneNetwork, rx, ry, angle + Math.PI) : null;
     if (this.world.laneNetwork && !lanePos) return false;
     const sx = lanePos?.x ?? rx;
@@ -505,7 +505,7 @@ export class PoliceDispatchSystem {
       // 運転席を奪われかけて止まっている間は走らせない（player_controls.md §5.5）
       if ((v.aiDriver?.boardingDoorTimer ?? 0) > 0) continue;
       if (isVehicleBurningOut(v)) {
-        // 炎上中の車両は操作できない（visual_update_daytime_tokyo_spec §8.4）
+        // 炎上中の車両は操作できない（visual_update_daytime_tokyo.md §8.4）
         v.throttleActive = false;
         v.braking = false;
         continue;
@@ -673,9 +673,8 @@ export class PoliceDispatchSystem {
    * @param spottedSet - 視認済みプレイヤーIDセット（更新される）
    */
   private updatePedestrianSpotting(spottedSet: Set<string>): void {
-    const policeRoles = new Set<NpcPedRole>(['cop', 'swat_trooper', 'agent', 'soldier']);
     for (const ped of this.manager.pedestrians) {
-      if (!ped.alive || !ped.targetId || !policeRoles.has(ped.role)) continue;
+      if (!ped.alive || !ped.targetId || !POLICE_PED_ROLES.has(ped.role)) continue;
       const target = this.world.players.get(ped.targetId);
       if (!target?.alive || target.wantedLevel <= 0) continue;
 

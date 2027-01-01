@@ -206,7 +206,7 @@ export class BaseCameraController {
 
   /**
    * ゲームの投影（FOV・クリップ・画面上方向）へ戻す
-   * 参照モードのフリーカメラ（replay_and_free_camera_spec §4.2）が書き換えた投影を、OFF にしたときに戻すため。
+   * 参照モードのフリーカメラ（replay_and_free_camera.md §4.2）が書き換えた投影を、OFF にしたときに戻すため。
    */
   restoreProjection(): void {
     this.camera.fov = GAME_CAMERA_FOV_DEG;

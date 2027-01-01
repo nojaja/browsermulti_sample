@@ -10,15 +10,15 @@ const ACTOR_SHADE_RATE = 8;
 export class ActorShadeTracker {
   /** 建物・高架の影の場（影の中の車両・人物を暗くする） */
   private shadowField: ShadowField | null = null;
-  /** 高架下の判定（高架下の車両・人物を暗くする。visual_update_daytime_tokyo_spec §7.5） */
+  /** 高架下の判定（高架下の車両・人物を暗くする。visual_update_daytime_tokyo.md §7.5） */
   private underDeckField: UnderDeckField | null = null;
-  /** 地点の雲の影の明るさ係数（visual_update_daytime_tokyo_spec §7.1。無効なら null） */
+  /** 地点の雲の影の明るさ係数（visual_update_daytime_tokyo.md §7.1。無効なら null） */
   private cloudShadeAt: ((x: number, y: number) => number) | null = null;
   /** 車両・人物ごとの現在の明るさ係数 */
   private readonly actorShades = new Map<string, number>();
 
   /**
-   * 建物・高架の影の場を設定する（影の中の車両・人物を暗くする。shadow_sfx_and_casual_controls_spec §1.4）
+   * 建物・高架の影の場を設定する（影の中の車両・人物を暗くする。shadow_sfx_and_casual_controls.md §1.4）
    * @param field 影の場（無ければ null）
    */
   setShadowField(field: ShadowField | null): void {
@@ -26,7 +26,7 @@ export class ActorShadeTracker {
   }
 
   /**
-   * 高架下の判定を設定する（高架下の車両・人物を UNDER_VIADUCT_BRIGHTNESS 倍に暗くする。visual_update_daytime_tokyo_spec §7.5）
+   * 高架下の判定を設定する（高架下の車両・人物を UNDER_VIADUCT_BRIGHTNESS 倍に暗くする。visual_update_daytime_tokyo.md §7.5）
    * @param field 高架下の判定（無ければ null）
    */
   setUnderDeckField(field: UnderDeckField | null): void {
@@ -34,7 +34,7 @@ export class ActorShadeTracker {
   }
 
   /**
-   * 雲の影の明るさ係数を返す関数を設定する（建物影の係数と掛け合わせる。visual_update_daytime_tokyo_spec §7.1・§7.4）
+   * 雲の影の明るさ係数を返す関数を設定する（建物影の係数と掛け合わせる。visual_update_daytime_tokyo.md §7.1・§7.4）
    * 毎フレーム呼ぶため、関数はアロケーションしないこと。
    * @param fn 地点の明るさ係数（無効なら null）
    */

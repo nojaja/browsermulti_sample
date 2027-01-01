@@ -34,7 +34,7 @@ if (root) {
     const pose = parsePreviewCameraPose(params.get('pose'));
     const rig = new PreviewCameraRig(1, parsePreviewCameraMode(params.get('cam')), { freeHeight, pose });
     const poseLabel = PREVIEW_CAMERA_POSE_OPTIONS.find((o) => o.value === pose)?.label ?? pose;
-    // 描画機能はレビュー用に High 相当を既定とし、?quality=low|medium|high で品質を、?gfx= で個別の機能を切り替える（visual_update_daytime_tokyo_spec §2.3）
+    // 描画機能はレビュー用に High 相当を既定とし、?quality=low|medium|high で品質を、?gfx= で個別の機能を切り替える（visual_update_daytime_tokyo.md §2.3）
     const previewQuality = params.get('quality') ?? 'high';
     const previewFeatures = resolveGraphicsFeatures(previewQuality, parseGfxOverrides(window.location.search));
     const previewAudio = createPreviewAudio();
@@ -71,14 +71,14 @@ if (root) {
       sceneOptions: toSceneFeatureOptions(previewFeatures, previewQuality),
       worldLight: toWorldLightOptions(previewFeatures),
       /**
-       * ゲーム本体と同じ描画環境（トーンマッピング・空・霧・環境マップ・光。visual_update_daytime_tokyo_spec §3.5）
+       * ゲーム本体と同じ描画環境（トーンマッピング・空・霧・環境マップ・光。visual_update_daytime_tokyo.md §3.5）
        * @param renderer プレビューの描画器
        * @param scene プレビューのシーン
        * @returns 高さのかすみの更新
        */
       setupScene: (renderer, scene) => setupDaylightScene(renderer, scene, 'noon', previewFeatures.heightHaze),
       /**
-       * ポストエフェクトの生成（品質と ?gfx=postFx: / bloom: に従う。visual_update_daytime_tokyo_spec §6）
+       * ポストエフェクトの生成（品質と ?gfx=postFx: / bloom: に従う。visual_update_daytime_tokyo.md §6）
        * @param renderer プレビューの描画器
        * @returns パイプライン（無効・非対応なら null）
        */

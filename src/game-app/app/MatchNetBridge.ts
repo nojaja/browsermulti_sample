@@ -75,7 +75,7 @@ export interface MatchNetContext {
   showTitleScreen: () => void;
   showGuestJoinScreen: (prefillRoomId: string, alreadyConnected: boolean) => void;
   showResultScreen: () => void;
-  /** 記録中のリプレイ（隠しモードで記録 ON のホストのみ。replay_and_free_camera_spec §2.2） */
+  /** 記録中のリプレイ（隠しモードで記録 ON のホストのみ。replay_and_free_camera.md §2.2） */
   getReplayRecorder?: () => ReplayRecorder | null;
 }
 

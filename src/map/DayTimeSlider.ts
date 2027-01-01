@@ -1,7 +1,7 @@
 import { formatDayClock } from '../domain/vfx/dayCycle';
 
 /**
- * 3D 簡易プレビューの時刻スライダー（visual_update_daytime_tokyo_spec §10.7）
+ * 3D 簡易プレビューの時刻スライダー（visual_update_daytime_tokyo.md §10.7）
  *
  * 0:00〜23:59 を 1 分刻みで選び、時刻 [時] を渡す。「昼固定」ボタンで開始時間「なし」と同じ見え方（null）に戻す。
  */

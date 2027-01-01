@@ -14,7 +14,7 @@ export interface GroundCover {
   cut(verts: number[], keepFloor: boolean): number[];
 }
 
-/** 擁壁スカートを立てる標高の食い違い（m, terrain_elevation_and_road_draping_spec §4.2） */
+/** 擁壁スカートを立てる標高の食い違い（m, terrain_elevation_and_road_draping.md §4.2） */
 const SKIRT_EPS = 0.05;
 
 /**
@@ -165,7 +165,7 @@ function pushSubdividedCell(surface: TerrainSurface, rx: number, ry: number, ver
 
 /**
  * 指定チャンクの地形メッシュの 3D 頂点配列（[x, 高さ, y] の三角形列）を生成する
- * （terrain_elevation_and_road_draping_spec §4）。
+ * （terrain_elevation_and_road_draping.md §4）。
  * セルを 6.25m のサブ格子に分け、各サブ区画の四隅に双線形の標高を与えて北西-南東の対角線で 2 三角形にする（平面のセルは 2 三角形にまとめる）。
  * 川の帯は切り抜く（river_and_bridge §4）。
  * 隣り合うサブ区画の共有辺で標高が食い違う箇所（崖・フラグ混在のコーナー・崖のスロープ化の境目）には垂直のスカートを立てる。

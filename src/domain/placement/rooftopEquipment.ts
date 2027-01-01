@@ -15,7 +15,7 @@ import {
   WATER_TANK_STAND,
 } from './rooftopPlan';
 /**
- * 屋上設備・パラペット・設備の影の三角形（visual_update_daytime_tokyo_spec §5.1〜§5.3）。防水面は建物メッシュの上面の色で描く（§5.0）
+ * 屋上設備・パラペット・設備の影の三角形（visual_update_daytime_tokyo.md §5.1〜§5.3）。防水面は建物メッシュの上面の色で描く（§5.0）
  * 頂点は [x, 高さ, y]、色は三角形ごとの線形 RGB。描画側はチャンクの屋根メッシュへそのまま積む。
  */
 

@@ -245,7 +245,7 @@ export function splitRoadTrianglesByElevation(
 }
 
 /**
- * 路面の色付き層（黒ずみ・マンホール・バス専用レーン・植栽帯。visual_update_daytime_tokyo_spec §4.4）をチャンクへ追加する
+ * 路面の色付き層（黒ずみ・マンホール・バス専用レーン・植栽帯。visual_update_daytime_tokyo.md §4.4）をチャンクへ追加する
  * @param worldGroup 追加先
  * @param verts 三角形頂点
  * @param colors 頂点ごとの線形 RGB

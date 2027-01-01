@@ -1,4 +1,4 @@
-/** 隠しモードを有効にする URL クエリ名（?hidden=1。replay_and_free_camera_spec §1） */
+/** 隠しモードを有効にする URL クエリ名（?hidden=1。replay_and_free_camera.md §1） */
 export const HIDDEN_MODE_PARAM = 'hidden';
 
 /** 隠しモードを有効とみなす値（大文字小文字を区別しない） */
@@ -26,7 +26,7 @@ export interface FreeCameraEligibility {
 }
 
 /**
- * フリーカメラ（P キー）を使えるかの判定（replay_and_free_camera_spec §4.1）
+ * フリーカメラ（P キー）を使えるかの判定（replay_and_free_camera.md §4.1）
  * @param state 隠しモード・参照モード・リプレイ再生の状態
  * @returns 使えるなら true
  */
@@ -35,7 +35,7 @@ export function canUseFreeCamera(state: FreeCameraEligibility): boolean {
 }
 
 /**
- * 参照モードの Bot 目標表示（F4 キー）を使えるかの判定（replay_and_free_camera_spec §5.1）
+ * 参照モードの Bot 目標表示（F4 キー）を使えるかの判定（replay_and_free_camera.md §5.1）
  * リプレイ再生も参照モードとして入るため、隠しモードかつ参照モードなら使える。
  * @param state 隠しモード・参照モードの状態
  * @param state.hiddenMode 隠しモードか

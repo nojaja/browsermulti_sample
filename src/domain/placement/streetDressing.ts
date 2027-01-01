@@ -1,5 +1,5 @@
 /**
- * のぼり旗・日除け（visual_update_daytime_tokyo_spec §9.2）
+ * のぼり旗・日除け（visual_update_daytime_tokyo.md §9.2）
  *
  * 商業ビル（commercial_building）の 1 階の、通りに面した壁に日除けを付け、その前（敷地または歩道）にのぼり旗を立てる。
  * 建物と歩道の間には敷地（2〜12m）があるため、壁が通りに面するかは、壁から外へ進んで車道より先に歩道に当たるか

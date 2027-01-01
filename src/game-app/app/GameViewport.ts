@@ -28,7 +28,7 @@ export abstract class GameViewport {
 
   protected renderer: THREE.WebGLRenderer | null = null;
 
-  /** ポストエフェクト（無効・非対応なら null で、シーンを直接画面へ描く。visual_update_daytime_tokyo_spec §6） */
+  /** ポストエフェクト（無効・非対応なら null で、シーンを直接画面へ描く。visual_update_daytime_tokyo.md §6） */
   protected postFx: PostFxPipeline | null = null;
 
   protected cameraCtrl: CameraController | null = null;
@@ -212,7 +212,7 @@ export abstract class GameViewport {
   /**
    * 処理名: マウス入力の登録（カジュアル操作）
    * 処理概要: 描画キャンバス上のカーソル位置・左右クリック・ホイールを InputManager へ渡し、右クリックのメニューを抑止する。
-   * 実装理由: カジュアル操作の左クリック攻撃・右クリック特殊・ホイール武器切替・マウス照準のため（shadow_sfx_and_casual_controls_spec §3.2）。
+   * 実装理由: カジュアル操作の左クリック攻撃・右クリック特殊・ホイール武器切替・マウス照準のため（shadow_sfx_and_casual_controls.md §3.2）。
    * @param canvas 描画キャンバス
    */
   /**

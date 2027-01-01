@@ -87,7 +87,7 @@ export class SpriteStackRenderer {
    * 時間帯に応じたヘッドライト有無を設定し、全描画レイヤーを一括管理するため。
    * @param timeOfDay 初期時間帯モード
    * @param maxDecals デカールプールの最大保持数
-   * @param options 描画機能の指定（visual_update_daytime_tokyo_spec §12。省略時は無効）
+   * @param options 描画機能の指定（visual_update_daytime_tokyo.md §12。省略時は無効）
    */
   constructor(timeOfDay: TimeOfDay = 'noon', maxDecals = 2048, options: SpriteStackRendererOptions = {}) {
     const contactAoEnabled = options.contactAo ?? false;
@@ -164,7 +164,7 @@ export class SpriteStackRenderer {
   }
 
   /**
-   * 建物・高架の影の場を設定する（影の中の車両・人物を暗くする。shadow_sfx_and_casual_controls_spec §1.4）
+   * 建物・高架の影の場を設定する（影の中の車両・人物を暗くする。shadow_sfx_and_casual_controls.md §1.4）
    * @param field 影の場（無ければ null）
    */
   setShadowField(field: ShadowField | null): void {
@@ -172,7 +172,7 @@ export class SpriteStackRenderer {
   }
 
   /**
-   * 高架下の判定を設定する（高架下の車両・人物を UNDER_VIADUCT_BRIGHTNESS 倍に暗くする。visual_update_daytime_tokyo_spec §7.5）
+   * 高架下の判定を設定する（高架下の車両・人物を UNDER_VIADUCT_BRIGHTNESS 倍に暗くする。visual_update_daytime_tokyo.md §7.5）
    * @param field 高架下の判定（無ければ null）
    */
   setUnderDeckField(field: UnderDeckField | null): void {
@@ -180,7 +180,7 @@ export class SpriteStackRenderer {
   }
 
   /**
-   * 雲の影の明るさ係数を返す関数を設定する（建物影の係数と掛け合わせる。visual_update_daytime_tokyo_spec §7.1・§7.4）
+   * 雲の影の明るさ係数を返す関数を設定する（建物影の係数と掛け合わせる。visual_update_daytime_tokyo.md §7.1・§7.4）
    * 毎フレーム呼ぶため、関数はアロケーションしないこと。
    * @param fn 地点の明るさ係数（無効なら null）
    */

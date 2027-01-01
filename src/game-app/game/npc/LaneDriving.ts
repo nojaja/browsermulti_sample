@@ -22,7 +22,7 @@ import { findTrafficLightAt, getTrafficLightState } from './RoadNavigation';
 import { distancesToScene, type SceneDistances } from './SceneRoute';
 
 /**
- * 車線走行（v3 マップの通常交通。npc_vehicle_ai_spec.md §7.2〜§7.5）
+ * 車線走行（v3 マップの通常交通。npc_vehicle_ai.md §7.2〜§7.5）
  * 左側通行の車線・接続路に沿って、追従点の先読みで操舵し、前の車・信号・停止線・曲がり角に合わせて速度を決める。
  */
 
@@ -671,7 +671,7 @@ export class LaneDriver {
    */
   private isLaneClear(v: VehicleActor, lane: LanePath): boolean {
     const s = projectOnLane(lane, v.x, v.y).s;
-    // 工事で塞いだ区間の横・手前へは移らない（visual_update_daytime_tokyo_spec §9.2）
+    // 工事で塞いだ区間の横・手前へは移らない（visual_update_daytime_tokyo.md §9.2）
     const closures = this.world.laneClosures;
     if (closures && isLaneRangeClosed(closures, lane.id, s - LANE_CHANGE_CLEAR_BEHIND, s + CLOSURE_CLEAR_AHEAD)) {
       return false;

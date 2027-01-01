@@ -44,7 +44,7 @@ void main() {
 }
 `;
 
-// 煙のノイズ溶解と片側からの光（visual_update_daytime_tokyo_spec §8.1）。水平な円板: 板の X = ワールド X、板の Y = 奥（−Z）、正面 = 上
+// 煙のノイズ溶解と片側からの光（visual_update_daytime_tokyo.md §8.1）。水平な円板: 板の X = ワールド X、板の Y = 奥（−Z）、正面 = 上
 const TIRE_SMOKE_FRAG = /* glsl */ `
 varying float vAlpha;
 #ifdef SMOKE_SHADING

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { smoothstep } from '../domain/math/scalar';
 
 /**
- * 航空障害灯（visual_update_daytime_tokyo_spec §5.3）
+ * 航空障害灯（visual_update_daytime_tokyo.md §5.3）
  * 全灯を 1 つの InstancedMesh（加算合成の水平な円板）で描く。点滅は頂点シェーダで時間から計算し、街全体で同期させる。
  * 時間帯に関係なく常にゆっくり点滅し、芯・にじみ・4 方向の光条のグレアを 1 枚の円板で描く。
  */

@@ -157,7 +157,7 @@ export class PolicePursuit {
     const baseMaxSpd = this.manager.getEffectiveMaxSpeed(v) * baseSpeedMult;
     const step = this.resolvePursuitStep(v, target, squad, metrics, dist, targetSpeed, baseSpeedMult, dt);
     if (step.deployCrew) {
-      // 降車は FSM の DISMOUNT_SURROUND 遷移でのみ行う（police_wanted_ai_spec §3.2 の 7）
+      // 降車は FSM の DISMOUNT_SURROUND 遷移でのみ行う（police_wanted_ai.md §3.2 の 7）
       this.haltAndDeployPoliceCrew(v, target);
       return;
     }

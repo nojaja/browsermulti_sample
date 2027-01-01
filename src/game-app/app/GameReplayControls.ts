@@ -16,7 +16,7 @@ import { buildSeedReproUrl, formatSeedNotice } from './DebugSeed';
 import { GameSceneRuntime } from './GameSceneRuntime';
 import { canShowBotGoalDebug, canUseFreeCamera } from './HiddenMode';
 
-/** 参照モードの Bot 目標表示（F4）の更新間隔 [秒]（replay_and_free_camera_spec §5.1） */
+/** 参照モードの Bot 目標表示（F4）の更新間隔 [秒]（replay_and_free_camera.md §5.1） */
 const BOT_GOAL_OVERLAY_INTERVAL_SEC = 0.2;
 
 /**
@@ -27,7 +27,7 @@ export abstract class GameReplayControls extends GameSceneRuntime {
   /** 画面が隠れている間も進行と音を進める仕組み（試合中だけ） */
   protected backgroundFrames: BackgroundFrames | null = null;
 
-  /** 参照モードの Bot 目標表示（隠しモード F4。replay_and_free_camera_spec §5） */
+  /** 参照モードの Bot 目標表示（隠しモード F4。replay_and_free_camera.md §5） */
   protected botGoalOverlay: BotGoalDebugOverlay | null = null;
 
   /** Bot 目標表示の次回更新までの秒数 */
@@ -62,7 +62,7 @@ export abstract class GameReplayControls extends GameSceneRuntime {
   }
 
   /**
-   * 処理名: フリーカメラのキー処理（隠しモード。replay_and_free_camera_spec §4.1）
+   * 処理名: フリーカメラのキー処理（隠しモード。replay_and_free_camera.md §4.1）
    * 処理概要: P で参照モード・リプレイ再生中のフリーカメラを切り替え、フリーカメラ中は移動キーを観戦対象の切替より先に消費する。
    * 実装理由: 観戦・リプレイで試合全体を自由な視点から見るため。
    * @param e キーボードイベント
@@ -109,7 +109,7 @@ export abstract class GameReplayControls extends GameSceneRuntime {
   /**
    * 処理名: リプレイの保持
    * 処理概要: 保存できるリプレイを、いま表示しているオーバーレイ（リザルト画面）に結び付けて持つ。
-   * 実装理由: その画面から離れたとき（オーバーレイが消えたとき）に破棄するため（replay_and_free_camera_spec §2.3）。
+   * 実装理由: その画面から離れたとき（オーバーレイが消えたとき）に破棄するため（replay_and_free_camera.md §2.3）。
    * @param bytes ファイルの中身
    * @param fileName ファイル名
    */
@@ -134,7 +134,7 @@ export abstract class GameReplayControls extends GameSceneRuntime {
   }
 
   /**
-   * 処理名: リプレイシークのキー処理（隠しモード。replay_and_free_camera_spec §3.3）
+   * 処理名: リプレイシークのキー処理（隠しモード。replay_and_free_camera.md §3.3）
    * 処理概要: hidden=1 のリプレイ再生中に Ctrl+← で 5 秒戻り、Ctrl+→ で 5 秒進む。
    * @param e キーボードイベント
    * @returns キーを消費した場合は true
@@ -308,7 +308,7 @@ export abstract class GameReplayControls extends GameSceneRuntime {
   }
 
   /**
-   * 処理名: リプレイ記録の開始（replay_and_free_camera_spec §2.2）
+   * 処理名: リプレイ記録の開始（replay_and_free_camera.md §2.2）
    * 処理概要: 隠しモードで記録 ON のマルチプレイホストの試合だけ記録を作り、冒頭（シード → 観戦者向け match_start）を記録する。
    * @param recordReplay ロビーの「記録」が ON か
    * @param config 試合設定
@@ -338,7 +338,7 @@ export abstract class GameReplayControls extends GameSceneRuntime {
   }
 
   /**
-   * 処理名: Bot 目標表示のキー処理（隠しモード。replay_and_free_camera_spec §5.1）
+   * 処理名: Bot 目標表示のキー処理（隠しモード。replay_and_free_camera.md §5.1）
    * 処理概要: 参照モードの試合中に F4 で Bot 目標表示を切り替え、中央通知で状態を出す。
    * @param e キーボードイベント
    * @returns キーを消費した場合は true
@@ -354,7 +354,7 @@ export abstract class GameReplayControls extends GameSceneRuntime {
   }
 
   /**
-   * 処理名: Bot 目標表示の更新（replay_and_free_camera_spec §5）
+   * 処理名: Bot 目標表示の更新（replay_and_free_camera.md §5）
    * 処理概要: ON の間、表示中のプレイヤーが Bot ならその目標と目的スタックを 0.2 秒ごとに描き直し、Bot でなければ隠す。
    * @param focus 表示中のプレイヤー
    * @param dt 経過時間 [秒]

@@ -147,7 +147,7 @@ export class TrafficDriving {
       return true;
     }
     if (isVehicleBurningOut(v)) {
-      // 耐久度 0 で炎上した車両は操作できない。運転手は逃げ出す（visual_update_daytime_tokyo_spec §8.4）
+      // 耐久度 0 で炎上した車両は操作できない。運転手は逃げ出す（visual_update_daytime_tokyo.md §8.4）
       if (!ai.stayInCar) this.manager.pedManager.ejectDriverAsPedestrian(v, 'flee', null);
       v.throttleActive = false;
       v.braking = false;
@@ -395,7 +395,7 @@ export class TrafficDriving {
       return;
     }
     ai.laneFallbackTimer = Math.max(0, (ai.laneFallbackTimer ?? 0) - dt);
-    // v3 マップの通常走行は車線に沿う（左側通行。npc_vehicle_ai_spec.md §7）
+    // v3 マップの通常走行は車線に沿う（左側通行。npc_vehicle_ai.md §7）
     if (this.canDriveOnLane(v) && this.laneDriver.drive(v, maxSpd, dt)) {
       if (ai.state === 'blocked_honking') ai.state = 'patrol';
       return;

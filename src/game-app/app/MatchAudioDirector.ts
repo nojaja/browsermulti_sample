@@ -574,7 +574,7 @@ export class MatchAudioDirector {
   /**
    * 処理名: 最も近い飛行中のロケット弾の距離・定位
    * 処理概要: 飛行中のロケット弾（weaponId === 'rocket'）のうち自機に最も近いものの距離とステレオパンを返す。
-   * 実装理由: ロケット飛行音のループを最も近いロケットで鳴らすため（shadow_sfx_and_casual_controls_spec §2.2）。
+   * 実装理由: ロケット飛行音のループを最も近いロケットで鳴らすため（shadow_sfx_and_casual_controls.md §2.2）。
    * @param world ワールド状態
    * @param local フォーカス対象プレイヤー
    * @returns 距離とパン（ロケットが無ければ距離は Infinity）
@@ -599,7 +599,7 @@ export class MatchAudioDirector {
   /**
    * 処理名: 吹き飛んだプレイヤーの悲鳴
    * 処理概要: 爆発で吹き飛んだ瞬間（吹き飛び状態になった最初のフレーム）のプレイヤーごとに悲鳴を 1 回鳴らす。
-   * 実装理由: 爆発で吹き飛ぶ演出を音でも強調するため（shadow_sfx_and_casual_controls_spec §2.2）。
+   * 実装理由: 爆発で吹き飛ぶ演出を音でも強調するため（shadow_sfx_and_casual_controls.md §2.2）。
    * @param world ワールド状態
    * @param local フォーカス対象プレイヤー（距離減衰の基準）
    */

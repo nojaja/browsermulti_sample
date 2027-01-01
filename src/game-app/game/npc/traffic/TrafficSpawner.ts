@@ -707,7 +707,7 @@ export class TrafficSpawner {
     ];
     const { byRole: currentByRole, total } = this.countAlivePedRoles();
     let aliveTotal = total;
-    // スクランブル交差点の人だまりの分を上限の内側に空けておく（visual_update_daytime_tokyo_spec §9.3）
+    // スクランブル交差点の人だまりの分を上限の内側に空けておく（visual_update_daytime_tokyo.md §9.3）
     const cap = MAX_AMBIENT_PEDS - this.manager.scrambleCrowd.ambientReserve();
     let spawned = 0;
     for (const role of roles) {

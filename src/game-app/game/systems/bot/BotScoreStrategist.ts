@@ -44,7 +44,7 @@ const DRIVABLE_PROBE_RADIUS = 1.0;
 /** 相手（距離付き） */
 type Opponents = ReadonlyArray<{ player: PlayerEntity; dist: number }>;
 
-/** Bot の目標の表示用情報（隠しモードの参照モード F4 表示。replay_and_free_camera_spec §5.2） */
+/** Bot の目標の表示用情報（隠しモードの参照モード F4 表示。replay_and_free_camera.md §5.2） */
 export interface BotGoalDebugInfo {
   /** 直近の判断 */
   decision: BotGoalDecision;
@@ -111,7 +111,7 @@ export class BotScoreStrategist {
   }
 
   /**
-   * Bot の直近の判断と目的スタックの写しを返す（隠しモードの F4 表示用。replay_and_free_camera_spec §5.2）。
+   * Bot の直近の判断と目的スタックの写しを返す（隠しモードの F4 表示用。replay_and_free_camera.md §5.2）。
    * @param botId Bot ID
    * @returns 表示用情報（まだ判断していなければ null。経路の目標は呼び出し側で埋める）
    */

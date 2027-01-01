@@ -30,7 +30,7 @@ export function resolveEdgeEffectiveMode(
   return 'ground';
 }
 
-/** 崖のスロープ化を急勾配として警告する勾配（terrain_elevation_and_road_draping_spec §5.4、暫定値） */
+/** 崖のスロープ化を急勾配として警告する勾配（terrain_elevation_and_road_draping.md §5.4、暫定値） */
 export const STEEP_CLIFF_RAMP_GRADE = 0.15;
 
 /**

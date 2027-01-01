@@ -2,7 +2,7 @@
 export type PoliceWantedTier = 'LOW' | 'HIGH' | 'SWAT';
 
 /**
- * 警察車両の戦術強度を決める手配度プロファイル（police_wanted_ai_spec §3.4）。
+ * 警察車両の戦術強度を決める手配度プロファイル（police_wanted_ai.md §3.4）。
  * 参照実装 docs/reference/NPC_2_lht_ai_v2_fsm.html の WantedProfile を 1m ≒ 13.5px で換算した値。
  */
 export interface PoliceWantedProfile {

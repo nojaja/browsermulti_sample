@@ -696,7 +696,7 @@ export class WeaponAndPickupSystem {
       const cause = KillCause.WEAPON;
       this.fireSystem.triggerExplosion(h.x, h.y, 5.5, 110, h.ownerId, cause, 'EXPLODE_SMALL', 'mine', deckZ);
     } else if (v.throttleActive) {
-      // アクセルを離して惰性通過していればスピン回避 (vehicle_physics_spec 4.3節)
+      // アクセルを離して惰性通過していればスピン回避 (vehicle_physics.md 4.3節)
       v.angle += 0.45;
     }
     return true;

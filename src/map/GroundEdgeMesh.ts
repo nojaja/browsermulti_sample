@@ -16,7 +16,7 @@ import {
 import { DUAL_GRID_SDF_GLSL } from './WaterSurfaceBuilder';
 
 /**
- * 地表の種別の境界の描画（env_water_grass_and_emergency_vfx_spec §3.5・§3.6）
+ * 地表の種別の境界の描画（env_water_grass_and_emergency_vfx.md §3.5・§3.6）
  *
  * 種別が混ざるセルの地面 1 枚の中を、水際からの距離と公園の割合でフラグメントごとに塗り分ける。
  */

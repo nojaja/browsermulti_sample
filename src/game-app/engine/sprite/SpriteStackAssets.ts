@@ -37,7 +37,7 @@ export function recolorPixels(data: Uint8ClampedArray, colors: Record<string, st
 
 /**
  * 車両の差分テクスチャ一覧
- * 全車両の黒焦げ差分を返す（破損差分は廃止し、凹みシェーダで表す。visual_update_daytime_tokyo_spec §8.4）。
+ * 全車両の黒焦げ差分を返す（破損差分は廃止し、凹みシェーダで表す。visual_update_daytime_tokyo.md §8.4）。
  * 車種を追加しても読み込み対象の固定リストを直さずに済むよう、メタだけから決める。
  * @param assets atlas メタのアセット一覧
  * @returns 読み込むテクスチャのキーと URL

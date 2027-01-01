@@ -11,7 +11,7 @@ import {
 
 export const RENDER_CULL_RANGE_METERS = 160;
 
-/** 描画機能の指定（visual_update_daytime_tokyo_spec §12。省略した機能は無効） */
+/** 描画機能の指定（visual_update_daytime_tokyo.md §12。省略した機能は無効） */
 export interface SpriteStackRendererOptions {
   /** 車両の接地 AO（§3.4） */
   contactAo?: boolean;

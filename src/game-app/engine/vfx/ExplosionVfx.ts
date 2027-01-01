@@ -550,7 +550,7 @@ export class ExplosionVfxManager {
   private readonly sharedPlaneGeo = new THREE.PlaneGeometry(1, 1);
   /**
    * 事前コンパイル用の爆発（非表示のまま保持する）。マテリアルを破棄しないことで、three.js がシェーダの
-   * プログラムを解放せず、爆発のたびの再コンパイル（引っかかり）を防ぐ（visual_update_daytime_tokyo_spec §2.2）
+   * プログラムを解放せず、爆発のたびの再コンパイル（引っかかり）を防ぐ（visual_update_daytime_tokyo.md §2.2）
    */
   private warmDummy: ExplosionVFX | null = null;
 

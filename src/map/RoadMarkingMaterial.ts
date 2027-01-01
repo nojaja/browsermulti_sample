@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { getRoadDetailTexture } from './RoadDetailShader';
 
 /**
- * 区画線・路面標示の白の共有マテリアル（visual_update_daytime_tokyo_spec §10.9）
+ * 区画線・路面標示の白の共有マテリアル（visual_update_daytime_tokyo.md §10.9）
  *
  * 昼に真っ白に見せるため光を受けないマテリアルなので、夜も昼の明るさで光って見える。
  * 色に時間帯の明るさの係数（markingBrightness）を掛けて夜は暗くする。

@@ -142,7 +142,7 @@ export class PedestrianWalkAndCarTheft {
    * @param dt - 経過時間（秒）
    */
   updateWaitCrosswalkPedestrian(ped: NpcPedestrian, dt: number): void {
-    // スクランブル交差点の群衆は歩行者用の青で一斉に渡る（visual_update_daytime_tokyo_spec §9.3）
+    // スクランブル交差点の群衆は歩行者用の青で一斉に渡る（visual_update_daytime_tokyo.md §9.3）
     if (this.manager.scrambleCrowd.updateWaiting(ped, dt)) {
       this.waitCrosswalkTimers.delete(ped);
       return;
@@ -607,7 +607,7 @@ export class PedestrianWalkAndCarTheft {
   }
 
   /**
-   * v3 マップの平常歩行の道路ルール（車道を避ける・横断歩道でだけ渡る・信号を待つ。npc_vehicle_ai_spec.md §7.6）
+   * v3 マップの平常歩行の道路ルール（車道を避ける・横断歩道でだけ渡る・信号を待つ。npc_vehicle_ai.md §7.6）
    * @param ped - 歩行NPC
    * @param net - 車線ネットワーク（横断歩道）
    * @param surfaces - 車道・歩道の範囲

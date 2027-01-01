@@ -1,5 +1,5 @@
 /**
- * 地表の種別が混ざるセルの地面と、岸のレンガの縁（env_water_grass_and_emergency_vfx_spec §3.5・§3.6）
+ * 地表の種別が混ざるセルの地面と、岸のレンガの縁（env_water_grass_and_emergency_vfx.md §3.5・§3.6）
  */
 import { type MapProject, PLACEMENT_BLOCKS_PER_CHUNK, PLACEMENT_BLOCK_METERS } from '../../schema/mapSchema';
 import type { TerrainSurface } from '../../terrain/terrainSurface';

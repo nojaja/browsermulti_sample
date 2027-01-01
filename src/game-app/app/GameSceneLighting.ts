@@ -65,13 +65,13 @@ export abstract class GameSceneLighting extends GameViewport {
 
   protected envRenderTarget: THREE.WebGLRenderTarget | null = null;
 
-  /** 雲の流れ・葉の揺れの時刻 [秒]（各端末ローカル。visual_update_daytime_tokyo_spec §7） */
+  /** 雲の流れ・葉の揺れの時刻 [秒]（各端末ローカル。visual_update_daytime_tokyo.md §7） */
   protected worldLightTime = 0;
 
   /** 現在の時間帯の雲の影・照り返しの強さ（昼 1、夕方・夜 0。時間帯の補間では途中の値） */
   protected cloudStrength = 1;
 
-  /** ゲーム内の時計 [時]（null = 開始時間「なし」で昼固定。visual_update_daytime_tokyo_spec §10.1） */
+  /** ゲーム内の時計 [時]（null = 開始時間「なし」で昼固定。visual_update_daytime_tokyo.md §10.1） */
   protected dayClockHours: number | null = null;
 
   /** 試合の開始時間（試合の設定。ゲストはホストから受け取る。§10.1） */
@@ -94,7 +94,7 @@ export abstract class GameSceneLighting extends GameViewport {
 
   protected hemiLight: THREE.HemisphereLight | null = null;
 
-  /** 描画機能の有効・無効（品質プリセットと ?gfx= から解決。visual_update_daytime_tokyo_spec §2.3） */
+  /** 描画機能の有効・無効（品質プリセットと ?gfx= から解決。visual_update_daytime_tokyo.md §2.3） */
   protected graphicsFeatures: GraphicsFeatures = resolveGraphicsFeatures('medium');
 
   /** 現在の時間帯パレット（毎フレームの高さのかすみの計算に使う） */
@@ -118,7 +118,7 @@ export abstract class GameSceneLighting extends GameViewport {
 
   protected spriteRenderer: SpriteStackRenderer | null = null;
 
-  /** カラスの群れ（visual_update_daytime_tokyo_spec §9.1。無効なら null） */
+  /** カラスの群れ（visual_update_daytime_tokyo.md §9.1。無効なら null） */
   protected crowRenderer: CrowFlockRenderer | null = null;
 
   protected pigeonRenderer: PigeonFlockRenderer | null = null;
@@ -129,7 +129,7 @@ export abstract class GameSceneLighting extends GameViewport {
   /** 車両で吹き飛ばせる配置物の描画（Phase 7 フィードバック） */
   knockableRenderer: KnockablePropRenderer | null = null;
 
-  /** ヘッドライト・テールランプの路面照射（visual_update_daytime_tokyo_spec §10.4。無効なら null） */
+  /** ヘッドライト・テールランプの路面照射（visual_update_daytime_tokyo.md §10.4。無効なら null） */
   vehicleLightPools: VehicleLightPoolRenderer | null = null;
 
   /** 警察ヘリのサーチライト（§10.5。無効なら null） */
@@ -187,7 +187,7 @@ export abstract class GameSceneLighting extends GameViewport {
 
   protected matchInProgress = false;
 
-  /** 隠しモード（?hidden=1。replay_and_free_camera_spec §1） */
+  /** 隠しモード（?hidden=1。replay_and_free_camera.md §1） */
   protected readonly hiddenMode = isHiddenModeEnabled(window.location.search);
 
   protected readonly mobileBaseZoomEnabled =
@@ -202,7 +202,7 @@ export abstract class GameSceneLighting extends GameViewport {
   /**
    * 処理名: マウス・タッチ入力の登録（カジュアル操作）
    * 処理概要: 描画キャンバス上のカーソル・タッチ位置・左右クリック・ホイールを InputManager へ渡し、右クリックのメニューを抑止する。
-   * 実装理由: カジュアル操作の左クリック/タッチ方向攻撃・右クリック特殊・ホイール武器切替・照準のため（shadow_sfx_and_casual_controls_spec §3.2）。
+   * 実装理由: カジュアル操作の左クリック/タッチ方向攻撃・右クリック特殊・ホイール武器切替・照準のため（shadow_sfx_and_casual_controls.md §3.2）。
    * @param canvas 描画キャンバス
    */
   protected bindMouseInput(canvas: HTMLCanvasElement): void {
@@ -281,7 +281,7 @@ export abstract class GameSceneLighting extends GameViewport {
 
   /**
    * 処理名: 航空障害灯の見た目の反映
-   * 処理概要: 時間帯パレットの大きさ・強さを v3 ワールドの航空障害灯へ渡す（visual_update_daytime_tokyo_spec §5.3）。
+   * 処理概要: 時間帯パレットの大きさ・強さを v3 ワールドの航空障害灯へ渡す（visual_update_daytime_tokyo.md §5.3）。
    * @param palette 時間帯パレット
    */
   protected applyAviationLightLook(palette: TimeOfDayPalette): void {
@@ -290,7 +290,7 @@ export abstract class GameSceneLighting extends GameViewport {
   }
 
   /**
-   * 夜の見え方の調整を反映する（スライダーを動かした瞬間。時刻の見た目を強制的に反映し直す。visual_update_daytime_tokyo_spec §10.11）
+   * 夜の見え方の調整を反映する（スライダーを動かした瞬間。時刻の見た目を強制的に反映し直す。visual_update_daytime_tokyo.md §10.11）
    * @param t 調整の倍率
    */
   protected applyNightTuning(t: NightTuning): void {
@@ -312,7 +312,7 @@ export abstract class GameSceneLighting extends GameViewport {
    * 処理名: 時間帯の反映
    * 処理概要: 時計の時刻の見た目（DayLook）から、空・霧・環境光・太陽光・色調補正・航空障害灯・雲の影・照り返し・灯り・影の太陽を反映し、
    * ヘッドライト・旧タイル描画の窓は強い方の時間帯へ切り替える。補間の割合が前回と同じなら太陽（影の向き・長さと光の位置）だけを動かす
-   * （visual_update_daytime_tokyo_spec §10.1・§10.6）。
+   * （visual_update_daytime_tokyo.md §10.1・§10.6）。
    * @param force 前回と同じでも反映するか
    */
   protected applyDayBlend(force: boolean): void {
@@ -342,7 +342,7 @@ export abstract class GameSceneLighting extends GameViewport {
   }
 
   /**
-   * カラス・ハトの群れを置く（visual_update_daytime_tokyo_spec §9.1・§9.5。機能が無効・候補が無ければ置かない）
+   * カラス・ハトの群れを置く（visual_update_daytime_tokyo.md §9.1・§9.5。機能が無効・候補が無ければ置かない）
    * @param worldGroup 止まり場の候補を持つワールドのグループ
    * @param seed マップの種
    */
@@ -387,7 +387,7 @@ export abstract class GameSceneLighting extends GameViewport {
   }
 
   /**
-   * シーンを画面へ描く（ポストエフェクトが有効ならパイプラインを通す。visual_update_daytime_tokyo_spec §6）
+   * シーンを画面へ描く（ポストエフェクトが有効ならパイプラインを通す。visual_update_daytime_tokyo.md §6）
    */
   protected renderScene(): void {
     if (!this.renderer || !this.scene || !this.cameraCtrl) return;
@@ -400,7 +400,7 @@ export abstract class GameSceneLighting extends GameViewport {
   }
 
   /**
-   * 爆発の衝撃（陽炎・色収差）を起こす（visual_update_daytime_tokyo_spec §6.2）
+   * 爆発の衝撃（陽炎・色収差）を起こす（visual_update_daytime_tokyo.md §6.2）
    * @param x 爆発のワールド X
    * @param y 爆発のワールド Y
    * @param z 爆発の高さ
@@ -423,7 +423,7 @@ export abstract class GameSceneLighting extends GameViewport {
   private static readonly DAYTIME_LIGHT_POOL_STRENGTH = 0.4;
 
   /**
-   * 車両の路面照射とサーチライトを置く（日中はスモールを弱く、夕方・夜はロー/ハイビームを強く描く。visual_update_daytime_tokyo_spec §10.4・§10.5）
+   * 車両の路面照射とサーチライトを置く（日中はスモールを弱く、夕方・夜はロー/ハイビームを強く描く。visual_update_daytime_tokyo.md §10.4・§10.5）
    * @param local 自機（観戦中は無し）
    */
   protected updateNightLights(local: PlayerEntity | undefined): void {
@@ -451,11 +451,11 @@ export abstract class GameSceneLighting extends GameViewport {
 
   /**
    * 高さのかすみの反映
-   * 霧の範囲をカメラ距離に比例させ、地面は薄くかすませ、カメラに近い超高層の屋上はくっきり残す（visual_update_daytime_tokyo_spec §3.3）。
+   * 霧の範囲をカメラ距離に比例させ、地面は薄くかすませ、カメラに近い超高層の屋上はくっきり残す（visual_update_daytime_tokyo.md §3.3）。
    */
   protected updateHeightHaze(): void {
     if (!this.scene || !this.cameraCtrl) return;
-    // フリーカメラ中はフリーカメラの高度でかすませる（replay_and_free_camera_spec §4.2）
+    // フリーカメラ中はフリーカメラの高度でかすませる（replay_and_free_camera.md §4.2）
     const view = this.freeCamera.isActive() ? this.freeCamera : this.cameraCtrl;
     applyHeightHaze(
       this.scene.fog as THREE.Fog | null,

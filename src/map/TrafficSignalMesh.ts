@@ -4,7 +4,7 @@
  * 柱・腕・灯器の箱はチャンクごとの静的メッシュ（頂点カラー。日除けと同じマテリアル）にまとめる。
  * 灯（レンズ）はマップ全体で 1 つの InstancedMesh にし、信号の周期（domain/road/signalTiming.ts）に合わせて
  * 灯火が変わったときだけインスタンスの色を書き換える（毎フレームの割り当て無し）。
- * 灯りが周りを照らす路面の光（visual_update_daytime_tokyo_spec §10.12）も全信号機で 1 つの InstancedMesh にし、
+ * 灯りが周りを照らす路面の光（visual_update_daytime_tokyo.md §10.12）も全信号機で 1 つの InstancedMesh にし、
  * 点いている灯の色で照らす（夕方・夜だけ）。
  */
 

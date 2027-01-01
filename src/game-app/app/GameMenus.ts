@@ -341,7 +341,7 @@ export abstract class GameMenus extends GameReplayControls {
   start(): void {
     this.mountGlobalFullscreenButton();
     const settings = this.storage.loadSettings();
-    // 廃止したプリセット（type2 / wasd_direct）は読み替え、タッチ端末の案E/案Fはカジュアルを適用する（shadow_sfx_and_casual_controls_spec §3.1）
+    // 廃止したプリセット（type2 / wasd_direct）は読み替え、タッチ端末の案E/案Fはカジュアルを適用する（shadow_sfx_and_casual_controls.md §3.1）
     this.input.setPreset(this.resolveControlPreset(settings.controlPreset, settings.touchControlMode));
     this.touchOverlay.setControlMode(normalizeTouchControlMode(settings.touchControlMode));
     if (typeof settings.gamepadJumpButton === 'number') {

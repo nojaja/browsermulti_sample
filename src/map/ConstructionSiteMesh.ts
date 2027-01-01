@@ -1,5 +1,5 @@
 /**
- * 工事現場の描画（visual_update_daytime_tokyo_spec §9.2・Phase 7 フィードバック）
+ * 工事現場の描画（visual_update_daytime_tokyo.md §9.2・Phase 7 フィードバック）
  *
  * カラーコーン・バリケード・スタンド看板は車両で吹き飛ばせるので、配置物 1 つ分の形（原点・向き 0）を作り、
  * 描画側（KnockablePropRenderer）が種類ごとに 1 つの InstancedMesh で描く。

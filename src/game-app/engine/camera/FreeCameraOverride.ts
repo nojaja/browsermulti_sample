@@ -22,7 +22,7 @@ const MOVE_KEYS: Readonly<Record<string, readonly [number, number]>> = {
 type DragKind = 'orbit' | 'pan';
 
 /**
- * 参照モードのフリーカメラ（replay_and_free_camera_spec §4.2）
+ * 参照モードのフリーカメラ（replay_and_free_camera.md §4.2）
  *
  * マップエディタ・実ゲームプレビューと同じ PreviewCameraRig の「自由俯瞰・従来（free）」を、
  * ゲームのカメラへ写して描画する。観戦・リプレイで試合全体を自由な視点から見るため。

@@ -101,7 +101,7 @@ export class GameApp extends GameMenus {
    * @param config 試合ルール・マップ設定
    * @param botCount 生成するAI Bot数
    * @param hostSpectator ホストが観戦者として参加するか否か
-   * @param recordReplay リプレイを記録するか（隠しモードのマルチプレイホストのみ有効。replay_and_free_camera_spec §2）
+   * @param recordReplay リプレイを記録するか（隠しモードのマルチプレイホストのみ有効。replay_and_free_camera.md §2）
    */
   protected async startMatchAsHost(
     config: MatchConfig,
@@ -742,7 +742,7 @@ export class GameApp extends GameMenus {
   }
 
   /**
-   * 処理名: リプレイ再生開始（replay_and_free_camera_spec §3.2）
+   * 処理名: リプレイ再生開始（replay_and_free_camera.md §3.2）
    * 処理概要: リプレイの擬似チャネルを観戦ゲストの受信処理へ渡し、冒頭（シード → match_start）を流してゲストと同じ試合開始を行う。
    * 実装理由: WebRTC を使わず、観戦ゲストと同じ処理で記録した試合を再現するため。
    * @param data リプレイデータ

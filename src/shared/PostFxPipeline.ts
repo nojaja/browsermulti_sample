@@ -1,5 +1,5 @@
 /**
- * ポストエフェクト基盤（visual_update_daytime_tokyo_spec §6）
+ * ポストエフェクト基盤（visual_update_daytime_tokyo.md §6）
  *
  * シーンを HalfFloat のオフスクリーン描画先へ描き、全画面 1 パスのユーバーシェーダで画面へ出す。
  * シーンは画面へ直接描くときと同じ処理順（マテリアルごとにトーンマッピング → sRGB 変換 → 霧）で描画先へ描き、
@@ -145,7 +145,7 @@ void main() {
 #ifdef BLOOM
   color += texture2D(tBloom, vUv).rgb * uBloomStrength;
 #endif
-  // 夜の色調と露出（x = 露出、y = ガンマ。既定 1, 1。visual_update_daytime_tokyo_spec §10.11）
+  // 夜の色調と露出（x = 露出、y = ガンマ。既定 1, 1。visual_update_daytime_tokyo.md §10.11）
   color = pow(max(color * uNightTone.x, vec3(0.0)), vec3(uNightTone.y));
   gl_FragColor = vec4(applyLut(color), 1.0);
   vec2 vc = (vUv - 0.5) * 2.0;
@@ -396,7 +396,7 @@ export class PostFxPipeline {
   }
 
   /**
-   * 時間帯の補間に合わせて LUT を混ぜる（visual_update_daytime_tokyo_spec §10.1）。
+   * 時間帯の補間に合わせて LUT を混ぜる（visual_update_daytime_tokyo.md §10.1）。
    * 割合は 1/64 刻みに丸め、前回と同じなら書き換えない（昼・夜の間は何もしない）
    * @param blend 時間帯の補間
    */
@@ -412,7 +412,7 @@ export class PostFxPipeline {
   }
 
   /**
-   * 夜の色調と露出（LUT の前で露出を掛け、ガンマのべき乗で暗部を持ち上げる。visual_update_daytime_tokyo_spec §10.11）
+   * 夜の色調と露出（LUT の前で露出を掛け、ガンマのべき乗で暗部を持ち上げる。visual_update_daytime_tokyo.md §10.11）
    * @param exposure 露出（1 = 変えない）
    * @param gamma べき乗の指数（1 = 変えない。1 未満で暗部が明るくなる）
    */

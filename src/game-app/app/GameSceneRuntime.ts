@@ -260,7 +260,7 @@ export abstract class GameSceneRuntime extends GameSceneLighting {
     const maxDpr = QUALITY_MAX_DPR[settings.quality] ?? 2.0;
     const maxDecals = QUALITY_MAX_DECALS[settings.quality] ?? 2048;
     this.graphicsFeatures = resolveGraphicsFeatures(settings.quality, parseGfxOverrides(window.location.search));
-    // スクランブル交差点の群衆の波はホストのワールドだけが作る（ゲストは歩行者の同期で見る。visual_update_daytime_tokyo_spec §9.3）
+    // スクランブル交差点の群衆の波はホストのワールドだけが作る（ゲストは歩行者の同期で見る。visual_update_daytime_tokyo.md §9.3）
     world.crowdWaveEnabled = !this.isGuest && this.graphicsFeatures.crowdWave;
     this.currentPalette = palette;
 
@@ -277,7 +277,7 @@ export abstract class GameSceneRuntime extends GameSceneLighting {
     this.bindMouseInput(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    // 空の色・霧・環境マップ・光（実ゲームプレビュー・エディタと共通。visual_update_daytime_tokyo_spec §3.5）
+    // 空の色・霧・環境マップ・光（実ゲームプレビュー・エディタと共通。visual_update_daytime_tokyo.md §3.5）
     const daylight = setupDaylightScene(this.renderer, this.scene, tod, this.graphicsFeatures.heightHaze);
     this.envRenderTarget = daylight.envRenderTarget;
     this.scene.environment = this.envRenderTarget?.texture ?? null;
@@ -316,12 +316,12 @@ export abstract class GameSceneRuntime extends GameSceneLighting {
       )
         // 建物・高架道路・歩道・モデルの手前に自機が隠れたとき、自機周りを Bayer ディザで透かす
         .then(() => {
-          // 雲の影・木漏れ日（シェーダの事前コンパイルより前に差し込む。visual_update_daytime_tokyo_spec §7.1・§7.2）
+          // 雲の影・木漏れ日（シェーダの事前コンパイルより前に差し込む。visual_update_daytime_tokyo.md §7.1・§7.2）
           applyWorldLightToGroup(targetGroup, getWorldLightUniforms(), worldLight);
           applySeeThroughToGroup(targetGroup, seeThrough);
-          // 航空障害灯の大きさ・強さを現在の時間帯に合わせる（visual_update_daytime_tokyo_spec §5.3）
+          // 航空障害灯の大きさ・強さを現在の時間帯に合わせる（visual_update_daytime_tokyo.md §5.3）
           this.applyAviationLightLook(this.currentPalette);
-          // 建物・高架の影の中の車両・人物を暗くする（shadow_sfx_and_casual_controls_spec §1.4）
+          // 建物・高架の影の中の車両・人物を暗くする（shadow_sfx_and_casual_controls.md §1.4）
           this.spriteRenderer?.setShadowField((targetGroup.userData.shadowField as ShadowField | undefined) ?? null);
           // 高架下の暗さと雲の影を車両・人物にも掛ける（§7.4・§7.5）
           this.spriteRenderer?.setUnderDeckField(
@@ -407,7 +407,7 @@ export abstract class GameSceneRuntime extends GameSceneLighting {
 
   /**
    * 処理名: 視点カメラの更新
-   * 処理概要: 通常は自機（観戦対象）へ追従させ、フリーカメラ中は追従せずフリーカメラの姿勢をゲームのカメラへ写す（replay_and_free_camera_spec §4.2）。
+   * 処理概要: 通常は自機（観戦対象）へ追従させ、フリーカメラ中は追従せずフリーカメラの姿勢をゲームのカメラへ写す（replay_and_free_camera.md §4.2）。
    * @param local フォーカス対象プレイヤー
    * @param veh 乗車中の車両（徒歩時は null）
    * @param rawDt フレーム経過時間（秒）
@@ -866,7 +866,7 @@ export abstract class GameSceneRuntime extends GameSceneLighting {
 
   /**
    * 画面上部の「参照モード」バナーを表示するかを判定する
-   * hidden=1 のリプレイ再生中は非表示にする（replay_and_free_camera_spec §3.2）。
+   * hidden=1 のリプレイ再生中は非表示にする（replay_and_free_camera.md §3.2）。
    * @returns 表示する場合は true
    */
   private shouldShowSpectateBanner(): boolean {

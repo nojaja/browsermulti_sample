@@ -28,11 +28,11 @@ import {
 } from './roadMarkingShapes';
 
 /**
- * 東京らしい路面標示・路面の色付き層・中央分離帯の植栽（visual_update_daytime_tokyo_spec §4.1〜§4.4）
+ * 東京らしい路面標示・路面の色付き層・中央分離帯の植栽（visual_update_daytime_tokyo.md §4.1〜§4.4）
  *
  * エッジごとに「どこに何を置くか」を純粋関数 planEdgeMarkings で決め、emitEdgeMarkings で中心線に沿った三角形へ展開する。
  * 配置は中心線の弧長 s と横オフセット（offsetPolyline と同じ向き。正 = 中心線の進行方向の右）で表す。
- * 左側通行のため、中心線の向きに進む車線はオフセットの負側にある（npc_vehicle_ai_spec §7.1）。
+ * 左側通行のため、中心線の向きに進む車線はオフセットの負側にある（npc_vehicle_ai.md §7.1）。
  * 標示の局所座標は x = 運転者の右、y = 前方（交差点の方向）。
  */
 
@@ -41,7 +41,7 @@ export type LinearRgb = [number, number, number];
 
 /** 車道の色（sRGB。描画側の車道マテリアルと共有） */
 export const ROAD_BASE_COLOR_HEX = 0x4a4c50;
-/** 歩道の色（sRGB。明るい灰色の舗装。visual_update_daytime_tokyo_spec §3.5） */
+/** 歩道の色（sRGB。明るい灰色の舗装。visual_update_daytime_tokyo.md §3.5） */
 export const SIDEWALK_BASE_COLOR_HEX = 0x9c9a94;
 /** バス専用レーンの赤茶（sRGB） */
 export const BUS_LANE_COLOR_HEX = 0x6b3a32;

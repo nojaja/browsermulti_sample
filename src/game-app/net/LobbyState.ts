@@ -17,7 +17,7 @@ export interface LobbyMatchSettings {
   startTime?: StartTimeSetting;
 }
 
-/** 開始時間の選択肢の並び（visual_update_daytime_tokyo_spec §10.1） */
+/** 開始時間の選択肢の並び（visual_update_daytime_tokyo.md §10.1） */
 export const START_TIME_OPTIONS: readonly StartTimeSetting[] = ['none', 'morning', 'noon', 'night'];
 
 /** 開始時間の表示名 */

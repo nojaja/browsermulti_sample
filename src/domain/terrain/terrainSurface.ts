@@ -4,7 +4,7 @@ import { closestPointOnSegment, pointInPolygon } from '../math/scalar';
 import { TERRAIN_CELL_METERS, TERRAIN_CELLS_PER_CHUNK, type TerrainCell } from '../schema/mapSchema';
 
 /**
- * 地形表面（terrain_elevation_and_road_draping_spec §3・§5）
+ * 地形表面（terrain_elevation_and_road_draping.md §3・§5）
  *
  * セル内は四隅標高の双線形補間を正とする。地上道路の道路帯と重なるサブ区画では、
  * セルの境界フラグを東・南とも「補間」として扱い、崖を道路帯の範囲だけ坂にする。

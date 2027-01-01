@@ -7,7 +7,7 @@ import { type RoofTurn, straighten } from './rooftopRotation';
 import type { ExposedWall } from './structures/StationPieces';
 
 /**
- * 屋上設備の配置（visual_update_daytime_tokyo_spec §5.0・§5.1）
+ * 屋上設備の配置（visual_update_daytime_tokyo.md §5.0・§5.1）
  * 寸法はすべて実物の m。設備は軸平行の矩形（中心 x, y・幅 w（X 方向）・奥行 d（Y 方向））で置く。
  */
 

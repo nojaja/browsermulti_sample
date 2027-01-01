@@ -110,7 +110,7 @@ function applyDirectFootMovement(
 ): void {
   p.vx = input.moveX * baseSpeed;
   p.vy = input.moveY * baseSpeed;
-  // カジュアル操作のマウス照準は旋回なしで即座に向く（shadow_sfx_and_casual_controls_spec §3.2）
+  // カジュアル操作のマウス照準は旋回なしで即座に向く（shadow_sfx_and_casual_controls.md §3.2）
   if ((input.actions & InputAction.MOUSE_AIM) !== 0) {
     p.angle = input.aimAngle;
     return;

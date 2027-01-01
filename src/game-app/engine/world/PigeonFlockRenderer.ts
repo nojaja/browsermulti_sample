@@ -1,5 +1,5 @@
 /**
- * ハトの群れの描画（visual_update_daytime_tokyo_spec §9.5）
+ * ハトの群れの描画（visual_update_daytime_tokyo.md §9.5）
  *
  * 鳥と轢かれた鳥の羽根は 1 つの InstancedMesh（真上から見た板。翼を上げる・下げる・たたむ・羽根の 4 コマ）、
  * 飛んでいる鳥の地面の影はもう 1 つの InstancedMesh で描く（合わせて 2 ドローコール）。
@@ -29,7 +29,7 @@ import { getLiveSun } from '../../../map/SunShadow';
 import { RENDER_LAYERS } from '../../../shared/LightingShadowSystem';
 import { type CrowActorSource, disposeBirdMeshes, inEllipse } from './CrowFlockRenderer';
 
-/** ハトを轢く車両の探索も持つ探索元（visual_update_daytime_tokyo_spec §9.5） */
+/** ハトを轢く車両の探索も持つ探索元（visual_update_daytime_tokyo.md §9.5） */
 export interface BirdActorSource extends CrowActorSource {
   /** 今のフレームの車両・人物の位置と走っている車両を集め直す（1 フレームに 1 回） */
   refresh(): void;

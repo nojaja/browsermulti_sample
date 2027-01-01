@@ -21,7 +21,7 @@ import type { SpriteStackAssets } from './SpriteStackAssets';
 import { createSpriteStackMaterial, resolveStackDisplaySize, type StackDisplaySize } from './SpriteStackMesh';
 
 const PED_SUIT_ASSET_KEY = 'characters/ped_suit';
-/** 人物のドロップシャドウの不透明度（昼。濃さ 0 の夜は半分。visual_update_daytime_tokyo_spec §10.6） */
+/** 人物のドロップシャドウの不透明度（昼。濃さ 0 の夜は半分。visual_update_daytime_tokyo.md §10.6） */
 const PLAYER_SHADOW_OPACITY = 0.6;
 
 const PLAYER_ASSET_KEY = 'characters/player';
@@ -524,7 +524,7 @@ export class CharacterStackVisuals {
     visible: boolean,
   ): void {
     if (!shadow || !visible) return;
-    // 今の太陽の向き・長さ（時刻で動く。visual_update_daytime_tokyo_spec §10.6）
+    // 今の太陽の向き・長さ（時刻で動く。visual_update_daytime_tokyo.md §10.6）
     const sun = getLiveSun();
     this.sunDirTmp.x = sun.dirX;
     this.sunDirTmp.y = sun.dirY;

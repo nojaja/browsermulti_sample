@@ -1,5 +1,5 @@
 /**
- * Dual-Grid 方式の水域形状（env_water_grass_and_emergency_vfx_spec §3）
+ * Dual-Grid 方式の水域形状（env_water_grass_and_emergency_vfx.md §3）
  *
  * 論理格子（10m 配置ブロック = 地表種別を持つワールド格子）から半ブロックずらした表示格子の各セルについて、
  * 4 隅（= ワールドブロック中心）の水/陸から 16 形状を選ぶ。セル内座標は u, v ∈ [-1, 1]（半セル = 1、+v が南）。

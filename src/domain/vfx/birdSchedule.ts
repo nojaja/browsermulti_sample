@@ -1,5 +1,5 @@
 /**
- * 鳥の時間帯（visual_update_daytime_tokyo_spec §9.1・§9.5）
+ * 鳥の時間帯（visual_update_daytime_tokyo.md §9.1・§9.5）
  *
  * カラスは午前（5〜12 時）、ハトは昼〜夕方（12〜18 時）だけ出る。
  * 開始時間「なし」（昼固定。時刻 null）は 12 時とみなす。

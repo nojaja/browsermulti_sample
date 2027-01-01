@@ -7,6 +7,7 @@ import {
   stepAutoTransmission,
 } from '../../config/vehicleDrivetrainConfig';
 import { VEHICLES, WANTED_LEVELS, WEAPONS } from '../../constants';
+import { POLICE_PED_ROLES } from '../../npc/NpcTypes';
 import type { VehicleActor } from '../../VehicleActor';
 import type { IWorldState, PlayerEntity } from '../../WorldTypes';
 import { frontWheelAngle, pullVelocityByFrontWheel, turnAroundRearAxle, yawFromFrontWheel } from './FrontWheelSteering';
@@ -59,9 +60,8 @@ export class VehicleDriveController {
    * @returns 警官系NPCが近隣にいる場合は true
    */
   private hasNearbyPolicePedestrian(x: number, y: number, radius: number): boolean {
-    const policeRoles = new Set(['cop', 'swat_trooper', 'agent', 'soldier']);
     for (const ped of this.world.npcManager.pedestrians) {
-      if (ped.alive && policeRoles.has(ped.role) && Math.hypot(ped.x - x, ped.y - y) <= radius) {
+      if (ped.alive && POLICE_PED_ROLES.has(ped.role) && Math.hypot(ped.x - x, ped.y - y) <= radius) {
         return true;
       }
     }
@@ -692,7 +692,7 @@ export class VehicleDriveController {
       weaponId: 'smg',
       x: v.x + Math.cos(v.angle) * 2.4,
       y: v.y + Math.sin(v.angle) * 2.4,
-      // 車両の速度を加えて撃ち出す（最高速が弾速に近く、自分の弾を追い越さないように。collision_dent_shadow_and_vehicle_tuning_spec §5）
+      // 車両の速度を加えて撃ち出す（最高速が弾速に近く、自分の弾を追い越さないように。collision_dent_shadow_and_vehicle_tuning.md §5）
       vx: Math.cos(v.angle) * 48 + v.vx,
       vy: Math.sin(v.angle) * 48 + v.vy,
       ttl: 0.6,
@@ -782,7 +782,7 @@ export class VehicleDriveController {
       return;
     }
     // 耐久度 0 の炎上中と滞空時はアクセル・ブレーキ・ステアリング操作無効
-    // (visual_update_daytime_tokyo_spec §8.4 / vehicle_physics_spec 3.4節)
+    // (visual_update_daytime_tokyo.md §8.4 / vehicle_physics.md 3.4節)
     if (isVehicleBurningOut(v) || v.z > this.world.getGroundElevationAt(v.x, v.y, v.z) + 0.1) {
       v.throttleActive = false;
       v.braking = false;

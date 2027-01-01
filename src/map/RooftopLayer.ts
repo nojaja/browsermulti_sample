@@ -14,7 +14,7 @@ import {
 import type { RooftopMeshInput } from './ProceduralMeshBuilder';
 
 /**
- * 屋上設備・航空障害灯をシーンへ組み込む（visual_update_daytime_tokyo_spec §5）
+ * 屋上設備・航空障害灯をシーンへ組み込む（visual_update_daytime_tokyo.md §5）
  */
 
 /** 屋上の描画オプション（src/engine の RooftopFeatureOptions と同じ形） */

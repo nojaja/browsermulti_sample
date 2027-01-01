@@ -52,7 +52,7 @@ export function addElevatedShadows(
   chunkEntries: Map<string, V3ChunkRenderEntry>,
 ): void {
   for (const verts of deckSurfaces(desc)) {
-    // 頂点ごとの高さで今の太陽へずらす（visual_update_daytime_tokyo_spec §10.6）
+    // 頂点ごとの高さで今の太陽へずらす（visual_update_daytime_tokyo.md §10.6）
     const heights: number[] = [];
     const projected = projectElevatedTrianglesToGround(verts, groundAt, ELEVATED_SHADOW_MIN_HEIGHT, heights);
     for (const part of splitTrianglesByChunk(projected, heights)) {
@@ -67,7 +67,7 @@ export function addElevatedShadows(
 }
 
 /**
- * 高架の橋脚の影（チャンクごとに 1 メッシュ。床版の影と同じマテリアル。visual_update_daytime_tokyo_spec §7.5）
+ * 高架の橋脚の影（チャンクごとに 1 メッシュ。床版の影と同じマテリアル。visual_update_daytime_tokyo.md §7.5）
  * @param worldGroup ワールドグループ
  * @param desc シーン記述子
  * @param groundAt 地面の高さ
@@ -141,7 +141,7 @@ export function shadowTrianglePolygons(tris: Float32Array): Array<Array<[number,
 }
 
 /**
- * 建物と高架の影の場（影の中の草・車両・人物を暗くするため。shadow_sfx_and_casual_controls_spec §1.4）
+ * 建物と高架の影の場（影の中の草・車両・人物を暗くするため。shadow_sfx_and_casual_controls.md §1.4）
  * @param desc シーン記述子
  * @param groundAt 地面の高さ
  * @returns 影の場
@@ -157,7 +157,7 @@ export function buildSceneShadowField(desc: PreviewSceneDescriptor, groundAt: Gr
 }
 
 /**
- * 今の太陽で判定する影の場（影の中の車両・人物を暗くする。visual_update_daytime_tokyo_spec §10.6）
+ * 今の太陽で判定する影の場（影の中の車両・人物を暗くする。visual_update_daytime_tokyo.md §10.6）
  * 建物・橋脚は柱、高架の床版・高架歩道は宙に浮いた板として登録し、太陽が動いても作り直さない。
  * @param desc シーン記述子
  * @param groundAt 地面の高さ

@@ -58,7 +58,7 @@ function evaluateHeadOnCandidate(member: SquadMember, hasHeadOn: boolean): boole
     return true;
   }
   const isOpposing = m.headingDot < -0.35 && m.forwardDist > 2.0 && m.forwardDist < HEAD_ON_RANGE;
-  // RECOVERY 中・封鎖拘束（PIN_HOLD）中の車両は新たに対向迎撃役へ割り当てない（police_wanted_ai_spec §3.1）
+  // RECOVERY 中・封鎖拘束（PIN_HOLD）中の車両は新たに対向迎撃役へ割り当てない（police_wanted_ai.md §3.1）
   const reassignable = ai.policeTacticalState !== 'RECOVERY' && ai.policeTacticalState !== 'PIN_HOLD';
   if (hasHeadOn || !isOpposing || !reassignable) return false;
   ai.policeRole = 'HEAD_ON_INTERCEPTOR';
@@ -128,7 +128,7 @@ export function assignPolicePursuitRoles(
   }
 
   if (target.vehicleId === null) {
-    // 徒歩プレイヤーには全有人車両を車両突撃担当にする（police_wanted_ai_spec §3.1）
+    // 徒歩プレイヤーには全有人車両を車両突撃担当にする（police_wanted_ai.md §3.1）
     for (const { ai } of members) ai.policeRole = 'PED_HUNTER';
   } else {
     assignVehiclePursuitRoles(members);
@@ -262,7 +262,7 @@ export function evaluatePoliceTacticalStep(
   return dispatchTacticalState(ctx, squad, dt);
 }
 
-/** 単純後方追尾モードでも PURSUE へ強制しないステート（police_wanted_ai_spec §3.2） */
+/** 単純後方追尾モードでも PURSUE へ強制しないステート（police_wanted_ai.md §3.2） */
 const SIMPLE_CHASE_IMMUNE_STATES: ReadonlySet<PoliceTacticalState> = new Set<PoliceTacticalState>([
   'RECOVERY',
   'PIN_HOLD',
@@ -348,7 +348,7 @@ function applyGlobalPreemption(ctx: TacticalContext): void {
     if (!FOOT_PREEMPT_EXEMPT_STATES.has(state)) transitionTacticalState(ai, 'PED_CHARGE');
     return;
   }
-  // 参照実装の「ステート経過 0.25s 超」の待ちは設けない（加速度のない追跡操舵で停止車両へ衝突するため。police_wanted_ai_spec §3.2）
+  // 参照実装の「ステート経過 0.25s 超」の待ちは設けない（加速度のない追跡操舵で停止車両へ衝突するため。police_wanted_ai.md §3.2）
   if (PIN_PREEMPT_EXEMPT_STATES.has(state)) return;
   if (targetSpeed < 2.5 && dist < 10.2) {
     transitionTacticalState(ai, 'PIN_HOLD');

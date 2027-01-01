@@ -29,7 +29,7 @@ export function markSidewalkEdges(geo: THREE.BufferGeometry, material: THREE.Mat
 }
 
 /**
- * 路面の層の組み立て（visual_update_daytime_tokyo_spec §4.1〜§4.4）
+ * 路面の層の組み立て（visual_update_daytime_tokyo.md §4.1〜§4.4）
  *
  * ドメインが出した白い標示・色付き層・植栽帯を、機能フラグに応じて既存の路面標示メッシュと 1 つの色付き層へ結合する。
  * チャンクあたりのメッシュは色付き層の 1 つだけ増える（§2.2 ドローコールを増やさない）。

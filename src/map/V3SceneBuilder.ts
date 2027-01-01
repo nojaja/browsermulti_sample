@@ -198,7 +198,7 @@ function sceneStreetTrees(
 }
 
 /**
- * カラスの止まり場の候補（陸屋根の屋上・歩道・ビルの間の空き地。visual_update_daytime_tokyo_spec §9.1）
+ * カラスの止まり場の候補（陸屋根の屋上・歩道・ビルの間の空き地。visual_update_daytime_tokyo.md §9.1）
  * @param project マッププロジェクト
  * @param buildings 建物
  * @param groundAt 地面の高さ

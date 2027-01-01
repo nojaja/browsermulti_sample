@@ -20,7 +20,7 @@ import { chainShaderInjection } from './ShaderChain';
 import { getVegetationShadowMaterial } from './WorldShadowBuilder';
 
 /**
- * 動く光と影のシェーダ（visual_update_daytime_tokyo_spec §7.1・§7.2）
+ * 動く光と影のシェーダ（visual_update_daytime_tokyo.md §7.1・§7.2）
  *
  * 雲の影: ワールドグループの光を受けるマテリアルへ、拡散光（直射）に 1 − 0.25 s を掛ける処理を差し込む。
  * 木漏れ日: 植物の影のマテリアルの不透明度を、ゆっくり揺れるノイズで 50〜100% に変調する。

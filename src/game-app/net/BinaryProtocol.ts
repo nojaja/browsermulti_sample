@@ -18,7 +18,7 @@ export interface DecodedSnapshot {
   entities: SnapshotEntity[];
 }
 
-/** 入力パケット長（末尾 1 バイトは武器スロット番号。shadow_sfx_and_casual_controls_spec §3.3） */
+/** 入力パケット長（末尾 1 バイトは武器スロット番号。shadow_sfx_and_casual_controls.md §3.3） */
 const INPUT_PACKET_BYTES = 13;
 const SNAPSHOT_HEADER_BYTES = 6;
 const SNAPSHOT_ENTITY_BYTES = 12;

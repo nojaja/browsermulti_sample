@@ -1,5 +1,5 @@
 /**
- * 扇状のグレア（visual_update_daytime_tokyo_spec §10.4・env_water_grass_and_emergency_vfx_spec §5.3）
+ * 扇状のグレア（visual_update_daytime_tokyo.md §10.4・env_water_grass_and_emergency_vfx.md §5.3）
  *
  * 灯火の位置を要に水平に開く扇形。要の明るさ 1 から弧で 0 へ頂点の色で減らす（加算合成で使う）。
  * 丸い円板は上から見ると球体に見えるため、前照灯・回転灯の光源の発光はこの扇形で描く。

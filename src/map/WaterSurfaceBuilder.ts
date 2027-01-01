@@ -4,7 +4,7 @@ import type { RiverStrip } from '../domain/water/riverSurface';
 import type { WindUniform } from './ShellWindShader';
 
 /**
- * Dual-Grid 水域の描画（env_water_grass_and_emergency_vfx_spec §3・§4）
+ * Dual-Grid 水域の描画（env_water_grass_and_emergency_vfx.md §3・§4）
  *
  * 表示格子セル 1 個 = 四角形 1 枚とし、セル内座標 aCell とマスク aMask を頂点属性で渡して、
  * フラグメントシェーダで水際からの符号付き距離（domain/placement/dualGridWater.ts の dualGridWaterSdf と同じ式）を評価する。

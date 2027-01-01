@@ -392,7 +392,7 @@ export function bindSeeThroughShader(
   const compiledShaders: Array<{ uniforms: Record<string, unknown> }> = [];
   material.userData.seeThroughCompiledShaders = compiledShaders;
 
-  // 草の風揺れ・水面など既存の差し込みを消さないよう、先に呼んでから透かし窓を足す（env_water_grass_and_emergency_vfx_spec §1.3）
+  // 草の風揺れ・水面など既存の差し込みを消さないよう、先に呼んでから透かし窓を足す（env_water_grass_and_emergency_vfx.md §1.3）
   chainShaderInjection(material, 'seeThroughAttached', cacheKey, (shader) => {
     if (!inject(shader)) return;
     Object.assign(shader.uniforms, material.userData.seeThroughUniforms as SeeThroughUniforms);

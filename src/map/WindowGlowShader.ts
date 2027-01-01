@@ -1,5 +1,5 @@
 /**
- * ビル窓の発光（visual_update_daytime_tokyo_spec §10.2）
+ * ビル窓の発光（visual_update_daytime_tokyo.md §10.2）
  *
  * 外装指定のある壁は柱間からガラスと枠を描き分け、それ以外はアトラスの窓マスクを使う。
  * 点灯・消灯は 3.4m の階・2.5m の柱間ごとの決定論的ハッシュ（WINDOW_LIT_GLSL）で決める。
