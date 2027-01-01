@@ -29,6 +29,7 @@ import type { NpcDriverRole, NpcPedRole } from './NpcTypes';
 import { PedestrianCombatAi } from './pedestrian/PedestrianCombatAi';
 import { PedestrianSpatialDodge } from './pedestrian/PedestrianSpatialDodge';
 import { PedestrianWalkAndCarTheft } from './pedestrian/PedestrianWalkAndCarTheft';
+import { type PedStuckState, startStuckWatch, watchStandstill, watchNoProgress } from './PedestrianProgress';
 import {
   CORPSE_NOTICE_RADIUS,
   canCivilianFlee,
@@ -81,16 +82,8 @@ const PED_KILL_CRIME_SCORE: Partial<Record<NpcPedRole, number>> = {
 
 const RETALIATE_PED_ROLES = new Set<NpcPedRole>(['cop', 'swat_trooper', 'agent', 'soldier', 'hansya_member']);
 const POLICE_PED_ROLES = new Set<NpcPedRole>(['cop', 'swat_trooper', 'agent', 'soldier']);
-/** 平常歩行の停滞判定距離 [m] */
-const PED_STUCK_RADIUS_METERS = 0.5;
-/** 平常歩行の停滞判定時間 [s] */
-const PED_STUCK_INTERVAL_SEC = 1.5;
 /** 停滞脱出の最大リトライ回数（超過かつ視界外でデスポーン） */
 const PED_STUCK_MAX_RETRIES = 3;
-/** 往復したままの停滞を調べる間隔 [s] */
-const PED_NO_PROGRESS_INTERVAL_SEC = 6;
-/** 上の間隔で、進んでいるとみなす正味の移動距離 [m] */
-const PED_NO_PROGRESS_METERS = 1.5;
 /** 壁にめり込んだとき、空いた位置を探す距離 [m]（近い順） */
 const PED_PUSH_OUT_METERS: readonly number[] = [0.25, 0.5, 0.75, 1, 1.25, 1.5];
 /** 壁にめり込んだとき、空いた位置を探す向きの数 */
@@ -106,69 +99,6 @@ const PED_ESCAPE_OFFSETS: readonly number[] = [
   -Math.PI / 4,
   0,
 ];
-
-/**
- * NPC 歩行者の生成・ダメージ・死亡・車両乗降排出・歩行/戦闘/蘇生/強奪 AI を担当するマネージャー。
- */
-/** 停滞の見張り（基準点からの移動距離と、続けて停滞とみなした回数） */
-interface StuckWatch {
-  x: number;
-  y: number;
-  timer: number;
-  retries: number;
-}
-
-/** 歩行者の停滞の状態 */
-interface PedStuckState {
-  /** ほとんど動けない停滞 */
-  still: StuckWatch;
-  /** 小刻みに動くが、往復して正味では進まない停滞 */
-  progress: StuckWatch;
-}
-
-/**
- * 今の位置を基準に、停滞の見張りを始める
- * @param ped - 歩行NPC
- * @returns 停滞の見張り
- */
-function startStuckWatch(ped: NpcPedestrian): StuckWatch {
-  return { x: ped.x, y: ped.y, timer: 0, retries: 0 };
-}
-
-/**
- * ほとんど動けない停滞を見張る（0.5m 動けばその場で数え直す）
- * @param watch - 停滞の見張り
- * @param ped - 歩行NPC
- * @param dt - 経過時間（秒）
- * @returns 停滞とみなしたら true
- */
-function watchStandstill(watch: StuckWatch, ped: NpcPedestrian, dt: number): boolean {
-  if (vectorLength(ped.x - watch.x, ped.y - watch.y) >= PED_STUCK_RADIUS_METERS) {
-    Object.assign(watch, startStuckWatch(ped));
-    return false;
-  }
-  watch.timer += dt;
-  if (watch.timer < PED_STUCK_INTERVAL_SEC) return false;
-  watch.timer = 0;
-  watch.retries += 1;
-  return true;
-}
-
-/**
- * 往復したまま進まない停滞を見張る（決まった間隔ごとに、正味の移動距離で調べる）
- * @param watch - 停滞の見張り
- * @param ped - 歩行NPC
- * @param dt - 経過時間（秒）
- * @returns 停滞とみなしたら true
- */
-function watchNoProgress(watch: StuckWatch, ped: NpcPedestrian, dt: number): boolean {
-  watch.timer += dt;
-  if (watch.timer < PED_NO_PROGRESS_INTERVAL_SEC) return false;
-  const stuck = vectorLength(ped.x - watch.x, ped.y - watch.y) < PED_NO_PROGRESS_METERS;
-  const retries = stuck ? watch.retries + 1 : 0;
-  Object.assign(watch, startStuckWatch(ped), { retries });
-  return stuck;
-}
 
 /**
  * 歩行者NPCのスポーン・AI更新・衝突・負傷/蘇生判定を管理するマネージャー

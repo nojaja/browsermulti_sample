@@ -124,6 +124,7 @@
     "keywords": "出現数、車線、信号、回避、救急、歩行者",
     "specs": "[交通AI](../specs/npc_vehicle_ai.md)・[バイオーム](../specs/map_architecture_and_editor.md)",
     "rows": [
+      ["歩行者の静止と往復による停滞", "@PedestrianProgress.watchStandstill、@PedestrianProgress.watchNoProgress", "監視開始は @PedestrianProgress.startStuckWatch、復帰処理は @NpcPedestrianManager", "pedestrian_progress npc_spawn_and_stuck_recovery"],
       ["一般バス・タクシーの停車と乗降", "@TransitService.updateNpcTransitServiceStop、@TransitService.tryBoardBusPassenger", "停車中の乗客選択は @TransitService.boardNearbyCivilians、通常走行は @TrafficDriving.updateNpcVehicle", "traffic_driving_transit npc_traffic_driving_states"],
       ["出現数・車種", "@BiomeTables.buildBiomeSpawnsFromMeta、@TrafficSpawner.manageTrafficPopulation", "初期値と台数の丸めは @biomePopulation、地域設定は @MetaInfoPanel、初期マップは @EditorSampleProject、事前確保は @VehiclePool.computeMaxPoolCapacity", "traffic_spawner_population traffic_spawner_vehicles biome_population biome_car_ratios"],
       ["通常走行・車線", "@NpcTrafficManager.stepTraffic、@TrafficDriving.updateNpcVehicle", "車線選択は @LaneDriving.drive、操舵は @TrafficSteering", "npc_traffic_driving_states lane_driver_routing"],
