@@ -137,7 +137,8 @@
     "rows": [
       ["犯罪の加点・手配段階", "@DamageAndCrimeResolver.addCrimeScore", "[設定原本](../../assets_src/config/game.json) の `CRIME_SCORE_WEIGHTS` と `WANTED_LEVELS`、段階ごとの行動は @PoliceWantedProfile.getPoliceWantedProfile", "police_wanted_ai police_wanted_profile_fsm"],
       ["派遣と増援", "@PoliceDispatchSystem.updatePoliceForPlayer", "出現場所は @PoliceDispatchSystem.trySpawnPoliceAtAngle、車種は @PoliceDispatchSystem.selectPoliceVehicleCategory", "police_dispatch_spawn_rules police_dispatch_system"],
-      ["検問・追跡", "@PoliceDispatchSystem.tryDeployRoadblockForPlayer", "追跡の役割分担は @PolicePursuitTactics.assignPolicePursuitRoles、体当たり・徒歩は @PoliceRamAndFootTactics", "police_dispatch_roadblock_rules police_pursuit_tactics"],
+      ["検問の位置・車線幅", "@RoadblockPlacement.resolveRoadblockPlacement、@RoadblockPlacement.isRoadblockPedTile", "車道の判定は @RoadNavigation.isDrivableRoadTile、視界は @WorldState.isOutsideAllPlayersVisibility、配備は @PoliceDispatchSystem.tryDeployRoadblockForPlayer", "roadblock_placement_unit police_dispatch_roadblock_rules roadblock_placement"],
+      ["検問の配備・追跡", "@PoliceDispatchSystem.tryDeployRoadblockForPlayer", "追跡の役割分担は @PolicePursuitTactics.assignPolicePursuitRoles、体当たり・徒歩は @PoliceRamAndFootTactics", "police_dispatch_roadblock_rules police_pursuit_tactics"],
       ["逮捕・解除", "@WorldState.bustPlayer、@WorldState.updateWantedCooldown", "塗装店は @WorldState.tryUsePaintShop、解除処理は @DamageAndCrimeResolver.clearWantedLevel", "police_wanted_arrest police_wanted_ai"]
     ],
     "note": "撃破時の倍率は [得点](rules.md)、一般車両との相互作用は [NPC交通](npc-traffic.md) を参照。"

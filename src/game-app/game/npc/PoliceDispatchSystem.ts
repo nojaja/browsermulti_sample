@@ -1,12 +1,5 @@
 import { isVehicleBurningOut } from '../../../domain/vfx/vehicleDamageVfx';
-import {
-  type CityMapData,
-  ROAD_ARROW_DOWN,
-  ROAD_ARROW_LEFT,
-  ROAD_ARROW_RIGHT,
-  ROAD_ARROW_UP,
-  TileType,
-} from '../../../map/MapData';
+import { type CityMapData, TileType } from '../../../map/MapData';
 import { POLICE_DESPAWN_DISTANCE } from '../config/npcConfig';
 import { PLAYER_VISIBILITY_RADIUS, type VehicleCategory, WANTED_LEVELS, type WeaponId } from '../constants';
 import { KillCause } from '../rules/GameRules';
@@ -24,7 +17,8 @@ import {
   type TacticalPursuitStep,
 } from './PolicePursuitTactics';
 import { getPoliceWantedProfile } from './PoliceWantedProfile';
-import { angleDiff, isDrivableRoadTile } from './RoadNavigation';
+import { isRoadblockPedTile, resolveRoadblockPlacement } from './RoadblockPlacement';
+import { angleDiff } from './RoadNavigation';
 
 /** 同じ扉から隊員が順に降りる間隔 [s] */
 const CREW_EXIT_INTERVAL_SEC = 0.2;
@@ -411,7 +405,7 @@ export class PoliceDispatchSystem {
     const rbRole = this.resolvePoliceDriverRole(p.wantedLevel, rbCat);
     const pSpd = Math.hypot(p.vx, p.vy);
     const dirAngle = pSpd > 1.0 ? Math.atan2(p.vy, p.vx) : p.angle;
-    const placement = this.resolveRoadblockPlacement(p, dirAngle);
+    const placement = resolveRoadblockPlacement(this.world, p, dirAngle);
     if (!placement) return;
 
     this.roadblockSpawnedForLevel.set(p.id, p.wantedLevel);
@@ -467,7 +461,7 @@ export class PoliceDispatchSystem {
       const py = vPos.y + fwdY * 2.4;
       const ptx = Math.floor(px / this.world.map.tileSize);
       const pty = Math.floor(py / this.world.map.tileSize);
-      if (!this.isRoadblockPedTile(ptx, pty)) return;
+      if (!isRoadblockPedTile(this.world.map, ptx, pty)) return;
       if (!this.world.isOutsideAllPlayersVisibility(px, py)) return;
 
       const weapon = this.resolveRoadblockDefenderWeapon(pedRole, idx);
@@ -1212,259 +1206,5 @@ export class PoliceDispatchSystem {
         spottedSet.add(target.id);
       }
     }
-  }
-
-  /**
-   * 走行可能道路タイルの判定
-   * 概要: ワールドマップ上で指定タイルが走行可能な道路であるか判定する
-   * 理由: ロードブロック配置や警察車両のスポーン地点選定に用いるため
-   * @param tx - タイルX座標
-   * @param ty - タイルY座標
-   * @returns 走行可能な道路タイルであれば true
-   */
-  private isDrivableRoadTile(tx: number, ty: number): boolean {
-    return isDrivableRoadTile(this.world.map, tx, ty);
-  }
-
-  /**
-   * ロードブロック警官の配置可能タイル判定
-   * 概要: 指定タイルが中央分離帯・トンネル遮断を除いた道路または歩道タイルであるか判定する
-   * 理由: 検問に配置する警官NPCが建物や水面上にスポーンするのを防ぐため
-   * @param tx - タイルX座標
-   * @param ty - タイルY座標
-   * @returns 警官を配置可能なタイルであれば true
-   */
-  private isRoadblockPedTile(tx: number, ty: number): boolean {
-    const { map } = this.world;
-    if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) return false;
-    const idx = ty * map.width + tx;
-    const tile = map.tiles[idx];
-    if (tile !== TileType.ROAD && tile !== TileType.SIDEWALK) return false;
-    if (map.medianTiles && map.medianTiles[idx] > 0) return false;
-    if (map.tunnelBlockers && map.tunnelBlockers[idx] > 0) return false;
-    return true;
-  }
-
-  /**
-   * ロードブロック配置位置・角度の算出
-   * 概要: プレイヤー進行方向前方の道路タイルを探索し、車線数に応じたロードブロック車両の配置座標と角度を算出する
-   * 理由: 道路幅や進行軸に合わせて自然な検問バリケードを構築するため
-   * @param p - 対象プレイヤーエンティティ
-   * @param dirAngle - プレイヤーの進行方向角（ラジアン）
-   * @returns ロードブロックの角度と車両配置座標リスト（配置不能時は null）
-   */
-  private resolveRoadblockPlacement(
-    p: PlayerEntity,
-    dirAngle: number,
-  ): { rbAngle: number; vehiclePositions: Array<{ x: number; y: number }> } | null {
-    const { map } = this.world;
-    const ts = map.tileSize;
-    const rbDist = PLAYER_VISIBILITY_RADIUS + 4;
-    const targetX = Math.max(ts * 2, Math.min(map.width * ts - ts * 2, p.x + Math.cos(dirAngle) * rbDist));
-    const targetY = Math.max(ts * 2, Math.min(map.height * ts - ts * 2, p.y + Math.sin(dirAngle) * rbDist));
-
-    const chosenTile = this.findNearestRoadblockCenterTile(p, dirAngle, targetX, targetY);
-    if (!chosenTile) return null;
-
-    const isEastWestRoad = this.isEastWestRoadAtTile(chosenTile, dirAngle);
-    const perpDx = isEastWestRoad ? 0 : 1;
-    const perpDy = isEastWestRoad ? 1 : 0;
-    const rbAngle = isEastWestRoad ? Math.PI / 2 : 0;
-
-    const laneTiles = this.collectRoadblockLaneTiles(chosenTile, perpDx, perpDy, isEastWestRoad);
-    const allLanesVisibleOut = laneTiles.every((t) =>
-      this.world.isOutsideAllPlayersVisibility((t.tx + 0.5) * ts, (t.ty + 0.5) * ts),
-    );
-    if (!allLanesVisibleOut) return null;
-
-    const vehiclePositions = this.buildRoadblockVehiclePositions(laneTiles, ts);
-    return { rbAngle, vehiclePositions };
-  }
-
-  /**
-   * ロードブロック配置の中心となる視界外道路タイルを探索する
-   * 概要: 目標座標周辺を同心円状に走査し、最もスコアが良い走行可能道路タイルを返す
-   * 理由: 多重ループ探索を分離し resolveRoadblockPlacement の複雑度を下げるため
-   * @param p - 対象プレイヤー
-   * @param dirAngle - 進行方向角
-   * @param targetX - 目標X座標
-   * @param targetY - 目標Y座標
-   * @returns 中心タイル座標（見つからない場合は null）
-   */
-  private findNearestRoadblockCenterTile(
-    p: PlayerEntity,
-    dirAngle: number,
-    targetX: number,
-    targetY: number,
-  ): { tx: number; ty: number } | null {
-    const ts = this.world.map.tileSize;
-    const targetTx = Math.floor(targetX / ts);
-    const targetTy = Math.floor(targetY / ts);
-
-    for (let r = 0; r <= 10; r++) {
-      const bestAtRing = this.findBestRoadblockTileOnRing(p, dirAngle, targetX, targetY, targetTx, targetTy, r);
-      if (bestAtRing) return { tx: bestAtRing.tx, ty: bestAtRing.ty };
-    }
-    return null;
-  }
-
-  /**
-   * 指定半径リング上の最良ロードブロック候補タイルを探索する
-   * 概要: チェビシェフ距離 r の外周タイルを走査し最良スコアのタイルを返す
-   * 理由: リング走査とタイル評価を分離しネストと複雑度を下げるため
-   * @param p - 対象プレイヤー
-   * @param dirAngle - 進行方向角
-   * @param targetX - 目標X座標
-   * @param targetY - 目標Y座標
-   * @param targetTx - 目標タイルX
-   * @param targetTy - 目標タイルY
-   * @param r - 走査半径
-   * @returns リング上の最良タイル（見つからない場合は null）
-   */
-  private findBestRoadblockTileOnRing(
-    p: PlayerEntity,
-    dirAngle: number,
-    targetX: number,
-    targetY: number,
-    targetTx: number,
-    targetTy: number,
-    r: number,
-  ): { tx: number; ty: number; score: number } | null {
-    let bestTile: { tx: number; ty: number; score: number } | null = null;
-    for (let dy = -r; dy <= r; dy++) {
-      for (let dx = -r; dx <= r; dx++) {
-        if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
-        const candidate = this.evaluateRoadblockTileCandidate(
-          p,
-          dirAngle,
-          targetX,
-          targetY,
-          targetTx + dx,
-          targetTy + dy,
-        );
-        bestTile = this.pickBetterRoadblockCandidate(bestTile, candidate);
-      }
-    }
-    return bestTile;
-  }
-
-  /**
-   * 2つのロードブロック候補タイルからスコアが良い方を返す
-   * 概要: 既存最良候補と新規候補のスコアを比較し、より小さいスコアを持つ候補を返す
-   * 理由: 2重ループ内の比較分岐を分離し認知的複雑度を下げるため
-   * @param current - 現在の最良候補
-   * @param next - 新規候補
-   * @returns より良い候補
-   */
-  private pickBetterRoadblockCandidate(
-    current: { tx: number; ty: number; score: number } | null,
-    next: { tx: number; ty: number; score: number } | null,
-  ): { tx: number; ty: number; score: number } | null {
-    if (!next) return current;
-    if (!current || next.score < current.score) return next;
-    return current;
-  }
-
-  /**
-   * 1タイルのロードブロック配置適性を評価する
-   * 概要: 走行可能かつ全プレイヤー視界外であれば目標距離と前方ペナルティからスコアを算出する
-   * 理由: 多重ループ内の条件分岐を抽出し複雑度を下げるため
-   * @param p - 対象プレイヤー
-   * @param dirAngle - 進行方向角
-   * @param targetX - 目標X座標
-   * @param targetY - 目標Y座標
-   * @param tx - 候補タイルX
-   * @param ty - 候補タイルY
-   * @returns 評価結果（不適格なら null）
-   */
-  private evaluateRoadblockTileCandidate(
-    p: PlayerEntity,
-    dirAngle: number,
-    targetX: number,
-    targetY: number,
-    tx: number,
-    ty: number,
-  ): { tx: number; ty: number; score: number } | null {
-    if (!this.isDrivableRoadTile(tx, ty)) return null;
-    const ts = this.world.map.tileSize;
-    const cx = (tx + 0.5) * ts;
-    const cy = (ty + 0.5) * ts;
-    if (!this.world.isOutsideAllPlayersVisibility(cx, cy)) return null;
-
-    const distToTarget = Math.hypot(cx - targetX, cy - targetY);
-    const forwardDot = (cx - p.x) * Math.cos(dirAngle) + (cy - p.y) * Math.sin(dirAngle);
-    const penalty = forwardDot > 0 ? 0 : 20;
-    return { tx, ty, score: distToTarget + penalty };
-  }
-
-  /**
-   * 指定タイルの道路軸が東西方向か判定する
-   * 概要: 道路矢印ビットマスクから東西/南北軸を判定し、判定不能時は進行方向角で決定する
-   * 理由: ネスト三項演算子を排除し道路軸判定を明確にするため
-   * @param chosenTile - 基準タイル座標
-   * @param chosenTile.tx - 基準タイルのX座標
-   * @param chosenTile.ty - 基準タイルのY座標
-   * @param dirAngle - プレイヤー進行方向角
-   * @returns 東西道路なら true
-   */
-  private isEastWestRoadAtTile(chosenTile: { tx: number; ty: number }, dirAngle: number): boolean {
-    const { map } = this.world;
-    const arrowMask = map.roadArrows[chosenTile.ty * map.width + chosenTile.tx] ?? 0;
-    const hasEW = (arrowMask & (ROAD_ARROW_LEFT | ROAD_ARROW_RIGHT)) !== 0;
-    const hasNS = (arrowMask & (ROAD_ARROW_UP | ROAD_ARROW_DOWN)) !== 0;
-    if (hasEW && !hasNS) return true;
-    if (!hasEW && hasNS) return false;
-    return Math.abs(Math.cos(dirAngle)) >= Math.abs(Math.sin(dirAngle));
-  }
-
-  /**
-   * 基準タイルから横断方向に連続する道路車線タイルを収集する
-   * 概要: 道路を横断する両方向へ最大3タイルずつ走査し連続する車線タイルをソートして返す
-   * 理由: 車線収集ループを分離し resolveRoadblockPlacement の複雑度を下げるため
-   * @param chosenTile - 基準タイル座標
-   * @param chosenTile.tx - 基準タイルのX座標
-   * @param chosenTile.ty - 基準タイルのY座標
-   * @param perpDx - 横断方向Xステップ
-   * @param perpDy - 横断方向Yステップ
-   * @param isEastWestRoad - 東西道路か
-   * @returns ソート済み車線タイル座標配列
-   */
-  private collectRoadblockLaneTiles(
-    chosenTile: { tx: number; ty: number },
-    perpDx: number,
-    perpDy: number,
-    isEastWestRoad: boolean,
-  ): Array<{ tx: number; ty: number }> {
-    const laneTiles: Array<{ tx: number; ty: number }> = [{ tx: chosenTile.tx, ty: chosenTile.ty }];
-    for (const sign of [-1, 1]) {
-      for (let step = 1; step <= 3; step++) {
-        const ntx = chosenTile.tx + perpDx * step * sign;
-        const nty = chosenTile.ty + perpDy * step * sign;
-        if (!this.isDrivableRoadTile(ntx, nty)) break;
-        laneTiles.push({ tx: ntx, ty: nty });
-      }
-    }
-    laneTiles.sort((a, b) => (isEastWestRoad ? a.ty - b.ty : a.tx - b.tx));
-    return laneTiles;
-  }
-
-  /**
-   * 車線タイル群からロードブロック車両の配置座標配列を構築する
-   * 概要: 3車線以下は各車線中心、4車線以上は両端と中央の3台等間隔配置を返す
-   * 理由: 配置計算を分離し resolveRoadblockPlacement を簡潔に保つため
-   * @param laneTiles - 車線タイル配列
-   * @param ts - タイルサイズ
-   * @returns 車両配置座標配列
-   */
-  private buildRoadblockVehiclePositions(
-    laneTiles: Array<{ tx: number; ty: number }>,
-    ts: number,
-  ): Array<{ x: number; y: number }> {
-    const centers = laneTiles.map((t) => ({ x: (t.tx + 0.5) * ts, y: (t.ty + 0.5) * ts }));
-    if (centers.length <= 3) return centers;
-    // 両端の中点は補間係数を使わず平均で求める（係数 0 による除算で NaN 座標が生じる経路を作らないため）
-    const first = centers[0];
-    const last = centers[centers.length - 1];
-    return [first, { x: (first.x + last.x) / 2, y: (first.y + last.y) / 2 }, last];
   }
 }
