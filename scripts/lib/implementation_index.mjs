@@ -56,6 +56,7 @@ function testReferences(tests) {
   for (const file of Object.keys(tests).sort()) {
     const tree = ts.createSourceFile(file, tests[file], ts.ScriptTarget.Latest);
     const names = new Set();
+    const aliases = [];
     /** import 以外で使う識別子を記録する。 */
     function visit(node) {
       if (ts.isImportDeclaration(node)) {
@@ -64,12 +65,24 @@ function testReferences(tests) {
         const source = path.join(path.dirname(file), spec.replace(/\.[jt]s$/, '') + '.ts');
         if (!bySource.has(source)) bySource.set(source, new Map());
         bySource.get(source).set(file, names);
+        const bindings = node.importClause?.namedBindings;
+        if (bindings && ts.isNamedImports(bindings)) {
+          for (const item of bindings.elements) {
+            if (item.propertyName) aliases.push({ source, local: item.name.text, original: item.propertyName.text });
+          }
+        }
         return;
       }
       if (ts.isIdentifier(node)) names.add(node.text);
       ts.forEachChild(node, visit);
     }
     visit(tree);
+    for (const { source, local, original } of aliases) {
+      if (!names.has(local)) continue;
+      const refs = bySource.get(source);
+      if (refs.get(file) === names) refs.set(file, new Set(names));
+      refs.get(file).add(original);
+    }
   }
   return bySource;
 }

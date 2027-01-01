@@ -66,3 +66,18 @@ it('多数の候補は別ページにまとめ、入口の行から参照でき�
   expect(pages['additional-tests.md']).toContain('## tests-0');
   expect(pages['additional-tests.md']).toContain('../../tests/case1.test.ts');
 });
+
+it('名前付き import の別名は利用されたモジュールにだけ対応付ける', () => {
+  const pages = renderIndex(
+    [feature],
+    { 'src/moved/Car.ts': 'export function start() {} export function stop() {}' },
+    {
+      'tests/flow/scenario.test.ts': tests['tests/flow/scenario.test.ts'],
+      'tests/alias.test.ts': "import {start as go} from '../src/moved/Car.js'; go();",
+      'tests/unused.test.ts': "import {start as go} from '../src/moved/Car';",
+      'tests/unrelated.test.ts': "import {stop} from '../src/moved/Car'; import {start as go} from './helper'; go();",
+    },
+  );
+  expect(pages['drive.md']).toContain('alias.test.ts');
+  expect(pages['drive.md']).not.toMatch(/unused\.test|unrelated\.test/);
+});
