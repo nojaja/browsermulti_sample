@@ -186,4 +186,36 @@ describe('GameApp の Three.js リソース解放', () => {
       expect(holder).toHaveProperty(key, null);
     }
   });
+
+  it('使い回すマテリアルと、そのテクスチャ（差し込んだもの・配列も含む）から、前の描画器の登録を外す', () => {
+    const textures = Array.from({ length: 4 }, () => new THREE.Texture());
+    const [map, injected, ...list] = textures;
+    const shared = new THREE.MeshBasicMaterial({ map });
+    const plain = new THREE.MeshBasicMaterial();
+    const onDispose = vi.fn();
+    for (const r of [...textures, shared, plain]) r.addEventListener('dispose', onDispose);
+    const scene = new THREE.Scene();
+    scene.add(
+      new THREE.Mesh(new THREE.BufferGeometry(), [shared, plain]),
+      new THREE.Mesh(new THREE.BufferGeometry(), shared),
+    );
+    const compiled = new Map<unknown, unknown>([
+      [shared, { uniforms: { uNoise: { value: injected }, uMaps: { value: list }, uTime: { value: 1 }, uNone: null } }],
+      [plain, {}],
+    ]);
+    const holder: SceneResourceHolder & ScreenResourceHolder = {
+      spriteRenderer: null,
+      scene,
+      v3WorldGroup: null,
+      chunkRenderer: null,
+      signalLights: {},
+      renderer: { dispose: vi.fn(), properties: compiled as { get(material: unknown): unknown } },
+    };
+
+    disposeThreeResources(holder, holder);
+
+    // 複数のメッシュで使っていても 1 回ずつ
+    expect(onDispose).toHaveBeenCalledTimes(6);
+    expect(holder.signalLights).toBeNull();
+  });
 });

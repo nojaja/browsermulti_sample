@@ -812,6 +812,7 @@ export class GameSceneRuntime {
   disposeThreeScene(): void {
     // 読み込み済みのチャンクとワールドのメッシュを、結果画面やタイトルの間まで抱え続けない
     this.chunks.dispose();
+    this.lighting.unbindMouseInput();
     disposeThreeResources(this.lighting, this.viewport);
   }
 }

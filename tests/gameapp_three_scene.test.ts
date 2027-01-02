@@ -320,6 +320,7 @@ interface SceneAccess {
   bindMouseInput: (canvas: HTMLCanvasElement) => void;
   initThreeScene: (world: WorldState) => void;
   contextLost: boolean;
+  input: { handleMouseButton: (button: number, down: boolean) => void };
   spriteAssets: unknown;
   onContextLost: (() => void) | null;
   buildV3InitialScene: (
@@ -494,6 +495,24 @@ describe('GameApp.initThreeScene（旧タイル描画）', () => {
     expect(fakes.sprites[0]!.args[0]).toBe('night');
     expect(app.dominantTod).toBe('night');
     expect(postFx.setDayBlend).toHaveBeenCalledTimes(1);
+  });
+
+  it('試合の終わりと作り直しで、前のキャンバスに結び付いた window の入力を解除する', () => {
+    const app = createApp();
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const button = vi.spyOn(app.input, 'handleMouseButton').mockImplementation(() => undefined);
+    /** マウスのボタンを離す */
+    const release = () => {
+      window.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'mouse' }));
+      window.dispatchEvent(new PointerEvent('pointercancel', { pointerType: 'mouse' }));
+    };
+    app.initThreeScene(world);
+    app.initThreeScene(world);
+    release();
+    expect(button).toHaveBeenCalledTimes(2);
+    app.disposeThreeScene();
+    release();
+    expect(button).toHaveBeenCalledTimes(2);
   });
 
   it('使用中のキャンバスのコンテキスト喪失だけを知らせ、作り直すと喪失の記録を消す', () => {

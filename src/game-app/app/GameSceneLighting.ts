@@ -87,6 +87,9 @@ export class GameSceneLighting {
   /** 車両・人物・アイテムの画像（試合ごとに読み直さないよう、試合をまたいで使い回す） */
   readonly spriteAssets = new SpriteStackAssets();
 
+  /** 試合中だけ有効な、window への入力の登録 */
+  private mouseInputBinding: AbortController | null = null;
+
   /** カラスの群れ（visual_update_daytime_tokyo.md §9.1。無効なら null） */
   crowRenderer: CrowFlockRenderer | null = null;
 
@@ -133,6 +136,8 @@ export class GameSceneLighting {
    * @param canvas 描画キャンバス
    */
   bindMouseInput(canvas: HTMLCanvasElement): void {
+    this.unbindMouseInput();
+    const { signal } = (this.mouseInputBinding = new AbortController());
     canvas.addEventListener('pointermove', (e) => {
       this.freeCamera.pointerMove(e.clientX, e.clientY);
       this.viewport.updatePointerNdc(e.clientX, e.clientY, canvas);
@@ -173,8 +178,9 @@ export class GameSceneLighting {
         this.viewport.input.setTouchAction(InputAction.FIRE, false);
       }
     };
-    window.addEventListener('pointerup', releaseTouchAim);
-    window.addEventListener('pointercancel', releaseTouchAim);
+    // window への登録はキャンバスを捨てても残り、前の試合のキャンバスをつかみ続けるので、試合の終わりに解除する
+    window.addEventListener('pointerup', releaseTouchAim, { signal });
+    window.addEventListener('pointercancel', releaseTouchAim, { signal });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener(
       'wheel',
@@ -190,6 +196,12 @@ export class GameSceneLighting {
       },
       { passive: false },
     );
+  }
+
+  /** 前の試合のキャンバスに結び付いた入力の登録を解除する */
+  unbindMouseInput(): void {
+    this.mouseInputBinding?.abort();
+    this.mouseInputBinding = null;
   }
 
   /**
