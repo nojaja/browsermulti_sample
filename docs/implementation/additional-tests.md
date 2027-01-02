@@ -8,11 +8,16 @@
 
 ゲーム本体の組み立て・試合の状態
 
+- [gameapp_frame_update](../../tests/gameapp_frame_update.test.ts)
 - [gameapp_input_and_shortcuts](../../tests/gameapp_input_and_shortcuts.test.ts)
 - [gameapp_lobby_and_result](../../tests/gameapp_lobby_and_result.test.ts)
+- [gameapp_loop_replay_debug](../../tests/gameapp_loop_replay_debug.test.ts)
+- [gameapp_match_start_flow](../../tests/gameapp_match_start_flow.test.ts)
 - [gameapp_rendering_and_lighting](../../tests/gameapp_rendering_and_lighting.test.ts)
+- [gameapp_replay_seek](../../tests/gameapp_replay_seek.test.ts)
 - [gameapp_resume_and_touch_return](../../tests/gameapp_resume_and_touch_return.test.ts)
 - [gameapp_screens_and_hud](../../tests/gameapp_screens_and_hud.test.ts)
+- [gameapp_three_scene](../../tests/gameapp_three_scene.test.ts)
 - [gameapp_viewport_lifecycle](../../tests/gameapp_viewport_lifecycle.test.ts)
 - [gameapp_warmup_and_aim](../../tests/gameapp_warmup_and_aim.test.ts)
 - [guest_leave_match](../../tests/guest_leave_match.test.ts)
@@ -48,6 +53,7 @@
 - [car_thief_escape_route](../../tests/car_thief_escape_route.test.ts)
 - [carjack_door_animation](../../tests/carjack_door_animation.test.ts)
 - [casual_controls](../../tests/casual_controls.test.ts)
+- [character_actor](../../tests/character_actor.test.ts)
 - [character_stack_visuals](../../tests/character_stack_visuals.test.ts)
 - [chase_vfx_render](../../tests/chase_vfx_render.test.ts)
 - [chunk_generation_lookup](../../tests/chunk_generation_lookup.test.ts)
@@ -63,6 +69,7 @@
 - [gameapp_three_scene](../../tests/gameapp_three_scene.test.ts)
 - [kickboard_parking](../../tests/kickboard_parking.test.ts)
 - [kill_messages](../../tests/kill_messages.test.ts)
+- [knockable_system](../../tests/knockable_system.test.ts)
 - [lag_history_lookup](../../tests/lag_history_lookup.test.ts)
 - [lane_traffic](../../tests/lane_traffic.test.ts)
 - [left_hand_traffic](../../tests/left_hand_traffic.test.ts)
@@ -189,7 +196,10 @@
 
 HUDの項目追加
 
+- [gameapp_frame_update](../../tests/gameapp_frame_update.test.ts)
 - [gameapp_input_and_shortcuts](../../tests/gameapp_input_and_shortcuts.test.ts)
+- [gameapp_loop_replay_debug](../../tests/gameapp_loop_replay_debug.test.ts)
+- [gameapp_match_start_flow](../../tests/gameapp_match_start_flow.test.ts)
 - [gameapp_screens_and_hud](../../tests/gameapp_screens_and_hud.test.ts)
 - [gameapp_ui_wiring](../../tests/gameapp_ui_wiring.test.ts)
 - [gameapp_viewport_lifecycle](../../tests/gameapp_viewport_lifecycle.test.ts)
@@ -223,6 +233,15 @@ HUDの項目追加
 - [vehicle_pair_contact](../../tests/vehicle_pair_contact.test.ts)
 - [vehicle_physics_update](../../tests/vehicle_physics_update.test.ts)
 
+## tests-vehicle-vehicleobbgeometry-computevehicleobbcontact
+
+車体の矩形と接触の幾何
+
+- [police_wanted_arrest](../../tests/police_wanted_arrest.test.ts)
+- [vehicle_building_collision](../../tests/vehicle_building_collision.test.ts)
+- [vehicle_collision_and_jump](../../tests/vehicle_collision_and_jump.test.ts)
+- [vehicle_pair_contact](../../tests/vehicle_pair_contact.test.ts)
+
 ## tests-vehicle-mission-missionrules-resolvemissionmodeforvehicle
 
 対象車種・開始と中断
@@ -231,6 +250,15 @@ HUDの項目追加
 - [mission_waiting_spot](../../tests/mission_waiting_spot.test.ts)
 - [vehicle_mission](../../tests/vehicle_mission.test.ts)
 - [vehicle_mission_bus_and_waiting](../../tests/vehicle_mission_bus_and_waiting.test.ts)
+
+## tests-tutorial-tutorialschema
+
+目標・ステップ追加
+
+- [controllerGlyphs](../../tests/controllerGlyphs.test.ts)
+- [editor_2d_renderer](../../tests/editor_2d_renderer.test.ts)
+- [editor_tutorial_panel](../../tests/editor_tutorial_panel.test.ts)
+- [tutorialHud](../../tests/tutorialHud.test.ts)
 
 ## tests-bot-botaicontroller-computebotinput
 
@@ -311,6 +339,7 @@ HUDの項目追加
 - [vehicle_occupants](../../tests/vehicle_occupants.test.ts)
 - [vehicle_physics](../../tests/vehicle_physics.test.ts)
 - [vehicle_wreck](../../tests/vehicle_wreck.test.ts)
+- [walk_surface](../../tests/walk_surface.test.ts)
 
 ## tests-rendering-vehiclestackvisuals-placevehiclelights
 
@@ -321,6 +350,16 @@ HUDの項目追加
 - [vehicle_lamps_and_ground_pose](../../tests/vehicle_lamps_and_ground_pose.test.ts)
 - [vehicle_lights](../../tests/vehicle_lights.test.ts)
 
+## tests-rendering-graphicsfeatures-resolvegraphicsfeatures
+
+画質・後処理
+
+- [chase_vfx_render](../../tests/chase_vfx_render.test.ts)
+- [editor_entry](../../tests/editor_entry.test.ts)
+- [game_entry](../../tests/game_entry.test.ts)
+- [gameapp_three_scene](../../tests/gameapp_three_scene.test.ts)
+- [gameapp_warmup_and_aim](../../tests/gameapp_warmup_and_aim.test.ts)
+
 ## tests-rendering-lightingshadowsystem-gettimeofdaypalette
 
 時間帯の配色・もや・影のずれ
@@ -329,6 +368,7 @@ HUDの項目追加
 - [day_cycle_render](../../tests/day_cycle_render.test.ts)
 - [day_look_values](../../tests/day_look_values.test.ts)
 - [daylight_scene](../../tests/daylight_scene.test.ts)
+- [gameapp_frame_update](../../tests/gameapp_frame_update.test.ts)
 - [rooftop_layer](../../tests/rooftop_layer.test.ts)
 - [visual_brushup_shibuya](../../tests/visual_brushup_shibuya.test.ts)
 - [visual_update_lighting](../../tests/visual_update_lighting.test.ts)
@@ -345,6 +385,18 @@ HUDの項目追加
 - [vehicle_damage_rules](../../tests/vehicle_damage_rules.test.ts)
 - [vehicle_damage_vfx_render](../../tests/vehicle_damage_vfx_render.test.ts)
 - [vehicle_dent_vfx_precision](../../tests/vehicle_dent_vfx_precision.test.ts)
+
+## tests-audio-audioconfig-audio_asset_paths
+
+素材と再生経路
+
+- [external_config](../../tests/external_config.test.ts)
+- [new_sfx](../../tests/new_sfx.test.ts)
+- [radio_memory_and_assets](../../tests/radio_memory_and_assets.test.ts)
+- [radio_stations](../../tests/radio_stations.test.ts)
+- [sfx_assets_and_run_over](../../tests/sfx_assets_and_run_over.test.ts)
+- [vehicle_drivetrain_and_audio](../../tests/vehicle_drivetrain_and_audio.test.ts)
+- [vehicle_music](../../tests/vehicle_music.test.ts)
 
 ## tests-audio-enginesounddynamics-step
 
@@ -393,10 +445,13 @@ HUDの項目追加
 - [deck_fittings](../../tests/deck_fittings.test.ts)
 - [editor_preview_scene_lifecycle](../../tests/editor_preview_scene_lifecycle.test.ts)
 - [expressway_signs](../../tests/expressway_signs.test.ts)
+- [footprint_ao](../../tests/footprint_ao.test.ts)
 - [japanese_signals](../../tests/japanese_signals.test.ts)
 - [object_shadows](../../tests/object_shadows.test.ts)
 - [park_trees](../../tests/park_trees.test.ts)
 - [preview_road_cache](../../tests/preview_road_cache.test.ts)
+- [road_layers](../../tests/road_layers.test.ts)
+- [rooftop_layer](../../tests/rooftop_layer.test.ts)
 - [scene_markers_and_tree_surfaces](../../tests/scene_markers_and_tree_surfaces.test.ts)
 - [slope_visuals](../../tests/slope_visuals.test.ts)
 - [street_dressing](../../tests/street_dressing.test.ts)
@@ -495,6 +550,31 @@ HUDの項目追加
 - [viaduct_shade](../../tests/viaduct_shade.test.ts)
 - [wall_slide](../../tests/wall_slide.test.ts)
 
+## tests-map-generation-maptopology-generatedefaulttopology
+
+既定の道路網の生成
+
+- [chunk_renderer_props](../../tests/chunk_renderer_props.test.ts)
+- [chunk_renderer_roads](../../tests/chunk_renderer_roads.test.ts)
+- [left_hand_traffic](../../tests/left_hand_traffic.test.ts)
+- [world_v2](../../tests/world_v2.test.ts)
+
+## tests-map-generation-previewscenedescriptor-buildpreviewscenedescriptor
+
+描画用データの組み立て
+
+- [camera_elevation](../../tests/camera_elevation.test.ts)
+- [preview_road_cache](../../tests/preview_road_cache.test.ts)
+- [rooftop_layer](../../tests/rooftop_layer.test.ts)
+- [v3/editor_preview_scene](../../tests/v3/editor_preview_scene.test.ts)
+- [v3/game_runtime_v3](../../tests/v3/game_runtime_v3.test.ts)
+- [v3/rail_ramp_viaduct_structure](../../tests/v3/rail_ramp_viaduct_structure.test.ts)
+- [v3/runtime_bridge_contract](../../tests/v3/runtime_bridge_contract.test.ts)
+- [v3/terrain_surface_consumers](../../tests/v3/terrain_surface_consumers.test.ts)
+- [v3/unified_preview_and_domain](../../tests/v3/unified_preview_and_domain.test.ts)
+- [v3_scene_builder_helpers](../../tests/v3_scene_builder_helpers.test.ts)
+- [v3_scene_builder_populate](../../tests/v3_scene_builder_populate.test.ts)
+
 ## tests-road-centerline-evaluateedgecenterline
 
 線形・交差点
@@ -510,7 +590,11 @@ HUDの項目追加
 - [right_turn_guide_geometry](../../tests/right_turn_guide_geometry.test.ts)
 - [road_edge_elevation](../../tests/road_edge_elevation.test.ts)
 - [road_graph_crossings](../../tests/road_graph_crossings.test.ts)
+- [v3/cli_tools](../../tests/v3/cli_tools.test.ts)
+- [v3/junction_ramp_and_viaduct](../../tests/v3/junction_ramp_and_viaduct.test.ts)
+- [v3/road_centerline_and_manual_objects](../../tests/v3/road_centerline_and_manual_objects.test.ts)
 - [v3/road_graph_normalize](../../tests/v3/road_graph_normalize.test.ts)
+- [v3/runtime_bridge_topology](../../tests/v3/runtime_bridge_topology.test.ts)
 - [viaduct_pillar_junctions](../../tests/viaduct_pillar_junctions.test.ts)
 
 ## tests-road-terrainsurface-terrainsurface
@@ -560,23 +644,35 @@ HUDの項目追加
 - [night_glow_mesh](../../tests/night_glow_mesh.test.ts)
 - [park_trees](../../tests/park_trees.test.ts)
 - [parkingLots](../../tests/parkingLots.test.ts)
+- [precompute_map_project](../../tests/precompute_map_project.test.ts)
 - [rail_station](../../tests/rail_station.test.ts)
 - [river_and_bridge](../../tests/river_and_bridge.test.ts)
 - [rooftop_plan](../../tests/rooftop_plan.test.ts)
 - [shibuya_extra](../../tests/shibuya_extra.test.ts)
 - [shibuya_facade](../../tests/shibuya_facade.test.ts)
+- [station_building_collision](../../tests/station_building_collision.test.ts)
 - [street_dressing](../../tests/street_dressing.test.ts)
 - [street_front](../../tests/street_front.test.ts)
 - [street_trees](../../tests/street_trees.test.ts)
 - [structure_block_placement](../../tests/structure_block_placement.test.ts)
 - [subway_entrances](../../tests/subway_entrances.test.ts)
+- [v3/building_collision_exact](../../tests/v3/building_collision_exact.test.ts)
 - [v3/building_collision_tiles](../../tests/v3/building_collision_tiles.test.ts)
+- [v3/building_side_signs](../../tests/v3/building_side_signs.test.ts)
+- [v3/domain_architecture](../../tests/v3/domain_architecture.test.ts)
 - [v3/dual_grid_water](../../tests/v3/dual_grid_water.test.ts)
+- [v3/editor_layers_and_tools](../../tests/v3/editor_layers_and_tools.test.ts)
+- [v3/junction_ramp_and_viaduct](../../tests/v3/junction_ramp_and_viaduct.test.ts)
 - [v3/junction_variants_and_stations](../../tests/v3/junction_variants_and_stations.test.ts)
+- [v3/procedural_mesh_builder](../../tests/v3/procedural_mesh_builder.test.ts)
 - [v3/procedural_structures](../../tests/v3/procedural_structures.test.ts)
+- [v3/rail_ramp_viaduct_structure](../../tests/v3/rail_ramp_viaduct_structure.test.ts)
 - [v3/retaining_wall_and_outlines](../../tests/v3/retaining_wall_and_outlines.test.ts)
+- [v3/road_zone_and_run_edge_cases](../../tests/v3/road_zone_and_run_edge_cases.test.ts)
+- [v3/station_building_structure](../../tests/v3/station_building_structure.test.ts)
 - [v4/v4_chunk_streamer_dressing](../../tests/v4/v4_chunk_streamer_dressing.test.ts)
 - [wall_patterns](../../tests/wall_patterns.test.ts)
+- [xray_player_height_cap](../../tests/xray_player_height_cap.test.ts)
 
 ## tests-buildings-buildingdesign-buildlayers
 
@@ -604,6 +700,16 @@ HUDの項目追加
 - [wall_patterns](../../tests/wall_patterns.test.ts)
 - [wall_relief](../../tests/wall_relief.test.ts)
 - [window_glow](../../tests/window_glow.test.ts)
+
+## tests-buildings-grassshellmesh-buildgrassclumpgroup
+
+草の描画・間引き
+
+- [mesh_material_sharing_and_disposal](../../tests/mesh_material_sharing_and_disposal.test.ts)
+- [object_shadows](../../tests/object_shadows.test.ts)
+- [v3/procedural_mesh_attributes](../../tests/v3/procedural_mesh_attributes.test.ts)
+- [v3/procedural_mesh_builder](../../tests/v3/procedural_mesh_builder.test.ts)
+- [v3/procedural_mesh_snapshot](../../tests/v3/procedural_mesh_snapshot.test.ts)
 
 ## tests-buildings-streetdressing
 
@@ -639,6 +745,17 @@ HUDの項目追加
 - [crows](../../tests/crows.test.ts)
 - [pigeon_sidewalk_height](../../tests/pigeon_sidewalk_height.test.ts)
 - [pigeons](../../tests/pigeons.test.ts)
+
+## tests-rail-raillines-buildraillinetracks
+
+線路と運行経路
+
+- [rail_elevation_and_angle_lint](../../tests/rail_elevation_and_angle_lint.test.ts)
+- [rail_graph_geometry](../../tests/rail_graph_geometry.test.ts)
+- [rail_station](../../tests/rail_station.test.ts)
+- [train_run_audio](../../tests/train_run_audio.test.ts)
+- [v3/elevated_network_restore](../../tests/v3/elevated_network_restore.test.ts)
+- [v3/runtime_bridge_topology](../../tests/v3/runtime_bridge_topology.test.ts)
 
 ## tests-editor-previewcamerarig
 

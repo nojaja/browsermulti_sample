@@ -144,3 +144,20 @@ it('登録済みの入口も型で利用元を追い、同名の別メソッド�
   expect(result).toContain('src/use.ts:2,3');
   expect(result).not.toContain('unrelated.ts');
 });
+
+it('ディレクトリの入口、別名再公開、全件再公開と動的importを追う', () => {
+  const modules = {
+    'src/moved/Car.ts': 'export function start() {} export function stop() {}',
+    'src/api/index.ts': "export * from './public';",
+    'src/api/public.ts': "export {start as run,stop} from '../moved/Car';",
+  };
+  const page = renderIndex([feature], modules, {
+    'tests/scenario.test.ts': '',
+    'tests/static.test.ts': "import {run as go} from '../src/api'; go();",
+    'tests/dynamic.test.ts': "const {run} = await import('../src/api/index.js'); run();",
+    'tests/stop.test.ts': "import {stop} from '../src/api'; stop();",
+  })['drive.md'];
+  expect(page).toContain('static.test.ts');
+  expect(page).toContain('dynamic.test.ts');
+  expect(page).not.toContain('stop.test.ts');
+});

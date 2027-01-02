@@ -1,6 +1,6 @@
 import { posix as path } from 'node:path';
 import ts from 'typescript';
-import { referenceLocations, sourceProgram } from './source_references.mjs';
+import { referenceLocations, sourceProgram, sourcePath } from './source_references.mjs';
 
 const header = '<!-- npm run docs で自動生成。分類と代表テストは scripts/implementation_index.json で編集 -->';
 
@@ -51,38 +51,78 @@ function collectFeature(node, file, name, tagged) {
   tagged.get(id).push([summary.replaceAll('|', '&#124;'), '@' + module + '.' + name, 'JSDoc から抽出', tests]);
 }
 
-/** テストの相対 import と識別子を抽出し、コメントや文字列だけの一致を除く。 */
-function testReferences(tests) {
-  const bySource = new Map();
-  for (const file of Object.keys(tests).sort()) {
-    const tree = ts.createSourceFile(file, tests[file], ts.ScriptTarget.Latest);
-    const names = new Set();
-    const aliases = [];
-    /** import 以外で使う識別子を記録する。 */
-    function visit(node) {
-      if (ts.isImportDeclaration(node)) {
-        const spec = node.moduleSpecifier.text;
-        if (!spec.startsWith('.')) return;
-        const source = path.join(path.dirname(file), spec.replace(/\.[jt]s$/, '') + '.ts');
-        if (!bySource.has(source)) bySource.set(source, new Map());
-        bySource.get(source).set(file, names);
-        const bindings = node.importClause?.namedBindings;
-        if (bindings && ts.isNamedImports(bindings)) {
-          for (const item of bindings.elements) {
-            if (item.propertyName) aliases.push({ source, local: item.name.text, original: item.propertyName.text });
-          }
-        }
-        return;
-      }
-      if (ts.isIdentifier(node)) names.add(node.text);
-      ts.forEachChild(node, visit);
+/** 公開名を元の宣言に対応付け、別名や多段の再公開にも対応する。 */
+function reexports(program) {
+  const checker = program.getTypeChecker();
+  const links = new Map();
+  for (const tree of program.getSourceFiles()) {
+    const module = checker.getSymbolAtLocation(tree);
+    if (!module) continue;
+    const exports = new Map();
+    for (const entry of checker.getExportsOfModule(module)) {
+      const symbol = entry.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(entry) : entry;
+      const source = symbol.declarations?.[0]?.getSourceFile().fileName;
+      if (source && source !== tree.fileName) exports.set(entry.name, { source, name: symbol.name });
     }
-    visit(tree);
-    for (const { source, local, original } of aliases) {
-      if (!names.has(local)) continue;
+    if (exports.size) links.set(tree.fileName, exports);
+  }
+  return links;
+}
+
+/** 静的 import と文字列を指定した動的 import の対象を抽出する。 */
+function testImports(tree) {
+  const imports = [];
+  const names = new Set();
+  /** import 宣言だけの識別子は使用として数えない。 */
+  function visit(node) {
+    if (ts.isImportDeclaration(node)) {
+      const bindings = node.importClause?.namedBindings;
+      imports.push({
+        spec: node.moduleSpecifier.text,
+        items: bindings && ts.isNamedImports(bindings) ? bindings.elements : undefined,
+      });
+      return;
+    }
+    if (
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length &&
+      ts.isStringLiteral(node.arguments[0])
+    ) {
+      imports.push({ spec: node.arguments[0].text });
+    }
+    if (ts.isIdentifier(node)) names.add(node.text);
+    ts.forEachChild(node, visit);
+  }
+  visit(tree);
+  return { imports, names };
+}
+
+/** 直接参照と再公開経由のテストを元のソース別に集約する。 */
+function testReferences(tests, sources, program) {
+  const bySource = new Map();
+  const links = reexports(program);
+  for (const file of Object.keys(tests).sort()) {
+    const { imports, names } = testImports(ts.createSourceFile(file, tests[file], ts.ScriptTarget.Latest));
+    /** 同一テストで複数の別名が使われた場合も統合する。 */
+    function record(source) {
+      if (!bySource.has(source)) bySource.set(source, new Map());
       const refs = bySource.get(source);
-      if (refs.get(file) === names) refs.set(file, new Set(names));
-      refs.get(file).add(original);
+      if (!refs.has(file)) refs.set(file, new Set(names));
+      return refs.get(file);
+    }
+    for (const { spec, items } of imports) {
+      const source = sourcePath(sources, file, spec);
+      if (!source) continue;
+      const refs = record(source);
+      const used = items
+        ? items.filter((item) => names.has(item.name.text)).map((item) => (item.propertyName ?? item.name).text)
+        : names;
+      for (const name of used) {
+        refs.add(name);
+        const original = links.get(source)?.get(name);
+        if (original) record(original.source).add(original.name);
+      }
     }
   }
   return bySource;
@@ -151,14 +191,14 @@ function renderRow([label, entry, impact, testKeys], context, feature) {
 }
 
 /** 同じ入力から常に同じ順序で、目次と各機能ページを組み立てる。 */
-export function renderIndex(features, sources, tests, onRow) {
+export function renderIndex(features, sources, tests, onRow, program = sourceProgram(sources)) {
   if (!features.length) throw new Error('機能定義が空です');
   const context = {
     onRow,
     sources,
     tests,
     lines: new Map(),
-    refs: testReferences(tests),
+    refs: testReferences(tests, sources, program),
     additional: [],
     anchors: new Set(),
   };
@@ -210,7 +250,7 @@ export function renderIndex(features, sources, tests, onRow) {
     '',
     '[ドキュメント目次](../INDEX.md) で仕様とADRを確認後、下の該当ページで変更内容に近い行を読む。入口のリンクは宣言位置を指す。影響先は変更に関係するものだけ辿る。',
     '',
-    'テスト欄の先頭は代表例。「自動」は入口のファイルを直接 import し、指定した識別子を使う追加候補（ファイル指定のみなら直接 import 全件）。間接的な利用や仕様上の受け入れ条件も確認する。',
+    'テスト欄の先頭は代表例。「自動」は入口を直接または再公開経由で参照する追加候補（識別子による推定）。間接的な利用や仕様上の受け入れ条件も確認する。',
   ];
   for (const [group, rows] of groups)
     index.push('', '## ' + group, '', '| 機能 | 探す内容 |', '| --- | --- |', ...rows);
@@ -246,7 +286,7 @@ function shorten(items, limit) {
 const OUTLINE = /^(?:export | {2}(?!const |let |var )\S)/;
 
 /** 索引に無い語を宣言名とパスから探し、利用元と直接参照するテストを最大5ファイルまで示す。 */
-function searchDeclarations(sources, tests, words) {
+function searchDeclarations(sources, tests, words, program) {
   const found = [];
   for (const file of Object.keys(sources).sort()) {
     const inPath = words.every((word) => file.toLowerCase().includes(word));
@@ -264,7 +304,7 @@ function searchDeclarations(sources, tests, words) {
   if (!found.length) return '0件';
   const exact = ({ file }) => words.includes(path.basename(file, '.ts').toLowerCase());
   found.sort((a, b) => Number(exact(b)) - Number(exact(a)));
-  const refs = testReferences(tests);
+  const refs = testReferences(tests, sources, program);
   const blocks = found.slice(0, 5).map(({ file, names }) => {
     const users = importersOf(sources, file);
     const suites = [...(refs.get(file)?.keys() ?? [])];
@@ -298,28 +338,34 @@ export function searchIndex(features, sources, tests, terms) {
   const words = terms.map((term) => term.trim().toLowerCase()).filter(Boolean);
   if (!words.length) throw new Error('--find に検索語を指定してください');
   const hits = [];
-  let program;
-  renderIndex(features, sources, tests, ({ feature, label, first, next, selected, extra, targets }) => {
-    const text = [feature.id, feature.title, feature.keywords, label, first, next, ...selected, ...extra]
-      .join(' ')
-      .toLowerCase();
-    if (!words.every((word) => text.includes(word))) return;
-    if (hits.length >= 5) {
-      hits.push('');
-      return;
-    }
-    const users = targets.size ? referenceLocations((program ??= sourceProgram(sources)), targets) : [];
-    hits.push(
-      [
-        feature.id + ' / ' + label,
-        '入口  ' + compactLinks(first),
-        ...(users.length ? ['参照  ' + shorten(users, 5)] : []),
-        '影響  ' + compactLinks(next),
-        '代表  ' + selected.join(' ') + (extra.size ? '  （追加候補 ' + extra.size + '件）' : ''),
-      ].join('\n'),
-    );
-  });
-  if (!hits.length) return searchDeclarations(sources, tests, words);
+  const program = sourceProgram(sources);
+  renderIndex(
+    features,
+    sources,
+    tests,
+    ({ feature, label, first, next, selected, extra, targets }) => {
+      const text = [feature.id, feature.title, feature.keywords, label, first, next, ...selected, ...extra]
+        .join(' ')
+        .toLowerCase();
+      if (!words.every((word) => text.includes(word))) return;
+      if (hits.length >= 5) {
+        hits.push('');
+        return;
+      }
+      const users = targets.size ? referenceLocations(program, targets) : [];
+      hits.push(
+        [
+          feature.id + ' / ' + label,
+          '入口  ' + compactLinks(first),
+          ...(users.length ? ['参照  ' + shorten(users, 5)] : []),
+          '影響  ' + compactLinks(next),
+          '代表  ' + selected.join(' ') + (extra.size ? '  （追加候補 ' + extra.size + '件）' : ''),
+        ].join('\n'),
+      );
+    },
+    program,
+  );
+  if (!hits.length) return searchDeclarations(sources, tests, words, program);
   const summary = hits.length + '件' + (hits.length > 5 ? '（先頭5件を表示。検索語を追加して絞り込めます）' : '');
   return [summary, ...hits.slice(0, 5)].join('\n');
 }
