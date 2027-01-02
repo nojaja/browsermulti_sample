@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BotAiController } from '../src/game-app/game/systems/BotAiController';
+import { BotAiController } from '../src/game-app/game/systems/bot/BotAiController';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
-import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 import { botParts } from './helpers/botParts';
+import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 
 /**
  * テスト用プレイヤーを指定座標へ配置して生成する。
@@ -182,8 +182,8 @@ describe('Bot AI 低手配度逃走優先・L字壁脱出・車線グラフ走�
       const escapeAngle = escaped.aimAngle;
 
       // さらに 0.9s 経過（合計 0.9s < 1.4s）でも脱出角を維持し、A* 進行角には戻らない
-      const st = (
-        botParts<{ botStuckState: Map<string, { escapeTimer: number; escapeAngle: number }> }>(ai)
+      const st = botParts<{ botStuckState: Map<string, { escapeTimer: number; escapeAngle: number }> }>(
+        ai,
       ).botStuckState.get(bot.id);
       expect(st).toBeDefined();
       expect(st!.escapeTimer).toBeGreaterThan(1.0);
@@ -215,11 +215,9 @@ describe('Bot AI 低手配度逃走優先・L字壁脱出・車線グラフ走�
       const ai = new BotAiController(world);
       ai.computeBotInput(bot, 1 / 60);
 
-      const cache = (
-        botParts<{
-          pathCache: Map<string, { waypoints: Array<{ x: number; y: number }>; repathTimer: number }>;
-        }>(ai)
-      ).pathCache.get(bot.id);
+      const cache = botParts<{
+        pathCache: Map<string, { waypoints: Array<{ x: number; y: number }>; repathTimer: number }>;
+      }>(ai).pathCache.get(bot.id);
       expect(cache).toBeDefined();
       expect(cache!.waypoints.length).toBeGreaterThan(0);
       // 乗車時の repathDelay が延長されている（1.0s 以上）

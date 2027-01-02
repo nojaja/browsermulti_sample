@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { VEHICLES } from '../src/game-app/game/constants';
-import { MinScoreHeap, type PathfinderOptions } from '../src/game-app/game/systems/BotPathfinder';
+import { MinScoreHeap, type PathfinderOptions } from '../src/game-app/game/systems/bot/BotPathfinder';
 import { TileType } from '../src/map/MapData';
 import {
   cellCenterCalls,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { VEHICLES } from '../src/game-app/game/constants';
-import { type BotPathfinder, MinScoreHeap, type PathPoint } from '../src/game-app/game/systems/BotPathfinder';
+import { type BotPathfinder, MinScoreHeap, type PathPoint } from '../src/game-app/game/systems/bot/BotPathfinder';
 import type { VehicleActor } from '../src/game-app/game/WorldTypes';
 import {
   type BlockedFn,

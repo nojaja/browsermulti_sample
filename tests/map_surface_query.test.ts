@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { MapSurfaceQuery } from '../src/game-app/game/systems/MapSurfaceQuery';
+import { MapSurfaceQuery } from '../src/game-app/game/systems/collision/MapSurfaceQuery';
 import { TileType } from '../src/map/MapData';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 

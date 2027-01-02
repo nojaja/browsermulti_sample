@@ -12,7 +12,7 @@ import {
   computeVehiclePedestrianImpactDamage,
   findVehicleTopInList,
   isVehicleObbWithinDist,
-} from '../../systems/VehiclePhysicsSystem';
+} from '../../systems/vehicle/VehiclePhysicsSystem';
 import type { VehicleActor } from '../../VehicleActor';
 import type { INpcVehicleManager, IWorldState, NpcPedestrian } from '../../WorldTypes';
 import { angleDiff } from '../RoadNavigation';

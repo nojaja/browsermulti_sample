@@ -1,6 +1,6 @@
-import { type BusStopPlacement, planBusStops } from '../../../domain/road/busStops';
-import type { MapProject } from '../../../domain/schema/mapSchema';
-import type { VehicleActor } from '../VehicleActor';
+import { type BusStopPlacement, planBusStops } from '../../../../domain/road/busStops';
+import type { MapProject } from '../../../../domain/schema/mapSchema';
+import type { VehicleActor } from '../../VehicleActor';
 import { isInsidePlayableArea, resolveMissionArea } from './MissionDestinations';
 import type { BusPickupStop, MissionDestinationCandidate, MissionWorldPort } from './MissionTypes';
 

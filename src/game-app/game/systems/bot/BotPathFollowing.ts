@@ -1,9 +1,9 @@
 import { VEHICLES } from '../../constants';
 import type { VehicleActor } from '../../VehicleActor';
 import type { IWorldState, PlayerEntity } from '../../WorldTypes';
-import { findLaneGraphPath } from '../BotLaneRouter';
-import { BotPathfinder, type BotPathfinderWorld, PATHFIND_MAX_TARGET_DIST, type PathPoint } from '../BotPathfinder';
 import { footBrakePower } from '../vehicle/VehicleBraking';
+import { findLaneGraphPath } from './BotLaneRouter';
+import { BotPathfinder, type BotPathfinderWorld, PATHFIND_MAX_TARGET_DIST, type PathPoint } from './BotPathfinder';
 import {
   advanceLaneRouteIndex,
   cornerSpeedLimit,

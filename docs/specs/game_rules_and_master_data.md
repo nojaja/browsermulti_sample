@@ -183,7 +183,7 @@ Sprite Stacking による3D視覚表現と、Rapier2D によるアーケード�
   * **塗装・修理ショップ**: 進入で `$5,000` 消費（残高不足時は無料または拒否。※マルチプレイではテンポ重視のため **所持金不足でも `$0` で利用可能、または安価 `$1,000` に調整** してもよい。本仕様では **`$1,000`** とし、所持金が `$1,000` 未満の場合は「資金不足」表示とする）。
   * **カークラッシャー**: 車種に応じたスコア（`$500`〜`$2,500`）またはランダム武器を排出。
 
-### 4.5 タクシーの目的地ミッション（`src/game-app/game/systems/VehicleMissionSystem.ts`）
+### 4.5 タクシーの目的地ミッション（`src/game-app/game/systems/mission/VehicleMissionSystem.ts`）
 
 タクシーに乗ると、**乗車マーカー → 乗客が乗る → 降車マーカー → 降車・運賃** を繰り返す。停車しただけで車の脇に乗客を出すことはしない。
 
@@ -193,7 +193,7 @@ Sprite Stacking による3D視覚表現と、Rapier2D によるアーケード�
 4. **降車（`alighting`）**: 降車マーカーの到着半径内または枠の中（§4.6）で停車すると、乗客が降りて運賃（報酬）が入る。降りた乗客は通常の歩行者に戻り、再びタクシーに乗らない。その後 1. に戻る。
 5. 受け入れ条件: `tests/vehicle_mission.test.ts`（タクシー）。
 
-### 4.6 目的地マーカーの枠と到着判定（`src/game-app/game/systems/MissionMarkerFrame.ts`）
+### 4.6 目的地マーカーの枠と到着判定（`src/game-app/game/systems/mission/MissionMarkerFrame.ts`）
 
 全車両の目的地ミッション（タクシーの乗車・降車、バス、配達など）に共通の規則。
 
@@ -217,7 +217,7 @@ Sprite Stacking による3D視覚表現と、Rapier2D によるアーケード�
    | NPC を降ろす（`dropoff`） | タクシーの降車地点、バスの降車マーカー（§4.7） | マゼンタ `#FF5CB8` |
 8. 受け入れ条件: `tests/mission_marker_frame.test.ts`・`tests/mission_waiting_spot.test.ts`・`tests/destination_marker_vfx.test.ts`。
 
-### 4.7 バスの乗車マーカーと降車マーカー（`src/game-app/game/systems/VehicleMissionSystem.ts`）
+### 4.7 バスの乗車マーカーと降車マーカー（`src/game-app/game/systems/mission/VehicleMissionSystem.ts`）
 
 1. **乗車マーカー**: 今いる停留所（停車範囲 `10m` 以内または枠の中）、無ければ進行方向の最寄りの停留所に置く。同じ車線の停留所を優先する。
    * 見つからない間は毎ティック探し、運転中に進行方向へ現れたらすぐに置く。停まらずに通り過ぎたら、次の停留所へ移す。

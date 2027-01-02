@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { PLAYER_CONFIG } from '../src/game-app/game/constants';
-import { applyPlayerFootInput } from '../src/game-app/game/systems/PlayerFootInput';
+import { applyPlayerFootInput } from '../src/game-app/game/systems/player/PlayerFootInput';
 import { InputAction } from '../src/game-app/input/InputManager';
 
 const idle = { seq: 0, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 };
@@ -34,7 +34,12 @@ it.each([
 
 it('タンク操作の後進は前進入力より優先し、入力値を変更せずに旋回する', () => {
   const p = footPlayer();
-  const input = Object.freeze({ ...idle, moveX: 1, moveY: -1, actions: InputAction.BACK_PEDAL | InputAction.TANK_MODE });
+  const input = Object.freeze({
+    ...idle,
+    moveX: 1,
+    moveY: -1,
+    actions: InputAction.BACK_PEDAL | InputAction.TANK_MODE,
+  });
   applyPlayerFootInput(p, input, 0, 0.1);
   expect(p.angle).toBeCloseTo(0.42);
   expect(p.vx).toBeCloseTo(-PLAYER_CONFIG.walkSpeed * Math.cos(0.42));

@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GameMode } from '../src/game-app/game/rules/GameRules';
+import { BotAiController } from '../src/game-app/game/systems/bot/BotAiController';
 import { attackResponseGoal, evaluateFlee, FLEE_RULES } from '../src/game-app/game/systems/bot/BotGoalStack';
 import { BotScoreStrategist } from '../src/game-app/game/systems/bot/BotScoreStrategist';
 import { STANDARD_BOT_PERSONALITY } from '../src/game-app/game/systems/bot/BotScoreStrategy';
-import { BotAiController } from '../src/game-app/game/systems/BotAiController';
-import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 import { botParts } from './helpers/botParts';
+import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 
 type TestWorld = ReturnType<typeof makeRoadGraphWorld>['world'];
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type PathPoint, pruneCollinearPoints } from '../src/game-app/game/systems/BotPathfinder';
+import { type PathPoint, pruneCollinearPoints } from '../src/game-app/game/systems/bot/BotPathfinder';
 
 /**
  * 座標の組からウェイポイント列を作る。

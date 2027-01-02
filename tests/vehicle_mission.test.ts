@@ -3,15 +3,18 @@ import type { LaneNetwork, LanePath } from '../src/domain/road/laneNetwork';
 import { CHUNK_METERS } from '../src/domain/schema/mapSchema';
 import { PlayerActor } from '../src/game-app/game/CharacterActor';
 import { GameRandom } from '../src/game-app/game/GameRandom';
-import { BotAiController } from '../src/game-app/game/systems/BotAiController';
-import { computeVehicleMissionReward, isVehicleEligibleForMission } from '../src/game-app/game/systems/MissionRules';
+import { BotAiController } from '../src/game-app/game/systems/bot/BotAiController';
 import {
   MISSION_MIN_DISTANCE_METERS,
   pickForwardRoadDestination,
   pickMissionDestination,
-} from '../src/game-app/game/systems/MissionDestinations';
-import type { MissionWorldPort } from '../src/game-app/game/systems/MissionTypes';
-import { VehicleMissionSystem } from '../src/game-app/game/systems/VehicleMissionSystem';
+} from '../src/game-app/game/systems/mission/MissionDestinations';
+import {
+  computeVehicleMissionReward,
+  isVehicleEligibleForMission,
+} from '../src/game-app/game/systems/mission/MissionRules';
+import type { MissionWorldPort } from '../src/game-app/game/systems/mission/MissionTypes';
+import { VehicleMissionSystem } from '../src/game-app/game/systems/mission/VehicleMissionSystem';
 import { createVehicleActor } from '../src/game-app/game/VehicleActor';
 import type { HudNoticeEvent, NpcPedestrian, PlayerEntity, ScorePopupEvent } from '../src/game-app/game/WorldTypes';
 import { InputAction } from '../src/game-app/input/InputManager';

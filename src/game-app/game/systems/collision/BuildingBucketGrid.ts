@@ -1,5 +1,5 @@
-import { buildDenseCellIndex } from '../../../domain/math/denseCellIndex';
-import type { BuildingCollisionBox } from '../../../map/MapData';
+import { buildDenseCellIndex } from '../../../../domain/math/denseCellIndex';
+import type { BuildingCollisionBox } from '../../../../map/MapData';
 
 /** 建物矩形の空間バケットの一辺 [m] */
 export const BOX_BUCKET_METERS = 20;

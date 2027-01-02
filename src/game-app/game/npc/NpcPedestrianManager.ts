@@ -10,7 +10,7 @@ import {
 import { CRIME_SCORE_WEIGHTS, type WeaponId, WEAPONS } from '../constants';
 import { beginEjected, beginEnter, beginExit, stepBoarding } from '../systems/vehicle/VehicleBoarding';
 import { isAboveStreet } from '../systems/vehicle/VehicleLevels';
-import { computeVehicleObbContact } from '../systems/VehiclePhysicsSystem';
+import { computeVehicleObbContact } from '../systems/vehicle/VehiclePhysicsSystem';
 import type { VehicleActor } from '../VehicleActor';
 import {
   createOccupant,

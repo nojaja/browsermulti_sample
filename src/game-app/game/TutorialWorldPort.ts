@@ -1,7 +1,7 @@
 import type { TutorialEnemyNpcSpawn, TutorialVehicleSpawn } from '../../domain/schema/mapSchema';
 import { NpcPedestrianActor } from './CharacterActor';
 import { PLAYER_CONFIG, VEHICLES, type VehicleCategory } from './constants';
-import type { TutorialWorldPort } from './systems/TutorialSystem';
+import type { TutorialWorldPort } from './systems/tutorial/TutorialSystem';
 import { pedNumericIdOf } from './VehicleOccupants';
 import type { IWorldState, PlayerEntity } from './WorldTypes';
 

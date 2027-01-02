@@ -1,8 +1,8 @@
-import { TileType } from '../../../map/MapData';
-import { VEHICLES } from '../constants';
-import type { VehicleActor } from '../VehicleActor';
-import type { IWorldState } from '../WorldTypes';
-import { isAboveStreet } from './vehicle/VehicleLevels';
+import { TileType } from '../../../../map/MapData';
+import { VEHICLES } from '../../constants';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState } from '../../WorldTypes';
+import { isAboveStreet } from '../vehicle/VehicleLevels';
 
 /** {@link BotPathfinder} がワールドに求めるもの（直接使う項目） */
 export type BotPathfinderWorld = Pick<

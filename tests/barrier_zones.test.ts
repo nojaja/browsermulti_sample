@@ -8,7 +8,7 @@ import type { AssetManifest, MapEdge, MapNode, MapProject } from '../src/domain/
 import { EditorLayerController } from '../src/editor/EditorLayerController';
 import { collectLinterIssues } from '../src/editor/GraphEditOps';
 import { MapEditorStore } from '../src/editor/MapEditorStore';
-import { MapCollisionQuery } from '../src/game-app/game/systems/MapCollisionQuery';
+import { MapCollisionQuery } from '../src/game-app/game/systems/collision/MapCollisionQuery';
 import { buildAnchors } from '../src/map/runtime/RoadTopologyBuilder';
 import { addWorldBorderWalls } from '../src/map/scene/WorldBorder';
 import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';

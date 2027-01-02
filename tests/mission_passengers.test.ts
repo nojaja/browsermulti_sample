@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { MissionPassengers } from '../src/game-app/game/systems/MissionPassengers';
+import { MissionPassengers } from '../src/game-app/game/systems/mission/MissionPassengers';
 import { createVehicleActor } from '../src/game-app/game/VehicleActor';
 import { makeCivilian, makeMissionPort } from './helpers/missionPortFixture';
 

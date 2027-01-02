@@ -1,6 +1,6 @@
 import { InputAction, type PlayerInputState } from '../input/InputManager';
 import { WEAPONS } from './constants';
-import { CombatSystem } from './systems/CombatSystem';
+import { CombatSystem } from './systems/combat/CombatSystem';
 import type { PlayerEntity } from './WorldTypes';
 /**
  * 武器スロット切替入力処理。

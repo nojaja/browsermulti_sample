@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { GameMode } from '../src/game-app/game/rules/GameRules';
-import { BotAiController } from '../src/game-app/game/systems/BotAiController';
-import { BotPathfinder } from '../src/game-app/game/systems/BotPathfinder';
+import { BotAiController } from '../src/game-app/game/systems/bot/BotAiController';
+import { BotPathfinder } from '../src/game-app/game/systems/bot/BotPathfinder';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
-import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 import { botParts } from './helpers/botParts';
+import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 
 /**
  * テスト用プレイヤーを指定座標に配置して生成する。

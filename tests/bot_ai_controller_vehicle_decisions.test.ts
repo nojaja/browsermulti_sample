@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { computeMissionApproach, missionArrivalRadius } from '../src/game-app/game/systems/bot/BotMissionApproach';
-import type { PathPoint } from '../src/game-app/game/systems/BotPathfinder';
+import type { PathPoint } from '../src/game-app/game/systems/bot/BotPathfinder';
 import type { PlayerEntity, VehicleActor } from '../src/game-app/game/WorldTypes';
 import { InputAction, type PlayerInputState } from '../src/game-app/input/InputManager';
 import { addPlayer, addVehicle, type BotHarness, createBotHarness, polar } from './helpers/botAiHarness';

@@ -1,7 +1,7 @@
-import type { ViaductBarrierSegment } from '../../../domain/road/viaductStructure';
-import type { RetainingWallDescriptor } from '../../../domain/schema/mapSchema';
-import { pointInPolygon } from '../../../map/MapCompiler';
-import type { BuildingCollisionBox } from '../../../map/MapData';
+import type { ViaductBarrierSegment } from '../../../../domain/road/viaductStructure';
+import type { RetainingWallDescriptor } from '../../../../domain/schema/mapSchema';
+import { pointInPolygon } from '../../../../map/MapCompiler';
+import type { BuildingCollisionBox } from '../../../../map/MapData';
 /**
  * 建物ボックスの有効性判定（TileType.BUILDING 確認）に使う内部代表座標の X（多角形は頂点の平均。オブジェクトを生成しない）
  * @param box 建物ボックス

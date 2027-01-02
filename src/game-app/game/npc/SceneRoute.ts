@@ -1,5 +1,5 @@
 import { isNearLaneBounds, type LaneNetwork, type LanePath, projectOnLane } from '../../../domain/road/laneNetwork';
-import { MinScoreHeap } from '../systems/BotPathfinder';
+import { MinScoreHeap } from '../systems/bot/BotPathfinder';
 
 /** 現場からこの距離までの車線は、対向側も含めて到着先とみなす [m] */
 const SCENE_REACH = 12;

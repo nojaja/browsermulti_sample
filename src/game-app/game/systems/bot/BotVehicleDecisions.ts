@@ -1,20 +1,20 @@
-import { InputAction, type PlayerInputState } from '../../input/InputManager';
-import type { VehicleActor } from '../VehicleActor';
-import type { IWorldState, PlayerEntity } from '../WorldTypes';
-import type { BotFootMovement } from './bot/BotFootMovement';
-import { computeMissionApproach } from './bot/BotMissionApproach';
-import type { BotPathFollowing } from './bot/BotPathFollowing';
+import { InputAction, type PlayerInputState } from '../../../input/InputManager';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState, PlayerEntity } from '../../WorldTypes';
+import { isAboveStreet } from '../vehicle/VehicleLevels';
+import { vehicleObbSurfaceDist } from '../vehicle/VehicleObbGeometry';
+import type { BotFootMovement } from './BotFootMovement';
+import type { LaneBounds } from './BotLaneRouter';
+import { computeMissionApproach } from './BotMissionApproach';
+import type { BotPathFollowing } from './BotPathFollowing';
 import {
   type BotGoalDebugInfo,
   type BotGoalDecision,
   BotScoreStrategist,
   type BotScoreStrategistWorld,
-} from './bot/BotScoreStrategist';
-import { type BotVehicleDriving, MISSION_WAIT_PHASES } from './bot/BotVehicleDriving';
-import type { BotWorldSense } from './bot/BotWorldSense';
-import type { LaneBounds } from './BotLaneRouter';
-import { isAboveStreet } from './vehicle/VehicleLevels';
-import { vehicleObbSurfaceDist } from './vehicle/VehicleObbGeometry';
+} from './BotScoreStrategist';
+import { type BotVehicleDriving, MISSION_WAIT_PHASES } from './BotVehicleDriving';
+import type { BotWorldSense } from './BotWorldSense';
 
 /** {@link BotVehicleDecisions} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
 export type BotVehicleDecisionsWorld = Pick<

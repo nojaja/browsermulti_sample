@@ -163,7 +163,7 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
   it('7. スポーン位置が建物タイル上に生成されず、v3 地形の連続標高とスロープ通行判定が機能する', async () => {
     const { compileV3ProjectToCityMap } = await import('../../src/map/V3RuntimeBridge');
     const { getProjectTerrainSurface } = await import('../../src/domain/road/roadCorridor');
-    const { MapCollisionQuery } = await import('../../src/game-app/game/systems/MapCollisionQuery');
+    const { MapCollisionQuery } = await import('../../src/game-app/game/systems/collision/MapCollisionQuery');
     const { TileType } = await import('../../src/map/MapTypes');
 
     const project = createUnifiedTestProject();

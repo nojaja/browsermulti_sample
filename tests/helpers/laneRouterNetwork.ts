@@ -1,5 +1,5 @@
 import { type LaneHit, type LaneNetwork, type LanePath, projectOnLane } from '../../src/domain/road/laneNetwork';
-import { findLaneGraphPath, type LaneBounds } from '../../src/game-app/game/systems/BotLaneRouter';
+import { findLaneGraphPath, type LaneBounds } from '../../src/game-app/game/systems/bot/BotLaneRouter';
 
 /** 平面の座標 */
 export type Point = [number, number];

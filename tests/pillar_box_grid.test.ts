@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../src/domain/math/prng';
 import type { ViaductPillarBox } from '../src/domain/road/viaductStructure';
-import { PillarBoxGrid, type PillarHitBox } from '../src/game-app/game/systems/PillarBoxGrid';
+import { PillarBoxGrid, type PillarHitBox } from '../src/game-app/game/systems/collision/PillarBoxGrid';
 
 /**
  * 橋脚を作る

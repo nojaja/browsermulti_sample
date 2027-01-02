@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PLAYER_CONFIG } from '../src/game-app/game/constants';
-import type { PathPoint } from '../src/game-app/game/systems/BotPathfinder';
-import { computeLeadAimAngle, scoreWeaponPickup } from '../src/game-app/game/systems/BotWeaponChoice';
+import type { PathPoint } from '../src/game-app/game/systems/bot/BotPathfinder';
+import { computeLeadAimAngle, scoreWeaponPickup } from '../src/game-app/game/systems/bot/BotWeaponChoice';
 import type { NpcPedestrian, PickupEntity, PlayerEntity, VehicleActor } from '../src/game-app/game/WorldTypes';
 import { InputAction, type PlayerInputState } from '../src/game-app/input/InputManager';
 import { addPlayer, addVehicle, type BotHarness, createBotHarness } from './helpers/botAiHarness';

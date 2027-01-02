@@ -2,10 +2,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { canShowBotGoalDebug } from '../src/game-app/app/HiddenMode';
 import type { GameMode } from '../src/game-app/game/rules/GameRules';
+import { BotAiController } from '../src/game-app/game/systems/bot/BotAiController';
 import type { BotGoalDebugInfo } from '../src/game-app/game/systems/bot/BotScoreStrategist';
 import { BotScoreStrategist } from '../src/game-app/game/systems/bot/BotScoreStrategist';
 import { STANDARD_BOT_PERSONALITY } from '../src/game-app/game/systems/bot/BotScoreStrategy';
-import { BotAiController } from '../src/game-app/game/systems/BotAiController';
 import { BotGoalDebugOverlay, formatBotGoalDebugLines } from '../src/game-app/ui/BotGoalDebugOverlay';
 import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 

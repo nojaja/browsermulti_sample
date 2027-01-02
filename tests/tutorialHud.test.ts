@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import type { TutorialConfig } from '../src/domain/schema/tutorialSchema';
-import { TutorialSystem, type TutorialWorldPort } from '../src/game-app/game/systems/TutorialSystem';
+import { TutorialSystem, type TutorialWorldPort } from '../src/game-app/game/systems/tutorial/TutorialSystem';
 import { TutorialHud } from '../src/game-app/ui/TutorialHud';
 
 /**

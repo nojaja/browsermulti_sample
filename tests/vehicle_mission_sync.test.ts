@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { VehicleMissionState } from '../src/game-app/game/systems/MissionTypes';
+import type { VehicleMissionState } from '../src/game-app/game/systems/mission/MissionTypes';
 import { applyWorldSyncPayload, buildWorldSyncPayload } from '../src/game-app/net/PeerSync';
 import { buildSyncedVehicleMissions, syncVehicleMissions } from '../src/game-app/net/VehicleMissionSync';
 import { createMinimalTestWorld } from './helpers/testMapProject';

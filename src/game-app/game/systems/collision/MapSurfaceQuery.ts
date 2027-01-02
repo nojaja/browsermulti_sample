@@ -1,5 +1,5 @@
-import { type WalkSurfaceIndex, standingHeight } from '../../../domain/road/walkSurface';
-import type { TerrainSurface } from '../../../domain/terrain/terrainSurface';
+import { type WalkSurfaceIndex, standingHeight } from '../../../../domain/road/walkSurface';
+import type { TerrainSurface } from '../../../../domain/terrain/terrainSurface';
 import {
   BIOME_LIST,
   type BiomeId,
@@ -7,7 +7,7 @@ import {
   type CityMapData,
   ELEVATION_STEP_METERS,
   TileType,
-} from '../../../map/MapData';
+} from '../../../../map/MapData';
 import { BuildingBucketGrid, toBucketCoord } from './BuildingBucketGrid';
 import { boxReferenceX, boxReferenceY, circleIntersectsConvexPolygon } from './MapCollisionGeometry';
 

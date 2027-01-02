@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import { BotAiController } from '../src/game-app/game/systems/bot/BotAiController';
+import { findLaneGraphPath } from '../src/game-app/game/systems/bot/BotLaneRouter';
 import { computeMissionApproach, missionArrivalRadius } from '../src/game-app/game/systems/bot/BotMissionApproach';
-import { BotAiController } from '../src/game-app/game/systems/BotAiController';
-import { findLaneGraphPath } from '../src/game-app/game/systems/BotLaneRouter';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
+import { botParts } from './helpers/botParts';
 import {
   CROSS_CENTER as C,
   crossRoads,
@@ -13,7 +14,6 @@ import {
   makeRoadGraphWorld,
   runWorld,
 } from './helpers/roadGraphWorld';
-import { botParts } from './helpers/botParts';
 
 type TestWorld = ReturnType<typeof makeRoadGraphWorld>['world'];
 
@@ -284,7 +284,13 @@ describe('§14-4 乗車時の運転改善', () => {
     vi.spyOn(world, 'isPointBlocked').mockImplementation((x) => x < car.x - 1.5);
     const ai = new BotAiController(world);
     const ang = Math.PI * 0.8;
-    const input = botParts(ai).driveBotTowards(bot, bot.x + Math.cos(ang) * 20, bot.y + Math.sin(ang) * 20, false, 1 / 60);
+    const input = botParts(ai).driveBotTowards(
+      bot,
+      bot.x + Math.cos(ang) * 20,
+      bot.y + Math.sin(ang) * 20,
+      false,
+      1 / 60,
+    );
     expect(input.moveY).toBeLessThan(0);
   });
 
@@ -307,7 +313,13 @@ describe('§14-4 乗車時の運転改善', () => {
     vi.spyOn(world, 'isPointBlocked').mockReturnValue(false);
     const ai = new BotAiController(world);
     const ang = Math.PI * 0.8; // 左後方（diff > 0）
-    const input = botParts(ai).driveBotTowards(bot, bot.x + Math.cos(ang) * 20, bot.y + Math.sin(ang) * 20, false, 1 / 60);
+    const input = botParts(ai).driveBotTowards(
+      bot,
+      bot.x + Math.cos(ang) * 20,
+      bot.y + Math.sin(ang) * 20,
+      false,
+      1 / 60,
+    );
     expect(input.moveY).toBeGreaterThan(0);
     expect(input.moveX).toBeLessThan(0);
   });
@@ -503,7 +515,13 @@ describe('§16 ミッションループ防止とエリア外スタック補修',
     vi.spyOn(world, 'isPointBlocked').mockReturnValue(false);
     const ai = new BotAiController(world);
     const ang = 0.5;
-    const input = botParts(ai).driveBotTowards(bot, bot.x + Math.cos(ang) * 40, bot.y + Math.sin(ang) * 40, false, 1 / 60);
+    const input = botParts(ai).driveBotTowards(
+      bot,
+      bot.x + Math.cos(ang) * 40,
+      bot.y + Math.sin(ang) * 40,
+      false,
+      1 / 60,
+    );
     expect(input.moveY).toBe(-1);
   });
 
@@ -557,7 +575,7 @@ describe('§16 ミッションループ防止とエリア外スタック補修',
 
   it('BotPathfinder は playableBounds が指定されたとき境界外を通る経路を返さない', () => {
     const { world } = makeRoadGraphWorld(crossRoads(true));
-    const pathfinder = (botParts<{ pathfinder: { findPath: Function } }>(new BotAiController(world))).pathfinder;
+    const pathfinder = botParts<{ pathfinder: { findPath: Function } }>(new BotAiController(world)).pathfinder;
     const b = { minX: 3, maxX: C + 47, minY: 3, maxY: 397 };
     const path: Array<{ x: number; y: number }> = pathfinder.findPath(C + 35, C + 3, C + 65, C + 3, {
       clearanceRadius: 1.6,
@@ -665,9 +683,9 @@ describe('§17-1 目的地ミッションの交差点では車線に関係なく
     vi.spyOn(world, 'isPointBlocked').mockReturnValue(false);
     const ai = new BotAiController(world);
     ai.computeBotInput(bot, 1 / 60);
-    const cache = (
-      botParts<{ pathCache: Map<string, { laneRoute: boolean; waypoints: Array<{ x: number; y: number }> }> }>(ai)
-    ).pathCache.get(bot.id)!;
+    const cache = botParts<{
+      pathCache: Map<string, { laneRoute: boolean; waypoints: Array<{ x: number; y: number }> }>;
+    }>(ai).pathCache.get(bot.id)!;
     // グリッド A* への退避ではなく車線経路で右折する
     expect(cache.laneRoute).toBe(true);
     expect(cache.waypoints.every((wp) => wp.x < C + 20)).toBe(true);

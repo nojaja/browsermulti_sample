@@ -2,9 +2,9 @@ import { TileType } from '../../../../map/MapData';
 import { POLICE_PED_ROLES } from '../../npc/NpcTypes';
 import type { VehicleActor } from '../../VehicleActor';
 import type { IWorldState, NpcPedestrian, PickupEntity, PlayerEntity } from '../../WorldTypes';
-import type { LaneBounds } from '../BotLaneRouter';
-import type { PathPoint } from '../BotPathfinder';
 import { isOtherLevel } from '../vehicle/VehicleLevels';
+import type { LaneBounds } from './BotLaneRouter';
+import type { PathPoint } from './BotPathfinder';
 
 /** {@link BotWorldSense} がワールドに求めるもの（直接使う項目） */
 export type BotWorldSenseWorld = Pick<

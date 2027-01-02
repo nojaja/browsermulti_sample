@@ -1,6 +1,6 @@
 import { VEHICLES } from '../../constants';
 import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
-import { isVehicleObbWithinDist } from '../../systems/VehiclePhysicsSystem';
+import { isVehicleObbWithinDist } from '../../systems/vehicle/VehiclePhysicsSystem';
 import type { VehicleActor } from '../../VehicleActor';
 /**
  * 指定座標が車両前方コリドー内（0.5〜maxForward m、左右1.5m以内）にあるか判定する

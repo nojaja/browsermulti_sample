@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
+import type { PathPoint } from '../../src/game-app/game/systems/bot/BotPathfinder';
 import type { PickupEntity, PlayerEntity, VehicleActor } from '../../src/game-app/game/WorldTypes';
-import type { PathPoint } from '../../src/game-app/game/systems/BotPathfinder';
 import type { PlayerInputState } from '../../src/game-app/input/InputManager';
 import { type BotHarness, type BotHarnessOptions, createBotHarness } from './botAiHarness';
 

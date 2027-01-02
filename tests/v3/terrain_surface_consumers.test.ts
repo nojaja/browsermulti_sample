@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { buildProjectTerrainSurface, getProjectTerrainSurface } from '../../src/domain/road/roadCorridor';
 import { getProjectWalkSurface } from '../../src/domain/road/walkSurface';
 import type { MapProject } from '../../src/domain/schema/mapSchema';
-import { MapCollisionQuery } from '../../src/game-app/game/systems/MapCollisionQuery';
+import { MapCollisionQuery } from '../../src/game-app/game/systems/collision/MapCollisionQuery';
 import { WorldState } from '../../src/game-app/game/WorldState';
 import { buildPreviewSceneDescriptor, compileV3ProjectToCityMap } from '../../src/map/V3RuntimeBridge';
 import { populateV3SceneGroup } from '../../src/map/V3SceneBuilder';
@@ -17,8 +17,8 @@ function fixedRandom(): number {
   return 0;
 }
 
-import { buildSlopePatternProject, SLOPE_PATTERN_CASES } from '../slope_patterns/slopePatternFixture';
 import { testMatchConfig } from '../helpers/testMatchConfig';
+import { buildSlopePatternProject, SLOPE_PATTERN_CASES } from '../slope_patterns/slopePatternFixture';
 
 /**
  * terrain_elevation_and_road_draping_spec.md §8 地形表面を参照する処理の統一
@@ -166,10 +166,9 @@ describe('地形表面の共有（§8）', () => {
     expect(southWall).toBeDefined();
     const wallY = southWall!.y0;
 
-    const world = new WorldState(
-      testMatchConfig({ mode: 'frag', targetValue: 10, maxWantedLevel: 0 }),
-      { project: wallProj },
-    );
+    const world = new WorldState(testMatchConfig({ mode: 'frag', targetValue: 10, maxWantedLevel: 0 }), {
+      project: wallProj,
+    });
     const groundZ = world.getGroundElevationAt(100, wallY + 2);
     const roadZ = world.getGroundElevationAt(100, 62);
     expect(roadZ - groundZ).toBeGreaterThan(1.0);

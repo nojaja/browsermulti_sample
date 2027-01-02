@@ -1,7 +1,10 @@
 import { vi } from 'vitest';
 import type { TerrainSurface } from '../../src/domain/terrain/terrainSurface';
 import type { PlayerActor } from '../../src/game-app/game/CharacterActor';
-import { MapCollisionQuery, type MapCollisionQueryOptions } from '../../src/game-app/game/systems/MapCollisionQuery';
+import {
+  MapCollisionQuery,
+  type MapCollisionQueryOptions,
+} from '../../src/game-app/game/systems/collision/MapCollisionQuery';
 import { type CityMapData, TileType } from '../../src/map/MapData';
 
 /** タイルサイズ [m]（1 以外にして乗除の取り違えを区別する） */

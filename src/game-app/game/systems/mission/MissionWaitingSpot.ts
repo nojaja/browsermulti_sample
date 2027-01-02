@@ -1,4 +1,4 @@
-import type { RoadSurfaceQuery } from '../../../domain/road/walkSurface';
+import type { RoadSurfaceQuery } from '../../../../domain/road/walkSurface';
 import type { MissionMarkerFrame } from './MissionMarkerFrame';
 
 /** 立ち位置を探す刻み [m]（車道を横切る向き・車道に沿う向き） */

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { BOX_BUCKET_METERS, BuildingBucketGrid, toBucketCoord } from '../src/game-app/game/systems/BuildingBucketGrid';
+import {
+  BOX_BUCKET_METERS,
+  BuildingBucketGrid,
+  toBucketCoord,
+} from '../src/game-app/game/systems/collision/BuildingBucketGrid';
 import type { BuildingCollisionBox } from '../src/map/MapData';
 
 /**

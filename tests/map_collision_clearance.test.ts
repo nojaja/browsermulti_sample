@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { WalkSurfaceIndex } from '../src/domain/road/walkSurface';
-import { MapCollisionQuery } from '../src/game-app/game/systems/MapCollisionQuery';
+import { MapCollisionQuery } from '../src/game-app/game/systems/collision/MapCollisionQuery';
 import { BIOME_LIST, type BuildingCollisionBox, TileType } from '../src/map/MapData';
 import { H, idx, makeMap, makeQuery, stubTerrain, TS, W } from './helpers/collisionQueryFixture';
 

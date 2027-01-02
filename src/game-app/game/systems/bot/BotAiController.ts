@@ -1,15 +1,15 @@
-import { InputAction, type PlayerInputState } from '../../input/InputManager';
-import { PLAYER_CONFIG, type WeaponId, WEAPONS } from '../constants';
-import type { IWorldState, PickupEntity, PlayerEntity } from '../WorldTypes';
-import { BotFootMovement, type BotFootMovementWorld } from './bot/BotFootMovement';
-import { FLEE_RULES } from './bot/BotGoalStack';
-import { BotPathFollowing, type BotPathFollowingWorld } from './bot/BotPathFollowing';
-import type { BotGoalDebugInfo, BotGoalDecision } from './bot/BotScoreStrategist';
-import { BotVehicleDriving, type BotVehicleDrivingWorld } from './bot/BotVehicleDriving';
-import { BotWorldSense, type BotWorldSenseWorld, SHOT_LOS_RADIUS } from './bot/BotWorldSense';
+import { InputAction, type PlayerInputState } from '../../../input/InputManager';
+import { PLAYER_CONFIG, type WeaponId, WEAPONS } from '../../constants';
+import type { IWorldState, PickupEntity, PlayerEntity } from '../../WorldTypes';
+import { BotFootMovement, type BotFootMovementWorld } from './BotFootMovement';
+import { FLEE_RULES } from './BotGoalStack';
 import type { PathPoint } from './BotPathfinder';
+import { BotPathFollowing, type BotPathFollowingWorld } from './BotPathFollowing';
+import type { BotGoalDebugInfo, BotGoalDecision } from './BotScoreStrategist';
 import { BotVehicleDecisions, type BotVehicleDecisionsWorld } from './BotVehicleDecisions';
+import { BotVehicleDriving, type BotVehicleDrivingWorld } from './BotVehicleDriving';
 import { computeLeadAimAngle, scoreWeaponPickup, WEAPON_RANK } from './BotWeaponChoice';
+import { BotWorldSense, type BotWorldSenseWorld, SHOT_LOS_RADIUS } from './BotWorldSense';
 
 /** {@link BotAiController} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
 export type BotAiControllerWorld = Pick<IWorldState, 'controlPreset' | 'pickups' | 'players' | 'random'> &

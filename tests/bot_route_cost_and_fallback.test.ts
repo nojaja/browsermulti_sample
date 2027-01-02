@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { BotPathfinder } from '../src/game-app/game/systems/bot/BotPathfinder';
 import type { IWorldState, PlayerEntity } from '../src/game-app/game/WorldTypes';
-import { BotPathfinder } from '../src/game-app/game/systems/BotPathfinder';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapData';
 import { addPlayer, addVehicle, makeHarness } from './helpers/botAiMockWorld';

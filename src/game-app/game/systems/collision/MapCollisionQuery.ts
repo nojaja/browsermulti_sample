@@ -1,10 +1,10 @@
-import type { ViaductBarrierSegment } from '../../../domain/road/viaductStructure';
-import { isBarrierAtHeight } from '../../../domain/road/walkSurface';
-import type { RetainingWallDescriptor } from '../../../domain/schema/mapSchema';
-import type { TerrainSurface } from '../../../domain/terrain/terrainSurface';
-import { type BuildingCollisionBox, type CityMapData, ELEVATION_STEP_METERS, TileType } from '../../../map/MapData';
-import type { PlayerActor } from '../CharacterActor';
-import { PLAYER_VISIBILITY_RADIUS } from '../constants';
+import type { ViaductBarrierSegment } from '../../../../domain/road/viaductStructure';
+import { isBarrierAtHeight } from '../../../../domain/road/walkSurface';
+import type { RetainingWallDescriptor } from '../../../../domain/schema/mapSchema';
+import type { TerrainSurface } from '../../../../domain/terrain/terrainSurface';
+import { type BuildingCollisionBox, type CityMapData, ELEVATION_STEP_METERS, TileType } from '../../../../map/MapData';
+import type { PlayerActor } from '../../CharacterActor';
+import { PLAYER_VISIBILITY_RADIUS } from '../../constants';
 import { toBucketCoord } from './BuildingBucketGrid';
 import {
   circleIntersectsConvexPolygon,

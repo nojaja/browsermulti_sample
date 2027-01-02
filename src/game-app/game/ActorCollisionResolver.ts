@@ -2,7 +2,7 @@ import { CoherentXSorter, sortNearlySortedByX } from '../../domain/math/coherent
 import { moveWithSliding } from './CharacterActor';
 import { ACTOR_COLLISION_RADIUS } from './config/actorConfig';
 import { guardFloorZ, isOffFloor, isOtherLevel } from './systems/vehicle/VehicleLevels';
-import type { VehiclePhysicsSystem } from './systems/VehiclePhysicsSystem';
+import type { VehiclePhysicsSystem } from './systems/vehicle/VehiclePhysicsSystem';
 import type { IWorldState } from './WorldTypes';
 
 /** 押し出し解決に必要なワールドの読み取りと、車両からの押し戻し */

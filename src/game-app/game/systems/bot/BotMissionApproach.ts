@@ -1,10 +1,10 @@
-import { BUS_STOP_STOP_RADIUS_METERS } from '../MissionBusStops';
-import type { VehicleMissionMode } from '../MissionTypes';
+import { BUS_STOP_STOP_RADIUS_METERS } from '../mission/MissionBusStops';
+import type { VehicleMissionMode } from '../mission/MissionTypes';
 import {
   ADTRUCK_PASS_RADIUS_METERS,
   MISSION_ARRIVAL_RADIUS_METERS,
   TAXI_ARRIVAL_RADIUS_METERS,
-} from '../VehicleMissionSystem';
+} from '../mission/VehicleMissionSystem';
 
 /** この距離より手前の目標速度（m/s）を超える区間では介入しない */
 const APPROACH_FREE_SPEED_MPS = 30;

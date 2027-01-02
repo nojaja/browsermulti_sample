@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { MapCollisionQuery } from '../src/game-app/game/systems/MapCollisionQuery';
+import { MapCollisionQuery } from '../src/game-app/game/systems/collision/MapCollisionQuery';
 import { type BuildingCollisionBox, TileType } from '../src/map/MapData';
 import { idx, makeMap, makeQuery, stubTerrain, TS, W } from './helpers/collisionQueryFixture';
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { MissionMarkerKind } from '../../game/systems/MissionMarkerFrame';
+import type { MissionMarkerKind } from '../../game/systems/mission/MissionMarkerFrame';
 import { type GroundHeightFn, groundTiltQuaternion, sampleGroundSlope } from './groundSlope';
 
 /** 発光型目的地マーカーの色 */

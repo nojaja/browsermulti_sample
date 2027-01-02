@@ -2,7 +2,7 @@ import { POLICE_RETURN_VEHICLE_MAX_DIST } from '../../config/npcConfig';
 import { PLAYER_CONFIG, type WeaponId } from '../../constants';
 import { KillCause } from '../../rules/GameRules';
 import { deckLevelOf, isOffFloor, isOtherLevel } from '../../systems/vehicle/VehicleLevels';
-import { computeVehicleObbContact } from '../../systems/VehiclePhysicsSystem';
+import { computeVehicleObbContact } from '../../systems/vehicle/VehiclePhysicsSystem';
 import type { VehicleActor } from '../../VehicleActor';
 import type { IWorldState, NpcPedestrian, PlayerEntity } from '../../WorldTypes';
 import { POLICE_PED_ROLES } from '../NpcTypes';

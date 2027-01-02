@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
-import { BotAiController } from '../../src/game-app/game/systems/BotAiController';
-import type { PathPoint } from '../../src/game-app/game/systems/BotPathfinder';
+import { BotAiController } from '../../src/game-app/game/systems/bot/BotAiController';
+import type { PathPoint } from '../../src/game-app/game/systems/bot/BotPathfinder';
 import type { IWorldState, PickupEntity, PlayerEntity, VehicleActor } from '../../src/game-app/game/WorldTypes';
 import { botParts } from './botParts';
 

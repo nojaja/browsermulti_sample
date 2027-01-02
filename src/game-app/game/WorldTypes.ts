@@ -10,7 +10,7 @@ import type { ExplosionClass, VehicleCategory, WeaponId } from './GameTypes';
 import type { NpcDriverRole, NpcPedRole, NpcPedState } from './npc/NpcTypes';
 import type { WorldObserver } from './PopulationAnchors';
 import type { KillCause, MatchRulesEngine } from './rules/GameRules';
-import type { MapCollisionQuery } from './systems/MapCollisionQuery';
+import type { MapCollisionQuery } from './systems/collision/MapCollisionQuery';
 import type { RailVehicle, VehicleActor } from './VehicleActor';
 
 export type { RailVehicle, VehicleActor };

@@ -1,7 +1,7 @@
 import { TileType } from '../../../../map/MapData';
 import { InputAction, type PlayerInputState } from '../../../input/InputManager';
 import type { IWorldState, PlayerEntity } from '../../WorldTypes';
-import type { PathPoint } from '../BotPathfinder';
+import type { PathPoint } from './BotPathfinder';
 import type { BotPathFollowing } from './BotPathFollowing';
 import type { BotVehicleDriving } from './BotVehicleDriving';
 import type { BotWorldSense } from './BotWorldSense';

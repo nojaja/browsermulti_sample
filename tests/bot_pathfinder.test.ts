@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { VEHICLES } from '../src/game-app/game/constants';
-import { BotPathfinder } from '../src/game-app/game/systems/BotPathfinder';
+import { BotPathfinder } from '../src/game-app/game/systems/bot/BotPathfinder';
 import { TileType } from '../src/map/MapData';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 

@@ -1,6 +1,6 @@
-import { insertIntoCells, packCellKey } from '../../../domain/math/cellGrid';
-import type { ViaductPillarBox } from '../../../domain/road/viaductStructure';
-import type { BuildingCollisionBox } from '../../../map/MapData';
+import { insertIntoCells, packCellKey } from '../../../../domain/math/cellGrid';
+import type { ViaductPillarBox } from '../../../../domain/road/viaductStructure';
+import type { BuildingCollisionBox } from '../../../../map/MapData';
 
 /** 高架橋脚 1 本の当たり判定（橋脚は動かないため、矩形を使い回す） */
 export interface PillarHitBox {

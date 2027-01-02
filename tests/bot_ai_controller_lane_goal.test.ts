@@ -1,13 +1,13 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PathPoint } from '../src/game-app/game/systems/BotPathfinder';
+import type { PathPoint } from '../src/game-app/game/systems/bot/BotPathfinder';
 import type { PlayerEntity, VehicleActor } from '../src/game-app/game/WorldTypes';
 import type { PlayerInputState } from '../src/game-app/input/InputManager';
 import type { BotHarness } from './helpers/botAiHarness';
 
 const laneRouter = vi.hoisted(() => ({ findLaneGraphPath: vi.fn((): PathPoint[] | null => null) }));
 
-vi.mock('../src/game-app/game/systems/BotLaneRouter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/game-app/game/systems/BotLaneRouter')>()),
+vi.mock('../src/game-app/game/systems/bot/BotLaneRouter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/game-app/game/systems/bot/BotLaneRouter')>()),
   findLaneGraphPath: laneRouter.findLaneGraphPath,
 }));
 

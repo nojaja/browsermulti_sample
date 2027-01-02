@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameApp } from '../src/game-app/app/GameApp';
 import { StorageService } from '../src/game-app/app/StorageService';
-import { CombatSystem } from '../src/game-app/game/systems/CombatSystem';
+import { CombatSystem } from '../src/game-app/game/systems/combat/CombatSystem';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { getControlHelpRows } from '../src/game-app/input/controlHelp';
 import { InputAction, InputManager, normalizeControlPreset } from '../src/game-app/input/InputManager';

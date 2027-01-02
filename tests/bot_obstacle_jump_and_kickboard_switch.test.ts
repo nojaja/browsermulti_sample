@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { BotAiController } from '../src/game-app/game/systems/BotAiController';
+import type { BotAiController } from '../src/game-app/game/systems/bot/BotAiController';
 import type { VehicleActor } from '../src/game-app/game/WorldTypes';
 import type { PlayerInputState } from '../src/game-app/input/InputManager';
 import { InputAction } from '../src/game-app/input/InputManager';

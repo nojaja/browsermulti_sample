@@ -10,7 +10,7 @@ import {
   missionMarkerFrameOf,
   missionVehicleLength,
   resolveMissionMarkerFrame,
-} from '../src/game-app/game/systems/MissionMarkerFrame';
+} from '../src/game-app/game/systems/mission/MissionMarkerFrame';
 import { createVehicleActor, type VehicleActor } from '../src/game-app/game/VehicleActor';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 import { createTestMapProject } from './helpers/testMapProject';

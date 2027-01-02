@@ -5,7 +5,7 @@ import { findOpenBarrierNodes } from '../src/domain/road/barrierZones';
 import type { MapProject } from '../src/domain/schema/mapSchema';
 import type { TutorialConfig } from '../src/domain/schema/tutorialSchema';
 import { PlayerActor } from '../src/game-app/game/CharacterActor';
-import { TutorialSystem, type TutorialWorldPort } from '../src/game-app/game/systems/TutorialSystem';
+import { TutorialSystem, type TutorialWorldPort } from '../src/game-app/game/systems/tutorial/TutorialSystem';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { testMatchConfig } from './helpers/testMatchConfig';

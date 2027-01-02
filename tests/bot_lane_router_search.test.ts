@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type LaneBounds } from '../src/game-app/game/systems/BotLaneRouter';
+import { type LaneBounds } from '../src/game-app/game/systems/bot/BotLaneRouter';
 import { lane, network, route, type NearestCall, type Point, type Trip } from './helpers/laneRouterNetwork';
 
 /** 東向き 100m の車線 1 本 */

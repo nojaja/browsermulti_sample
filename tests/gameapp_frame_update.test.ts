@@ -36,7 +36,7 @@ const { CLOUD_SHADOW_DEPTH, cloudOffsetAt } = await import('../src/domain/placem
 const { getNightGlowMaterial } = await import('../src/map/lighting/NightGlowMesh');
 const { getWorldLightUniforms } = await import('../src/map/shaders/WorldLightShader');
 const { getTimeOfDayPalette } = await import('../src/shared/LightingShadowSystem');
-const { MISSION_MARKER_SIZE_METERS } = await import('../src/game-app/game/systems/MissionMarkerFrame');
+const { MISSION_MARKER_SIZE_METERS } = await import('../src/game-app/game/systems/mission/MissionMarkerFrame');
 afterAll(() => {
   vi.resetModules();
 });

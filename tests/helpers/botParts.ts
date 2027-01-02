@@ -1,6 +1,6 @@
+import type { BotAiController } from '../../src/game-app/game/systems/bot/BotAiController';
+import type { BotVehicleDecisions } from '../../src/game-app/game/systems/bot/BotVehicleDecisions';
 import type { BotVehicleDriving } from '../../src/game-app/game/systems/bot/BotVehicleDriving';
-import type { BotAiController } from '../../src/game-app/game/systems/BotAiController';
-import type { BotVehicleDecisions } from '../../src/game-app/game/systems/BotVehicleDecisions';
 import { createPartsView, findPartOwner } from './partsView';
 
 const PART_NAMES = ['sense', 'path', 'driving', 'foot', 'decisions'] as const;

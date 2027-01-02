@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { BotPathfinder, type PathPoint } from '../../src/game-app/game/systems/BotPathfinder';
+import { BotPathfinder, type PathPoint } from '../../src/game-app/game/systems/bot/BotPathfinder';
 import type { IWorldState, VehicleActor } from '../../src/game-app/game/WorldTypes';
 import { TileType } from '../../src/map/MapData';
 

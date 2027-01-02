@@ -1,4 +1,4 @@
-import type { VehicleActor } from '../VehicleActor';
+import type { VehicleActor } from '../../VehicleActor';
 import { isInsidePlayableArea, resolvePlayableBounds, resolveSafeSidePosition } from './MissionDestinations';
 import { type MissionMarkerFrame, missionVehicleLength, resolveMissionMarkerFrame } from './MissionMarkerFrame';
 import type { MissionDestinationCandidate, MissionWorldPort } from './MissionTypes';

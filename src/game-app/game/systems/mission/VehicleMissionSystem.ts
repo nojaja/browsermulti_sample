@@ -1,7 +1,7 @@
-import { NpcPedestrianActor } from '../CharacterActor';
-import type { VehicleActor } from '../VehicleActor';
-import { removePedestrian, seatNpcDriver, takePassengers } from '../VehicleOccupants';
-import type { NpcPedestrian, PlayerEntity } from '../WorldTypes';
+import { NpcPedestrianActor } from '../../CharacterActor';
+import type { VehicleActor } from '../../VehicleActor';
+import { removePedestrian, seatNpcDriver, takePassengers } from '../../VehicleOccupants';
+import type { NpcPedestrian, PlayerEntity } from '../../WorldTypes';
 import { DROPOFF_RETRY_SEC, TAXI_ALIGHT_DURATION_SEC, TAXI_STOP_SPEED_MPS } from './BusMissions';
 import {
   MISSION_MIN_DISTANCE_METERS,

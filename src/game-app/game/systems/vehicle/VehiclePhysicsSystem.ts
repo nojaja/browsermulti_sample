@@ -1,19 +1,19 @@
-import { vectorLength } from '../../../domain/math/scalar';
-import { VEHICLE_BURN_FUSE_SEC, VEHICLE_SMOKE_HP_RATIO, vehicleHpRatio } from '../../../domain/vfx/vehicleDamageVfx';
-import { TileType } from '../../../map/MapData';
-import type { PlayerInputState } from '../../input/InputManager';
-import { ACTOR_COLLISION_RADIUS } from '../config/actorConfig';
-import { computeVehicleInertia, resolveVehicleDriveType } from '../config/vehicleDrivetrainConfig';
-import { type ExplosionClass, VEHICLES } from '../constants';
-import type { VehicleSpec } from '../GameTypes';
-import type { VehicleActor } from '../VehicleActor';
-import type { IWorldState, PlayerEntity } from '../WorldTypes';
-import { followHullWithTurret } from './vehicle/TankTurret';
-import { detachTrailerPair, stepAttachedTrailer } from './vehicle/TrailerArticulation';
-import { TrainRailController, type TrainRailControllerWorld } from './vehicle/TrainRailController';
-import { VehicleBuildingCollider, type VehicleBuildingCollisionWorld } from './vehicle/VehicleBuildingCollision';
-import { type VehicleDriveAndWeaponsWorld, VehicleDriveController } from './vehicle/VehicleDriveAndWeapons';
-import { stepVehicleLeanAngle } from './vehicle/VehicleLean';
+import { vectorLength } from '../../../../domain/math/scalar';
+import { VEHICLE_BURN_FUSE_SEC, VEHICLE_SMOKE_HP_RATIO, vehicleHpRatio } from '../../../../domain/vfx/vehicleDamageVfx';
+import { TileType } from '../../../../map/MapData';
+import type { PlayerInputState } from '../../../input/InputManager';
+import { ACTOR_COLLISION_RADIUS } from '../../config/actorConfig';
+import { computeVehicleInertia, resolveVehicleDriveType } from '../../config/vehicleDrivetrainConfig';
+import { type ExplosionClass, VEHICLES } from '../../constants';
+import type { VehicleSpec } from '../../GameTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState, PlayerEntity } from '../../WorldTypes';
+import { followHullWithTurret } from './TankTurret';
+import { detachTrailerPair, stepAttachedTrailer } from './TrailerArticulation';
+import { TrainRailController, type TrainRailControllerWorld } from './TrainRailController';
+import { VehicleBuildingCollider, type VehicleBuildingCollisionWorld } from './VehicleBuildingCollision';
+import { type VehicleDriveAndWeaponsWorld, VehicleDriveController } from './VehicleDriveAndWeapons';
+import { stepVehicleLeanAngle } from './VehicleLean';
 import {
   applyVehicleQuadrantDamage,
   computeVehicleObbContact,
@@ -27,11 +27,11 @@ import {
   type VehicleObbContact,
   type VehicleObbObbCollision,
   vehicleTopAt,
-} from './vehicle/VehicleObbGeometry';
+} from './VehicleObbGeometry';
 import {
   VehicleCombatAndPairResolver,
   type VehiclePairCollisionAndExplosionWorld,
-} from './vehicle/VehiclePairCollisionAndExplosion';
+} from './VehiclePairCollisionAndExplosion';
 
 /** {@link VehiclePhysicsSystem} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
 export type VehiclePhysicsSystemWorld = Pick<IWorldState, 'getGroundElevationAt' | 'getTileAtWorld' | 'vehicles'> &

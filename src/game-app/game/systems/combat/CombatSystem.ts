@@ -1,15 +1,15 @@
-import type { ExplosionClass, WeaponId } from '../constants';
-import { KillCause } from '../rules/GameRules';
-import type { VehicleActor } from '../VehicleActor';
-import type { ExplosionEvent, FireZone, PlayerEntity } from '../WorldTypes';
+import type { ExplosionClass, WeaponId } from '../../constants';
+import { KillCause } from '../../rules/GameRules';
+import type { VehicleActor } from '../../VehicleActor';
+import type { ExplosionEvent, FireZone, PlayerEntity } from '../../WorldTypes';
 import {
   DamageAndCrimeResolver,
   type DamageAndCrimeResolverWorld,
   PLAYER_CORPSE_DURATION_SEC,
-} from './combat/DamageAndCrimeResolver';
-import { FireAndExplosionSystem, type FireAndExplosionSystemWorld } from './combat/FireAndExplosionSystem';
-import { ProjectileSimulator, type ProjectileSimulatorWorld } from './combat/ProjectileSimulator';
-import { WeaponAndPickupSystem, type WeaponAndPickupSystemWorld } from './combat/WeaponAndPickupSystem';
+} from './DamageAndCrimeResolver';
+import { FireAndExplosionSystem, type FireAndExplosionSystemWorld } from './FireAndExplosionSystem';
+import { ProjectileSimulator, type ProjectileSimulatorWorld } from './ProjectileSimulator';
+import { WeaponAndPickupSystem, type WeaponAndPickupSystemWorld } from './WeaponAndPickupSystem';
 
 /** {@link CombatSystem} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
 export type CombatSystemWorld = DamageAndCrimeResolverWorld &

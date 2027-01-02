@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { getProjectLaneNetwork } from '../src/domain/road/laneNetwork';
 import { getProjectRoadSurfaces, type RoadSurfaceQuery } from '../src/domain/road/walkSurface';
-import { resolveMissionMarkerFrame } from '../src/game-app/game/systems/MissionMarkerFrame';
-import { findOffRoadSpot, findSidewalkSpot } from '../src/game-app/game/systems/MissionWaitingSpot';
-import { VehicleMissionSystem } from '../src/game-app/game/systems/VehicleMissionSystem';
+import { resolveMissionMarkerFrame } from '../src/game-app/game/systems/mission/MissionMarkerFrame';
+import { findOffRoadSpot, findSidewalkSpot } from '../src/game-app/game/systems/mission/MissionWaitingSpot';
+import { VehicleMissionSystem } from '../src/game-app/game/systems/mission/VehicleMissionSystem';
 import { createVehicleActor } from '../src/game-app/game/VehicleActor';
 import { makeMissionPort } from './helpers/missionPortFixture';
 import { LANES_TEST_MAP, readTestMapProject } from './helpers/testMaps';

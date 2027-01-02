@@ -7,7 +7,7 @@ import type { MapProject } from '../../src/domain/schema/mapSchema';
 import { EditorLayerController } from '../../src/editor/EditorLayerController';
 import { MapEditorStore } from '../../src/editor/MapEditorStore';
 import { decidePedestrianRoadWalk } from '../../src/game-app/game/npc/PedestrianRoadRules';
-import { MapCollisionQuery } from '../../src/game-app/game/systems/MapCollisionQuery';
+import { MapCollisionQuery } from '../../src/game-app/game/systems/collision/MapCollisionQuery';
 import { buildProceduralBuildingsMesh } from '../../src/map/geometry/ProceduralMeshBuilder';
 import { generateCityMap, TileType } from '../../src/map/MapData';
 import { seededRandom } from '../helpers/seededRandom';

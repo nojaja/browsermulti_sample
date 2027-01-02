@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest';
-import { circleIntersectsConvexPolygon, wallPositionInRect } from '../src/game-app/game/systems/MapCollisionGeometry';
+import {
+  circleIntersectsConvexPolygon,
+  wallPositionInRect,
+} from '../src/game-app/game/systems/collision/MapCollisionGeometry';
 
 it('斜めの壁に対する位置は中央を基準にし、壁から離れた矩形を除く', () => {
   const wall = { x0: 0, y0: 0, x1: 10, y1: 10 };

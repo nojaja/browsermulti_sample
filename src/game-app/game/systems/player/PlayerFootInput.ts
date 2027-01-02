@@ -1,6 +1,6 @@
-import { InputAction, type PlayerInputState } from '../../input/InputManager';
-import { PLAYER_CONFIG } from '../constants';
-import type { PlayerEntity } from '../WorldTypes';
+import { InputAction, type PlayerInputState } from '../../../input/InputManager';
+import { PLAYER_CONFIG } from '../../constants';
+import type { PlayerEntity } from '../../WorldTypes';
 
 /** 徒歩入力で参照・更新するプレイヤーの状態。 */
 type FootPlayer = Pick<PlayerEntity, 'angle' | 'vx' | 'vy' | 'vz' | 'z' | 'lastJumpPressed' | 'jump'>;

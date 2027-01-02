@@ -4,9 +4,9 @@ import type {
   TutorialStep,
   TutorialSuccessEffect,
   TutorialVehicleSpawn,
-} from '../../../domain/schema/tutorialSchema';
-import type { PlayerEntity, ScorePopupEvent } from '../WorldTypes';
-import type { MissionMarkerKind, MissionMarkerView } from './MissionMarkerFrame';
+} from '../../../../domain/schema/tutorialSchema';
+import type { PlayerEntity, ScorePopupEvent } from '../../WorldTypes';
+import type { MissionMarkerKind, MissionMarkerView } from '../mission/MissionMarkerFrame';
 
 /** 目標地点の既定到達半径 [m] */
 const DEFAULT_TARGET_RADIUS_METERS = 6.0;

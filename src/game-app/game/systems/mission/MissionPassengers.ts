@@ -1,12 +1,12 @@
-import { boardingWorldToLocal } from '../../../domain/vfx/vehicleBoardingMotion';
-import { resolveVehicleDoors } from '../../../domain/vfx/vehicleDoors';
-import type { VehicleActor } from '../VehicleActor';
-import { placeOutside, removePedestrian, seatPassenger } from '../VehicleOccupants';
-import type { NpcPedestrian } from '../WorldTypes';
+import { boardingWorldToLocal } from '../../../../domain/vfx/vehicleBoardingMotion';
+import { resolveVehicleDoors } from '../../../../domain/vfx/vehicleDoors';
+import type { VehicleActor } from '../../VehicleActor';
+import { placeOutside, removePedestrian, seatPassenger } from '../../VehicleOccupants';
+import type { NpcPedestrian } from '../../WorldTypes';
+import { beginEnter, beginExit, stepBoarding } from '../vehicle/VehicleBoarding';
+import { vehicleObbSurfaceDist } from '../vehicle/VehicleObbGeometry';
 import { resolveSafeSidePosition } from './MissionDestinations';
 import type { MissionWorldPort, VehicleMissionState } from './MissionTypes';
-import { beginEnter, beginExit, stepBoarding } from './vehicle/VehicleBoarding';
-import { vehicleObbSurfaceDist } from './vehicle/VehicleObbGeometry';
 
 /** NPCが車両へ乗り込む/降りる際の歩行速度（m/s） */
 const MISSION_NPC_WALK_SPEED = 4.2;

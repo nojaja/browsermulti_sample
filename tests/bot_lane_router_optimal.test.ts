@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type LanePath, projectOnLane } from '../src/domain/road/laneNetwork';
 import { GameRandom } from '../src/game-app/game/GameRandom';
-import type { LaneBounds } from '../src/game-app/game/systems/BotLaneRouter';
+import type { LaneBounds } from '../src/game-app/game/systems/bot/BotLaneRouter';
 import { lane, network, type Point, route, type Trip } from './helpers/laneRouterNetwork';
 
 /** 格子の 1 辺の交差点の数 */

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BusStopPlacement } from '../src/domain/road/busStops';
 import type { PlayableWorldBounds } from '../src/domain/schema/mapSchema';
-import type { MissionPassengers } from '../src/game-app/game/systems/MissionPassengers';
-import { MissionStopPlacement } from '../src/game-app/game/systems/MissionStopPlacement';
-import type { BusPickupStop, VehicleMissionState } from '../src/game-app/game/systems/MissionTypes';
-import { VehicleMissionSystem } from '../src/game-app/game/systems/VehicleMissionSystem';
+import type { MissionPassengers } from '../src/game-app/game/systems/mission/MissionPassengers';
+import { MissionStopPlacement } from '../src/game-app/game/systems/mission/MissionStopPlacement';
+import type { BusPickupStop, VehicleMissionState } from '../src/game-app/game/systems/mission/MissionTypes';
+import { VehicleMissionSystem } from '../src/game-app/game/systems/mission/VehicleMissionSystem';
 import { createVehicleActor, type VehicleActor } from '../src/game-app/game/VehicleActor';
 import type { NpcPedestrian } from '../src/game-app/game/WorldTypes';
 import { board, makeCivilian, makeMissionPort, makePlayer, type MissionContext } from './helpers/missionPortFixture';

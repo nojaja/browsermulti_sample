@@ -1,4 +1,4 @@
-import type { VehicleMissionState } from '../game/systems/MissionTypes';
+import type { VehicleMissionState } from '../game/systems/mission/MissionTypes';
 import type { WorldState } from '../game/WorldState';
 
 /** 同期用の車両ミッション状態（目的地マーカー・矢印をゲスト・観戦者・リプレイで再現するため） */

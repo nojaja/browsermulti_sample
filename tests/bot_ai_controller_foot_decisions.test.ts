@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FLEE_RULES } from '../src/game-app/game/systems/bot/BotGoalStack';
-import type { PathPoint } from '../src/game-app/game/systems/BotPathfinder';
+import type { PathPoint } from '../src/game-app/game/systems/bot/BotPathfinder';
 import type { PlayerEntity, VehicleActor } from '../src/game-app/game/WorldTypes';
 import { InputAction, type PlayerInputState } from '../src/game-app/input/InputManager';
 import { TileType } from '../src/map/MapTypes';

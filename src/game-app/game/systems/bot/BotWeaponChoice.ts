@@ -1,4 +1,4 @@
-import type { PickupEntity, PlayerEntity } from '../WorldTypes';
+import type { PickupEntity, PlayerEntity } from '../../WorldTypes';
 const WEAPON_UPGRADE_SEARCH_DIST = 15.0;
 
 const DEFAULT_BULLET_SPEED = 45;

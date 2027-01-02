@@ -78,7 +78,7 @@
 
 ### 4.4 未達項目と理由
 
-- **lint（136 件）**: 並行作業中の坂・道路描画調査と編集範囲が重なるため、`src/domain/terrain/`、`src/map/V3RuntimeBridge.ts`（`compileV3ProjectToCityMap` の複雑度 83 など）、`src/map/V3SceneBuilder.ts`、`src/game-app/game/systems/MapCollisionQuery.ts`、`tests/road_patterns/`、`tests/slope_patterns/` は是正対象から外した。
+- **lint（136 件）**: 並行作業中の坂・道路描画調査と編集範囲が重なるため、`src/domain/terrain/`、`src/map/V3RuntimeBridge.ts`（`compileV3ProjectToCityMap` の複雑度 83 など）、`src/map/V3SceneBuilder.ts`、`src/game-app/game/systems/collision/MapCollisionQuery.ts`、`tests/road_patterns/`、`tests/slope_patterns/` は是正対象から外した。
 - **audit:deps（minimatch, GHSA-g3hv-75wg-m249）**: typedoc 0.28.20（最新）が `minimatch@^10` に依存し、10 系に修正版がない。`overrides` で 11 系へ上げると typedoc が `Minimatch#matchOne`（11 系で削除）を呼んで `npm run docs` が失敗するため、上流の更新待ちとする。開発依存のみで、配信バンドルには含まれない。
 - **Node.js バージョン**: `@mizchi/mutator` は Node.js 24 以上が必要。CI は 24 へ更新済み。ローカル（22.23.4）では EBADENGINE 警告が出る。
 

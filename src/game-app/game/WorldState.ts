@@ -6,8 +6,8 @@ import { PLAYER_CONFIG, WANTED_LEVELS } from './constants';
 import { processWeaponSwitchInput, processWeaponFireInput } from './PlayerWeaponInput';
 import { distanceToPopulationAnchor } from './PopulationAnchors';
 import { KillCause } from './rules/GameRules';
-import { PLAYER_CORPSE_DURATION_SEC } from './systems/CombatSystem';
-import { applyPlayerFootInput } from './systems/PlayerFootInput';
+import { PLAYER_CORPSE_DURATION_SEC } from './systems/combat/CombatSystem';
+import { applyPlayerFootInput } from './systems/player/PlayerFootInput';
 import {
   computeVehicleObbContact,
   computeVehicleObbObbCollision,
@@ -17,7 +17,7 @@ import {
   type VehicleDamageStage,
   type VehicleObbContact,
   type VehicleObbObbCollision,
-} from './systems/VehiclePhysicsSystem';
+} from './systems/vehicle/VehiclePhysicsSystem';
 import { RailVehicle, VehicleActor } from './VehicleActor';
 import { VehiclePool } from './VehiclePool';
 import type { PlayerEntity } from './WorldTypes';

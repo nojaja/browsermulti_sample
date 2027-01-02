@@ -22,11 +22,14 @@ vi.mock('../src/domain/placement/streetFront', async (importOriginal) => {
 
 // isolate:false では他ファイルが読み込んだ本物の streetFront が残るため、モジュールを読み直して差し替えを確実に効かせる
 vi.resetModules();
-const { computeVehicleMissionReward, isVehicleEligibleForMission, isVehicleSpecEligibleForMission, resolveMissionModeForVehicle } =
-  await import('../src/game-app/game/systems/MissionRules');
-const { isInsidePlayableArea, pickForwardRoadDestination, pickMissionDestination, pickTaxiPickupPoint } = await import(
-  '../src/game-app/game/systems/MissionDestinations'
-);
+const {
+  computeVehicleMissionReward,
+  isVehicleEligibleForMission,
+  isVehicleSpecEligibleForMission,
+  resolveMissionModeForVehicle,
+} = await import('../src/game-app/game/systems/mission/MissionRules');
+const { isInsidePlayableArea, pickForwardRoadDestination, pickMissionDestination, pickTaxiPickupPoint } =
+  await import('../src/game-app/game/systems/mission/MissionDestinations');
 const { candidateProbes, makeHubNetwork, makeLane, makeLaneNetwork, makeMissionPort } =
   await import('./helpers/missionPortFixture');
 afterAll(() => {
