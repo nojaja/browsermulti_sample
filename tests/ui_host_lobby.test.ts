@@ -2,8 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readHostLobbySettings, renderLobbyInviteCard } from '../src/game-app/app/screens/HostLobby';
 import { buildLobbyOverlayHtml, readBaseSetupValues } from '../src/game-app/app/screens/LobbyForm';
-import { readHostLobbySettings, renderLobbyInviteCard } from '../src/game-app/app/screens/LobbyScreens';
 import { buildSettingsHtml } from '../src/game-app/app/screens/SettingsAndResultScreens';
 import { type HostLobbySettings, StorageService } from '../src/game-app/app/StorageService';
 import { GAME_APP_SOURCE_PATHS } from './helpers/gameAppSource';
@@ -12,6 +12,8 @@ const APP_SOURCE_PATHS = [
   ...GAME_APP_SOURCE_PATHS,
   'src/game-app/app/MatchHudUpdater.ts',
   'src/game-app/app/screens/LobbyScreens.ts',
+  'src/game-app/app/screens/HostLobby.ts',
+  'src/game-app/app/screens/GuestLobby.ts',
   'src/game-app/app/screens/LobbyForm.ts',
   'src/game-app/app/screens/SettingsAndResultScreens.ts',
   'src/game-app/app/MatchNetBridge.ts',

@@ -35,7 +35,7 @@
 | [src/game-app/game/rules/GameRules.ts](../../src/game-app/game/rules/GameRules.ts) | 26 | 33 |
 | [src/game-app/game/systems/vehicle/VehicleLevels.ts](../../src/game-app/game/systems/vehicle/VehicleLevels.ts) | 24 | 1 |
 | [src/game-app/input/InputManager.ts](../../src/game-app/input/InputManager.ts) | 23 | 77 |
-| [src/map/MapData.ts](../../src/map/MapData.ts) | 47 | 81 |
+| [src/map/MapData.ts](../../src/map/MapData.ts) | 48 | 81 |
 | [src/map/MapTypes.ts](../../src/map/MapTypes.ts) | 17 | 114 |
 | [src/map/V3RuntimeBridge.ts](../../src/map/V3RuntimeBridge.ts) | 11 | 44 |
 | [src/map/V3SceneBuilder.ts](../../src/map/V3SceneBuilder.ts) | 6 | 32 |

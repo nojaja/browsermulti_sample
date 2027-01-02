@@ -7,10 +7,10 @@
     "specs": "[試合ルール](../specs/game_rules_and_master_data.md)・[対戦設定](../specs/multiplayer_and_ui_controls.md)",
     "rows": [
       ["初期車両と配置枠の再出現", "@WorldEntities.initPlacedVehicles、@WorldEntities.updatePlacedVehicleRespawns", "駐車場は @WorldEntities.initParkedVehiclesInLots、更新順は @WorldState.step", "world_state_wiring world_state_lifecycle world_determinism"],
-      ["ソロ・ホスト共通の設定欄", "@LobbyForm.buildLobbyOverlayHtml、@LobbyForm.readBaseSetupValues", "ホスト固有の設定と参加者への共有は @LobbyScreens.readHostLobbySettings", "ui_host_lobby lobby_screens replay_ui_and_free_camera"],
+      ["ソロ・ホスト共通の設定欄", "@LobbyForm.buildLobbyOverlayHtml、@LobbyForm.readBaseSetupValues", "ホスト固有の設定と参加者への共有は @HostLobby.readHostLobbySettings", "ui_host_lobby lobby_screens replay_ui_and_free_camera"],
       ["建物の角・擁壁と車両の接触", "@MapCollisionGeometry.circleIntersectsConvexPolygon、@MapCollisionGeometry.wallPositionInRect", "高さ方向の判定は @MapCollisionGeometry.isWallAtHeight、候補の検索は @MapCollisionQuery", "map_collision_geometry map_collision_clearance map_collision_terrain"],
       ["コンソールでの試合再現・自機移動", "@GameDebug.exposeDebugConsoleApi、@GameDebug.teleportLocalPlayerForDebug", "再現URLは @DebugSeed.buildSeedReproUrl、シードの確定は @GameMenus.createMatchWorld", "game_debug gameapp_loop_replay_debug"],
-      ["ロビーの設定項目", "@LobbyScreens.readHostLobbySettings", "参加者に共有する値は @LobbyState、端末に保存する値は @StorageService", "ui_host_lobby storage"],
+      ["ロビーの設定項目", "@HostLobby.readHostLobbySettings", "参加者に共有する値は @LobbyState、端末に保存する値は @StorageService", "ui_host_lobby storage"],
       ["ワールドの生成設定・依存関係", "@WorldEntities.WorldStateOptions", "ワールドの口は @WorldTypes.IWorldState（各処理は使う項目だけの「〇〇World」型を自分のファイルに宣言）と @WorldTypes.INpcVehicleManager、車両型は @VehicleActor", "world_imports world_state_wiring"],
       ["ゲーム本体の組み立て・試合の状態", "@GameApp、@GameSession", "部品は @GameViewport、@GameSceneLighting、@GameSceneRuntime、@GameReplayControls、@GameMenus。メニューから試合の開始・終了を頼む口は @GameMenus.MatchFlow", "gameapp_match_start gameapp_ui_wiring"],
       ["試合の初期化", "@GameMenus.createMatchWorld", "ホストとゲストで参加順・初期値が変わるなら @GameApp.startMatchAsHost と @GameApp.startMatchAsGuest を比較", "gameapp_match_start_flow"],
@@ -176,6 +176,7 @@
     "keywords": "接続、入力、スナップショット、イベント、マップ転送",
     "specs": "[接続](../specs/multiplayer_and_ui_controls.md)・[同期](../specs/engine_rendering_and_sprite_stacking.md)・[記録対象](../specs/replay_and_free_camera.md)",
     "rows": [
+      ["部屋の開設・参加・切断", "@HostLobby.bindHostRoom、@GuestLobby.renderGuestJoinScreen", "退出時は @LobbyContext.leaveLobbyToTitle、切断時は @GuestLobby.handleGuestHostDisconnected", "lobby_screens ui_host_lobby gameapp_lobby_and_result"],
       ["タイトル・ロビーとゲスト参加", "@GameMenus.showTitleScreen、@GameMenus.buildLobbyScreenContext、@GameMenus.showGuestJoinScreen", "試合開始は @GameApp.startMatchAsHost、@GameApp.startMatchAsGuest", "ui_host_lobby gameapp_match_start_flow"],
       ["部屋作成・参加・退出", "@RoomSignaling.createHostRoom、@RoomSignaling.joinGuestRoom", "切断の扱いは @MatchNetBridge.handleGuestMatchDeparture、状態表示は @ConnectionDiagnostics", "room_signaling_lifecycle guest_leave_match"],
       ["ゲストの入力", "@BinaryProtocol.encodeInputPacket、@BinaryProtocol.decodeInputPacket", "送信元は @GameApp.stepSimulationTick、受信は @MatchNetBridge.handleHostGuestMessage", "binary_protocol match_net_bridge"],
