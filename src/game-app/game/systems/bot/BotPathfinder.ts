@@ -17,18 +17,14 @@ const PATHFIND_MAX_ITERATIONS = 900;
 const LOS_STEP_METERS = 0.65;
 const HEURISTIC_TIE_BREAK = 1.001;
 
-const STEP_DIRS: ReadonlyArray<readonly [number, number, number]> = [
-  [1, 0, 1],
-  [-1, 0, 1],
-  [0, 1, 1],
-  [0, -1, 1],
-  [1, 1, Math.SQRT2],
-  [1, -1, Math.SQRT2],
-  [-1, 1, Math.SQRT2],
-  [-1, -1, Math.SQRT2],
-];
+/** 隣のセルへの X の差（上下左右、斜めの順） */
+const STEP_DX = Int8Array.of(1, -1, 0, 0, 1, 1, -1, -1);
+/** 隣のセルへの Y の差 */
+const STEP_DY = Int8Array.of(0, 0, 1, -1, 1, -1, 1, -1);
+/** 隣のセルまでの距離 [セル] */
+const STEP_COST = Float64Array.of(1, 1, 1, 1, Math.SQRT2, Math.SQRT2, Math.SQRT2, Math.SQRT2);
 // 開始セルに加え、展開する各セルから最大8件を登録する。
-const MAX_OPEN_ENTRIES = 1 + PATHFIND_MAX_ITERATIONS * STEP_DIRS.length;
+const MAX_OPEN_ENTRIES = 1 + PATHFIND_MAX_ITERATIONS * STEP_COST.length;
 const MAX_HEAP_DEPTH = Math.ceil(Math.log2(MAX_OPEN_ENTRIES));
 
 export interface PathPoint {
@@ -646,8 +642,12 @@ export class BotPathfinder {
         ? ctx.options.currentZ
         : this.getCellElevationCached(ctx, currIdx, currWx, currWy);
 
-    for (const [dx, dy, stepCost] of STEP_DIRS) {
-      this.tryRelaxNeighbor(ctx, currIdx, localX, localY, currWx, currWy, currZ, dx, dy, stepCost, goalCx, goalCy);
+    // 1 回の探索で最大 7200 回まわるので、方向ごとの配列を取り出さずに番号で読む
+    for (let dir = 0; dir < STEP_COST.length; dir++) {
+      const dx = STEP_DX[dir];
+      const dy = STEP_DY[dir];
+      const cost = STEP_COST[dir];
+      this.tryRelaxNeighbor(ctx, currIdx, localX, localY, currWx, currWy, currZ, dx, dy, cost, goalCx, goalCy);
     }
   }
 
