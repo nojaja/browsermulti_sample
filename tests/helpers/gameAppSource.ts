@@ -1,17 +1,23 @@
 import { expect } from 'vitest';
 import GameAppSource from '../../src/game-app/app/GameApp.ts?raw';
+import GameDestinationMarkersSource from '../../src/game-app/app/GameDestinationMarkers.ts?raw';
 import GameMenusSource from '../../src/game-app/app/GameMenus.ts?raw';
 import GameReplayControlsSource from '../../src/game-app/app/GameReplayControls.ts?raw';
+import GameSceneChunksSource from '../../src/game-app/app/GameSceneChunks.ts?raw';
 import GameSceneLightingSource from '../../src/game-app/app/GameSceneLighting.ts?raw';
 import GameSceneRuntimeSource from '../../src/game-app/app/GameSceneRuntime.ts?raw';
 import GameSessionSource from '../../src/game-app/app/GameSession.ts?raw';
 import GameViewportSource from '../../src/game-app/app/GameViewport.ts?raw';
+import GuestCombatAudioSource from '../../src/game-app/app/GuestCombatAudio.ts?raw';
 
 /** ゲーム本体（GameApp）を成す部品。依存される側から順に並べる */
 export const GAME_APP_SOURCE_PATHS = [
   'src/game-app/app/GameSession.ts',
   'src/game-app/app/GameViewport.ts',
   'src/game-app/app/GameSceneLighting.ts',
+  'src/game-app/app/GameSceneChunks.ts',
+  'src/game-app/app/GameDestinationMarkers.ts',
+  'src/game-app/app/GuestCombatAudio.ts',
   'src/game-app/app/GameSceneRuntime.ts',
   'src/game-app/app/GameReplayControls.ts',
   'src/game-app/app/GameMenus.ts',
@@ -28,13 +34,16 @@ export function readGameAppSource(): string {
     GameSessionSource,
     GameViewportSource,
     GameSceneLightingSource,
+    GameSceneChunksSource,
+    GameDestinationMarkersSource,
+    GuestCombatAudioSource,
     GameSceneRuntimeSource,
     GameReplayControlsSource,
     GameMenusSource,
     GameAppSource,
   ]
     .join('\n')
-    .replace(/\bthis\.(?:session|viewport|lighting|runtime|replay|menus)\./g, 'this.');
+    .replace(/\bthis\.(?:session|viewport|lighting|runtime|chunks|markers|replay|menus)\./g, 'this.');
 }
 
 /**

@@ -90,7 +90,7 @@
       ["タクシーの乗降", "@TaxiMissions.stepTaxiMission", "乗車地点は @MissionDestinations.pickTaxiPickupPoint、待機位置は @MissionWaitingSpot、降車地点は @TaxiMissions.assignTaxiDropoff", "vehicle_mission mission_waiting_spot"],
       ["バス停・乗客", "@BusMissions.stepBusMission", "次の停留所は @MissionBusStops.pickNextBusStop、設置規則は @busStops。一般NPCのバスは @TransitService.tryTriggerNpcBusStop", "vehicle_mission_bus_flow bus_stop_rules"],
       ["配送・広告車", "@DeliveryMission.stepDeliveryMission、@AdTruckMission.stepAdTruckMission", "目的地候補は @MissionDestinations.pickMissionDestination と @MissionDestinations.pickForwardRoadDestination", "vehicle_mission bot_delivered_vehicle"],
-      ["到着判定・マーカー", "@MissionMarkerFrame.isAtMissionDestination", "枠の計算は @MissionMarkerFrame.resolveMissionMarkerFrame、描画は @GameSceneRuntime.syncDestinationMarkerVfx、Botは @BotMissionApproach", "mission_marker_frame destination_marker_vfx bot_ai_mission_approach_and_lane"],
+      ["到着判定・マーカー", "@MissionMarkerFrame.isAtMissionDestination", "枠の計算は @MissionMarkerFrame.resolveMissionMarkerFrame、描画は @GameDestinationMarkers.syncDestinationMarkerVfx、Botは @BotMissionApproach", "mission_marker_frame destination_marker_vfx bot_ai_mission_approach_and_lane"],
       ["報酬・成功音", "@MissionRules.computeVehicleMissionReward、@MissionProgress.grantReward", "本人宛の音は @MatchNetBridge.deliverMissionCompleteSfx、進行状態の配信は @VehicleMissionSync.syncVehicleMissions", "vehicle_mission_rules match_net_bridge vehicle_mission_sync"],
       ["目的地マーカーの描画", "@DestinationMarkerVfx", "表示位置は @MissionMarkerFrame、地面の傾きは @groundSlope", "destination_marker_vfx ground_slope_vfx"]
     ],
@@ -214,6 +214,7 @@
     "keywords": "スプライト、車体、影、透過、昼夜、画質",
     "specs": "[スプライト](../specs/engine_rendering_and_sprite_stacking.md)・[影・透過](../specs/graphics_shadow_and_occlusion.md)・[昼夜・画質](../specs/visual_update_daytime_tokyo.md)",
     "rows": [
+      ["初期チャンク・読み込み範囲・解放", "@GameSceneChunks.buildV3InitialScene、@GameSceneChunks.updateV3Chunks", "試合終了時は @GameSceneChunks.dispose", "gameapp_frame_update gameapp_match_start_flow"],
       ["タイルの高低差と擁壁", "@ChunkElevationWalls.appendTileElevationWalls、@ChunkElevationWalls.emitWallIfHigher", "スロープで接続している辺を除き @ChunkRenderer.buildElevationWalls で描画する", "chunk_elevation_walls chunk_renderer_layers_precision chunk_slopes"],
       ["試合終了時のGPUリソース解放", "@SceneDisposal.disposeThreeResources", "解放対象はシーン側の @SceneDisposal.SceneResourceHolder と画面側の @SceneDisposal.ScreenResourceHolder。レンダラーを最後に破棄する", "gameapp_warmup_and_aim post_fx_wiring"],
       ["描画順・リソース", "@GameSceneRuntime.initThreeScene、@GameSceneRuntime.updateWorldHudAndRender", "描画を省く場合は @GameSceneRuntime.updateWithoutRendering、再戦時の解放は @GameSceneRuntime.disposeThreeScene", "gameapp_three_scene gameapp_frame_update"],
@@ -259,7 +260,7 @@
       ["再生環境と音量の初期化", "@AudioPlayback.ensureAudioContext、@AudioPlayback.setVolume", "音量の系統は @AudioPlayback.setBgmVolume と @AudioPlayback.setSeVolume、車両や環境の更新は @AudioEngine.updateSpatialAmbience", "audio_playback audio_engine_lifecycle audio_engine_playback"],
       ["音源の事前取得・デコード・キャッシュ", "@AudioBufferLoader.prefetchRawBuffer、@AudioBufferLoader.loadBuffer", "同時要求は共有し、デコード後の生データの保持は @AudioBufferLoader.fetchAndDecode で決める", "audio_buffer_loader audio_engine_lifecycle audio_engine_dynamics"],
       ["素材と再生経路", "@audioConfig.AUDIO_ASSET_PATHS、@AudioPlayback.playBufferOrFallback", "読み込みは @AudioPlayback.preloadAssets、端末での再開は @AudioPlayback.unlock と @AudioPlayback.resumeIfStopped", "audio_engine_playback audio_engine_lifecycle touch_buttons_and_ios_audio"],
-      ["発砲・爆発", "@MatchAudioDirector.processHostAudioEvents", "ゲスト側の再生は @GameSceneRuntime.playGuestCombatAudio、音色は @AudioPlayback.playShot と @AudioPlayback.playExplosion", "match_audio_director audio_engine_effects"],
+      ["発砲・爆発", "@MatchAudioDirector.processHostAudioEvents", "ゲスト側の再生は @GuestCombatAudio.playGuestCombatAudio、音色は @AudioPlayback.playShot と @AudioPlayback.playExplosion", "match_audio_director audio_engine_effects"],
       ["目的地の成功音", "@MatchNetBridge.deliverMissionCompleteSfx", "所有者宛の `MISSION_COMPLETE_SFX` と @AudioEngine.playMissionComplete。チュートリアルからの呼び出しは @GameApp.updateTutorialPresentation", "match_net_bridge audio_engine_playback"],
       ["自車のエンジン音・変速・発進", "@EngineSoundDynamics.step、@AudioEngine.updateEngine", "目標回転数は @SoundModel.computeEngineTargetRpm、再生速度は @SoundModel.computeEnginePitchAndCutoff、停止時は @EngineSoundDynamics.reset", "engine_sound_dynamics audio_engine_dynamics audio_engine_effects"],
       ["他車のエンジン音・路面", "@VehicleEngineMix.mixOtherVehicleEngines", "車輪位置と音源選択は @MatchAudioDirector、路面別の音量は @RoadNoiseMix", "vehicle_engine_mix road_noise"],

@@ -29,8 +29,10 @@ import { ScoreHudManager } from '../ui/ScoreHudController';
 import { PlayerPointerOverlay } from '../ui/ScreenPointer';
 import { TutorialHud } from '../ui/TutorialHud';
 import { BackgroundFrames } from './BackgroundFrames';
+import { GameDestinationMarkers } from './GameDestinationMarkers';
 import { GameMenus, type MatchFlow } from './GameMenus';
 import { GameReplayControls } from './GameReplayControls';
+import { GameSceneChunks } from './GameSceneChunks';
 import { GameSceneLighting } from './GameSceneLighting';
 import { GameSceneRuntime } from './GameSceneRuntime';
 import { GameSession } from './GameSession';
@@ -45,6 +47,8 @@ export class GameApp implements MatchFlow {
   private readonly session = new GameSession();
   private readonly viewport: GameViewport;
   private readonly lighting: GameSceneLighting;
+  private readonly chunks: GameSceneChunks;
+  private readonly markers: GameDestinationMarkers;
   private readonly runtime: GameSceneRuntime;
   private readonly replay: GameReplayControls;
   private readonly menus: GameMenus;
@@ -56,7 +60,9 @@ export class GameApp implements MatchFlow {
   constructor(container: HTMLElement) {
     this.viewport = new GameViewport(container);
     this.lighting = new GameSceneLighting(this.session, this.viewport);
-    this.runtime = new GameSceneRuntime(this.session, this.viewport, this.lighting);
+    this.chunks = new GameSceneChunks(this.session, this.lighting);
+    this.markers = new GameDestinationMarkers(this.session);
+    this.runtime = new GameSceneRuntime(this.session, this.viewport, this.lighting, this.chunks, this.markers);
     this.replay = new GameReplayControls(this.session, this.viewport, this.lighting);
     this.menus = new GameMenus(this.session, this.viewport, this.lighting, this.runtime, this.replay, this);
   }

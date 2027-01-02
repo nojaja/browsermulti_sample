@@ -6,12 +6,11 @@ import type { UnderDeckField } from '../../domain/road/viaductShade';
 import { isBirdActive } from '../../domain/vfx/birdSchedule';
 import { normalizeStartTime, startClockHours } from '../../domain/vfx/dayCycle';
 import { DEFAULT_NIGHT_TUNING } from '../../domain/vfx/nightTuning';
-import { TileType, getV4MapOpfsScope } from '../../map/MapData';
+import { TileType } from '../../map/MapData';
 import type { TrafficSignalLights } from '../../map/roads/TrafficSignalMesh';
 import {
   type CeilingSamples,
   type SeeThroughState,
-  type SeeThroughUniforms,
   applySeeThroughToGroup,
   computeSeeThroughView,
   createSeeThroughUniforms,
@@ -23,10 +22,7 @@ import {
   getWorldLightUniforms,
   updateWorldLightUniforms,
 } from '../../map/shaders/WorldLightShader';
-import { hasOpfsMap } from '../../map/storage/opfsMapStorage';
-import { type ExtraLoadArea, V4ChunkSceneStreamer } from '../../map/storage/v4ChunkStreamer';
 import { getCachedV3MapProject } from '../../map/V3RuntimeBridge';
-import { populateV3SceneGroup, updateV3SceneCulling } from '../../map/V3SceneBuilder';
 import { SPAWN_ZOOM_DURATION_SEC } from '../../shared/BaseCameraController';
 import { configureGameToneMapping, setupDaylightScene } from '../../shared/DaylightScene';
 import { computeDayLook } from '../../shared/DayLook';
@@ -45,7 +41,7 @@ import { waitForGpu } from '../engine/gpuFence';
 import { SearchlightRenderer } from '../engine/lighting/SearchlightRenderer';
 import { VehicleLightPoolRenderer } from '../engine/lighting/VehicleLightPoolRenderer';
 import { SpriteStackRenderer } from '../engine/sprite/SpriteStackRenderer';
-import { DESTINATION_MARKER_COLORS, DestinationMarkerVfx } from '../engine/vfx/DestinationMarkerVfx';
+import { DESTINATION_MARKER_COLORS } from '../engine/vfx/DestinationMarkerVfx';
 import { ChunkRenderer } from '../engine/world/ChunkRenderer';
 import { KnockablePropRenderer } from '../engine/world/KnockablePropRenderer';
 import { PLAYER_COLORS } from '../game/constants';
@@ -56,7 +52,6 @@ import type { VehicleActor } from '../game/VehicleActor';
 import { WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
 import { InputAction, type PlayerInputState } from '../input/InputManager';
-import { detectTouchDevice } from '../ui/orientation';
 import {
   type RadarIndicator,
   computeNameTags,
@@ -66,11 +61,13 @@ import {
 import { PlayerPointerOverlay } from '../ui/ScreenPointer';
 import { WorldHudRenderer } from '../ui/WorldHudRenderer';
 import { sampleCeilings, travelHeading } from './CeilingLookahead';
-import { resolveChunkStreamRadii } from './chunkStreamRadii';
 import { createCrowActorSource } from './CrowActorSource';
+import type { GameDestinationMarkers } from './GameDestinationMarkers';
+import { type GameSceneChunks, mapCenterOf } from './GameSceneChunks';
 import type { GameSceneLighting } from './GameSceneLighting';
 import type { GameSession } from './GameSession';
 import type { GameViewport } from './GameViewport';
+import { playGuestCombatAudio } from './GuestCombatAudio';
 import { disposeThreeResources } from './SceneDisposal';
 import { MOBILE_BASE_ZOOM } from './StorageService';
 
@@ -80,29 +77,6 @@ const V3_OCCLUSION_CHECK_INTERVAL_SEC = 0.1;
 /** 開始前に裏で描く視点の数と間隔 [秒]（寄りが終わる直前まで。終わるとマップの中心を手放してしまうため） */
 const PREWARM_VIEW_STEPS = 8;
 const PREWARM_VIEW_STEP_SEC = (SPAWN_ZOOM_DURATION_SEC * 0.96) / PREWARM_VIEW_STEPS;
-
-/** スポーンの寄りを始めるマップの中心で読み込む半径 [m]（高さ 180m から見える範囲） */
-const SPAWN_VIEW_LOAD_RADIUS = 200;
-
-/**
- * マップの中心
- * @param world ワールド状態
- * @returns 中心のワールド座標 [m]
- */
-function mapCenterOf(world: WorldState): { x: number; y: number } {
-  // map の width・height はタイル数
-  const { width, height, tileSize } = world.map;
-  return { x: (width * tileSize) / 2, y: (height * tileSize) / 2 };
-}
-
-/**
- * スポーンの寄りを始めるときに画面へ映る範囲
- * @param world ワールド状態
- * @returns 読み込む範囲
- */
-function spawnViewAreaOf(world: WorldState): ExtraLoadArea {
-  return { ...mapCenterOf(world), radius: SPAWN_VIEW_LOAD_RADIUS };
-}
 
 export const QUALITY_MAX_DPR: Record<string, number> = {
   low: 1.0,
@@ -151,25 +125,21 @@ export class GameSceneRuntime {
 
   private worldHudRenderer: WorldHudRenderer | null = null;
 
-  /** 目的地マーカー（main = 売却・降車、pickup = 乗車。バスは両方を同時に出す） */
-  private destinationMarkers: Record<'main' | 'pickup', DestinationMarkerVfx> | null = null;
-
-  /** 表示中の目的地マーカーのキー */
-  private readonly shownMarkerKeys: Record<'main' | 'pickup', string | null> = { main: null, pickup: null };
-
   private v3SceneReadyPromise: Promise<void> = Promise.resolve();
-
-  private v4ChunkStreamer: V4ChunkSceneStreamer | null = null;
 
   /**
    * @param session 試合の状態
    * @param viewport 画面の枠
+   * @param chunks チャンク管理
+   * @param markers 目的地マーカー
    * @param lighting シーンの描画資源と照明
    */
   constructor(
     private readonly session: GameSession,
     private readonly viewport: GameViewport,
     private readonly lighting: GameSceneLighting,
+    private readonly chunks: GameSceneChunks,
+    private readonly markers: GameDestinationMarkers,
   ) {}
 
   /**
@@ -371,7 +341,7 @@ export class GameSceneRuntime {
     );
     world.controlPreset = this.viewport.resolveControlPreset(settings.controlPreset, settings.touchControlMode);
     this.worldHudRenderer = new WorldHudRenderer();
-    const markerGroups = this.rebuildDestinationMarkers(world);
+    const markerGroups = this.markers.rebuildDestinationMarkers(world);
     if (v3Project) {
       this.lighting.chunkRenderer = null;
       this.lighting.v3WorldGroup = new THREE.Group();
@@ -397,14 +367,8 @@ export class GameSceneRuntime {
         includePickupMarkers: false,
         ...toSceneFeatureOptions(this.lighting.graphicsFeatures, settings.quality),
       };
-      this.v3SceneReadyPromise = this.buildV3InitialScene(
-        targetGroup,
-        world,
-        v3Project,
-        seeThrough,
-        worldLight,
-        sceneOptions,
-      )
+      this.v3SceneReadyPromise = this.chunks
+        .buildV3InitialScene(targetGroup, world, v3Project, seeThrough, worldLight, sceneOptions)
         // 建物・高架道路・歩道・モデルの手前に自機が隠れたとき、自機周りを Bayer ディザで透かす
         .then(() => {
           // 雲の影・木漏れ日（シェーダの事前コンパイルより前に差し込む。visual_update_daytime_tokyo.md §7.1・§7.2）
@@ -573,78 +537,6 @@ export class GameSceneRuntime {
   }
 
   /**
-   * 処理名: v3 ワールドの読み込みと表示範囲の更新
-   * 処理概要: 自機（フリーカメラ中はその注視点）の周りを読み込む。寄っている間は画面の中央の周りを描き、
-   * 寄りを始めるマップの中心も、倒れてから寄り終わるまで読み込んだままにする。
-   * @param worldGroup ワールドのグループ
-   * @param world ワールド状態
-   * @param cameraCtrl カメラ
-   * @param head 自機の判定点（ワールド座標）
-   */
-  private updateV3Chunks(
-    worldGroup: THREE.Group,
-    world: WorldState,
-    cameraCtrl: CameraController,
-    head: THREE.Vector3,
-  ): void {
-    const isFree = this.lighting.freeCamera.isActive();
-    const focus = isFree ? this.lighting.freeCamera.getCenter() : { x: head.x, y: head.z };
-    const isZooming = !isFree && cameraCtrl.isSpawnZooming();
-    const cullCenter = isZooming ? { x: cameraCtrl.getCenterX(), y: cameraCtrl.getCenterY() } : focus;
-    if (!this.v4ChunkStreamer) {
-      updateV3SceneCulling(worldGroup, cullCenter.x, cullCenter.y, world.elapsedSec);
-      return;
-    }
-    const extraArea = isZooming || this.lighting.spawnZoomArmed ? spawnViewAreaOf(world) : null;
-    this.v4ChunkStreamer.update(focus, world.elapsedSec, { cullCenter, extraArea });
-  }
-
-  /**
-   * OPFS 規定チャンクストリーミングまたは一括構築で初期 v3 シーンを生成する
-   * @param targetGroup 構築先グループ
-   * @param world ワールド状態
-   * @param v3Project v3/v4 マッププロジェクト
-   * @param seeThrough See-Through ユニフォーム
-   * @param worldLight ワールドライト設定
-   * @param sceneOptions シーン構築オプション
-   */
-  private async buildV3InitialScene(
-    targetGroup: THREE.Group,
-    world: WorldState,
-    v3Project: NonNullable<ReturnType<typeof getCachedV3MapProject>>,
-    seeThrough: SeeThroughUniforms,
-    worldLight: ReturnType<typeof toWorldLightOptions>,
-    sceneOptions: Parameters<typeof populateV3SceneGroup>[2],
-  ): Promise<void> {
-    const focusPlayer =
-      this.session.world?.players.get(this.session.localPlayerId) ??
-      Array.from(this.session.world?.players.values() ?? [])[0];
-    const { x: initX, y: initY } = focusPlayer ?? mapCenterOf(world);
-    const scope = getV4MapOpfsScope(world.map.id);
-    if (await hasOpfsMap(world.map.id, scope)) {
-      const streamer = new V4ChunkSceneStreamer(targetGroup, world.map.id, scope, {
-        ...resolveChunkStreamRadii(detectTouchDevice()),
-        wholeMap: v3Project,
-        sceneOptions,
-        /**
-         * 動的ロードされたチャンクへワールドライトと See-Through シェーダを適用する
-         * @param added 新規追加されたチャンクエントリ配列
-         */
-        onChunksAdded: (added) => {
-          for (const entry of added) {
-            applyWorldLightToGroup(entry.group, getWorldLightUniforms(), worldLight);
-            applySeeThroughToGroup(entry.group, seeThrough);
-          }
-        },
-      });
-      this.v4ChunkStreamer = streamer;
-      await streamer.initAt(initX, initY, this.session.isSpectator ? null : spawnViewAreaOf(world));
-      return;
-    }
-    await populateV3SceneGroup(targetGroup, v3Project, sceneOptions);
-  }
-
-  /**
    * 処理名: v3 ワールドの See-Through 更新
    * 処理概要: カメラ→自機のレイキャストで遮蔽を、真上からのレイキャストで前と左右の道を覆う天井を調べ（0.1 秒ごと）、透かしのユニフォームを更新する。
    * 実装理由: 南隣の建物タイルだけでは判定できない高架の床版・建物の張り出しの下でも、自機周りを透かすため。
@@ -661,7 +553,7 @@ export class GameSceneRuntime {
   ): void {
     if (!this.lighting.v3SeeThrough || !this.lighting.v3WorldGroup || !this.viewport.cameraCtrl || !this.session.world)
       return;
-    this.updateV3Chunks(this.lighting.v3WorldGroup, this.session.world, this.viewport.cameraCtrl, head);
+    this.chunks.updateV3Chunks(this.lighting.v3WorldGroup, this.session.world, this.viewport.cameraCtrl, head);
     this.v3OcclusionTimer -= rawDt;
     if (this.v3OcclusionTimer <= 0) {
       this.v3OcclusionTimer = V3_OCCLUSION_CHECK_INTERVAL_SEC;
@@ -723,9 +615,9 @@ export class GameSceneRuntime {
     const ownMission = showMission && !isTutorial ? this.session.world.vehicleMissions.getMission(local.id) : null;
     const tutorialMarker = showMission ? (this.session.world.tutorial?.getActiveMarker() ?? null) : null;
     if (tutorialMarker) {
-      this.syncDestinationMarkerVfx(ownMission, local.id, rawDt, tutorialMarker);
+      this.markers.syncDestinationMarkerVfx(ownMission, local.id, rawDt, tutorialMarker);
     } else {
-      this.syncDestinationMarkerVfx(ownMission, local.id, rawDt);
+      this.markers.syncDestinationMarkerVfx(ownMission, local.id, rawDt);
     }
 
     this.viewport.hudUpdater.fillHudPlayerBuffers(this.session.world);
@@ -795,103 +687,6 @@ export class GameSceneRuntime {
   }
 
   /**
-   * 目的地マーカーを作り直す
-   * @param world ワールド状態
-   * @returns シーンへ追加するグループ
-   */
-  private rebuildDestinationMarkers(world: WorldState): THREE.Group[] {
-    this.destinationMarkers?.main.dispose();
-    this.destinationMarkers?.pickup.dispose();
-    /**
-     * 接地面の高さを返す
-     * @param x ワールド X
-     * @param y ワールド Y
-     * @param refZ 基準の高さ
-     * @returns 高さ [m]
-     */
-    const groundAt = (x: number, y: number, refZ?: number) => world.getGroundElevationAt(x, y, refZ);
-    const main = new DestinationMarkerVfx(groundAt);
-    const pickup = new DestinationMarkerVfx(groundAt);
-    this.destinationMarkers = { main, pickup };
-    this.shownMarkerKeys.main = null;
-    this.shownMarkerKeys.pickup = null;
-    return [main.group, pickup.group];
-  }
-
-  /**
-   * フォーカス対象プレイヤーの目的地マーカーVFXを同期・更新する。
-   * 通常時はローカルプレイヤー、参照モード時は表示中プレイヤーのミッションを表示する。
-   * 乗客のいるバスは降車マーカーと乗車マーカーを同時に出す（game_rules_and_master_data §4.7）。
-   * @param mission 表示対象のアクティブなミッション（無ければ null）
-   * @param ownerId ミッション表示対象プレイヤーID
-   * @param rawDt フレーム経過時間（秒）
-   * @param tutorialMarker チュートリアルの目標マーカー（無ければ null）
-   */
-  private syncDestinationMarkerVfx(
-    mission: VehicleMissionState | null,
-    ownerId: string,
-    rawDt: number,
-    tutorialMarker: MissionMarkerView | null = null,
-  ): void {
-    const views = mission ? missionMarkersOf(mission) : tutorialMarker ? [tutorialMarker] : [];
-    const pickup = views.find((v) => v.kind === 'pickup');
-    const main = views.find((v) => v.kind !== 'pickup');
-    this.syncDestinationMarkerSlot('main', main, ownerId, rawDt);
-    this.syncDestinationMarkerSlot('pickup', pickup, ownerId, rawDt);
-  }
-
-  /**
-   * 目的地マーカー 1 つを同期・更新する
-   * @param slot マーカーの枠（main = 売却・降車、pickup = 乗車）
-   * @param view 表示する内容（出さないなら undefined）
-   * @param ownerId ミッション表示対象プレイヤーID
-   * @param rawDt フレーム経過時間（秒）
-   */
-  private syncDestinationMarkerSlot(
-    slot: 'main' | 'pickup',
-    view: MissionMarkerView | undefined,
-    ownerId: string,
-    rawDt: number,
-  ): void {
-    const marker = this.destinationMarkers?.[slot];
-    if (!marker) return;
-    const shownKey = this.shownMarkerKeys[slot];
-    this.shownMarkerKeys[slot] = view?.key ?? null;
-
-    if (view) {
-      const { x, y, yaw, size } = view.frame;
-      marker.setKind(view.kind);
-      marker.setLabel(view.label);
-      if (shownKey === view.key) marker.setTransform(x, y, view.z, yaw);
-      else marker.show(x, y, view.z, yaw, size);
-    } else if (shownKey !== null) {
-      const completed = this.session.world?.vehicleMissions.recentEvents.some(
-        (ev) => ev.ownerId === ownerId && ev.type === 'completed' && shownKey.startsWith(`${ev.missionId}:`),
-      );
-      marker.hide(completed ? 'reached' : 'cancelled');
-    }
-
-    marker.update(rawDt);
-  }
-
-  /**
-   * ゲスト側で、ホストから届いた戦闘の効果音を鳴らす（ホスト側はティックごとに鳴らしている）
-   * @param world ワールド状態
-   * @param local フォーカス対象プレイヤー
-   */
-  private playGuestCombatAudio(world: WorldState, local: PlayerEntity | undefined): void {
-    if (!this.session.isGuest || !local) return;
-    this.session.audioDirector.processHostCombatAudio(
-      world,
-      this.session.localPlayerId,
-      local.x,
-      local.y,
-      this.viewport.cameraCtrl,
-      (x, y, z, cls, lx, ly) => this.lighting.triggerPostFxShock(x, y, z, cls, lx, ly),
-    );
-  }
-
-  /**
    * 画面が隠れている間の更新（描画を省き、音・通知の期限・時間帯だけを進める）
    * @param local フォーカス対象プレイヤー
    * @param rawDt フレーム経過時間（秒）
@@ -900,7 +695,7 @@ export class GameSceneRuntime {
     if (!this.session.world) return;
     this.viewport.noticeStack.update(rawDt);
     this.viewport.floatingPool.update(rawDt);
-    this.playGuestCombatAudio(this.session.world, local);
+    playGuestCombatAudio(this.session, this.viewport, this.lighting, this.session.world, local);
     if (this.session.isGuest) this.session.world.clearTickEvents();
     this.lighting.worldLightTime += rawDt;
     this.lighting.updateDayCycle(rawDt);
@@ -934,7 +729,7 @@ export class GameSceneRuntime {
       this.syncLocalWorldHud(local, rawDt);
     }
 
-    this.playGuestCombatAudio(this.session.world, local);
+    playGuestCombatAudio(this.session, this.viewport, this.lighting, this.session.world, local);
     this.lighting.spriteRenderer.sync(
       this.session.world,
       rawDt,
@@ -994,8 +789,7 @@ export class GameSceneRuntime {
    */
   disposeThreeScene(): void {
     // 読み込み済みのチャンクとワールドのメッシュを、結果画面やタイトルの間まで抱え続けない
-    this.v4ChunkStreamer?.dispose();
-    this.v4ChunkStreamer = null;
+    this.chunks.dispose();
     disposeThreeResources(this.lighting, this.viewport);
   }
 }

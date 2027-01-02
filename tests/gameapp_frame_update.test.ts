@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import * as THREE from 'three';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GameSceneChunks } from '../src/game-app/app/GameSceneChunks';
 import type { WorldState } from '../src/game-app/game/WorldState';
 import type { PlayerEntity } from '../src/game-app/game/WorldTypes';
 import { InputAction } from '../src/game-app/input/InputManager';
@@ -81,6 +82,7 @@ interface FrameAccess {
   chunkRenderer: { updateSeeThrough: Fn } | null;
   v3WorldGroup: THREE.Group | null;
   v3SeeThrough: unknown;
+  chunks: GameSceneChunks;
   v4ChunkStreamer: { dispose?: () => void; update: Fn } | null;
   worldHudRenderer: { sync: Fn } | null;
   minimap: { update: Fn } | null;
@@ -1059,4 +1061,15 @@ describe('GameApp の試合終了・ループ停止・破棄', () => {
     expect(botOverlay.dispose).toHaveBeenCalledTimes(1);
     expect(app.botGoalOverlay).toBeNull();
   });
+});
+
+it('チャンクの解放を繰り返してもストリーマーを二重に破棄しない', () => {
+  const app = createApp();
+  const { chunks } = app;
+  const dispose = vi.fn();
+  app.v4ChunkStreamer = { dispose, update: vi.fn() };
+  chunks.dispose();
+  chunks.dispose();
+  expect(dispose).toHaveBeenCalledTimes(1);
+  expect(app.v4ChunkStreamer).toBeNull();
 });
