@@ -46,6 +46,7 @@ vi.mock('three', async (importOriginal) => {
     domElement = document.createElement('canvas');
     toneMapping = 0;
     toneMappingExposure = 1;
+    debug = { checkShaderErrors: false };
     /**
      * 生成オプションを記録する
      * @param options 生成オプション

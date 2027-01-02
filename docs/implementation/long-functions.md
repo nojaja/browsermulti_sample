@@ -13,7 +13,7 @@
 | 164 | mountEditorPreview | [src/editor/EditorPreviewControls.ts](../../src/editor/EditorPreviewControls.ts#L55) |
 | 160 | GameMenus.createNetBridge | [src/game-app/app/GameMenus.ts](../../src/game-app/app/GameMenus.ts#L183) |
 | 154 | DestinationMarkerVfx.constructor | [src/game-app/engine/vfx/DestinationMarkerVfx.ts](../../src/game-app/engine/vfx/DestinationMarkerVfx.ts#L277) |
-| 141 | GameSceneRuntime.initThreeScene | [src/game-app/app/GameSceneRuntime.ts](../../src/game-app/app/GameSceneRuntime.ts#L285) |
+| 142 | GameSceneRuntime.initThreeScene | [src/game-app/app/GameSceneRuntime.ts](../../src/game-app/app/GameSceneRuntime.ts#L288) |
 | 131 | buildRoadNetworkGeometry | [src/domain/road/roadNetwork.ts](../../src/domain/road/roadNetwork.ts#L333) |
 | 130 | renderGuestJoinScreen | [src/game-app/app/screens/GuestLobby.ts](../../src/game-app/app/screens/GuestLobby.ts#L165) |
 | 129 | createInitialSampleProject | [src/editor/EditorSampleProject.ts](../../src/editor/EditorSampleProject.ts#L8) |

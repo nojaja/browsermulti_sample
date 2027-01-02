@@ -40,6 +40,7 @@ import { CameraController } from '../engine/camera/CameraController';
 import { waitForGpu } from '../engine/gpuFence';
 import { SearchlightRenderer } from '../engine/lighting/SearchlightRenderer';
 import { VehicleLightPoolRenderer } from '../engine/lighting/VehicleLightPoolRenderer';
+import { configureShaderErrorCheck, waitForShaderPrograms } from '../engine/shaderPrograms';
 import { SpriteStackRenderer } from '../engine/sprite/SpriteStackRenderer';
 import { DESTINATION_MARKER_COLORS } from '../engine/vfx/DestinationMarkerVfx';
 import { ChunkRenderer } from '../engine/world/ChunkRenderer';
@@ -202,6 +203,8 @@ export class GameSceneRuntime {
     update('描画シェーダを準備しています...', 95);
     await new Promise<void>((r) => setTimeout(r, 0));
     this.warmUpSceneShaders();
+    const renderer = this.viewport.renderer;
+    if (renderer) await waitForShaderPrograms(renderer, () => this.viewport.renderer === renderer);
     await this.prewarmFirstView();
     this.viewport.clearOverlay();
   }
@@ -314,6 +317,7 @@ export class GameSceneRuntime {
       powerPreference: 'high-performance',
       stencil: true,
     });
+    configureShaderErrorCheck(this.viewport.renderer, import.meta.env.DEV);
     this.viewport.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.viewport.renderer.setSize(viewW, viewH);
     configureGameToneMapping(this.viewport.renderer);
