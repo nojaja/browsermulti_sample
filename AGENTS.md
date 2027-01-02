@@ -19,7 +19,7 @@
 2. **全体像とルールの把握**: 必要に応じて [docs/overview.md](./docs/overview.md)（スコープ）、[docs/architecture.md](./docs/architecture.md)（構成・境界）、[docs/domain.md](./docs/domain.md)（ドメイン知識・正となる計算規則）を読む。
 3. **過去の設計判断の確認**: `docs/adr/`（[0001-initial-tech-stack.md](./docs/adr/0001-initial-tech-stack.md) ほか）を確認し、廃止済み仕様や却下案を誤って再導入しないようにする。
 4. **機能仕様の確認**: `docs/specs/` から対象機能の仕様書・受け入れ条件を確認する（推測で仕様を補完しない）。
-5. **実装の影響調査**: [機能別索引](./docs/implementation/INDEX.md) から該当行を選び、入口の宣言と代表テストを先に読む。必要な影響先だけを追い、仕様の受け入れ条件と照合する。別環境での変更後や行番号が合わないときは `npm run docs -- --check-index` で確認し、古い場合は `npm run docs` で再生成する。 機能名・関数名・テスト名が分かる場合は `npm run docs -- --find 検索語` で該当行を絞り込めます。 一覧は `--outline ファイル名`、実装は `--symbol ファイル名.宣言名`、参照元は `--callers 宣言名` で絞り込みます。
+5. **実装の影響調査**: [機能別索引](./docs/implementation/INDEX.md) から該当行を選び、入口の宣言と代表テストを先に読む。必要な影響先だけを追い、仕様の受け入れ条件と照合する。別環境での変更後や行番号が合わないときは `npm run docs -- --check-index` で確認し、古い場合は `npm run docs` で再生成する。 機能名・関数名・テスト名が分かる場合は `npm run docs -- --find 検索語` で該当行を絞り込めます。 一覧は `--outline ファイル名`、実装は `--symbol ファイル名.宣言名`、参照元は `--callers 宣言名` で絞り込みます。 フォルダから関連機能を探す場合は[ソース構成](docs/implementation/source-tree.md)を参照してください。
 6. **不具合調査・視覚検証の運用**: 調査用スクリーンショットや原因分析メモは [docs/artifacts/README.md](./docs/artifacts/README.md) に従い `docs/artifacts/<issue-name>/` に置き、完了後にフォルダごと破棄する（永続化すべき知見は `docs/specs/`・`docs/domain.md`・`docs/adr/` へ反映する）。
 
 ---

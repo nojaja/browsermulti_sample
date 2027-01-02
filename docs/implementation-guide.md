@@ -71,3 +71,5 @@ npm run --silent docs -- --callers isAtMissionDestination
 `--callers GameTypes.VehicleSpec` のように共有ファイルの宣言を指定すると、型と値の参照を分けて表示し、識別子を使うテスト候補も示す。両方に使うファイルは各区分に1回ずつ数える。
 
 [100行以上の関数とメソッド](implementation/long-functions.md) は分割を検討する際に使う。宣言開始から末尾までを集計し、内部の無名関数も別途数える。100行は調査の目安で、超過自体は QA エラーにしない。
+
+[ソースのフォルダ構成](implementation/source-tree.md) は、索引対象の TypeScript ファイルとその親フォルダを集計する。テスト、型宣言ファイル、生成 JSON のみのフォルダは含まない。「—」は直下のファイルに対する入口・影響先の指定がないことを示す。移動後は `npm run docs` で再生成し、責務が変わった場合は [設計資料](architecture.md) も更新する。

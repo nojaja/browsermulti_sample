@@ -8,9 +8,15 @@
 
 本プロジェクトは **「共通ドメインロジック」「マップ構築・描画基盤」「共通描画・プレビューUI」「マップエディタ」「ゲーム本体 兼 実ゲームプレビュー」「変換・ビルド・検証 CLI 群」** の責務を明確に分離し、すべてのフロントエンド・ドメインコードを `src/` 配下に集約して単一の品質ゲート（`npm run qa`）で検証している。
 
+以下は責務と主要な入口の抜粋。[ソースのフォルダ構成](implementation/source-tree.md) には、`npm run docs` で集計した各フォルダのファイル数と関連機能を掲載する。
+
 ```text
 src/
 ├── domain/                     # 【共通ドメインロジック】DOM / Node.js / Three.js 非依存・単一ソース
+│   ├── geo/                    # 地理座標の投影
+│   ├── map/                    # v4 チャンクアーカイブ・tar
+│   ├── plateau/                # PLATEAU のゾーニング
+│   ├── water/                  # 河川網・水面
 │   ├── schema/                 # プロジェクトJSON・asset-manifest.json・リージョンバイナリ型定義
 │   ├── math/                   # 決定論的PRNG (Mulberry32) / Rendezvous Hashing / スプライン展開
 │   ├── road/                   # 中心線評価・4レイヤー道路断面展開・交差点トリム・信号機生成・地形密着
@@ -23,15 +29,21 @@ src/
 ├── map/                        # 【マップ構築・描画基盤】Three.js 依存・game 非依存
 │   ├── compiler/               # v3 マップコンパイラ
 │   ├── V3SceneBuilder.ts       # 共通 v3 シーンビルダー（組み立ての順序。部品は scene/）
-│   ├── RooftopLayer.ts         # 屋上・航空障害灯レイヤー
-│   ├── DayTimeSlider.ts        # 時刻スライダー UI
-│   ├── SeeThroughShader.ts     # See-Through シェーダ
-│   └── ...                     # 道路・建物・水域・影・ライティング等のプロシージャルメッシュ群
+│   ├── buildings/              # 建物・屋上
+│   ├── roads/                  # 道路描画
+│   ├── geometry/               # メッシュ生成に使う幾何処理
+│   ├── environment/            # 環境描画
+│   ├── lighting/               # 照明
+│   ├── preview/                # 時刻スライダーなどのプレビュー操作
+│   ├── runtime/                # 実行時のマップ処理
+│   ├── shaders/                # 透過表現などのシェーダ
+│   ├── storage/                # マップの保存・読み込み
+│   └── surfaces/               # 地表・水面
 │
 ├── shared/                     # 【共通描画・プレビュー基盤】game-app と editor が共有
 │   ├── DaylightScene.ts        # 昼夜ライティング・トーンマッピングセットアップ
 │   ├── PostFxPipeline.ts       # ブルーム・カラーグレーディング等のポストエフェクト
-│   ├── CameraPose.ts           # カメラ姿勢計算・モード定義（computeCameraPose 等）
+│   ├── BaseCameraController.ts # カメラ姿勢計算・モード定義（computeCameraPose 等）
 │   ├── PreviewCameraRig.ts     # 共通プレビューカメラリグ
 │   └── PreviewCameraModeSelect.ts # プレビューカメラモード選択 UI
 │
@@ -41,6 +53,8 @@ src/
 │   ├── EditorMapFiles.ts       # ドラフト・JSON・OPFS・配布マップの保存と読み込み
 │   ├── Editor2DRenderer.ts     # 2Dベクター描画
 │   ├── SelectionDetailPanel.ts # 選択要素プロパティ編集パネル
+│   ├── EditorToolControls.ts   # 編集ツールの操作
+│   ├── EditorPreviewScene.ts   # 3Dプレビューのシーン
 │   ├── EditorPreviewCamera.ts  # 3D簡易プレビュー用カメラ制御
 │   └── ...                     # MapEditorStore / GraphEditOps / EditorLayerController 等
 │
@@ -49,7 +63,11 @@ src/
     ├── app/                    # GameApp, V3PreviewRunner, PreviewMobs, PreviewAudio, PreviewBridge, DebugSeed, HiddenMode, StorageService
     ├── engine/                 # 描画・カメラ・音響・VFX（audio/, camera/, world/, lighting/, vfx/, sprite/）
     ├── game/                   # WorldState, WorldActor/VehicleActor/VehiclePool, GameRandom,
-    │                           # config/, data/(生成JSON), rules/, systems/(combat/vehicle), npc/
+    │   ├── config/             # 設定
+    │   ├── data/               # 生成 JSON
+    │   ├── rules/              # ゲームルール
+    │   ├── systems/            # bot, collision, combat, mission, player, tutorial, vehicle
+    │   └── npc/                # pedestrian, police, traffic（driving, emergency, lane, spawning）
     ├── net/                    # RoomSignaling(Trystero), LobbyState, BinaryProtocol, PeerSync,
     │                           # SeedSync, ReplayRecorder, ReplayFile, ReplayPlayer
     ├── input/                  # InputManager(統一入力 PlayerInputState), TouchOverlay

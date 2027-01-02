@@ -239,3 +239,14 @@ it('100行以上の関数を長い順に集計し、集計だけでは機能へ�
   expect(page).not.toContain('short');
   expect(findUnlistedSources(pages, { [file]: code }, 1)).toEqual([file]);
 });
+
+it('ソース移動後のフォルダごとに直下の件数と実装を参照する機能を更新する', () => {
+  const moved = { 'src/a/core/Car.ts': car, 'src/a/core/Other.ts': '', 'src/b/core/Misc.ts': '' };
+  const pages = renderIndex([feature], moved, tests);
+  expect(pages['INDEX.md']).toContain('(source-tree.md)');
+  const tree = pages['source-tree.md'];
+  expect(tree).toContain('[src/a/core](../../src/a/core/) | 2 | [運転](drive.md)');
+  expect(tree).toContain('[src/b/core](../../src/b/core/) | 1 | —');
+  expect(tree).toContain('[src/a](../../src/a/) | 0 | —');
+  expect(tree).not.toContain('src/moved');
+});

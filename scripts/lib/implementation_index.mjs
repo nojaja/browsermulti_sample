@@ -151,6 +151,7 @@ function renderRow([label, entry, impact, testKeys], context, feature) {
   function link(text, primary) {
     return text.replace(/@([\w/-]+)(?:\.(\w+))?/g, (token, module, name) => {
       const file = resolveFile(Object.keys(sources), module, '.ts');
+      context.folders?.get(path.dirname(file))?.links.add(`[${feature.title}](${id}.md)`);
       if (!lines.has(file)) lines.set(file, declarations(file, sources[file]));
       const line = lines.get(file).get(name);
       if (name && !line) throw new Error(`${token} の定義を一意に特定できません (${file})`);
@@ -201,6 +202,7 @@ export function renderIndex(features, sources, tests, onRow, program = sourcePro
     refs: testReferences(tests, sources, program),
     additional: [],
     anchors: new Set(),
+    folders: onRow ? undefined : sourceFolders(sources),
   };
   const tagged = new Map(features.map((feature) => [feature.id, []]));
   for (const file of Object.keys(sources).sort()) {
@@ -216,6 +218,7 @@ export function renderIndex(features, sources, tests, onRow, program = sourcePro
       id === 'additional-tests' ||
       id === 'shared-sources' ||
       id === 'long-functions' ||
+      id === 'source-tree' ||
       !(rows.length || tagged.get(id).length)
     )
       throw new Error('機能IDまたは行が不正です ' + id);
@@ -272,11 +275,46 @@ export function renderIndex(features, sources, tests, onRow, program = sourcePro
     ].join('\n');
   }
   if (!onRow) {
+    index.push('', '[ソースのフォルダ構成](source-tree.md)');
+    pages['source-tree.md'] = sourceTree(context.folders);
     index.push('', '[100行以上の関数とメソッド](long-functions.md)');
     pages['long-functions.md'] = longFunctions(program);
   }
   pages['INDEX.md'] = [...index, '', '[検索例と更新方法](../implementation-guide.md)', ''].join('\n');
   return pages;
+}
+
+/** 索引対象ファイルの親を含む各フォルダに、直下の件数と機能の集合を用意する。 */
+function sourceFolders(sources) {
+  const folders = new Map();
+  for (const file of Object.keys(sources).sort()) {
+    const direct = path.dirname(file);
+    let dir = direct;
+    while (dir !== path.dirname(dir) && !folders.has(dir)) {
+      folders.set(dir, { count: 0, links: new Set() });
+      dir = path.dirname(dir);
+    }
+    if (folders.has(direct)) folders.get(direct).count++;
+  }
+  return folders;
+}
+
+/** 機能別索引の入口・影響先をフォルダから逆引きできる一覧を生成する。 */
+function sourceTree(folders) {
+  return [
+    header,
+    '# ソースのフォルダ構成',
+    '',
+    '[設計と責務](../architecture.md) ｜ [機能別索引](INDEX.md) ｜ 件数は直下の索引対象 TypeScript ファイル。機能欄は直下のファイルを入口・影響先に指定したページ。',
+    '',
+    '| フォルダ | 直下の件数 | 関連機能 |',
+    '| --- | ---: | --- |',
+    ...[...folders.keys()].sort().map((dir) => {
+      const { count, links } = folders.get(dir);
+      return `| [${dir}](../../${dir}/) | ${count} | ${[...links].join(' ／ ') || '—'} |`;
+    }),
+    '',
+  ].join('\n');
 }
 
 /** 本体のある関数を宣言開始から末尾までの物理行数で集計する。 */
