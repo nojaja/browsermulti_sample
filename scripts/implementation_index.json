@@ -288,7 +288,7 @@
       ["読み込み・キャッシュ", "@MapProjectLoader.loadV4MapProject", "OPFSの保存先は @MapProjectLoader.getV4MapOpfsScope、展開は @opfsMapStorage.extractTarGzToOpfs", "v4_map_loader_flow opfs_map_storage_rules"],
       ["ゲーム用地図への変換", "@V3RuntimeBridge.compileV3ProjectToCityMap", "基礎タイルは @MapCompiler.compileCityMap、道路は @RoadTopologyBuilder.pushEdgeRoads、建物は @BuildingTileRaster.applyBlockCollisions", "runtime_bridge_contract runtime_bridge_tile_raster"],
       ["出現地点・地域設定", "@SpawnPointPlacement、@BiomeTables.buildBiomeSpawnsFromMeta", "配置物は @WorldObjectPlacement、チャンク割当は @BiomeTables.applyChunkBiomes、ゲーム内照会は @MapSurfaceQuery.getBiomeAtWorld", "runtime_bridge_spawn_points biome_ped_counts"],
-      ["初回描画・追加読み込み", "@V3SceneBuilder.populateV3SceneGroup、@V3SceneBuilder.appendV3SceneChunks", "@v4ChunkStreamer.update、描画範囲は @chunkStreamRadii。全域の標高・区画・配置物は `wholeMap` を確認", "v4_chunk_stream_parity v4_chunk_streamer_slope v4_chunk_streamer_dressing"],
+      ["初回描画・追加読み込み", "@V3SceneBuilder.populateV3SceneGroup、@V3SceneBuilder.appendV3SceneChunks", "@v4ChunkStreamer.update、描画範囲は @chunkStreamRadii。全域の標高・区画・配置物は `wholeMap` を確認。負荷は [チャンク追加の負荷](../../tests/stretch/chunk_streaming_stretch.test.ts) を参照", "v4_chunk_stream_parity v4_chunk_streamer_slope v4_chunk_streamer_dressing"],
       ["解放・再利用", "@V3SceneBuilder.disposeV3ChunkEntry", "共有する `v3ChunkEntries` は @v4ChunkStreamer、@ChunkCulling、@EditorPreviewScene でも検索", "v4_chunk_stream_order editor_preview_scene_lifecycle"],
       ["マップのデータ定義", "@mapSchema.MapEdge、@mapSchema.getPlayableWorldBounds", "実行時の型は @MapTypes、変換は @MapCompiler.compileCityMap", "map_topology_rules"],
       ["既定の道路網の生成", "@MapTopology.generateDefaultTopology", "道路種別の割り当ては @MapTopology.assignRoadProfilesByPercentile", "map_topology_layout map_topology_rules"],

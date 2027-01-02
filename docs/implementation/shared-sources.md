@@ -9,7 +9,7 @@
 | [src/domain/math/bounds.ts](../../src/domain/math/bounds.ts) | 39 | 7 |
 | [src/domain/math/cellGrid.ts](../../src/domain/math/cellGrid.ts) | 26 | 1 |
 | [src/domain/math/scalar.ts](../../src/domain/math/scalar.ts) | 70 | 14 |
-| [src/domain/placement/proceduralStructures.ts](../../src/domain/placement/proceduralStructures.ts) | 23 | 58 |
+| [src/domain/placement/proceduralStructures.ts](../../src/domain/placement/proceduralStructures.ts) | 24 | 58 |
 | [src/domain/placement/projectedShadow.ts](../../src/domain/placement/projectedShadow.ts) | 32 | 31 |
 | [src/domain/placement/structures/StructureTypes.ts](../../src/domain/placement/structures/StructureTypes.ts) | 26 | 45 |
 | [src/domain/rail/railEdge.ts](../../src/domain/rail/railEdge.ts) | 21 | 1 |

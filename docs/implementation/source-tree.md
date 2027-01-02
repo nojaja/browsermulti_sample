@@ -57,7 +57,7 @@
 | [src/game-app/net](../../src/game-app/net/) | 19 | [試合進行・得点・プレイヤー](rules.md) ／ [操作・HUD](input-hud.md) ／ [武器・戦闘・ダメージ](weapon.md) ／ [車両・乗降・物理](vehicle.md) ／ [車両ミッション](vehicle-mission.md) ／ [通信・状態同期](multiplayer.md) ／ [リプレイ・観戦](replay.md) ／ [戦闘VFX・車体損傷](combat-vfx.md) |
 | [src/game-app/ui](../../src/game-app/ui/) | 17 | [操作・HUD](input-hud.md) ／ [チュートリアル・グリフ](tutorial.md) ／ [対戦Bot](bot.md) ／ [描画・カメラ・ライティング](rendering.md) |
 | [src/map](../../src/map/) | 8 | [武器・戦闘・ダメージ](weapon.md) ／ [マップ生成・配信・ストリーミング](map-generation.md) ／ [建物・街並み・環境](buildings.md) ／ [マップエディタ・プレビュー](editor.md) |
-| [src/map/buildings](../../src/map/buildings/) | 13 | [建物・街並み・環境](buildings.md) ／ [鉄道・駅](rail.md) |
+| [src/map/buildings](../../src/map/buildings/) | 14 | [建物・街並み・環境](buildings.md) ／ [鉄道・駅](rail.md) |
 | [src/map/compiler](../../src/map/compiler/) | 5 | [マップ生成・配信・ストリーミング](map-generation.md) ／ [建物・街並み・環境](buildings.md) |
 | [src/map/environment](../../src/map/environment/) | 3 | [建物・街並み・環境](buildings.md) |
 | [src/map/geometry](../../src/map/geometry/) | 8 | [マップ生成・配信・ストリーミング](map-generation.md) ／ [建物・街並み・環境](buildings.md) |

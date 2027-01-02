@@ -60,6 +60,7 @@ import {
   buildProceduralRoofsMesh,
   buildRetainingWallsMesh,
   buildWaterShoreCurvesMesh,
+  type RooftopMeshInput,
 } from '../geometry/ProceduralMeshBuilder';
 import { buildGlassGlareMesh } from '../lighting/GlassGlareMesh';
 import {
@@ -452,94 +453,163 @@ function addRetainingWalls(group: THREE.Group, bucket: ChunkEnvBucket, assets: C
 }
 
 /**
- * 1 チャンク分のプロシージャル構造物メッシュ群を構築する
+ * 1 チャンク分のプロシージャル構造物メッシュ群を、メッシュの種類ごとに区切りながら構築する
+ * 途中のチャンクが画面に出ないよう、グループへはすべて作り終えてからまとめて加える。
  * @param bucket チャンク環境バケット
  * @param assets 共有アセット（アトラス・テクスチャ・風 uniform・地面の高さ）
  * @param entry チャンク可視制御エントリ
+ * @yields 1 種類のメッシュを作り終えた区切り
  * @returns チャンク可視制御エントリ
  */
-export function buildChunkEnvGroup(
+function* writeChunkEnvGroup(
   bucket: ChunkEnvBucket,
   assets: ChunkEnvAssets,
   entry: V3ChunkRenderEntry,
-): V3ChunkRenderEntry {
-  const { meta, tex, plazaTex, windUniform, groundAt } = assets;
-  const group = entry.group;
-  const roofs = buildProceduralRoofsMesh(
-    bucket.buildings,
-    meta,
-    tex,
-    assets.rooftop
-      ? planChunkRooftops(
-          bucket.buildings,
-          assets.rooftop.biomeAt,
-          assets.rooftop.triangleBudget,
-          assets.rooftop.parapets,
-        )
-      : undefined,
-  );
-  const candidates: Array<THREE.Object3D | null> = [
-    markSeeThroughKind(
-      buildProceduralBuildingsMesh(bucket.buildings, meta, tex, { roofFinish: Boolean(assets.rooftop) }),
-      'solid',
-    ),
-    buildProceduralBuildingsXrayCapsMesh(bucket.buildings),
-    markSeeThroughKind(roofs, 'solid'),
-    markGround(buildParkPadsMesh(bucket.parkPads, assets.surface, assets.footprint)),
-    markGround(buildPlazaPadsMesh(bucket.plazaPads, plazaTex, assets.surface, assets.footprint)),
-    markGround(buildParkingLotsMesh(bucket.parkingLots, groundAt)),
-    markGround(buildWaterShoreCurvesMesh(bucket.waterShoreCurves)),
-  ];
-  // 水面は四角い水域パッドではなく Dual-Grid の表示格子セルで描く（env_water_grass_and_emergency_vfx.md §3・§4）
-  const water = buildDualGridWaterMeshes(bucket.dualWaterCells, windUniform);
-  const river = buildRiverWaterMeshes(bucket.riverStrips, windUniform);
-  candidates.push(
-    markGround(river.bedMesh),
-    markGround(river.waterMesh),
-    markGround(water.bedMesh),
-    markGround(water.waterMesh),
-    markGround(buildGroundEdgeMesh(bucket.groundEdgePads, plazaTex, assets.surface, assets.footprint)),
-    markSeeThroughKind(buildBrickCurbMesh(bucket.brickCurbs), 'ground'),
-    buildChunkRetainingWalls(bucket, assets),
-  );
-  candidates.push(...buildChunkShadowMeshes(bucket, assets, roofs));
-  // 窓ガラスの照り返し（チャンクごとに 1 メッシュ。visual_update_daytime_tokyo.md §7.3）
-  if (assets.glassGlare) candidates.push(markSeeThroughKind(buildGlassGlareMesh(bucket.buildings, groundAt), 'solid'));
-  candidates.push(...buildChunkParkTrees(bucket, assets));
-  // のぼり旗・日除け（チャンクごとに静的メッシュ 1 つと旗の布の InstancedMesh 1 つ。§9.2）
-  candidates.push(
-    markNoOcclusion(
-      buildAwningAndPoleMesh(bucket.awnings, bucket.flags, bucket.tactile, bucket.entrances, bucket.streetLights, {
-        trees: bucket.streetTrees,
-        groundAt,
-      }),
-    ),
-  );
-  candidates.push(markNoOcclusion(buildFlagClothMesh(bucket.flags, windUniform)));
-  candidates.push(markNoOcclusion(buildBusStopPolesGroup(bucket.busStops)));
-  candidates.push(buildStationGroup(bucket.station));
-  // 遮蔽の判定は外形を包むメッシュで行い、骨組みの細かい三角形は調べない
-  candidates.push(
-    markSeeThroughKind(markNoOcclusion(buildLatticeTowerMesh(bucket.latticeTowers)), 'solid'),
-    buildLatticeTowerHullMesh(bucket.latticeTowers),
-  );
-  candidates.push(...buildChunkSignageAndFurniture(bucket, assets));
-  const builtGrass = buildChunkGrassGroup(bucket.grassClumps, assets);
-  // 草が無ければエントリ作成時の既定（grassGroup = null・サブセル無し）のまま
-  if (builtGrass) {
-    candidates.push(builtGrass.grassGroup);
-    entry.grassGroup = builtGrass.grassGroup;
-    entry.grassSubCells = builtGrass.subCells;
+): Generator<void, V3ChunkRenderEntry, void> {
+  const candidates: Array<THREE.Object3D | null> = [];
+  for (const build of chunkEnvStages(bucket, assets, entry)) {
+    candidates.push(...build());
+    yield;
   }
-  const detailObjects: THREE.Object3D[] = [];
-  for (const obj of candidates) {
-    if (!obj) continue;
+  const objects = candidates.filter((obj) => obj !== null);
+  for (const obj of objects) {
     compactStaticGeometry(obj);
-    group.add(obj);
-    if (DETAIL_CULL_NAMES.has(obj.name)) detailObjects.push(obj);
+    yield;
   }
-  entry.detailObjects = detailObjects;
+  if (objects.length > 0) entry.group.add(...objects);
+  entry.detailObjects = objects.filter((obj) => DETAIL_CULL_NAMES.has(obj.name));
   return entry;
+}
+
+/**
+ * 1 チャンク分のプロシージャル構造物メッシュ群を、途中で制御を返しながら構築する
+ * @param bucket チャンク環境バケット
+ * @param assets 共有アセット
+ * @param entry チャンク可視制御エントリ
+ * @param pause メッシュの種類ごとの区切りで呼ぶ処理（予算を超えていれば制御を返す）
+ * @returns チャンク可視制御エントリ
+ */
+export async function buildChunkEnvGroup(
+  bucket: ChunkEnvBucket,
+  assets: ChunkEnvAssets,
+  entry: V3ChunkRenderEntry,
+  pause: () => Promise<void>,
+): Promise<V3ChunkRenderEntry> {
+  const writer = writeChunkEnvGroup(bucket, assets, entry);
+  let step = writer.next();
+  while (!step.done) {
+    await pause();
+    step = writer.next();
+  }
+  return step.value;
+}
+
+/** メッシュの候補を作る処理（無いものは null） */
+type ChunkEnvStage = () => Array<THREE.Object3D | null>;
+
+/**
+ * 1 チャンク分のメッシュを作る処理を、描画へ加える順に並べる
+ * @param bucket チャンク環境バケット
+ * @param assets 共有アセット
+ * @param entry チャンク可視制御エントリ（草のサブセルを記録する）
+ * @returns メッシュを作る処理
+ */
+function chunkEnvStages(bucket: ChunkEnvBucket, assets: ChunkEnvAssets, entry: V3ChunkRenderEntry): ChunkEnvStage[] {
+  const { groundAt, windUniform } = assets;
+  let roofs: THREE.Mesh | null = null;
+  let roofPlans: RooftopMeshInput | undefined;
+  return [
+    () => [
+      markSeeThroughKind(
+        buildProceduralBuildingsMesh(bucket.buildings, assets.meta, assets.tex, {
+          roofFinish: Boolean(assets.rooftop),
+        }),
+        'solid',
+      ),
+    ],
+    () => [buildProceduralBuildingsXrayCapsMesh(bucket.buildings)],
+    () => {
+      roofPlans = planChunkRoofs(bucket, assets);
+      return [];
+    },
+    () => {
+      roofs = buildProceduralRoofsMesh(bucket.buildings, assets.meta, assets.tex, roofPlans);
+      return [markSeeThroughKind(roofs, 'solid')];
+    },
+    ...chunkGroundStages(bucket, assets),
+    () => buildChunkShadowMeshes(bucket, assets, roofs),
+    // 窓ガラスの照り返し（チャンクごとに 1 メッシュ。visual_update_daytime_tokyo.md §7.3）
+    () => (assets.glassGlare ? [markSeeThroughKind(buildGlassGlareMesh(bucket.buildings, groundAt), 'solid')] : []),
+    () => buildChunkParkTrees(bucket, assets),
+    // のぼり旗・日除け（チャンクごとに静的メッシュ 1 つと旗の布の InstancedMesh 1 つ。§9.2）
+    () => [
+      markNoOcclusion(
+        buildAwningAndPoleMesh(bucket.awnings, bucket.flags, bucket.tactile, bucket.entrances, bucket.streetLights, {
+          trees: bucket.streetTrees,
+          groundAt,
+        }),
+      ),
+      markNoOcclusion(buildFlagClothMesh(bucket.flags, windUniform)),
+      markNoOcclusion(buildBusStopPolesGroup(bucket.busStops)),
+      buildStationGroup(bucket.station),
+    ],
+    // 遮蔽の判定は外形を包むメッシュで行い、骨組みの細かい三角形は調べない
+    () => [
+      markSeeThroughKind(markNoOcclusion(buildLatticeTowerMesh(bucket.latticeTowers)), 'solid'),
+      buildLatticeTowerHullMesh(bucket.latticeTowers),
+    ],
+    () => buildChunkSignageAndFurniture(bucket, assets),
+    () => {
+      const grass = buildChunkGrassGroup(bucket.grassClumps, assets);
+      // 草が無ければエントリ作成時の既定（grassGroup = null・サブセル無し）のまま
+      if (!grass) return [];
+      entry.grassGroup = grass.grassGroup;
+      entry.grassSubCells = grass.subCells;
+      return [grass.grassGroup];
+    },
+  ];
+}
+
+/**
+ * 1 チャンク分の屋上設備の配置を求める
+ * @param bucket チャンク環境バケット
+ * @param assets 共有アセット
+ * @returns 屋根メッシュへの入力（屋上設備を描かなければ undefined）
+ */
+function planChunkRoofs(bucket: ChunkEnvBucket, assets: ChunkEnvAssets): RooftopMeshInput | undefined {
+  const { rooftop } = assets;
+  return rooftop
+    ? planChunkRooftops(bucket.buildings, rooftop.biomeAt, rooftop.triangleBudget, rooftop.parapets)
+    : undefined;
+}
+
+/**
+ * 地面に敷くメッシュ（公園・広場・駐車場・水際・水面・地面の境界・擁壁）を作る処理
+ * @param bucket チャンク環境バケット
+ * @param assets 共有アセット
+ * @returns メッシュを作る処理（描画へ加える順）
+ */
+function chunkGroundStages(bucket: ChunkEnvBucket, assets: ChunkEnvAssets): ChunkEnvStage[] {
+  const { plazaTex, windUniform, surface, footprint } = assets;
+  return [
+    () => [markGround(buildParkPadsMesh(bucket.parkPads, surface, footprint))],
+    () => [markGround(buildPlazaPadsMesh(bucket.plazaPads, plazaTex, surface, footprint))],
+    () => [
+      markGround(buildParkingLotsMesh(bucket.parkingLots, assets.groundAt)),
+      markGround(buildWaterShoreCurvesMesh(bucket.waterShoreCurves)),
+    ],
+    () => {
+      // 水面は四角い水域パッドではなく Dual-Grid の表示格子セルで描く（env_water_grass_and_emergency_vfx.md §3・§4）
+      const water = buildDualGridWaterMeshes(bucket.dualWaterCells, windUniform);
+      const river = buildRiverWaterMeshes(bucket.riverStrips, windUniform);
+      return [river.bedMesh, river.waterMesh, water.bedMesh, water.waterMesh].map(markGround);
+    },
+    () => [
+      markGround(buildGroundEdgeMesh(bucket.groundEdgePads, plazaTex, surface, footprint)),
+      markSeeThroughKind(buildBrickCurbMesh(bucket.brickCurbs), 'ground'),
+      buildChunkRetainingWalls(bucket, assets),
+    ],
+  ];
 }
 
 /**
@@ -721,7 +791,7 @@ export async function addProceduralEnvironment(
       continue;
     }
     const prevLen = entry.group.children.length;
-    buildChunkEnvGroup(bucket, assets, entry);
+    await buildChunkEnvGroup(bucket, assets, entry, () => maybeYieldToMain(sliceState));
     for (let i = prevLen; i < entry.group.children.length; i++) {
       const child = entry.group.children[i];
       child.userData.v3TerrainOrEnv = child.userData.streamReusable !== true;

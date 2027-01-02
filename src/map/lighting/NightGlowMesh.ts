@@ -10,7 +10,6 @@
 import * as THREE from 'three';
 import type { ProceduralBuildingDescriptor } from '../../domain/placement/proceduralStructures';
 import { buildingShadowCasters } from '../../domain/placement/projectedShadow';
-import { planRooftop } from '../../domain/placement/rooftopPlan';
 import { type StreetLightPlacement, streetLightGlowQuads } from '../../domain/placement/streetLights';
 import { planSubwayEntrances, subwayEntranceGlow } from '../../domain/placement/subwayEntrances';
 import type { MapProject } from '../../domain/schema/mapSchema';
@@ -25,6 +24,7 @@ import {
   signGlowQuads,
   windowSpillPools,
 } from '../../domain/vfx/nightLights';
+import { sharedRooftopPlan } from '../buildings/RooftopPlans';
 import { createFalloffTexture } from '../environment/FalloffTexture';
 import { chainShaderInjection } from '../shaders/ShaderChain';
 
@@ -231,7 +231,7 @@ function pushBillboardGlows(
   out: GlowQuad[],
 ): void {
   if (b.kind !== 'commercial_building') return;
-  const plan = planRooftop(b, { biome: biomeAt(b.x, b.y) });
+  const plan = sharedRooftopPlan(b, biomeAt(b.x, b.y));
   for (const it of plan?.items ?? []) {
     if (it.kind === 'billboard') out.push(billboardGlowQuad(it));
   }
@@ -283,9 +283,16 @@ function poolPointAt(q: GlowQuad, u: number, v: number): [number, number] {
  */
 function samplePoolGround(q: GlowQuad, groundAt: (x: number, y: number) => number): Float32Array {
   const out = new Float32Array(POOL_SAMPLE_ROW * POOL_SAMPLE_ROW);
-  for (let i = 0; i < out.length; i++) {
-    const [x, y] = poolPointAt(q, (i % POOL_SAMPLE_ROW) / POOL_SAMPLES, Math.floor(i / POOL_SAMPLE_ROW) / POOL_SAMPLES);
-    out[i] = groundAt(x, y);
+  const [c0, c1, , c3] = q.corners;
+  const [ux, uy] = [c1[0] - c0[0], c1[1] - c0[1]];
+  const [vx, vy] = [c3[0] - c0[0], c3[1] - c0[1]];
+  // 1 枚で 289 点を調べるので、点ごとの配列を作らず poolPointAt と同じ式をここで計算する
+  for (let j = 0; j < POOL_SAMPLE_ROW; j++) {
+    const v = j / POOL_SAMPLES;
+    for (let i = 0; i < POOL_SAMPLE_ROW; i++) {
+      const u = i / POOL_SAMPLES;
+      out[j * POOL_SAMPLE_ROW + i] = groundAt(c0[0] + ux * u + vx * v, c0[1] + uy * u + vy * v);
+    }
   }
   return out;
 }
@@ -303,8 +310,9 @@ function measureCell(ground: Float32Array, first: number, step: number): { above
   let above = 0;
   let below = 0;
   for (let j = 0; j <= step; j++) {
+    const v = j / step;
     for (let i = 0; i <= step; i++) {
-      const [u, v] = [i / step, j / step];
+      const u = i / step;
       const plane = u >= v ? z00 + (z10 - z00) * u + (z11 - z10) * v : z00 + (z11 - z01) * u + (z01 - z00) * v;
       const diff = ground[first + j * POOL_SAMPLE_ROW + i] - plane;
       above = Math.max(above, diff);

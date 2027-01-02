@@ -308,12 +308,11 @@ export async function addChunkBuildingLights(
   const { project, groundAt, biomeAt } = lights;
   const aviation = lights.aviation ? buildAviationLights(buildings, biomeAt, lights.aviation) : null;
   await pause();
-  const glow = lights.nightLights
-    ? await buildNightGlowMeshInSlices(
-        collectNightGlowQuads(project, buildings, groundAt, biomeAt, { windowSpill: true }),
-        groundAt,
-      )
+  const quads = lights.nightLights
+    ? collectNightGlowQuads(project, buildings, groundAt, biomeAt, { windowSpill: true })
     : null;
+  if (quads) await pause();
+  const glow = quads ? await buildNightGlowMeshInSlices(quads, groundAt) : null;
   for (const mesh of [aviation, glow]) {
     if (!mesh) continue;
     mesh.userData.v3TerrainOrEnv = true;

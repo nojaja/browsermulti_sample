@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { findTopPriorityArea } from '../../domain/placement/placement';
 import type { ProceduralBuildingDescriptor } from '../../domain/placement/proceduralStructures';
 import { aviationLightPositions } from '../../domain/placement/rooftopMesh';
-import { planRooftop, type RooftopPlan } from '../../domain/placement/rooftopPlan';
+import type { RooftopPlan } from '../../domain/placement/rooftopPlan';
 import type { MapProject } from '../../domain/schema/mapSchema';
 import type { RooftopMeshInput } from '../geometry/ProceduralMeshBuilder';
 import {
@@ -12,6 +12,7 @@ import {
   setAviationLightLook,
   setAviationLightTime,
 } from '../lighting/AviationLights';
+import { sharedRooftopPlan } from './RooftopPlans';
 
 /**
  * 屋上設備・航空障害灯をシーンへ組み込む（visual_update_daytime_tokyo.md §5）
@@ -60,7 +61,7 @@ export function planChunkRooftops(
   parapets = true,
 ): RooftopMeshInput {
   const plans = buildings
-    .map((b) => planRooftop(b, { biome: biomeAt(b.x, b.y) }))
+    .map((b) => sharedRooftopPlan(b, biomeAt(b.x, b.y)))
     .filter((p): p is RooftopPlan => p !== null);
   return { plans, triangleBudget, parapets };
 }
@@ -78,7 +79,7 @@ export function buildAviationLights(
   shared?: AviationLightUniforms,
 ): THREE.InstancedMesh | null {
   return createAviationLightsMesh(
-    buildings.flatMap((b) => aviationLightPositions(b, biomeAt ? planRooftop(b, { biome: biomeAt(b.x, b.y) }) : null)),
+    buildings.flatMap((b) => aviationLightPositions(b, biomeAt ? sharedRooftopPlan(b, biomeAt(b.x, b.y)) : null)),
     DEFAULT_AVIATION_RADIUS,
     DEFAULT_AVIATION_INTENSITY,
     shared,

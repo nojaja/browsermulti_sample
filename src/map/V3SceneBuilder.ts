@@ -495,12 +495,17 @@ async function buildSingleChunkFromCache(
   const cx = Number(cxStr);
   const cy = Number(cyStr);
   const entry = ensureChunkEntry(entries, worldGroup, cx, cy);
+  /**
+   * 増分ロードの予算を超えていれば、次のフレームへ制御を返す
+   * @returns 制御が戻れば完了
+   */
+  const pause = (): Promise<void> => maybeYieldToMain(sliceState, STREAM_YIELD_BUDGET_MS);
 
   if (project.terrainCells.length > 0) {
     const verts = buildTerrainChunkMeshVertices(project, cx, cy, cache.surface, cache.footprint);
     addTerrainChunkMesh(worldGroup, verts, cache.terrainMaterial, cx, cy, entries);
   }
-  await maybeYieldToMain(sliceState, STREAM_YIELD_BUDGET_MS);
+  await pause();
 
   const env = buildProceduralEnvironment(project, {
     chunkKeysFilter: new Set([key]),
@@ -509,7 +514,7 @@ async function buildSingleChunkFromCache(
     skipGlobalWaterAndWalls: true,
   });
   settlePlants(env, cache.footprint);
-  await maybeYieldToMain(sliceState, STREAM_YIELD_BUDGET_MS);
+  await pause();
   const bucket = splitEnvByChunk(
     env,
     cache.streetDressing,
@@ -518,11 +523,9 @@ async function buildSingleChunkFromCache(
     cache.busStops,
     cache.streetTrees,
   ).get(key);
-  if (bucket) buildChunkEnvGroup(bucket, cache.assets, entry);
-  await maybeYieldToMain(sliceState, STREAM_YIELD_BUDGET_MS);
-  await addChunkBuildingLights(entry.group, env.buildings, cache.buildingLights, () =>
-    maybeYieldToMain(sliceState, STREAM_YIELD_BUDGET_MS),
-  );
+  if (bucket) await buildChunkEnvGroup(bucket, cache.assets, entry, pause);
+  await pause();
+  await addChunkBuildingLights(entry.group, env.buildings, cache.buildingLights, pause);
   for (const child of entry.group.children) {
     child.userData.v3TerrainOrEnv = true;
   }

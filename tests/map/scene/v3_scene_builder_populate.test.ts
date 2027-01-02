@@ -188,10 +188,10 @@ describe('populateV3SceneGroup の構築', () => {
     expect(world.userData.v3StreamCache).toBeUndefined();
   });
 
-  it('構築の区切りごとにフレームを譲る（固定 4 か所 + 環境のあるチャンクごと）', async () => {
+  it('構築の区切りごとにフレームを譲る（固定 4 か所 + 環境のあるチャンクのメッシュの種類ごと）', async () => {
     const project = parkProject(1);
     const pauses = await countYields(() => populateV3SceneGroup(new THREE.Group(), project));
-    expect(pauses).toBe(5);
+    expect(pauses).toBe(23);
   });
 
   it('環境のメッシュには v3TerrainOrEnv を付け、道路のメッシュには付けない', async () => {
@@ -430,12 +430,12 @@ describe('チャンクの絞り込みとストリーミング', () => {
     expect(createElement).not.toHaveBeenCalled();
   });
 
-  it('キャッシュ経由の追加はチャンクごとに 5 回フレームを譲る（建物の光を作る前と途中の 2 回を含む）', async () => {
+  it('キャッシュ経由の追加はメッシュの種類ごとにフレームを譲る（建物の光を作る前と途中の 2 回を含む）', async () => {
     const project = parkProject(2);
     const world = new THREE.Group();
     await populateV3SceneGroup(world, project, { chunkKeysFilter: new Set(['0,0']), enableStreamCache: true });
     const pauses = await countYields(() => appendV3SceneChunks(world, project, new Set(['1,0'])));
-    expect(pauses).toBe(5);
+    expect(pauses).toBe(23);
   });
 
   it('キャッシュが無ければ一時グループで構築し、未追加のチャンクだけ移す。空の指定は何もしない', async () => {
