@@ -6,7 +6,7 @@
  */
 
 import type { KickboardPlacement } from '../../../domain/placement/streetDressing';
-import type { VehicleCategory } from '../constants';
+import type { VehicleCategory } from '../GameTypes';
 import { distanceToPopulationAnchor, type PopulationWorld } from '../PopulationAnchors';
 import type { VehicleActor } from '../VehicleActor';
 

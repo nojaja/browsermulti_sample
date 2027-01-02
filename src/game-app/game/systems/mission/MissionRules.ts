@@ -1,4 +1,5 @@
-import { VEHICLES, type VehicleCategory, type VehicleSpec } from '../../constants';
+import { VEHICLES } from '../../constants';
+import type { VehicleCategory, VehicleSpec } from '../../GameTypes';
 import type { VehicleMissionMode } from './MissionTypes';
 
 /** ミッション対象外とする車両カテゴリ（列車・緊急車両・軍用・戦闘車両） */

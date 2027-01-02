@@ -1,6 +1,7 @@
 import { isVehicleBurningOut } from '../../../../domain/vfx/vehicleDamageVfx';
 import { POLICE_DESPAWN_DISTANCE } from '../../config/npcConfig';
-import { PLAYER_VISIBILITY_RADIUS, type VehicleCategory, WANTED_LEVELS, type WeaponId } from '../../constants';
+import { PLAYER_VISIBILITY_RADIUS, WANTED_LEVELS } from '../../constants';
+import type { VehicleCategory, WeaponId } from '../../GameTypes';
 import { KillCause } from '../../rules/GameRules';
 import type { VehicleActor } from '../../VehicleActor';
 import type { INpcVehicleManager, IWorldState, PlayerEntity } from '../../WorldTypes';

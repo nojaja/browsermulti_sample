@@ -1,4 +1,4 @@
-import type { ExplosionClass } from '../game/constants';
+import type { ExplosionClass } from '../game/GameTypes';
 import type { PlayerInputState } from '../input/InputManager';
 
 export interface SnapshotEntity {

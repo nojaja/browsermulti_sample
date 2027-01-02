@@ -31,7 +31,7 @@ import { ChunkRenderer } from '../engine/world/ChunkRenderer';
 import { CrowFlockRenderer } from '../engine/world/CrowFlockRenderer';
 import { KnockablePropRenderer } from '../engine/world/KnockablePropRenderer';
 import { PigeonFlockRenderer } from '../engine/world/PigeonFlockRenderer';
-import { type ExplosionClass } from '../game/constants';
+import type { ExplosionClass } from '../game/GameTypes';
 import type { PlayerEntity } from '../game/WorldTypes';
 import { InputAction } from '../input/InputManager';
 import { computeMouseAimAngle } from '../input/mouseAim';

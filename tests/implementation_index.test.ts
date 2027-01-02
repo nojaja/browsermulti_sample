@@ -197,3 +197,20 @@ it('宣言本体・見出し・参照位置を分けて取得し、曖昧な名�
   expect(() => inspectSource({ ...modules, 'src/sub/Car.ts': car }, '--symbol', 'Car.start')).toThrow('候補');
   expect(() => inspectSource(modules, '--symbol', 'fn.missing')).toThrow('候補');
 });
+
+it('共通部品の参照を値と型に分けて再公開経由のテストも絞り込む', () => {
+  const modules = {
+    ...sources,
+    'src/api.ts': "export {Car as Auto} from './moved/Car';",
+    'src/types.ts': "import type {Auto} from './api';\nexport type Parked=Auto;",
+    'src/use.ts': "import {Auto} from './api';\nnew Auto();",
+  };
+  const result = inspectSource(modules, '--callers', 'Car.Car', {
+    'tests/run.test.ts': "import {Auto} from '../src/api';new Auto()",
+    'tests/no.test.ts': 'const Auto=1;',
+  });
+  expect(result).toContain('型 src/types.ts:2');
+  expect(result).toContain('値 src/use.ts:2');
+  expect(result).toContain('tests/run.test.ts');
+  expect(result).not.toContain('tests/no.test.ts');
+});

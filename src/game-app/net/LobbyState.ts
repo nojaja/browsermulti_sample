@@ -1,5 +1,5 @@
 import type { StartTimeSetting } from '../../domain/vfx/dayCycle';
-import type { MapId } from '../game/constants';
+import type { MapId } from '../game/GameTypes';
 import type { GameMode } from '../game/rules/GameRules';
 
 export interface LobbyMatchSettings {

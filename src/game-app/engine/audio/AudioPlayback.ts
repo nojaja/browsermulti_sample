@@ -1,4 +1,4 @@
-import type { WeaponId } from '../../game/constants';
+import type { WeaponId } from '../../game/GameTypes';
 import { AudioBufferLoader } from './AudioBufferLoader';
 import {
   AUDIO_ASSET_PATHS,

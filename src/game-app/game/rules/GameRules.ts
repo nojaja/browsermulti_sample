@@ -1,5 +1,5 @@
 import type { StartTimeSetting } from '../../../domain/vfx/dayCycle';
-import type { MapId } from '../constants';
+import type { MapId } from '../GameTypes';
 
 export type GameMode = 'frag' | 'points' | 'tag';
 

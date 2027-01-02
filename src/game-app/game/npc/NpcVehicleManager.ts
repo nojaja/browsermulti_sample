@@ -1,6 +1,6 @@
 import type { BiomeSpawnConfig, HansyaZone, MapZone } from '../../../map/MapData';
 import { PEDESTRIAN_CORPSE_DURATION_SEC } from '../config/npcConfig';
-import type { VehicleCategory, WeaponId } from '../constants';
+import type { VehicleCategory, WeaponId } from '../GameTypes';
 import type { VehicleActor } from '../VehicleActor';
 import type { NpcPedestrian } from '../WorldTypes';
 import { HansyaSystem, type HansyaSystemWorld } from './HansyaSystem';

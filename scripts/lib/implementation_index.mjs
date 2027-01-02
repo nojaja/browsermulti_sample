@@ -415,7 +415,7 @@ function moduleMembers(tree) {
 }
 
 /** 見出し、JSDoc付きの宣言、利用元のいずれかを選んで表示する。 */
-export function inspectSource(sources, mode, query) {
+export function inspectSource(sources, mode, query, tests = {}) {
   if (!query?.trim()) throw new Error('ファイル名または宣言名を指定してください');
   if (mode === '--outline') {
     const file = resolveFile(Object.keys(sources), query.replace(/^src\//, '').replace(/\.ts$/, ''), '.ts');
@@ -444,8 +444,11 @@ export function inspectSource(sources, mode, query) {
   const { file, node, tree } = matches[0];
   const head = file + ':' + (tree.getLineAndCharacterOfPosition(node.name.getStart()).line + 1);
   if (mode === '--callers') {
-    const users = referenceLocations(sourceProgram(sources), new Set([file + '#' + name]));
-    return [head, users.length + '件', ...users].join('\n');
+    const program = sourceProgram(sources);
+    const users = referenceLocations(program, new Set([file + '#' + name]), true);
+    const refs = testReferences(tests, sources, program).get(file);
+    const suites = [...(refs ?? [])].filter(([, names]) => names.has(name)).map(([test]) => test);
+    return [head, users.length + '件', ...users, 'テスト候補 ' + suites.length + '件', ...suites].join('\n');
   }
   const declaration = ts.isVariableDeclaration(node) ? node.parent.parent : node;
   return head + '\n' + tree.text.slice(declaration.getStart(tree, true), declaration.end);

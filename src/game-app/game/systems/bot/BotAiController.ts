@@ -1,5 +1,6 @@
 import { InputAction, type PlayerInputState } from '../../../input/InputManager';
-import { PLAYER_CONFIG, type WeaponId, WEAPONS } from '../../constants';
+import { PLAYER_CONFIG, WEAPONS } from '../../constants';
+import type { WeaponId } from '../../GameTypes';
 import type { IWorldState, PickupEntity, PlayerEntity } from '../../WorldTypes';
 import { BotFootMovement, type BotFootMovementWorld } from './BotFootMovement';
 import { FLEE_RULES } from './BotGoalStack';

@@ -1,6 +1,7 @@
 import { DOOR_CLOSE_SEC } from '../../domain/vfx/vehicleBoardingMotion';
 import { NpcPedestrianActor } from '../game/CharacterActor';
-import { type TireCoatCode, type VehicleCategory, WEAPONS, type WeaponId } from '../game/constants';
+import { WEAPONS } from '../game/constants';
+import type { TireCoatCode, VehicleCategory, WeaponId } from '../game/GameTypes';
 import { getVehicleClassKey, type VehicleActor } from '../game/VehicleActor';
 import type { WorldState } from '../game/WorldState';
 import type { NpcPedestrian, PlayerEntity } from '../game/WorldTypes';

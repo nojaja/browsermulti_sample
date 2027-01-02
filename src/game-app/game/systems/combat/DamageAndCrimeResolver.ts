@@ -1,4 +1,5 @@
-import { PLAYER_CONFIG, VEHICLES, WANTED_LEVELS, type WeaponId } from '../../constants';
+import { PLAYER_CONFIG, VEHICLES, WANTED_LEVELS } from '../../constants';
+import type { WeaponId } from '../../GameTypes';
 import { KillCause } from '../../rules/GameRules';
 import { formatKillMessage } from '../../rules/KillMessageFormatter';
 import type { VehicleActor } from '../../VehicleActor';

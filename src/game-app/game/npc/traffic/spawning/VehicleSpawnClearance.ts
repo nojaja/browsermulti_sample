@@ -1,4 +1,5 @@
-import { type VehicleCategory, VEHICLES } from '../../../constants';
+import { VEHICLES } from '../../../constants';
+import type { VehicleCategory } from '../../../GameTypes';
 import { isOtherLevel } from '../../../systems/vehicle/VehicleLevels';
 import type { VehicleActor } from '../../../VehicleActor';
 import type { IWorldState } from '../../../WorldTypes';

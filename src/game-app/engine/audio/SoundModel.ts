@@ -8,7 +8,8 @@ import {
   ENGINE_SOUND_PROFILES,
   type EngineGear,
 } from '../../game/config/vehicleDrivetrainConfig';
-import { VEHICLES, type VehicleCategory, type VehicleEngineSound } from '../../game/constants';
+import { VEHICLES } from '../../game/constants';
+import type { VehicleCategory, VehicleEngineSound } from '../../game/GameTypes';
 
 export type { EngineGear };
 

@@ -1,5 +1,5 @@
 import { isVehicleBurningOut } from '../../../../../domain/vfx/vehicleDamageVfx';
-import type { WeaponId } from '../../../constants';
+import type { WeaponId } from '../../../GameTypes';
 import { steerNpcByFrontWheel } from '../../../systems/vehicle/FrontWheelSteering';
 import { isOtherLevel } from '../../../systems/vehicle/VehicleLevels';
 import type { VehicleActor } from '../../../VehicleActor';

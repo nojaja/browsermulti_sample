@@ -7,7 +7,8 @@ import {
   PARAMEDIC_REVIVE_SUCCESS_RATE,
   PEDESTRIAN_CORPSE_DURATION_SEC,
 } from '../../config/npcConfig';
-import { CRIME_SCORE_WEIGHTS, type WeaponId, WEAPONS } from '../../constants';
+import { CRIME_SCORE_WEIGHTS, WEAPONS } from '../../constants';
+import type { WeaponId } from '../../GameTypes';
 import { beginEjected, beginEnter, beginExit, stepBoarding } from '../../systems/vehicle/VehicleBoarding';
 import { isAboveStreet } from '../../systems/vehicle/VehicleLevels';
 import { computeVehicleObbContact } from '../../systems/vehicle/VehiclePhysicsSystem';

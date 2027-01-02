@@ -1,6 +1,6 @@
 import { CoherentXSorter } from '../../../../domain/math/coherentSort';
 import type { MapZone } from '../../../../map/MapData';
-import type { VehicleCategory } from '../../constants';
+import type { VehicleCategory } from '../../GameTypes';
 import { isAboveStreet } from '../../systems/vehicle/VehicleLevels';
 import type { VehicleActor } from '../../VehicleActor';
 import { createOccupant, pedRoleOfDriver, placeOutside, seatNpcDriver, takePassengers } from '../../VehicleOccupants';

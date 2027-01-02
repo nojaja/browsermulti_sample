@@ -1,7 +1,8 @@
 import { CoherentXSorter } from '../../../../domain/math/coherentSort';
 import { CRASH_DEBRIS_MIN_SPEED } from '../../../../domain/vfx/collisionDebris';
 import { isBoardingVehicle } from '../../BoardingState';
-import { CRIME_SCORE_WEIGHTS, type ExplosionClass, VEHICLES } from '../../constants';
+import { CRIME_SCORE_WEIGHTS, VEHICLES } from '../../constants';
+import type { ExplosionClass } from '../../GameTypes';
 import { KillCause } from '../../rules/GameRules';
 import type { VehicleActor } from '../../VehicleActor';
 import type { IWorldState, PlayerEntity } from '../../WorldTypes';

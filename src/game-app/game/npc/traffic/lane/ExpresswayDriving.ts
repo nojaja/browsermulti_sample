@@ -1,6 +1,7 @@
 import { vectorLength } from '../../../../../domain/math/scalar';
 import { type LaneHit, type LaneNetwork, type LanePath, projectOnLane } from '../../../../../domain/road/laneNetwork';
-import { VEHICLES, type VehicleCategory } from '../../../constants';
+import { VEHICLES } from '../../../constants';
+import type { VehicleCategory } from '../../../GameTypes';
 import { isAboveStreet } from '../../../systems/vehicle/VehicleLevels';
 import type { VehicleActor } from '../../../VehicleActor';
 import type { IWorldState } from '../../../WorldTypes';

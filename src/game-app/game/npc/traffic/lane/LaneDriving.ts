@@ -11,7 +11,8 @@ import {
   projectOnLaneWithin,
 } from '../../../../../domain/road/laneNetwork';
 import type { TrafficLightZone } from '../../../../../map/MapData';
-import { type VehicleCategory, VEHICLES } from '../../../constants';
+import { VEHICLES } from '../../../constants';
+import type { VehicleCategory } from '../../../GameTypes';
 import { aimFromRearAxle, REAR_AXLE_RATIO } from '../../../systems/vehicle/FrontWheelSteering';
 import { isOtherLevel } from '../../../systems/vehicle/VehicleLevels';
 import type { VehicleActor } from '../../../VehicleActor';

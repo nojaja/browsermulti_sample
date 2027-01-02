@@ -13,7 +13,8 @@ import {
   POLICE_DESPAWN_DISTANCE,
   SPAWN_MAX_DIST,
 } from '../../../config/npcConfig';
-import { type VehicleCategory, VEHICLES, type WeaponId } from '../../../constants';
+import { VEHICLES } from '../../../constants';
+import type { VehicleCategory, WeaponId } from '../../../GameTypes';
 import { distanceToPopulationAnchor, type WorldObserver } from '../../../PopulationAnchors';
 import type { VehicleActor } from '../../../VehicleActor';
 import type { INpcVehicleManager, IWorldState } from '../../../WorldTypes';

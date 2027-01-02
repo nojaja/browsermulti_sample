@@ -1,4 +1,4 @@
-import type { ExplosionClass, WeaponId } from '../../constants';
+import type { ExplosionClass, WeaponId } from '../../GameTypes';
 import { KillCause } from '../../rules/GameRules';
 import type { VehicleActor } from '../../VehicleActor';
 import type { ExplosionEvent, FireZone, PlayerEntity } from '../../WorldTypes';

@@ -1,6 +1,7 @@
 import { vectorLength } from '../../../../domain/math/scalar';
 import type { CharacterActor } from '../../CharacterActor';
-import { PLAYER_CONFIG, type WeaponId, WEAPONS } from '../../constants';
+import { PLAYER_CONFIG, WEAPONS } from '../../constants';
+import type { WeaponId } from '../../GameTypes';
 import { KillCause } from '../../rules/GameRules';
 import type { VehicleActor } from '../../VehicleActor';
 import type { GuardEntity, HazardEntity, IWorldState, PickupEntity, PlayerEntity } from '../../WorldTypes';

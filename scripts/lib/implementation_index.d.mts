@@ -36,4 +36,5 @@ export function inspectSource(
   sources: Record<string, string>,
   mode: '--symbol' | '--outline' | '--callers',
   query: string,
+  tests?: Record<string, string>,
 ): string;

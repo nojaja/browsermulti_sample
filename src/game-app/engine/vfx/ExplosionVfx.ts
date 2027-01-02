@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RENDER_LAYERS } from '../../../shared/LightingShadowSystem';
-import { EXPLOSION_SPECS, type ExplosionClass } from '../../game/constants';
+import { EXPLOSION_SPECS } from '../../game/constants';
+import type { ExplosionClass } from '../../game/GameTypes';
 import type { ExplosionEvent } from '../../game/WorldTypes';
 
 // ============================================================================

@@ -1,7 +1,8 @@
 import { vectorLength } from '../../../../../domain/math/scalar';
 import { type LanePath, lanePointAt } from '../../../../../domain/road/laneNetwork';
 import { DESPAWN_DISTANCE, MAX_EXPRESSWAY_NPCS, SPAWN_MIN_DIST } from '../../../config/npcConfig';
-import { type VehicleCategory, VEHICLES } from '../../../constants';
+import { VEHICLES } from '../../../constants';
+import type { VehicleCategory } from '../../../GameTypes';
 import type { VehicleActor } from '../../../VehicleActor';
 import type { IWorldState } from '../../../WorldTypes';
 import { isOutsidePlayableAndInvisible, type RoadNavigationWorld } from '../../RoadNavigation';

@@ -1,5 +1,6 @@
 import { resolveCruiseGear } from '../../game/config/vehicleDrivetrainConfig';
-import { VEHICLES, type VehicleCategory } from '../../game/constants';
+import { VEHICLES } from '../../game/constants';
+import type { VehicleCategory } from '../../game/GameTypes';
 import { computeDopplerRatio, type MovingPoint } from './Doppler';
 import {
   computeEnginePitchAndCutoff,

@@ -1,5 +1,5 @@
 import { type CityMapData, TileType } from '../../../../map/MapData';
-import { type VehicleCategory } from '../../constants';
+import type { VehicleCategory } from '../../GameTypes';
 /**
  * 2点間の視線通り判定
  * 概要: マップ上の2点間を一定間隔でサンプリングし、建物タイルによる遮蔽がないか判定する

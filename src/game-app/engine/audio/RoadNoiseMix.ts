@@ -1,6 +1,6 @@
 import type { WheelSurface } from '../../../domain/road/walkSurface';
 import { TileType } from '../../../map/MapTypes';
-import type { VehicleCategory } from '../../game/constants';
+import type { VehicleCategory } from '../../game/GameTypes';
 import type { VehicleActor } from '../../game/VehicleActor';
 import type { WorldState } from '../../game/WorldState';
 import { computeDopplerRatio, type MovingPoint } from './Doppler';

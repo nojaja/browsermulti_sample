@@ -60,14 +60,19 @@ function changedPages(pages) {
   });
 }
 
-/** 全ページを検証し、照合のみの場合を除いて変更されたページを書き込む。 */
-function generateIndex(inputFiles, checkOnly, terms) {
-  const features = JSON.parse(fs.readFileSync('scripts/implementation_index.json', 'utf8'));
-  const tests = fs
+/** 通常の単体テストと同じ範囲で検索する。 */
+function testFiles() {
+  return fs
     .readdirSync('tests', { recursive: true })
     .filter((file) => file.endsWith('.test.ts'))
     .map((file) => 'tests/' + file.replaceAll('\\', '/'))
     .filter((file) => !file.startsWith('tests/stretch/'));
+}
+
+/** 全ページを検証し、照合のみの場合を除いて変更されたページを書き込む。 */
+function generateIndex(inputFiles, checkOnly, terms) {
+  const features = JSON.parse(fs.readFileSync('scripts/implementation_index.json', 'utf8'));
+  const tests = testFiles();
   const sources = readFiles(inputFiles);
   const suites = readFiles(tests);
   if (terms) {
@@ -102,7 +107,14 @@ function main() {
   const args = process.argv.slice(2);
   if (['--outline', '--symbol', '--callers'].includes(args[0])) {
     if (args.length !== 2) throw new Error('検索対象を1つ指定してください');
-    console.log(inspectSource(readFiles(inputFiles), args[0], args[1]));
+    console.log(
+      inspectSource(
+        readFiles(inputFiles),
+        args[0],
+        args[1],
+        args[0] === '--callers' ? readFiles(testFiles()) : undefined,
+      ),
+    );
     return;
   }
   const checkOnly = process.argv.includes('--check-index');

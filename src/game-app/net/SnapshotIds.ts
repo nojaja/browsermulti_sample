@@ -1,4 +1,5 @@
-import { VEHICLES, type VehicleCategory, type WeaponId } from '../game/constants';
+import { VEHICLES } from '../game/constants';
+import type { VehicleCategory, WeaponId } from '../game/GameTypes';
 import type { NpcPedRole } from '../game/npc/NpcTypes';
 import type { VehicleActor } from '../game/VehicleActor';
 import type { NpcPedestrian, ProjectileEntity } from '../game/WorldTypes';

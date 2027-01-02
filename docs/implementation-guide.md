@@ -67,3 +67,5 @@ npm run --silent docs -- --outline GameSceneRuntime
 npm run --silent docs -- --symbol TaxiMissions.stepTaxiMission
 npm run --silent docs -- --callers isAtMissionDestination
 ```
+
+`--callers GameTypes.VehicleSpec` のように共有ファイルの宣言を指定すると、型と値の参照を分けて表示し、識別子を使うテスト候補も示す。両方に使うファイルは各区分に1回ずつ数える。

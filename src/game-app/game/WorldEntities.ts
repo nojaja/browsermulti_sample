@@ -14,15 +14,9 @@ import { type PlayerInputState } from '../input/InputManager';
 import { ActorCollisionResolver } from './ActorCollisionResolver';
 import { type CharacterActor, NpcPedestrianActor, PlayerActor } from './CharacterActor';
 import { ACTOR_COLLISION_RADIUS } from './config/actorConfig';
-import {
-  type ExplosionClass,
-  PLAYER_COLORS,
-  PLAYER_VISIBILITY_RADIUS,
-  VEHICLES,
-  type VehicleCategory,
-  type WeaponId,
-} from './constants';
+import { PLAYER_COLORS, PLAYER_VISIBILITY_RADIUS, VEHICLES } from './constants';
 import { DEFAULT_WORLD_SEED, GameRandom } from './GameRandom';
+import type { ExplosionClass, VehicleCategory, WeaponId } from './GameTypes';
 import { KickboardParking } from './npc/KickboardParking';
 import { NpcVehicleManager } from './npc/NpcVehicleManager';
 import { createCivilianDriverAi } from './npc/traffic/civilianDriverAi';

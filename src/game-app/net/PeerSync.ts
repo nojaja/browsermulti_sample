@@ -1,4 +1,5 @@
-import { PLAYER_COLORS, type WeaponId } from '../game/constants';
+import { PLAYER_COLORS } from '../game/constants';
+import type { WeaponId } from '../game/GameTypes';
 import type { WorldState } from '../game/WorldState';
 import type { FireZone, HazardEntity } from '../game/WorldTypes';
 import { applySyncedCombatants, buildSyncedCombatants, type MatchEndCombatant } from './MatchResultSync';

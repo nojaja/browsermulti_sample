@@ -1,6 +1,6 @@
 import { normalizeStartTime, type StartTimeSetting } from '../../../domain/vfx/dayCycle';
 import { MAPS } from '../../../map/MapData';
-import { type MapId } from '../../game/constants';
+import type { MapId } from '../../game/GameTypes';
 import type { GameMode } from '../../game/rules/GameRules';
 import type { HostLobbySettings } from '../StorageService';
 import { buildMaxGuestOptionsHtml, buildStartTimeOptionsHtml, selectedAttr } from './SettingsAndResultScreens';

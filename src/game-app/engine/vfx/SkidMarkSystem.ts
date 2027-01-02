@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { TileType } from '../../../map/MapData';
 import { RENDER_LAYERS } from '../../../shared/LightingShadowSystem';
-import { type TireCoatCode, type VehicleCategory, VEHICLES } from '../../game/constants';
+import { VEHICLES } from '../../game/constants';
+import type { TireCoatCode, VehicleCategory } from '../../game/GameTypes';
 import { FRONT_AXLE_RATIO, REAR_AXLE_RATIO } from '../../game/systems/vehicle/FrontWheelSteering';
 import type { VehicleActor } from '../../game/VehicleActor';
 import type { IWorldState } from '../../game/WorldTypes';

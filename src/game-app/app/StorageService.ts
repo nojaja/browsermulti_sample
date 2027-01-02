@@ -1,7 +1,7 @@
 import { DEFAULT_START_TIME, type StartTimeSetting } from '../../domain/vfx/dayCycle';
 import { type NightTuning, normalizeNightTuning } from '../../domain/vfx/nightTuning';
 import type { CameraMode } from '../engine/camera/CameraController';
-import type { MapId } from '../game/constants';
+import type { MapId } from '../game/GameTypes';
 import type { GameMode } from '../game/rules/GameRules';
 import type { ControlPreset } from '../input/InputManager';
 import { DEFAULT_TOUCH_MODE, type TouchControlMode } from '../input/TouchOverlay';

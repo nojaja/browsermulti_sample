@@ -1,5 +1,6 @@
 import { POLICE_RETURN_VEHICLE_MAX_DIST } from '../../config/npcConfig';
-import { PLAYER_CONFIG, type WeaponId } from '../../constants';
+import { PLAYER_CONFIG } from '../../constants';
+import type { WeaponId } from '../../GameTypes';
 import { KillCause } from '../../rules/GameRules';
 import { deckLevelOf, isOffFloor, isOtherLevel } from '../../systems/vehicle/VehicleLevels';
 import { computeVehicleObbContact } from '../../systems/vehicle/VehiclePhysicsSystem';

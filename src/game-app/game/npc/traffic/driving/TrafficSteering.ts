@@ -1,6 +1,7 @@
 import { TileType } from '../../../../../map/MapData';
 import { SPAWN_MIN_DIST } from '../../../config/npcConfig';
-import { type VehicleCategory, VEHICLES } from '../../../constants';
+import { VEHICLES } from '../../../constants';
+import type { VehicleCategory } from '../../../GameTypes';
 import { steerNpcByFrontWheel } from '../../../systems/vehicle/FrontWheelSteering';
 import type { VehicleActor } from '../../../VehicleActor';
 import type { INpcVehicleManager, IWorldState } from '../../../WorldTypes';

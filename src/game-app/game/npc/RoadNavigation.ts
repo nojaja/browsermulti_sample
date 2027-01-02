@@ -8,7 +8,7 @@ import {
   TileType,
   type TrafficLightZone,
 } from '../../../map/MapData';
-import type { VehicleCategory } from '../constants';
+import type { VehicleCategory } from '../GameTypes';
 import type { IWorldState } from '../WorldTypes';
 
 /** このファイルの処理がワールドに求めるもの（直接使う項目） */

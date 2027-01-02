@@ -25,12 +25,12 @@
 | [src/game-app/engine/audio/AudioEngine.ts](../../src/game-app/engine/audio/AudioEngine.ts) | 6 | 35 |
 | [src/game-app/engine/sprite/SpriteStackRenderer.ts](../../src/game-app/engine/sprite/SpriteStackRenderer.ts) | 3 | 31 |
 | [src/game-app/game/CharacterActor.ts](../../src/game-app/game/CharacterActor.ts) | 20 | 27 |
-| [src/game-app/game/GameTypes.ts](../../src/game-app/game/GameTypes.ts) | 10 | 36 |
+| [src/game-app/game/GameTypes.ts](../../src/game-app/game/GameTypes.ts) | 61 | 36 |
 | [src/game-app/game/VehicleActor.ts](../../src/game-app/game/VehicleActor.ts) | 76 | 80 |
 | [src/game-app/game/WorldState.ts](../../src/game-app/game/WorldState.ts) | 25 | 116 |
 | [src/game-app/game/WorldTypes.ts](../../src/game-app/game/WorldTypes.ts) | 82 | 69 |
 | [src/game-app/game/config/gameConfig.ts](../../src/game-app/game/config/gameConfig.ts) | 2 | 113 |
-| [src/game-app/game/constants.ts](../../src/game-app/game/constants.ts) | 86 | 115 |
+| [src/game-app/game/constants.ts](../../src/game-app/game/constants.ts) | 68 | 115 |
 | [src/game-app/game/npc/NpcTypes.ts](../../src/game-app/game/npc/NpcTypes.ts) | 20 | 17 |
 | [src/game-app/game/rules/GameRules.ts](../../src/game-app/game/rules/GameRules.ts) | 26 | 33 |
 | [src/game-app/game/systems/vehicle/VehicleLevels.ts](../../src/game-app/game/systems/vehicle/VehicleLevels.ts) | 24 | 1 |

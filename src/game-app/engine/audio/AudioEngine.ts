@@ -1,5 +1,5 @@
 import type { PedestrianSignalAudioMode } from '../../../domain/road/signalTiming';
-import type { VehicleCategory } from '../../game/constants';
+import type { VehicleCategory } from '../../game/GameTypes';
 import { type AirExhaustKind, computeAirBrakeGain, playAirExhaust } from './AirBrakeAudio';
 import { AUDIO_ASSET_PATHS, RADIO_STATIONS, type RadioStation } from './audioConfig';
 import { AudioPlayback } from './AudioPlayback';

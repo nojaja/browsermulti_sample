@@ -1,5 +1,6 @@
 import { ENGINE_SOUND_PROFILES } from '../../game/config/vehicleDrivetrainConfig';
-import { VEHICLES, type VehicleCategory } from '../../game/constants';
+import { VEHICLES } from '../../game/constants';
+import type { VehicleCategory } from '../../game/GameTypes';
 import {
   computeEngineTargetRpm,
   type EngineGear,

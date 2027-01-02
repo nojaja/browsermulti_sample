@@ -23,7 +23,8 @@ import {
   type TimeOfDay,
 } from '../../../shared/LightingShadowSystem';
 import { computePaletteUnit } from '../../game/ActorLook';
-import { VEHICLES, type VehicleCategory } from '../../game/constants';
+import { VEHICLES } from '../../game/constants';
+import type { VehicleCategory } from '../../game/GameTypes';
 import type { RailVehicle, VehicleActor } from '../../game/VehicleActor';
 import type { WorldState } from '../../game/WorldState';
 import type { DynamicLightPool } from '../lighting/DynamicLightPool';

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { VEHICLES, type VehicleCategory } from '../../game/constants';
+import { VEHICLES } from '../../game/constants';
+import type { VehicleCategory } from '../../game/GameTypes';
 import type { SkidSize } from '../vfx/DecalParticlePool';
 import type { SpriteStackAssets, SpriteStackMetaEntry } from './SpriteStackAssets';
 import {

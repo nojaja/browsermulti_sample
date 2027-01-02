@@ -30,11 +30,12 @@ export function originalSymbol(checker, node) {
 }
 
 /** 指定の入口が実際に参照される位置をファイルごとにまとめる。 */
-export function referenceLocations(program, targets) {
+export function referenceLocations(program, targets, classify = false) {
   const checker = program.getTypeChecker();
   const result = new Map();
   for (const tree of program.getSourceFiles()) {
     const lines = new Set();
+    const types = new Set();
     /** import と再公開の宣言は利用箇所から除く。 */
     function visit(node) {
       if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return;
@@ -45,13 +46,15 @@ export function referenceLocations(program, targets) {
             (d) => d.name !== node && targets.has(d.getSourceFile().fileName + '#' + symbol.name),
           )
         ) {
-          lines.add(tree.getLineAndCharacterOfPosition(node.getStart()).line + 1);
+          const group = classify && (ts.isPartOfTypeNode(node) || ts.isTypeQueryNode(node.parent)) ? types : lines;
+          group.add(tree.getLineAndCharacterOfPosition(node.getStart()).line + 1);
         }
       }
       ts.forEachChild(node, visit);
     }
     visit(tree);
-    if (lines.size) result.set(tree.fileName, [...lines]);
+    if (lines.size) result.set((classify ? '値 ' : '') + tree.fileName, [...lines]);
+    if (types.size) result.set('型 ' + tree.fileName, [...types]);
   }
   return [...result].sort(([a], [b]) => a.localeCompare(b)).map(([file, lines]) => file + ':' + lines.join(','));
 }

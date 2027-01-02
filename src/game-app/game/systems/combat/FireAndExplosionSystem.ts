@@ -1,5 +1,6 @@
 import { type CharacterActor, PlayerActor } from '../../CharacterActor';
-import { EXPLOSION_SPECS, type ExplosionClass, VEHICLES } from '../../constants';
+import { EXPLOSION_SPECS, VEHICLES } from '../../constants';
+import type { ExplosionClass } from '../../GameTypes';
 import { KillCause } from '../../rules/GameRules';
 import type { VehicleActor } from '../../VehicleActor';
 import type { ExplosionEvent, FireZone, IWorldState, NpcPedestrian, PlayerEntity } from '../../WorldTypes';
