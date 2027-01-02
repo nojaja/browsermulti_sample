@@ -194,8 +194,15 @@ function renderRow([label, entry, impact, testKeys], context, feature) {
 /** 同じ入力から常に同じ順序で、目次と各機能ページを組み立てる。 */
 export function renderIndex(features, sources, tests, onRow, program = sourceProgram(sources)) {
   if (!features.length) throw new Error('機能定義が空です');
+  const reverse = new Map(Object.keys(tests).sort().map((file) => [file, []]));
   const context = {
-    onRow,
+    /** 各テストの掲載先と選定理由を記録する。 */
+    onRow: onRow ?? (({ feature, label, selected, extra }) => {
+      for (const file of [...selected, ...extra]) {
+        const role = selected.includes(file) ? '代表' : '候補';
+        reverse.get(file).push(role + ' [' + feature.title + '](' + feature.id + '.md) ' + label);
+      }
+    }),
     sources,
     tests,
     lines: new Map(),
@@ -215,6 +222,7 @@ export function renderIndex(features, sources, tests, onRow, program = sourcePro
     if (
       !/^[a-z][a-z0-9-]*$/.test(id) ||
       pages[id + '.md'] ||
+      id === 'tests' ||
       id === 'additional-tests' ||
       id === 'shared-sources' ||
       id === 'long-functions' ||
@@ -275,6 +283,15 @@ export function renderIndex(features, sources, tests, onRow, program = sourcePro
     ].join('\n');
   }
   if (!onRow) {
+    index.push('', '[通常テストの逆引き](tests.md)');
+    const missing = [...reverse.values()].filter((links) => !links.length).length;
+    pages['tests.md'] = [
+      header, '# 通常テストの逆引き', '',
+      '[機能別索引](INDEX.md) ｜ 全' + reverse.size + '件、未分類' + missing + '件', '',
+      '| テスト | 機能と変更内容 |', '| --- | --- |',
+      ...[...reverse].map(([file, links]) => '| [' + file.slice(6) + '](../../' + file + ') | ' + (links.join(' ／ ') || '未分類') + ' |'),
+      '',
+    ].join('\n');
     index.push('', '[ソースのフォルダ構成](source-tree.md)');
     pages['source-tree.md'] = sourceTree(context.folders);
     index.push('', '[100行以上の関数とメソッド](long-functions.md)');
@@ -483,7 +500,11 @@ export function searchIndex(features, sources, tests, terms) {
     },
     program,
   );
-  if (!hits.length) return searchDeclarations(sources, tests, words, program);
+  if (!hits.length) {
+    const matches = Object.keys(tests).filter((file) => words.every((word) => file.toLowerCase().includes(word)));
+    if (matches.length) return ['テスト ' + matches.length + '件', ...matches.sort().slice(0, 5)].join('\n');
+    return searchDeclarations(sources, tests, words, program);
+  }
   const summary = hits.length + '件' + (hits.length > 5 ? '（先頭5件を表示。検索語を追加して絞り込めます）' : '');
   return [summary, ...hits.slice(0, 5)].join('\n');
 }

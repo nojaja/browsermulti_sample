@@ -250,3 +250,11 @@ it('ソース移動後のフォルダごとに直下の件数と実装を参照�
   expect(tree).toContain('[src/a](../../src/a/) | 0 | —');
   expect(tree).not.toContain('src/moved');
 });
+
+it('全テストの逆引きで代表・候補・未分類を識別する', () => {
+  const page = renderIndex([feature], sources, tests)['tests.md'];
+  expect(page).toMatch(/scenario.test.ts.*代表.*運転/);
+  expect(page).toMatch(/car.test.ts.*候補.*運転/);
+  expect(page).toMatch(/other.test.ts.*未分類/);
+  expect(searchIndex([feature], sources, tests, ['other.test.ts'])).toContain('tests/other.test.ts');
+});
