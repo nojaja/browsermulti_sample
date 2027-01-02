@@ -1,7 +1,7 @@
 <!-- npm run docs で自動生成。分類と代表テストは scripts/implementation_index.json で編集 -->
 # 通常テストの逆引き
 
-[機能別索引](INDEX.md) ｜ 全819件、未分類108件
+[機能別索引](INDEX.md) ｜ 全820件、未分類109件
 
 | テスト | 機能と変更内容 |
 | --- | --- |
@@ -813,6 +813,7 @@
 | [scripts/test_layout.test.ts](../../tests/scripts/test_layout.test.ts) | 未分類 |
 | [scripts/vehicle_doors.test.ts](../../tests/scripts/vehicle_doors.test.ts) | 影響先候補 [試合進行・得点・プレイヤー](rules.md) ワールドの生成設定・依存関係 ／ 入口候補 [試合進行・得点・プレイヤー](rules.md) 人物の状態・所持武器 ／ 入口候補 [車両・乗降・物理](vehicle.md) 車種・パラメータ追加 ／ 影響先候補 [車両・乗降・物理](vehicle.md) 乗降・座席 ／ 影響先候補 [車両・乗降・物理](vehicle.md) 乗降の姿勢・ドアの動き |
 | [scripts/vehicle_lights.test.ts](../../tests/scripts/vehicle_lights.test.ts) | 入口候補 [描画・カメラ・ライティング](rendering.md) スプライトの積層 ／ 入口候補 [描画・カメラ・ライティング](rendering.md) 車両灯火 |
+| [scripts/wiring_diagnostics.test.ts](../../tests/scripts/wiring_diagnostics.test.ts) | 未分類 |
 | [shared/base_camera_controller.test.ts](../../tests/shared/base_camera_controller.test.ts) | 代表 [描画・カメラ・ライティング](rendering.md) カメラ・遮蔽 ／ 影響先候補 [マップエディタ・プレビュー](editor.md) 3Dプレビューのカメラ |
 | [shared/daylight_scene.test.ts](../../tests/shared/daylight_scene.test.ts) | 入口候補 [描画・カメラ・ライティング](rendering.md) 昼夜・影 ／ 入口候補 [描画・カメラ・ライティング](rendering.md) 時間帯の配色・もや・影のずれ |
 | [shared/game_entry.test.ts](../../tests/shared/game_entry.test.ts) | 入口候補 [描画・カメラ・ライティング](rendering.md) 画質・後処理 ／ 入口候補 [マップエディタ・プレビュー](editor.md) 3Dプレビューのカメラ |

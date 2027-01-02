@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   HEADLIGHT_MODE_LOOK,
@@ -8,6 +7,9 @@ import {
   LOW_BEAM_HOURS,
   vehicleHeadlightMode,
 } from '../../../src/domain/vfx/vehicleHeadlights';
+import SpriteStackRendererSource from '../../../src/game-app/engine/sprite/SpriteStackRenderer.ts?raw';
+import VehicleStackVisualsSource from '../../../src/game-app/engine/sprite/VehicleStackVisuals.ts?raw';
+import { checkWiring } from '../../helpers/app/checkWiring';
 
 /**
  * 灯火を決める車両
@@ -83,13 +85,11 @@ describe('ヘッドライトの点灯状態（visual_update_daytime_tokyo_spec �
 });
 
 describe('廃止したヘッドライトの表現（§10.4）', () => {
-  const ssr =
-    fs.readFileSync('src/game-app/engine/sprite/SpriteStackRenderer.ts', 'utf8') +
-    fs.readFileSync('src/game-app/engine/sprite/VehicleStackVisuals.ts', 'utf8');
+  const ssr = [SpriteStackRendererSource, VehicleStackVisualsSource];
 
   it('車体の扇状グレアや円錐は作らない', () => {
-    expect(ssr).not.toContain('ConeGeometry');
-    expect(ssr).not.toContain('HEADLIGHT_CONE');
-    expect(ssr).not.toContain('getHeadlightFanGeometry');
+    for (const name of ['ConeGeometry', 'HEADLIGHT_CONE', 'getHeadlightFanGeometry']) {
+      checkWiring(ssr, name, false, 'SpriteStackRenderer / VehicleStackVisuals');
+    }
   });
 });

@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { computeSunLightPosition, SHADOW_DIR, SHADOW_LENGTH_PER_METER } from '../../src/domain/placement/projectedShadow';
+import {
+  computeSunLightPosition,
+  SHADOW_DIR,
+  SHADOW_LENGTH_PER_METER,
+} from '../../src/domain/placement/projectedShadow';
+import EditorPreviewControlsSource from '../../src/editor/EditorPreviewControls.ts?raw';
+import GameSceneRuntimeSource from '../../src/game-app/app/GameSceneRuntime.ts?raw';
+import V3PreviewRunnerSource from '../../src/game-app/app/V3PreviewRunner.ts?raw';
+import DaylightSceneSource from '../../src/shared/DaylightScene.ts?raw';
 import { computeHeightHazeRange, getTimeOfDayPalette, type TimeOfDay } from '../../src/shared/LightingShadowSystem';
+import { checkWiring } from '../helpers/app/checkWiring';
 
 // visual_update_daytime_tokyo_spec §3.2
 describe('computeSunLightPosition（太陽光の向きを投影影から導く）', () => {
@@ -108,22 +117,17 @@ describe('applyHeightHaze（霧へ高さのかすみを反映）', () => {
   });
 });
 
-const PREVIEW_RUNNER_SRC = 'src/game-app/app/V3PreviewRunner.ts';
-const GAME_APP_SRC = 'src/game-app/app/GameSceneRuntime.ts';
-
 describe('ゲーム本体・プレビューへの配線（ソース検査）', () => {
-  it('太陽光の位置は computeSunLightPosition で決め、固定値を使わない', async () => {
-    const fs = await import('node:fs');
-    for (const f of [
-      GAME_APP_SRC,
-      PREVIEW_RUNNER_SRC,
-      'src/editor/EditorPreviewControls.ts',
-      'src/shared/DaylightScene.ts',
-    ]) {
-      const src = fs.readFileSync(f, 'utf8');
+  it('太陽光の位置は computeSunLightPosition で決め、固定値を使わない', () => {
+    for (const [f, src] of [
+      ['src/game-app/app/V3PreviewRunner.ts', V3PreviewRunnerSource],
+      ['src/game-app/app/GameSceneRuntime.ts', GameSceneRuntimeSource],
+      ['src/editor/EditorPreviewControls.ts', EditorPreviewControlsSource],
+      ['src/shared/DaylightScene.ts', DaylightSceneSource],
+    ] as const) {
       // 直接求めるか、ゲーム本体と共通の描画環境（DaylightScene）かプレビュー共通のライト（PreviewLights）を使う
-      expect(src, f).toMatch(/computeSunLightPosition\(|setupDaylightScene\(|addPreviewLights\(/);
-      expect(src, f).not.toMatch(/(dir|sun3?d?)\.position\.set\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\)/);
+      checkWiring(src, /computeSunLightPosition\(|setupDaylightScene\(|addPreviewLights\(/, true, f);
+      checkWiring(src, /(dir|sun3?d?)\.position\.set\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\)/, false, f);
     }
   });
 });

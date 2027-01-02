@@ -1,11 +1,16 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import previewRunner from '../../src/game-app/app/V3PreviewRunner.ts?raw';
 import { loadEditorDraftFromIndexedDb } from '../../src/map/V3RuntimeBridge';
 import { BaseCameraController } from '../../src/shared/BaseCameraController';
+import BaseCameraControllerSource from '../../src/shared/BaseCameraController.ts?raw';
+import DaylightSceneSource from '../../src/shared/DaylightScene.ts?raw';
+import DayLookSource from '../../src/shared/DayLook.ts?raw';
+import LightingShadowSystemSource from '../../src/shared/LightingShadowSystem.ts?raw';
+import PostFxGradeSource from '../../src/shared/PostFxGrade.ts?raw';
+import PostFxPipelineSource from '../../src/shared/PostFxPipeline.ts?raw';
 import { PreviewCameraRig } from '../../src/shared/PreviewCameraRig';
-
-const ROOT = process.cwd();
+import PreviewCameraRigSource from '../../src/shared/PreviewCameraRig.ts?raw';
+import { checkWiring } from '../helpers/app/checkWiring';
 
 describe('共有モジュール切り出しの境界と振る舞い', () => {
   it('BaseCameraController.triggerShake はゲーム定数なしでシェイクを開始し、弱い揺れで強い揺れを上書きしない', () => {
@@ -31,21 +36,18 @@ describe('共有モジュール切り出しの境界と振る舞い', () => {
   });
 
   it('共有候補モジュールは game/ や editor/ へ直接依存しない', () => {
-    const sharedCandidates = [
-      'src/shared/BaseCameraController.ts',
-      'src/shared/PreviewCameraRig.ts',
-      'src/shared/PostFxGrade.ts',
-      'src/shared/PostFxPipeline.ts',
-      'src/shared/DaylightScene.ts',
-      'src/shared/DayLook.ts',
-      'src/shared/LightingShadowSystem.ts',
-    ];
-    for (const relPath of sharedCandidates) {
-      const code = readFileSync(resolve(ROOT, relPath), 'utf8');
-      expect(code, relPath).not.toMatch(/from\s+['"][^'"]*\/(game|editor)\//);
+    for (const [relPath, code] of [
+      ['src/shared/BaseCameraController.ts', BaseCameraControllerSource],
+      ['src/shared/PreviewCameraRig.ts', PreviewCameraRigSource],
+      ['src/shared/PostFxGrade.ts', PostFxGradeSource],
+      ['src/shared/PostFxPipeline.ts', PostFxPipelineSource],
+      ['src/shared/DaylightScene.ts', DaylightSceneSource],
+      ['src/shared/DayLook.ts', DayLookSource],
+      ['src/shared/LightingShadowSystem.ts', LightingShadowSystemSource],
+    ] as const) {
+      checkWiring(code, /from\s+['"][^'"]*\/(game|editor)\//, false, relPath);
     }
 
-    const previewRunner = readFileSync(resolve(ROOT, 'src/game-app/app/V3PreviewRunner.ts'), 'utf8');
-    expect(previewRunner).not.toMatch(/from\s+['"][^'"]*\/editor\//);
+    checkWiring(previewRunner, /from\s+['"][^'"]*\/editor\//, false, 'previewRunner');
   });
 });

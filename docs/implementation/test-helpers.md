@@ -5,6 +5,7 @@
 
 | 部品 | 直接 | 間接のみ |
 | --- | ---: | ---: |
+| [tests/helpers/app/checkWiring.ts](../../tests/helpers/app/checkWiring.ts) | 9 | 0 |
 | [tests/helpers/app/documentListeners.ts](../../tests/helpers/app/documentListeners.ts) | 2 | 0 |
 | [tests/helpers/app/editorEntryFixture.ts](../../tests/helpers/app/editorEntryFixture.ts) | 2 | 0 |
 | [tests/helpers/app/editorLayerFixture.ts](../../tests/helpers/app/editorLayerFixture.ts) | 4 | 0 |

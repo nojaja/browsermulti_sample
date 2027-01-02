@@ -1,37 +1,36 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import MatchHudUpdaterSource from '../../../../src/game-app/app/MatchHudUpdater.ts?raw';
+import MatchNetBridgeSource from '../../../../src/game-app/app/MatchNetBridge.ts?raw';
+import GuestLobbySource from '../../../../src/game-app/app/screens/GuestLobby.ts?raw';
 import { readHostLobbySettings, renderLobbyInviteCard } from '../../../../src/game-app/app/screens/HostLobby';
+import HostLobbySource from '../../../../src/game-app/app/screens/HostLobby.ts?raw';
 import { buildLobbyOverlayHtml, readBaseSetupValues } from '../../../../src/game-app/app/screens/LobbyForm';
+import LobbyFormSource from '../../../../src/game-app/app/screens/LobbyForm.ts?raw';
+import LobbyScreensSource from '../../../../src/game-app/app/screens/LobbyScreens.ts?raw';
 import { buildSettingsHtml } from '../../../../src/game-app/app/screens/SettingsAndResultScreens';
+import SettingsAndResultScreensSource from '../../../../src/game-app/app/screens/SettingsAndResultScreens.ts?raw';
 import { type HostLobbySettings, StorageService } from '../../../../src/game-app/app/StorageService';
-import { GAME_APP_SOURCE_PATHS } from '../../../helpers/app/gameAppSource';
+import { checkWiring } from '../../../helpers/app/checkWiring';
+import { gameSources } from '../../../helpers/app/gameAppSource';
+const css = readFileSync('src/game-app/ui/styles.css', 'utf8');
 
-const APP_SOURCE_PATHS = [
-  ...GAME_APP_SOURCE_PATHS,
-  'src/game-app/app/MatchHudUpdater.ts',
-  'src/game-app/app/screens/LobbyScreens.ts',
-  'src/game-app/app/screens/HostLobby.ts',
-  'src/game-app/app/screens/GuestLobby.ts',
-  'src/game-app/app/screens/LobbyForm.ts',
-  'src/game-app/app/screens/SettingsAndResultScreens.ts',
-  'src/game-app/app/MatchNetBridge.ts',
+const sources = [
+  ...gameSources,
+  MatchHudUpdaterSource,
+  LobbyScreensSource,
+  HostLobbySource,
+  GuestLobbySource,
+  LobbyFormSource,
+  SettingsAndResultScreensSource,
+  MatchNetBridgeSource,
 ];
-
-/**
- * アプリケーション層の関連ソースを連結して読み込む（仕様準拠検査用）
- * @returns 連結済みソースコード文字列
- */
-function readAppSources(): string {
-  return APP_SOURCE_PATHS.map((p) => readFileSync(resolve(process.cwd(), p), 'utf8')).join('\n');
-}
 const APP_ROOT_HTML = '<div id="app"></div>';
 
 describe('ホスト設定永続化・再戦時ホストロビー遷移・参照モード表示', () => {
   it('styles.css の .hud-spectate-banner に視認性向上のための白縁 text-shadow が設定されている', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/game-app/ui/styles.css'), 'utf8');
-    expect(css).toContain('.hud-spectate-banner');
+    checkWiring(css, '.hud-spectate-banner', true, 'css');
     const blockMatch = css.match(/\.hud-spectate-banner\s*\{[\s\S]*?\}/);
     expect(blockMatch).not.toBeNull();
     expect(blockMatch![0]).toContain('text-shadow');
@@ -39,17 +38,14 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
   });
 
   it('廃止した名前変更ボタンと横表示の強制オーバーレイを置かない', () => {
-    const src = readAppSources();
-    const css = readFileSync(resolve(process.cwd(), 'src/game-app/ui/styles.css'), 'utf8');
-
     // 名前はフォーカスアウトで反映するので、変更ボタンは置かない
-    expect(src).not.toContain('btn-host-rename');
-    expect(src).not.toContain('btn-guest-rename');
+    checkWiring(sources, 'btn-host-rename', false, 'src');
+    checkWiring(sources, 'btn-guest-rename', false, 'src');
 
     // スマホ縦画面時は横表示強制オーバーレイを出さず、90度回転表示にする
-    expect(src).not.toContain('orientation-lock-overlay');
-    expect(css).not.toContain('orientation-lock-overlay');
-    expect(css).toContain('is-portrait-rotated');
+    checkWiring(sources, 'orientation-lock-overlay', false, 'src');
+    checkWiring(css, 'orientation-lock-overlay', false, 'css');
+    checkWiring(css, 'is-portrait-rotated', true, 'css');
   });
 
   describe('開始時間はマッチ設定・ホストロビー設定に置く（visual_update_daytime_tokyo_spec §10.1）', () => {
@@ -111,11 +107,10 @@ describe('ホスト設定永続化・再戦時ホストロビー遷移・参照�
     });
 
     it('ルームIDは***固定表示＋横に表示ボタン、下にIDコピー/URLコピー/QRコードが並び、新しいルームID生成ボタンが削除されている', async () => {
-      const src = readAppSources();
-      expect(src).not.toContain('btn-gen-invite');
-      expect(src).not.toContain('新しいルームIDを生成');
-      expect(src).toContain('ルームを解散');
-      expect(src).toContain('タイトルへ戻る');
+      checkWiring(sources, 'btn-gen-invite', false, 'src');
+      checkWiring(sources, '新しいルームIDを生成', false, 'src');
+      checkWiring(sources, 'ルームを解散', true, 'src');
+      checkWiring(sources, 'タイトルへ戻る', true, 'src');
 
       const out = document.createElement('div');
       document.body.appendChild(out);

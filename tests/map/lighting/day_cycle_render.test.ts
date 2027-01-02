@@ -1,9 +1,9 @@
-import fs from 'node:fs';
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CLOUD_SHADOW_DEPTH } from '../../../src/domain/placement/cloudShadow';
 import { DEFAULT_NIGHT_TUNING, nightAmbient, nightFogHex } from '../../../src/domain/vfx/nightTuning';
 import { FIXED_SUN, sunLightPosition, sunStateAt } from '../../../src/domain/vfx/sunPath';
+import storage from '../../../src/game-app/app/StorageService.ts?raw';
 import { getGlassGlareMaterial, setGlassGlareStrength } from '../../../src/map/lighting/GlassGlareMesh';
 import { getNightGlowMaterial, getNightGlowUniforms, setNightGlowGains } from '../../../src/map/lighting/NightGlowMesh';
 import { getLiveSun, setShadowSun } from '../../../src/map/lighting/SunShadow';
@@ -16,8 +16,13 @@ import {
   createDayLook,
   dayLookNightTone,
 } from '../../../src/shared/DayLook';
-import { getTimeOfDayPalette, lerpTimeOfDayPalette, type TimeOfDayPalette } from '../../../src/shared/LightingShadowSystem';
-import { checkWiring, readGameAppSource } from '../../helpers/app/gameAppSource';
+import {
+  getTimeOfDayPalette,
+  lerpTimeOfDayPalette,
+  type TimeOfDayPalette,
+} from '../../../src/shared/LightingShadowSystem';
+import { checkWiring } from '../../helpers/app/checkWiring';
+import { readGameAppSource } from '../../helpers/app/gameAppSource';
 
 /**
  * 16 進の色の 1 成分
@@ -77,12 +82,11 @@ describe('昼だけの演出の強さ（§10.1。雲の影・照り返しを時�
 
 describe('開始時間の置き場所（§10.1）', () => {
   const game = readGameAppSource();
-  const storage = fs.readFileSync('src/game-app/app/StorageService.ts', 'utf8');
 
   it('従来の「時間帯ライティング」は無く、設定の保存にも残っていない', () => {
     checkWiring(game, '時間帯ライティング</label>', false);
     checkWiring(game, 'sel-tod', false);
-    expect(storage).not.toContain('timeOfDay');
+    checkWiring(storage, 'timeOfDay', false, 'storage');
   });
 });
 

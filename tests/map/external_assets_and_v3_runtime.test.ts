@@ -3,9 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runBuildAssets, runLintMap } from '../../scripts/cli_pipeline';
+import chunkRendererSrc from '../../src/game-app/engine/world/ChunkRenderer.ts?raw';
 import { WorldState } from '../../src/game-app/game/WorldState';
+import mapDataSrc from '../../src/map/MapData.ts?raw';
 import { compileV3ProjectToCityMap, loadV3MapProject } from '../../src/map/V3RuntimeBridge';
-import { checkWiring, readGameAppSource } from '../helpers/app/gameAppSource';
+import { checkWiring } from '../helpers/app/checkWiring';
+import { readGameAppSource } from '../helpers/app/gameAppSource';
 import { readTestMapProject } from '../helpers/map/testMaps';
 import { testMatchConfig } from '../helpers/world/testMatchConfig';
 
@@ -42,14 +45,12 @@ describe('アセット外部ファイル化・本体v3動作 (TDD)', () => {
   );
 
   it('2. ソースコード内に静的マップJSON・CSV?raw・ハードコード街灯/自販機3D形状が埋め込まれていないこと', () => {
-    const mapDataSrc = fs.readFileSync(path.resolve('src/map/MapData.ts'), 'utf8');
-    expect(mapDataSrc).not.toMatch(/from\s+['"]\.\.\/\.\.\/assets\/map\//);
+    checkWiring(mapDataSrc, /from\s+['"]\.\.\/\.\.\/assets\/map\//, false, 'mapDataSrc');
 
     const gameAppSrc = readGameAppSource();
     checkWiring(gameAppSrc, /assets_manifest\.csv\?raw/, false);
 
-    const chunkRendererSrc = fs.readFileSync(path.resolve('src/game-app/engine/world/ChunkRenderer.ts'), 'utf8');
-    expect(chunkRendererSrc).not.toMatch(/CylinderGeometry\s*\(\s*0\.1/);
+    checkWiring(chunkRendererSrc, /CylinderGeometry\s*\(\s*0\.1/, false, 'chunkRendererSrc');
   });
 
   it('3. 本体側が外部 v3 マップ JSON を読み込み、compileV3ProjectToCityMap 経由で WorldState を動作させられること', async () => {
@@ -61,10 +62,7 @@ describe('アセット外部ファイル化・本体v3動作 (TDD)', () => {
     expect(cityMap.height).toBeGreaterThan(0);
 
     // グローバルなマップキャッシュを書き換えず、読み込んだマップをこのワールドにだけ渡す
-    const world = new WorldState(
-      testMatchConfig(),
-      { project: v3Project },
-    );
+    const world = new WorldState(testMatchConfig(), { project: v3Project });
     world.addPlayer('p1', 'Tester', true);
     world.step(1 / 60);
     expect(world.players.get('p1')).toBeDefined();
