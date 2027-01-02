@@ -114,7 +114,12 @@ const GAME_APP_SRC = 'src/game-app/app/GameSceneRuntime.ts';
 describe('ゲーム本体・プレビューへの配線（ソース検査）', () => {
   it('太陽光の位置は computeSunLightPosition で決め、固定値を使わない', async () => {
     const fs = await import('node:fs');
-    for (const f of [GAME_APP_SRC, PREVIEW_RUNNER_SRC, 'src/editor/main.ts', 'src/shared/DaylightScene.ts']) {
+    for (const f of [
+      GAME_APP_SRC,
+      PREVIEW_RUNNER_SRC,
+      'src/editor/EditorPreviewControls.ts',
+      'src/shared/DaylightScene.ts',
+    ]) {
       const src = fs.readFileSync(f, 'utf8');
       // 直接求めるか、ゲーム本体と共通の描画環境（DaylightScene）かプレビュー共通のライト（PreviewLights）を使う
       expect(src, f).toMatch(/computeSunLightPosition\(|setupDaylightScene\(|addPreviewLights\(/);

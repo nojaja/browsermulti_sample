@@ -370,6 +370,7 @@
     "keywords": "2D入力、レイヤー、履歴、保存、3D表示、実ゲームプレビュー",
     "specs": "[編集と保存](../specs/map_architecture_and_editor.md)・[境界条件](../specs/map_e2e_and_edge_cases.md)",
     "rows": [
+      ["起動・編集ツール・3D表示", "@editor/main.bootEditor、@EditorToolControls.bindEditorTools、@EditorPreviewControls.mountEditorPreview", "描画時刻は @EditorPreviewControls.setTime、レイヤー切替は @EditorToolControls.switchLayer", "editor_entry visual_update_lighting"],
       ["ドラッグ中の接続・選択の確定", "@EditorSelectionController.beginSelectDrag、@EditorSelectionController.commitDrag", "接続の判定は @EditorSelectionController.getDragConnectTarget、選択位置は @EditorSelectionController.selectAtWorld", "editor_graph_connectors editor_graph_layer editor_elevation_object_layers"],
       ["クリック位置の選択判定", "@EditorSelectionHit.findElevationCellAt、@EditorSelectionHit.findObjectAt、@EditorSelectionHit.findGraphItemAt", "レイヤーによる切り替えは @EditorSelectionController.selectAtWorld", "editor_selection_hit editor_graph_layer editor_elevation_object_layers"],
       ["画面・入力", "@editor/main.bootEditor、@Editor2DInput.onDown", "選択や描画の分岐は @Editor2DInput.startSelect と @Editor2DInput.startDraw、表示は @Editor2DRenderer.drawEditor2D", "editor_entry editor_2d_input editor_2d_renderer"],

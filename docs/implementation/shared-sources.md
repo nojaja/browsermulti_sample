@@ -20,7 +20,7 @@
 | [src/domain/road/roadLayout.ts](../../src/domain/road/roadLayout.ts) | 37 | 27 |
 | [src/domain/road/roadNetwork.ts](../../src/domain/road/roadNetwork.ts) | 6 | 37 |
 | [src/domain/road/viaductStructure.ts](../../src/domain/road/viaductStructure.ts) | 22 | 12 |
-| [src/domain/schema/mapSchema.ts](../../src/domain/schema/mapSchema.ts) | 150 | 174 |
+| [src/domain/schema/mapSchema.ts](../../src/domain/schema/mapSchema.ts) | 152 | 174 |
 | [src/domain/terrain/terrainSurface.ts](../../src/domain/terrain/terrainSurface.ts) | 33 | 27 |
 | [src/game-app/engine/audio/AudioEngine.ts](../../src/game-app/engine/audio/AudioEngine.ts) | 6 | 35 |
 | [src/game-app/engine/sprite/SpriteStackRenderer.ts](../../src/game-app/engine/sprite/SpriteStackRenderer.ts) | 3 | 31 |
