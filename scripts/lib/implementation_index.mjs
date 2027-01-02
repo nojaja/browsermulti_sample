@@ -402,3 +402,51 @@ export function searchIndex(features, sources, tests, terms) {
   const summary = hits.length + '件' + (hits.length > 5 ? '（先頭5件を表示。検索語を追加して絞り込めます）' : '');
   return [summary, ...hits.slice(0, 5)].join('\n');
 }
+
+/** 最上位宣言とクラスメンバーを対象にし、関数内部の同名変数を除外する。 */
+function moduleMembers(tree) {
+  const members = [];
+  for (const node of tree.statements) {
+    if (ts.isVariableStatement(node)) members.push(...node.declarationList.declarations);
+    else if (node.name) members.push(node);
+    if (ts.isClassDeclaration(node) || ts.isInterfaceDeclaration(node)) members.push(...node.members);
+  }
+  return members.filter((n) => n.name && ts.isIdentifier(n.name));
+}
+
+/** 見出し、JSDoc付きの宣言、利用元のいずれかを選んで表示する。 */
+export function inspectSource(sources, mode, query) {
+  if (!query?.trim()) throw new Error('ファイル名または宣言名を指定してください');
+  if (mode === '--outline') {
+    const file = resolveFile(Object.keys(sources), query.replace(/^src\//, '').replace(/\.ts$/, ''), '.ts');
+    const tree = ts.createSourceFile(file, sources[file], ts.ScriptTarget.Latest, true);
+    return [
+      file,
+      ...moduleMembers(tree).map(
+        (n) => n.name.text + ':' + (tree.getLineAndCharacterOfPosition(n.name.getStart()).line + 1),
+      ),
+    ].join('\n');
+  }
+  const pos = query.lastIndexOf('.');
+  const name = query.slice(pos + 1);
+  const files =
+    pos < 0
+      ? Object.keys(sources)
+      : [resolveFile(Object.keys(sources), query.slice(0, pos).replace(/^src\//, ''), '.ts')];
+  const matches = [];
+  for (const file of files) {
+    if (!sources[file].includes(name)) continue;
+    const tree = ts.createSourceFile(file, sources[file], ts.ScriptTarget.Latest, true);
+    for (const node of moduleMembers(tree)) if (node.name.text === name) matches.push({ file, node, tree });
+  }
+  if (matches.length !== 1)
+    throw new Error(query + ' の候補 ' + matches.length + '件 ' + matches.map((m) => m.file).join(' '));
+  const { file, node, tree } = matches[0];
+  const head = file + ':' + (tree.getLineAndCharacterOfPosition(node.name.getStart()).line + 1);
+  if (mode === '--callers') {
+    const users = referenceLocations(sourceProgram(sources), new Set([file + '#' + name]));
+    return [head, users.length + '件', ...users].join('\n');
+  }
+  const declaration = ts.isVariableDeclaration(node) ? node.parent.parent : node;
+  return head + '\n' + tree.text.slice(declaration.getStart(tree, true), declaration.end);
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findUnlistedSources, renderIndex, searchIndex } from '../scripts/lib/implementation_index.mjs';
+import { inspectSource, findUnlistedSources, renderIndex, searchIndex } from '../scripts/lib/implementation_index.mjs';
 
 const feature = {
   id: 'drive',
@@ -180,4 +180,20 @@ it('短くても利用元が20件以上または関連テストが30件以上な
   expect(pages['shared-sources.md']).toContain('src/shared.ts');
   expect(pages['shared-sources.md']).toContain('src/helper.ts');
   expect(pages['shared-sources.md']).not.toContain('rare.ts');
+});
+
+it('宣言本体・見出し・参照位置を分けて取得し、曖昧な名前を拒否する', () => {
+  const modules = {
+    ...sources,
+    'src/fn.ts': '/** 実行 */\nexport const run = () => { return 42; };\nexport const other = 0;',
+    'src/main.ts': "import {run as go} from './fn';\ngo();",
+  };
+  const body = inspectSource(modules, '--symbol', 'fn.run');
+  expect(body).toContain('/** 実行 */');
+  expect(body).toContain('return 42;');
+  expect(body).not.toContain('other');
+  expect(inspectSource(modules, '--outline', 'Car')).toContain('start:2');
+  expect(inspectSource(modules, '--callers', 'run')).toContain('src/main.ts:2');
+  expect(() => inspectSource({ ...modules, 'src/sub/Car.ts': car }, '--symbol', 'Car.start')).toThrow('候補');
+  expect(() => inspectSource(modules, '--symbol', 'fn.missing')).toThrow('候補');
 });

@@ -30,3 +30,10 @@ export function findUnlistedSources(
   sources: Record<string, string>,
   minLength: number,
 ): string[];
+
+/** 指定したファイルの見出し、宣言本体または参照位置を取得する。 */
+export function inspectSource(
+  sources: Record<string, string>,
+  mode: '--symbol' | '--outline' | '--callers',
+  query: string,
+): string;

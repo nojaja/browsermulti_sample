@@ -57,3 +57,13 @@ npm test -- tests/mission_marker_frame.test.ts
 `--find` の「参照」は、入口の宣言に対し TypeScript がプロジェクト内で解決できた利用元と行番号を最大5ファイル表示する。動的なプロパティや外部型に依存する参照は別途確認する。
 
 [参照の多い共通部品](implementation/shared-sources.md) は、直接の利用元が20ファイル以上またはテスト候補が30ファイル以上のソースを文字数にかかわらず掲載する。件数はファイル単位で、型参照も含む。
+
+## 宣言と参照位置の取得
+
+以下はファイルを書き換えず、上から順に宣言名と行番号、JSDoc を含む実装、参照元のファイルと行番号を表示する。利用元は呼び出し以外の型・値の参照も含む。名前が重複するときは `systems/VehicleMissionSystem.stepTaxiMission` のようにパスを補う。
+
+```sh
+npm run --silent docs -- --outline GameSceneRuntime
+npm run --silent docs -- --symbol VehicleMissionSystem.stepTaxiMission
+npm run --silent docs -- --callers isAtMissionDestination
+```
