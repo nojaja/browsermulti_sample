@@ -53,3 +53,5 @@
 [100行以上の関数とメソッド](long-functions.md)
 
 [検索例と更新方法](../implementation-guide.md)
+
+[テスト用部品の利用元](test-helpers.md)

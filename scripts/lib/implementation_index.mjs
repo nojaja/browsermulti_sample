@@ -601,3 +601,45 @@ export function inspectTests(tests, query, terms = []) {
   visit(tree, []);
   return [file + ' ' + rows.length + '件', ...(terms.length ? rows.slice(0, 5) : rows)].join('\n');
 }
+
+/** テスト用部品ごとに相対 import・再公開の逆方向をたどり、通常テストを重複なく集計する。 */
+export function helperUsage(files) {
+  const users = new Map(Object.keys(files).sort().map((file) => [file, new Set()]));
+  for (const [file, text] of Object.entries(files)) {
+    const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
+    const { imports } = testImports(tree);
+    for (const stmt of tree.statements) {
+      if (ts.isExportDeclaration(stmt) && stmt.moduleSpecifier) imports.push({ spec: stmt.moduleSpecifier.text });
+    }
+    for (const { spec } of imports) users.get(sourcePath(files, file, spec))?.add(file);
+  }
+  const result = new Map();
+  for (const [helper, first] of users) {
+    if (helper.endsWith('.test.ts')) continue;
+    const seen = new Set(first);
+    for (const file of seen) for (const caller of users.get(file)) seen.add(caller);
+    const direct = [];
+    const indirect = [];
+    for (const file of [...seen].sort()) {
+      if (file.endsWith('.test.ts')) (first.has(file) ? direct : indirect).push(file);
+    }
+    result.set(helper, { direct, indirect });
+  }
+  return result;
+}
+
+/** 依存数の一覧と指定した部品の利用テストを表示する。 */
+export function helperReport(files, query) {
+  const usage = helperUsage(files);
+  if (query) {
+    const file = resolveFile([...usage.keys()], query.replace(/^tests\//, '').replace(/\.ts$/, ''), '.ts');
+    const { direct, indirect } = usage.get(file);
+    return [file, '直接 ' + direct.length + '件', ...direct, '間接 ' + indirect.length + '件', ...indirect].join('\n');
+  }
+  return [
+    header, '# テスト用部品の利用元', '', '[機能別索引](INDEX.md) ｜ 通常テストのファイル数。型参照を含む。',
+    '', '| 部品 | 直接 | 間接のみ |', '| --- | ---: | ---: |',
+    ...[...usage].map(([file, { direct, indirect }]) => '| [' + file + '](../../' + file + ') | ' + direct.length + ' | ' + indirect.length + ' |'),
+    '',
+  ].join('\n');
+}

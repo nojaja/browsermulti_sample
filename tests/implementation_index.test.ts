@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inspectTests, inspectSource, findUnlistedSources, renderIndex, searchIndex } from '../scripts/lib/implementation_index.mjs';
+import { helperUsage, inspectTests, inspectSource, findUnlistedSources, renderIndex, searchIndex } from '../scripts/lib/implementation_index.mjs';
 
 const feature = {
   id: 'drive',
@@ -277,4 +277,14 @@ it('テスト見出しとケース本文を入れ子・表形式でも区別す�
   expect(result).toContain('demo.test.ts:2');
   expect(result).toContain('expect(true)');
   expect(result).not.toContain('非対象');
+});
+
+it('共通部品の再公開・循環・動的参照をたどり、直接使用を優先する', () => {
+  const files = {
+    'tests/helpers/base.ts': "import './wrap'; export const create = 1;",
+    'tests/helpers/wrap.ts': "export {create} from './base';",
+    'tests/a.test.ts': "import './helpers/base'; import './helpers/wrap';",
+    'tests/b.test.ts': "import('./helpers/wrap');",
+  };
+  expect(helperUsage(files).get('tests/helpers/base.ts')).toEqual({ direct: ['tests/a.test.ts'], indirect: ['tests/b.test.ts'] });
 });

@@ -1,0 +1,62 @@
+<!-- npm run docs で自動生成。分類と代表テストは scripts/implementation_index.json で編集 -->
+# テスト用部品の利用元
+
+[機能別索引](INDEX.md) ｜ 通常テストのファイル数。型参照を含む。
+
+| 部品 | 直接 | 間接のみ |
+| --- | ---: | ---: |
+| [tests/helpers/boarding.ts](../../tests/helpers/boarding.ts) | 23 | 5 |
+| [tests/helpers/botAiControllerFixture.ts](../../tests/helpers/botAiControllerFixture.ts) | 3 | 0 |
+| [tests/helpers/botAiHarness.ts](../../tests/helpers/botAiHarness.ts) | 12 | 0 |
+| [tests/helpers/botAiMockWorld.ts](../../tests/helpers/botAiMockWorld.ts) | 3 | 0 |
+| [tests/helpers/botParts.ts](../../tests/helpers/botParts.ts) | 13 | 12 |
+| [tests/helpers/chunkGrid.ts](../../tests/helpers/chunkGrid.ts) | 4 | 0 |
+| [tests/helpers/collisionQueryFixture.ts](../../tests/helpers/collisionQueryFixture.ts) | 3 | 0 |
+| [tests/helpers/combatStubWorld.ts](../../tests/helpers/combatStubWorld.ts) | 7 | 0 |
+| [tests/helpers/compileContextFixture.ts](../../tests/helpers/compileContextFixture.ts) | 4 | 0 |
+| [tests/helpers/crossSlope.ts](../../tests/helpers/crossSlope.ts) | 1 | 0 |
+| [tests/helpers/documentListeners.ts](../../tests/helpers/documentListeners.ts) | 2 | 0 |
+| [tests/helpers/editorLayerFixture.ts](../../tests/helpers/editorLayerFixture.ts) | 4 | 0 |
+| [tests/helpers/engineRenderFixture.ts](../../tests/helpers/engineRenderFixture.ts) | 3 | 0 |
+| [tests/helpers/fakeAudio.ts](../../tests/helpers/fakeAudio.ts) | 15 | 0 |
+| [tests/helpers/gameAppParts.ts](../../tests/helpers/gameAppParts.ts) | 18 | 0 |
+| [tests/helpers/gameAppSource.ts](../../tests/helpers/gameAppSource.ts) | 4 | 0 |
+| [tests/helpers/gameAppTracker.ts](../../tests/helpers/gameAppTracker.ts) | 6 | 0 |
+| [tests/helpers/laneDriverFixture.ts](../../tests/helpers/laneDriverFixture.ts) | 3 | 0 |
+| [tests/helpers/laneRouterNetwork.ts](../../tests/helpers/laneRouterNetwork.ts) | 2 | 0 |
+| [tests/helpers/meshTerrain.ts](../../tests/helpers/meshTerrain.ts) | 4 | 0 |
+| [tests/helpers/meshText.ts](../../tests/helpers/meshText.ts) | 4 | 0 |
+| [tests/helpers/minimalRoadProject.ts](../../tests/helpers/minimalRoadProject.ts) | 2 | 0 |
+| [tests/helpers/missionPortFixture.ts](../../tests/helpers/missionPortFixture.ts) | 7 | 0 |
+| [tests/helpers/observedAudio.ts](../../tests/helpers/observedAudio.ts) | 3 | 7 |
+| [tests/helpers/occupants.ts](../../tests/helpers/occupants.ts) | 8 | 0 |
+| [tests/helpers/openArea.ts](../../tests/helpers/openArea.ts) | 15 | 0 |
+| [tests/helpers/partsView.ts](../../tests/helpers/partsView.ts) | 2 | 43 |
+| [tests/helpers/pathfinderStubWorld.ts](../../tests/helpers/pathfinderStubWorld.ts) | 2 | 0 |
+| [tests/helpers/pedestrianManagerFixture.ts](../../tests/helpers/pedestrianManagerFixture.ts) | 3 | 0 |
+| [tests/helpers/policeDismount.ts](../../tests/helpers/policeDismount.ts) | 3 | 26 |
+| [tests/helpers/policeDispatchScene.ts](../../tests/helpers/policeDispatchScene.ts) | 4 | 0 |
+| [tests/helpers/policePursuitFixture.ts](../../tests/helpers/policePursuitFixture.ts) | 3 | 0 |
+| [tests/helpers/recordingAudioGraph.ts](../../tests/helpers/recordingAudioGraph.ts) | 7 | 0 |
+| [tests/helpers/recordingCanvas2d.ts](../../tests/helpers/recordingCanvas2d.ts) | 12 | 0 |
+| [tests/helpers/rendererStackFixture.ts](../../tests/helpers/rendererStackFixture.ts) | 3 | 0 |
+| [tests/helpers/roadGraphWorld.ts](../../tests/helpers/roadGraphWorld.ts) | 111 | 3 |
+| [tests/helpers/seededRandom.ts](../../tests/helpers/seededRandom.ts) | 6 | 0 |
+| [tests/helpers/shaderHarness.ts](../../tests/helpers/shaderHarness.ts) | 12 | 0 |
+| [tests/helpers/slopeProjects.ts](../../tests/helpers/slopeProjects.ts) | 5 | 0 |
+| [tests/helpers/snapshotEntity.ts](../../tests/helpers/snapshotEntity.ts) | 2 | 0 |
+| [tests/helpers/specAlignmentProject.ts](../../tests/helpers/specAlignmentProject.ts) | 4 | 0 |
+| [tests/helpers/steepRoads.ts](../../tests/helpers/steepRoads.ts) | 2 | 0 |
+| [tests/helpers/testMapProject.ts](../../tests/helpers/testMapProject.ts) | 167 | 70 |
+| [tests/helpers/testMaps.ts](../../tests/helpers/testMaps.ts) | 46 | 0 |
+| [tests/helpers/testMatchConfig.ts](../../tests/helpers/testMatchConfig.ts) | 77 | 212 |
+| [tests/helpers/touchPointerFixture.ts](../../tests/helpers/touchPointerFixture.ts) | 3 | 0 |
+| [tests/helpers/tracedAudio.ts](../../tests/helpers/tracedAudio.ts) | 7 | 0 |
+| [tests/helpers/trafficStubWorld.ts](../../tests/helpers/trafficStubWorld.ts) | 16 | 0 |
+| [tests/helpers/uiHudFixture.ts](../../tests/helpers/uiHudFixture.ts) | 2 | 0 |
+| [tests/helpers/v3Terrain.ts](../../tests/helpers/v3Terrain.ts) | 3 | 0 |
+| [tests/helpers/vehicleBuildingColliderFixture.ts](../../tests/helpers/vehicleBuildingColliderFixture.ts) | 1 | 11 |
+| [tests/helpers/vehicleDriveFixture.ts](../../tests/helpers/vehicleDriveFixture.ts) | 11 | 0 |
+| [tests/helpers/vehicleMissionFlowFixture.ts](../../tests/helpers/vehicleMissionFlowFixture.ts) | 2 | 0 |
+| [tests/helpers/vehiclePairFixture.ts](../../tests/helpers/vehiclePairFixture.ts) | 2 | 0 |
+| [tests/helpers/worldStateTestKit.ts](../../tests/helpers/worldStateTestKit.ts) | 10 | 0 |

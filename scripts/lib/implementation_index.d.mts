@@ -41,3 +41,6 @@ export function inspectSource(
 
 /** テスト宣言の見出しまたは検索したケースの本文を取得する。 */
 export function inspectTests(tests: Record<string, string>, query: string, terms?: string[]): string;
+
+/** テスト用部品の直接・間接の利用元を集計する。 */
+export function helperUsage(files: Record<string, string>): Map<string, { direct: string[]; indirect: string[] }>;
