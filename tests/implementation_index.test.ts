@@ -214,3 +214,28 @@ it('共通部品の参照を値と型に分けて再公開経由のテストも�
   expect(result).toContain('tests/run.test.ts');
   expect(result).not.toContain('tests/no.test.ts');
 });
+
+it('100行以上の関数を長い順に集計し、集計だけでは機能への登録とみなさない', () => {
+  const file = 'src/Long.ts';
+  const code = [
+    'function short() {',
+    ...Array(97).fill(''),
+    '}',
+    'class A {',
+    'run() {',
+    ...Array(98).fill(''),
+    '}',
+    '}',
+    'const handle = () => {',
+    ...Array(99).fill(''),
+    '};',
+  ].join('\n');
+  const pages = renderIndex([feature], { ...sources, [file]: code }, tests);
+  expect(pages['INDEX.md']).toContain('(long-functions.md)');
+  const page = pages['long-functions.md'];
+  expect(page).toContain('100 | A.run | [src/Long.ts](../../src/Long.ts#L101)');
+  expect(page).toContain('101 | handle |');
+  expect(page.indexOf('handle')).toBeLessThan(page.indexOf('A.run'));
+  expect(page).not.toContain('short');
+  expect(findUnlistedSources(pages, { [file]: code }, 1)).toEqual([file]);
+});

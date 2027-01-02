@@ -215,6 +215,7 @@ export function renderIndex(features, sources, tests, onRow, program = sourcePro
       pages[id + '.md'] ||
       id === 'additional-tests' ||
       id === 'shared-sources' ||
+      id === 'long-functions' ||
       !(rows.length || tagged.get(id).length)
     )
       throw new Error('機能IDまたは行が不正です ' + id);
@@ -270,8 +271,53 @@ export function renderIndex(features, sources, tests, onRow, program = sourcePro
       '',
     ].join('\n');
   }
+  if (!onRow) {
+    index.push('', '[100行以上の関数とメソッド](long-functions.md)');
+    pages['long-functions.md'] = longFunctions(program);
+  }
   pages['INDEX.md'] = [...index, '', '[検索例と更新方法](../implementation-guide.md)', ''].join('\n');
   return pages;
+}
+
+/** 本体のある関数を宣言開始から末尾までの物理行数で集計する。 */
+function longFunctions(program) {
+  const rows = [];
+  for (const tree of program.getSourceFiles()) {
+    /** ネストした関数やコールバックも独立して数える。 */
+    function visit(node) {
+      if (ts.isFunctionLike(node) && node.body) {
+        const start = tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1;
+        const count = tree.getLineAndCharacterOfPosition(node.end - 1).line + 2 - start;
+        if (count >= 100) {
+          const parent = node.parent;
+          const owner = ts.isClassLike(parent) && parent.name ? parent.name.text + '.' : '';
+          const name = ts.isConstructorDeclaration(node)
+            ? 'constructor'
+            : (node.name?.getText(tree) ?? parent.name?.getText(tree) ?? '無名関数');
+          rows.push({
+            count,
+            start,
+            file: tree.fileName,
+            label: owner + name.replaceAll('|', '\\|').replace(/\s+/g, ' '),
+          });
+        }
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(tree);
+  }
+  rows.sort((a, b) => b.count - a.count || (a.file === b.file ? a.start - b.start : a.file < b.file ? -1 : 1));
+  return [
+    header,
+    '# 100行以上の関数とメソッド',
+    '',
+    '[機能別索引](INDEX.md) ｜ 宣言開始から末尾までの物理行数。内部の空行やコメントも含む。',
+    '',
+    '| 行数 | 関数 | ソース |',
+    '| ---: | --- | --- |',
+    ...rows.map(({ count, label, file, start }) => `| ${count} | ${label} | [${file}](../../${file}#L${start}) |`),
+    '',
+  ].join('\n');
 }
 
 /** 宣言リンクをエディタで開けるファイル名と行番号に変換する。 */
@@ -358,7 +404,8 @@ function searchDeclarations(sources, tests, words, program) {
 
 /** 索引のどのページからも辿れない、指定文字数以上のソースを挙げる。 */
 export function findUnlistedSources(pages, sources, minLength) {
-  const text = Object.values(pages).join('\n');
+  const { 'long-functions.md': _report, ...listed } = pages;
+  const text = Object.values(listed).join('\n');
   return Object.keys(sources)
     .sort()
     .filter(
