@@ -107,7 +107,7 @@
 
 | ゲート | `qa` | `qa:ci` |
 |---|---|---|
-| assets:check / v4 マップ生成 / type-check / format:check / lint / depcruise / cpd / build | ○ | ○ |
+| assets:check / v4 マップ生成 / type-check / format:check / lint / depcruise / cpd / build / audit:dist（[監査 A](./performance_audit.md)） | ○ | ○ |
 | 全テスト＋カバレッジ（`test:ci`） | ○ | － |
 | 重要テスト（`test:ci:core`） | －（`test:ci` に含まれる） | ○ |
 | test:dedup / audit:deps / docs | ○ | － |

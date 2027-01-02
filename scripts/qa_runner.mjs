@@ -24,6 +24,7 @@ const STEPS = [
   { name: 'test:dedup', command: 'npm run test:dedup', group: 'test', ci: false },
   { name: 'test:ci', command: 'npm run test:ci', group: 'test', ci: false },
   { name: 'build', command: 'npm run build', ci: true },
+  { name: 'audit:dist', command: 'npm run audit:dist', ci: true },
   { name: 'docs', command: 'npm run docs', ci: false },
 ];
 
@@ -73,6 +74,9 @@ function extractSummaryLines(stepName, output) {
         line.startsWith('Tests ') ||
         line.startsWith('All files'),
     );
+  }
+  if (stepName === 'audit:dist') {
+    return cleanLines.filter((line) => /^(?:成果物スキャン|\[WARN\])/.test(line));
   }
   if (stepName === 'test:dedup') {
     return cleanLines.filter((line) => line.startsWith('Analyzed '));

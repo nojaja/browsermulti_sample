@@ -82,9 +82,10 @@
 | `npm test` / `npm run test:fast` | Vitest 全単体テスト / 変更関連の高速テスト |
 | `npm run type-check` / `npm run format:check` / `npm run lint` | 型チェック / Oxfmt / Oxlint |
 | `npm run depcruise` / `npm run cpd` / `npm run test:dedup` | 依存関係境界 / コード重複 / 重複テスト検査 |
+| `npm run audit:dist` | ビルド成果物の大きさ・画像寸法・未参照ファイルの検査（事前に `build` が必要。[仕様](./docs/specs/performance_audit.md)） |
 | `npm run docs` | API リファレンスと機能別の実装・テスト索引を生成 |
-| **`npm run qa`** | **作業完了時の必須一括品質ゲート**（上記＋`test:ci`・`audit:deps`・`build`・`docs` を一括実行） |
-| `npm run qa:ci` | GitHub Actions 用の抜粋版（静的検査＋重要テスト `test:ci:core`＋`build`）。全テストは実行しないため、完了判定には `npm run qa` を使う |
+| **`npm run qa`** | **作業完了時の必須一括品質ゲート**（上記＋`test:ci`・`audit:deps`・`build`・`audit:dist`・`docs` を一括実行） |
+| `npm run qa:ci` | GitHub Actions 用の抜粋版（静的検査＋重要テスト `test:ci:core`＋`build`＋`audit:dist`）。全テストは実行しないため、完了判定には `npm run qa` を使う |
 
 > [!NOTE]
 > ミューテーションテスト（`npm run test:mutation` ほか分割コマンド）の詳細は [README.md](./README.md) を参照してください。

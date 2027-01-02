@@ -38,6 +38,7 @@
     "cpd": "jscpd src --min-lines 5 --min-tokens 50 --threshold 0",
     "test:dedup": "vitest-dedup . --threshold 0 --rule parameterization-candidate=error",
     "docs": "node scripts/generate_docs.mjs",
+    "audit:dist": "node scripts/audit_dist.mjs",
     "test:mutation": "node scripts/mutation_group.mjs test:mutation",
     "test:mutation:ci": "mutator --since origin/main --time-budget 10800 --threshold-break 0 --reporter text --reporter html --reporter json",
     "test:mutation:diff": "mutator --since HEAD --include-test-changes --threshold-break 0 --reporter text --reporter html --reporter json --report-dir .mutator/report/diff",

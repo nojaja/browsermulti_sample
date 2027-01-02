@@ -104,6 +104,7 @@ docs/
 | [actor_and_vehicle_architecture.md](./specs/actor_and_vehicle_architecture.md) | `WorldActor` / `VehicleActor` 5分類 / `VehiclePool` / `RailVehicle` 統合仕様 |
 | [v3_editor_and_gameplay_updates.md](./specs/v3_editor_and_gameplay_updates.md) | v3 マップ仕様変更・エディタ拡充・壁ずり・See-Through・Bot AI 改善記録 |
 | [quality_baseline_and_gates.md](./specs/quality_baseline_and_gates.md) | `npm run qa` 品質ゲート基準・監査結果・例外設定記録 |
+| [performance_audit.md](./specs/performance_audit.md) | ビルド成果物・起動・連戦の資源を確かめる監査の項目と基準値 |
 | [github_pages_deployment.md](./specs/github_pages_deployment.md) | GitHub Actions による GitHub Pages 自動ビルド・デプロイ・事前アセット復元手順 |
 
 ### アーカイブ（`specs/archive/` — 通常参照不要）
