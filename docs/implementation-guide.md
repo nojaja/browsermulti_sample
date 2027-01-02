@@ -76,8 +76,20 @@ npm run --silent docs -- --callers isAtMissionDestination
 
 [通常テストの逆引き](implementation/tests.md) は通常対象の全ファイルを掲載し、機能ごとに代表・候補を表示する。どの行にも登録されないファイルは未分類となる。未分類でも `--find` でテストのパスを検索できる。
 
-`npm run docs -- --test-outline lobby_screens` で行番号付きの見出しを一覧し、`npm run docs -- --test-case lobby_screens 接続状態 ホスト` で親見出しを含む全語一致のケースを最大5件、本文付きで読む。表形式は宣言ごとに1件と数える。
+`npm run docs -- --test-outline lobby_guest` で行番号付きの見出しを一覧し、`npm run docs -- --test-case lobby_guest 接続状態 ホスト` で親見出しを含む全語一致のケースを最大5件、本文付きで読む。表形式は宣言ごとに1件と数える。
 
 [テスト用部品の利用元](implementation/test-helpers.md) から影響件数を確認し、`npm run docs -- --test-callers testMatchConfig` でファイル一覧を得る。通常テストと tests/helpers 内の相対 import・再公開をファイル単位で追い、直接利用もあるテストは直接にだけ数える。実行時に組み立てるパスや個々の関数の実行有無は判定対象外。
 
 通常テストは対象の責務で `tests/domain`、`tests/map`、`tests/shared`、`tests/editor`、`tests/game-app`、`tests/scripts` に配置する。複数層の境界は `tests/integration`、共通部品は `tests/helpers` の責務別フォルダを使う。地形・道路のパターン検査は専用フィクスチャと同じフォルダに置く。スナップショットはテストと一緒に移動し、CI の選択パスも更新する。
+
+### 外部スナップショットの部分参照
+
+通常テストのスイート名から隣接する `__snapshots__` を解決する。見出しの位置はファイル内の行番号、本文の開始行は値の先頭を1とする。項目名は完全一致を優先し、部分一致は1件に絞れたときに表示する。既定は30行。
+
+```sh
+npm run docs -- --snapshot-outline procedural_mesh_snapshot
+npm run docs -- --snapshot-case procedural_mesh_snapshot '足元の多角形' 1 5
+npm run docs -- --snapshot-changes procedural_mesh_snapshot
+```
+
+最後のコマンドは HEAD と現在のファイルを比較し、追加・変更・削除された項目名を表示する。

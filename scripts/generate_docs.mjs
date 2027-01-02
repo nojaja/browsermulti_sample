@@ -1,7 +1,17 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { generateDocumentation } from 'tsdoc-markdown';
-import { helperReport, inspectTests, suiteFile, inspectSource, findUnlistedSources, renderIndex, searchIndex } from './lib/implementation_index.mjs';
+import {
+  inspectSnapshots,
+  helperReport,
+  inspectTests,
+  suiteFile,
+  inspectSource,
+  findUnlistedSources,
+  renderIndex,
+  searchIndex,
+} from './lib/implementation_index.mjs';
 
 const SRC_DIR = path.resolve('src');
 const OUT_DIR = path.resolve('docs', 'tsdoc-md');
@@ -101,12 +111,37 @@ function generateIndex(inputFiles, checkOnly, terms) {
 }
 
 /**
+ * 指定したスイートに対応する外部スナップショットの一部を読む。
+ * @param {string[]} args コマンドと引数
+ */
+function showSnapshot([mode, suite, query, start, count, ...rest]) {
+  if (rest.length || (mode === '--snapshot-case' ? !query : query !== undefined))
+    throw new Error('スイート名と、ケース表示時は項目名・任意の開始行と行数を指定してください');
+  const file = suiteFile(testFiles(), suite);
+  const target = path.posix.join(path.posix.dirname(file), '__snapshots__', path.posix.basename(file) + '.snap');
+  let previous;
+  if (mode === '--snapshot-changes') {
+    const result = spawnSync('git', ['show', 'HEAD:' + target], {
+      encoding: 'utf8',
+      env: { ...process.env, LC_ALL: 'C' },
+    });
+    if (result.error) throw result.error;
+    if (result.status && (!fs.existsSync(target) || !result.stderr.includes('exists on disk, but not in')))
+      throw new Error(result.stderr);
+    previous = result.stdout;
+  }
+  const text = previous !== undefined && !fs.existsSync(target) ? '' : fs.readFileSync(target, 'utf8');
+  console.log(target + '\n' + inspectSnapshots(text, query, start && Number(start), count && Number(count), previous));
+}
+
+/**
  * tsdoc-markdown による API ドキュメント生成を実行する
  * @returns {void}
  */
 function main() {
   const inputFiles = collectSourceFiles(SRC_DIR);
   const args = process.argv.slice(2);
+  if (['--snapshot-outline', '--snapshot-case', '--snapshot-changes'].includes(args[0])) return showSnapshot(args);
   if (args[0] === '--test-callers') {
     if (args.length !== 2) throw new Error('テスト用部品名を指定してください');
     console.log(helperReport(readFiles([...testFiles(), ...collectSourceFiles('tests/helpers')]), args[1]));
@@ -115,7 +150,8 @@ function main() {
   if (['--test-case', '--test-outline'].includes(args[0])) {
     const file = suiteFile(testFiles(), args[1]);
     const terms = args.slice(2);
-    if ((args[0] === '--test-case') !== Boolean(terms.length)) throw new Error('ケース検索時のみ検索語を指定してください');
+    if ((args[0] === '--test-case') !== Boolean(terms.length))
+      throw new Error('ケース検索時のみ検索語を指定してください');
     console.log(inspectTests(readFiles([file]), file, terms));
     return;
   }

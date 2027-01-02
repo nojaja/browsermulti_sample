@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { helperUsage, inspectTests, inspectSource, findUnlistedSources, renderIndex, searchIndex } from '../../scripts/lib/implementation_index.mjs';
+import {
+  inspectSnapshots,
+  helperUsage,
+  inspectTests,
+  inspectSource,
+  findUnlistedSources,
+  renderIndex,
+  searchIndex,
+} from '../../scripts/lib/implementation_index.mjs';
 
 const feature = {
   id: 'drive',
@@ -268,7 +276,10 @@ it('影響先だけを呼ぶテストも理由付きで逆引きできる', () =
 });
 
 it('テスト見出しとケース本文を入れ子・表形式でも区別する', () => {
-  const input = { 'tests/ui/demo.test.ts': "describe('画面', () => {\n it.each([1])('表示 %i', () => { expect(true).toBe(true); });\n test('非対象', () => {});\n});" };
+  const input = {
+    'tests/ui/demo.test.ts':
+      "describe('画面', () => {\n it.each([1])('表示 %i', () => { expect(true).toBe(true); });\n test('非対象', () => {});\n});",
+  };
   const outline = inspectTests(input, 'demo');
   expect(outline).toContain('画面');
   expect(outline).toContain('表示 %i');
@@ -286,5 +297,30 @@ it('共通部品の再公開・循環・動的参照をたどり、直接使用�
     'tests/a.test.ts': "import './helpers/base'; import './helpers/wrap';",
     'tests/b.test.ts': "import('./helpers/wrap');",
   };
-  expect(helperUsage(files).get('tests/helpers/base.ts')).toEqual({ direct: ['tests/a.test.ts'], indirect: ['tests/b.test.ts'] });
+  expect(helperUsage(files).get('tests/helpers/base.ts')).toEqual({
+    direct: ['tests/a.test.ts'],
+    indirect: ['tests/b.test.ts'],
+  });
+});
+
+it('スナップショットは名前・行数から選び、指定した部分だけ表示する', () => {
+  const source = 'exports[`道路 1`] = `\nA\nB\nC\n`;\nexports[`信号 1`] = `別の値`;';
+  const outline = inspectSnapshots(source);
+  expect(outline).toContain('道路 1');
+  expect(outline).toContain('信号 1');
+  expect(outline).not.toContain('別の値');
+  expect(inspectSnapshots(source, '道路', 2, 1)).toContain('B');
+  expect(inspectSnapshots(source, '道路', 2, 1)).not.toMatch(/別の値|A|C/);
+  expect(() => inspectSnapshots(source, '1')).toThrow('2件');
+  expect(() => inspectSnapshots(source, '道路', 0)).toThrow('行');
+});
+
+it('スナップショット差分は追加・削除・変更だけを名前で示す', () => {
+  const same = 'exports[`固定`] = `同じ`;';
+  const old = same + 'exports[`旧`] = `a`; exports[`道路`] = `b`;';
+  const diff = inspectSnapshots(same + 'exports[`新`] = `d`; exports[`道路`] = `c`;', undefined, 1, 30, old);
+  expect(diff).toMatch(/追加.*新/);
+  expect(diff).toMatch(/変更.*道路/);
+  expect(diff).toContain('削除 旧');
+  expect(diff).not.toContain('固定');
 });

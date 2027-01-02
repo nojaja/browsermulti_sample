@@ -44,3 +44,6 @@ export function inspectTests(tests: Record<string, string>, query: string, terms
 
 /** テスト用部品の直接・間接の利用元を集計する。 */
 export function helperUsage(files: Record<string, string>): Map<string, { direct: string[]; indirect: string[] }>;
+
+/** スナップショットの見出し・指定範囲・変更項目を取得する。 */
+export function inspectSnapshots(text: string, query?: string, start?: number, count?: number, previous?: string): string;

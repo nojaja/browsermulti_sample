@@ -179,9 +179,7 @@ function renderRow([label, entry, impact, testKeys], context, feature) {
     for (let n = 2; context.anchors.has(anchor); n++) anchor = base + '-' + n;
     context.anchors.add(anchor);
     context.additional.push(
-      `## ${anchor}\n\n${label}\n\n` +
-        candidates.map((candidate) => '- ' + candidate)
-          .join('\n'),
+      `## ${anchor}\n\n${label}\n\n` + candidates.map((candidate) => '- ' + candidate).join('\n'),
     );
     more = ` ／ [自動 ${extra.size}件](additional-tests.md#${anchor})`;
   }
@@ -191,15 +189,21 @@ function renderRow([label, entry, impact, testKeys], context, feature) {
 /** 同じ入力から常に同じ順序で、目次と各機能ページを組み立てる。 */
 export function renderIndex(features, sources, tests, onRow, program = sourceProgram(sources)) {
   if (!features.length) throw new Error('機能定義が空です');
-  const reverse = new Map(Object.keys(tests).sort().map((file) => [file, []]));
+  const reverse = new Map(
+    Object.keys(tests)
+      .sort()
+      .map((file) => [file, []]),
+  );
   const context = {
     /** 各テストの掲載先と選定理由を記録する。 */
-    onRow: onRow ?? (({ feature, label, selected, extra }) => {
-      for (const file of [...selected, ...extra.keys()]) {
-        const role = selected.includes(file) ? '代表' : extra.get(file) + '候補';
-        reverse.get(file).push(role + ' [' + feature.title + '](' + feature.id + '.md) ' + label);
-      }
-    }),
+    onRow:
+      onRow ??
+      (({ feature, label, selected, extra }) => {
+        for (const file of [...selected, ...extra.keys()]) {
+          const role = selected.includes(file) ? '代表' : extra.get(file) + '候補';
+          reverse.get(file).push(role + ' [' + feature.title + '](' + feature.id + '.md) ' + label);
+        }
+      }),
     sources,
     tests,
     lines: new Map(),
@@ -283,10 +287,16 @@ export function renderIndex(features, sources, tests, onRow, program = sourcePro
     index.push('', '[通常テストの逆引き](tests.md)');
     const missing = [...reverse.values()].filter((links) => !links.length).length;
     pages['tests.md'] = [
-      header, '# 通常テストの逆引き', '',
-      '[機能別索引](INDEX.md) ｜ 全' + reverse.size + '件、未分類' + missing + '件', '',
-      '| テスト | 機能と変更内容 |', '| --- | --- |',
-      ...[...reverse].map(([file, links]) => '| [' + file.slice(6) + '](../../' + file + ') | ' + (links.join(' ／ ') || '未分類') + ' |'),
+      header,
+      '# 通常テストの逆引き',
+      '',
+      '[機能別索引](INDEX.md) ｜ 全' + reverse.size + '件、未分類' + missing + '件',
+      '',
+      '| テスト | 機能と変更内容 |',
+      '| --- | --- |',
+      ...[...reverse].map(
+        ([file, links]) => '| [' + file.slice(6) + '](../../' + file + ') | ' + (links.join(' ／ ') || '未分類') + ' |',
+      ),
       '',
     ].join('\n');
     index.push('', '[ソースのフォルダ構成](source-tree.md)');
@@ -489,7 +499,15 @@ export function searchIndex(features, sources, tests, terms) {
         [
           feature.id + ' / ' + label,
           '入口  ' + compactLinks(first),
-          ...(extra.size ? ['候補  ' + shorten([...extra].map(([file, reason]) => reason + ' ' + file), 5)] : []),
+          ...(extra.size
+            ? [
+                '候補  ' +
+                  shorten(
+                    [...extra].map(([file, reason]) => reason + ' ' + file),
+                    5,
+                  ),
+              ]
+            : []),
           ...(users.length ? ['参照  ' + shorten(users, 5)] : []),
           '影響  ' + compactLinks(next),
           '代表  ' + selected.join(' ') + (extra.size ? '  （追加候補 ' + extra.size + '件）' : ''),
@@ -561,7 +579,10 @@ export function inspectSource(sources, mode, query, tests = {}) {
 /** 相対パスか一意の末尾名からテストファイルを解決する。 */
 export function suiteFile(files, query) {
   if (!query) throw new Error('テストファイル名を指定してください');
-  const key = query.replaceAll('\\', '/').replace(/^(?:\.\/)?tests\//, '').replace(/\.test\.ts$/, '');
+  const key = query
+    .replaceAll('\\', '/')
+    .replace(/^(?:\.\/)?tests\//, '')
+    .replace(/\.test\.ts$/, '');
   return resolveFile(files, key, '.test.ts');
 }
 
@@ -604,7 +625,11 @@ export function inspectTests(tests, query, terms = []) {
 
 /** テスト用部品ごとに相対 import・再公開の逆方向をたどり、通常テストを重複なく集計する。 */
 export function helperUsage(files) {
-  const users = new Map(Object.keys(files).sort().map((file) => [file, new Set()]));
+  const users = new Map(
+    Object.keys(files)
+      .sort()
+      .map((file) => [file, new Set()]),
+  );
   for (const [file, text] of Object.entries(files)) {
     const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
     const { imports } = testImports(tree);
@@ -637,9 +662,71 @@ export function helperReport(files, query) {
     return [file, '直接 ' + direct.length + '件', ...direct, '間接 ' + indirect.length + '件', ...indirect].join('\n');
   }
   return [
-    header, '# テスト用部品の利用元', '', '[機能別索引](INDEX.md) ｜ 通常テストのファイル数。型参照を含む。',
-    '', '| 部品 | 直接 | 間接のみ |', '| --- | ---: | ---: |',
-    ...[...usage].map(([file, { direct, indirect }]) => '| [' + file + '](../../' + file + ') | ' + direct.length + ' | ' + indirect.length + ' |'),
+    header,
+    '# テスト用部品の利用元',
     '',
+    '[機能別索引](INDEX.md) ｜ 通常テストのファイル数。型参照を含む。',
+    '',
+    '| 部品 | 直接 | 間接のみ |',
+    '| --- | ---: | ---: |',
+    ...[...usage].map(
+      ([file, { direct, indirect }]) =>
+        '| [' + file + '](../../' + file + ') | ' + direct.length + ' | ' + indirect.length + ' |',
+    ),
+    '',
+  ].join('\n');
+}
+
+/** Vitest の外部スナップショットを実行せず、代入式の文字列リテラルだけを取り出す。 */
+function snapshotEntries(text) {
+  const tree = ts.createSourceFile('snapshot.js', text, ts.ScriptTarget.Latest);
+  const entries = new Map();
+  for (const node of tree.statements) {
+    const expr = ts.isExpressionStatement(node) && node.expression;
+    if (!expr || !ts.isBinaryExpression(expr) || !ts.isElementAccessExpression(expr.left)) continue;
+    const key = expr.left.argumentExpression;
+    if (
+      expr.left.expression.getText(tree) !== 'exports' ||
+      !ts.isStringLiteralLike(key) ||
+      !ts.isStringLiteralLike(expr.right)
+    )
+      continue;
+    const body = expr.right
+      .getText(tree)
+      .slice(1, -1)
+      .replace(/^\r?\n|\r?\n$/g, '')
+      .replaceAll('\r\n', '\n');
+    const line = tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1;
+    entries.set(key.text, { body, line });
+  }
+  return entries;
+}
+
+/** 見出し一覧、または HEAD から追加・変更・削除した項目だけを表示する。 */
+function snapshotOutline(entries, previous) {
+  const baseline = previous === undefined ? undefined : snapshotEntries(previous);
+  const rows = [];
+  for (const [name, { body, line }] of entries) {
+    if (baseline?.get(name)?.body === body) continue;
+    const status = baseline ? (baseline.has(name) ? '変更 ' : '追加 ') : '';
+    rows.push(status + line + '行目 ' + name + ' (' + body.split('\n').length + '行)');
+  }
+  if (baseline) for (const name of baseline.keys()) if (!entries.has(name)) rows.push('削除 ' + name);
+  return [rows.length + '件', ...rows].join('\n');
+}
+
+/** 一意に選んだ値を先頭からの行番号で切り出し、大きな数値列の出力を抑える。 */
+export function inspectSnapshots(text, query, start = 1, count = 30, previous) {
+  const entries = snapshotEntries(text);
+  if (!query) return snapshotOutline(entries, previous);
+  const names = entries.has(query) ? [query] : [...entries.keys()].filter((name) => name.includes(query));
+  if (names.length !== 1) throw new Error('候補が' + names.length + '件です。' + names.slice(0, 5).join('、'));
+  const lines = entries.get(names[0]).body.split('\n');
+  if (![start, count].every((n) => Number.isSafeInteger(n) && n > 0) || start > lines.length)
+    throw new Error('開始行と行数を確認してください');
+  const excerpt = lines.slice(start - 1, start - 1 + count);
+  return [
+    names[0] + ' ' + start + '〜' + (start + excerpt.length - 1) + '行 / 全' + lines.length + '行',
+    ...excerpt,
   ].join('\n');
 }
