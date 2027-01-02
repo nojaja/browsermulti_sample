@@ -182,3 +182,12 @@ scripts/                        # 【変換・ビルド・検証 CLI 群】
   * `state`（`ordered: false, maxRetransmits: 0`）: 入力・エンティティスナップショット（AOI カリング＋固定長バイナリ圧縮）。
   * `event`（`ordered: true`）: `match_seed`, `match_start`, VFX/SFX イベント、乗降、チャット。
 * **リプレイ（`?hidden=1`）**: 観戦ゲストが受け取るパケットを時刻付きで `ReplayRecorder` に記録し、`ReplayPlayer` が擬似チャネルへ流して再生する。
+
+## 継承と合成の適用範囲
+
+独立した操作は専用オブジェクトに分ける。エディタの選択操作は `EditorLayerController.selection`、地表照会は `MapCollisionQuery.surface`、車両ミッションの進行は各ミッションの担当オブジェクトから追う。
+
+次の2組は状態の所有者と利用側の関係を考慮して継承を維持する。
+
+* `WorldState` は `WorldEntities` の初期化時に各システムへ渡すワールドそのものに、入力処理とシミュレーションの進行を加える。各システムは同じワールドを参照する。
+* `AudioEngine` は `AudioPlayback` の再生処理と同じオーディオコンテキストを使い、音声の有効化から停止までを管理する。呼び出し元には一つの再生エンジンとして公開する。

@@ -109,12 +109,12 @@ describe('高架橋の標高10m区切りと異種高架の立体交差 (+10m)', 
     const proj = createViaductProject(nodes, edges);
     const store = new MapEditorStore(proj);
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('graph');
-    ctrl.selectGraphItemById({ kind: 'edge', id: 'e1' });
+    ctrl.selection.setActiveLayer('graph');
+    ctrl.selection.selectGraphItemById({ kind: 'edge', id: 'e1' });
 
     const panel = document.createElement('div');
     document.body.appendChild(panel);
-    renderSelectionDetail(panel, ctrl.getSelectedItem(), ctrl, () => {});
+    renderSelectionDetail(panel, ctrl.selection.getSelectedItem(), ctrl, () => {});
 
     const sel = panel.querySelector<HTMLSelectElement>('#detail-edge-viaduct-height');
     expect(sel).not.toBeNull();

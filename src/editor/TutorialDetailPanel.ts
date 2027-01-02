@@ -148,7 +148,7 @@ function bindCheck(binder: DetailBinder, id: string, apply: (checked: boolean) =
  */
 function bindNextMapId(binder: DetailBinder, id: string): void {
   bindValue(binder, id, (value) =>
-    binder.layerCtrl.tutorial.updateMeta({ nextMapId: value.trim() || DEFAULT_NEXT_MAP_ID }),
+    binder.layerCtrl.selection.tutorial.updateMeta({ nextMapId: value.trim() || DEFAULT_NEXT_MAP_ID }),
   );
 }
 
@@ -166,7 +166,7 @@ export function renderTutorialLeftPanel(
   onChanged: () => void,
 ): void {
   const tut = project.tutorial;
-  const sel = layerCtrl.tutorial.getDetail();
+  const sel = layerCtrl.selection.tutorial.getDetail();
   const selectedStepIdx = sel?.kind === 'tutorial_step' ? sel.index : -1;
 
   if (!tut) {
@@ -175,8 +175,8 @@ export function renderTutorialLeftPanel(
       `<div style="color:#94a3b8;margin-bottom:8px;">このマップにはチュートリアル設定がありません。</div>` +
       `<button id="tut-init-btn" class="primary" style="width:100%;">+ チュートリアルを有効化</button>`;
     container.querySelector('#tut-init-btn')?.addEventListener('click', () => {
-      layerCtrl.tutorial.ensureConfig();
-      layerCtrl.tutorial.selectStep(0);
+      layerCtrl.selection.tutorial.ensureConfig();
+      layerCtrl.selection.tutorial.selectStep(0);
       onChanged();
     });
     return;
@@ -205,30 +205,30 @@ export function renderTutorialLeftPanel(
     `<button id="tut-add-step" type="button" class="primary" style="width:100%;margin-top:6px;">+ ステップ追加</button>`;
 
   const binder: DetailBinder = { panel: container, layerCtrl, onEdited: onChanged };
-  bindCheck(binder, 'tut-enabled', (enabled) => layerCtrl.tutorial.updateMeta({ enabled }));
+  bindCheck(binder, 'tut-enabled', (enabled) => layerCtrl.selection.tutorial.updateMeta({ enabled }));
   bindNextMapId(binder, 'tut-next-map');
   container.querySelector('#tut-select-start')?.addEventListener('click', () => {
-    layerCtrl.tutorial.selectStart();
+    layerCtrl.selection.tutorial.selectStart();
     onChanged();
   });
   container.querySelector('#tut-add-step')?.addEventListener('click', () => {
-    layerCtrl.tutorial.addStep();
+    layerCtrl.selection.tutorial.addStep();
     onChanged();
   });
   container.querySelectorAll<HTMLButtonElement>('[data-tut-select]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      layerCtrl.tutorial.selectStep(Number(btn.dataset.tutSelect));
+      layerCtrl.selection.tutorial.selectStep(Number(btn.dataset.tutSelect));
       onChanged();
     });
   });
   container.querySelectorAll<HTMLButtonElement>('[data-tut-up]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      if (layerCtrl.tutorial.moveStep(Number(btn.dataset.tutUp), -1)) onChanged();
+      if (layerCtrl.selection.tutorial.moveStep(Number(btn.dataset.tutUp), -1)) onChanged();
     });
   });
   container.querySelectorAll<HTMLButtonElement>('[data-tut-down]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      if (layerCtrl.tutorial.moveStep(Number(btn.dataset.tutDown), 1)) onChanged();
+      if (layerCtrl.selection.tutorial.moveStep(Number(btn.dataset.tutDown), 1)) onChanged();
     });
   });
 }
@@ -255,10 +255,10 @@ export function tutorialStartDetailHtml(sel: TutStartSel): string {
  */
 export function bindTutorialStartDetail(binder: DetailBinder): void {
   const { layerCtrl } = binder;
-  bindValue(binder, 'detail-tut-sx', (v) => layerCtrl.tutorial.updateMeta({ startX: Number(v) }));
-  bindValue(binder, 'detail-tut-sy', (v) => layerCtrl.tutorial.updateMeta({ startY: Number(v) }));
+  bindValue(binder, 'detail-tut-sx', (v) => layerCtrl.selection.tutorial.updateMeta({ startX: Number(v) }));
+  bindValue(binder, 'detail-tut-sy', (v) => layerCtrl.selection.tutorial.updateMeta({ startY: Number(v) }));
   bindValue(binder, 'detail-tut-sdeg', (v) =>
-    layerCtrl.tutorial.updateMeta({ startAngleRad: (Number(v) * Math.PI) / 180 }),
+    layerCtrl.selection.tutorial.updateMeta({ startAngleRad: (Number(v) * Math.PI) / 180 }),
   );
   bindNextMapId(binder, 'detail-tut-next');
 }
@@ -335,22 +335,22 @@ export function bindTutorialStepDetail(binder: DetailBinder, sel: TutStepSel): v
     onEdited();
   });
 
-  bindValue(binder, 'detail-tut-title', (v) => layerCtrl.tutorial.updateStep(idx, { title: v }));
-  bindValue(binder, 'detail-tut-desc', (v) => layerCtrl.tutorial.updateStep(idx, { description: v }));
+  bindValue(binder, 'detail-tut-title', (v) => layerCtrl.selection.tutorial.updateStep(idx, { title: v }));
+  bindValue(binder, 'detail-tut-desc', (v) => layerCtrl.selection.tutorial.updateStep(idx, { description: v }));
   bindValue(binder, 'detail-tut-obj', (v) =>
-    layerCtrl.tutorial.updateStep(idx, { objective: v as TutorialObjectiveType }),
+    layerCtrl.selection.tutorial.updateStep(idx, { objective: v as TutorialObjectiveType }),
   );
   bindValue(binder, 'detail-tut-effect', (v) =>
-    layerCtrl.tutorial.updateStep(idx, { successEffect: v as TutorialSuccessEffect }),
+    layerCtrl.selection.tutorial.updateStep(idx, { successEffect: v as TutorialSuccessEffect }),
   );
-  bindValue(binder, 'detail-tut-msg', (v) => layerCtrl.tutorial.updateStep(idx, { successMessage: v }));
+  bindValue(binder, 'detail-tut-msg', (v) => layerCtrl.selection.tutorial.updateStep(idx, { successMessage: v }));
   bindValue(binder, 'detail-tut-reward', (v) =>
-    layerCtrl.tutorial.updateStep(idx, { rewardPoints: Number(v) > 0 ? Number(v) : undefined }),
+    layerCtrl.selection.tutorial.updateStep(idx, { rewardPoints: Number(v) > 0 ? Number(v) : undefined }),
   );
 
   for (const { id, key, clearsWhenOff } of STEP_FLAGS) {
     bindCheck(binder, id, (checked) => {
-      layerCtrl.tutorial.updateStep(idx, { [key]: checked || (clearsWhenOff ? undefined : false) });
+      layerCtrl.selection.tutorial.updateStep(idx, { [key]: checked || (clearsWhenOff ? undefined : false) });
     });
   }
 
@@ -359,7 +359,7 @@ export function bindTutorialStepDetail(binder: DetailBinder, sel: TutStepSel): v
       const checked = Array.from(panel.querySelectorAll<HTMLInputElement>('[data-tut-glyph]:checked')).map(
         (el) => el.dataset.tutGlyph as GlyphActionId,
       );
-      layerCtrl.tutorial.updateStep(idx, { glyphActions: checked });
+      layerCtrl.selection.tutorial.updateStep(idx, { glyphActions: checked });
       onEdited();
     });
   });
@@ -375,20 +375,20 @@ export function bindTutorialStepDetail(binder: DetailBinder, sel: TutStepSel): v
             y: Number(y),
             radius: Math.max(MIN_ZONE_RADIUS, Number(radius) || DEFAULT_ZONE_RADIUS),
           };
-    layerCtrl.tutorial.updateStep(idx, { targetZone });
+    layerCtrl.selection.tutorial.updateStep(idx, { targetZone });
   };
   for (const id of ZONE_FIELD_IDS) bindValue(binder, id, syncTargetZone);
 
   bindValue(binder, 'detail-tut-hpcap', (v) =>
-    layerCtrl.tutorial.updateStep(idx, { capPlayerHpOnStart: v === '' ? undefined : Number(v) }),
+    layerCtrl.selection.tutorial.updateStep(idx, { capPlayerHpOnStart: v === '' ? undefined : Number(v) }),
   );
   bindValue(binder, 'detail-tut-east-limit', (v) =>
-    layerCtrl.tutorial.updateStep(idx, { blockEastOfX: v === '' ? undefined : Number(v) }),
+    layerCtrl.selection.tutorial.updateStep(idx, { blockEastOfX: v === '' ? undefined : Number(v) }),
   );
 
   bindCheck(binder, 'detail-tut-enemy-on', (enabled) => {
     const { x, y } = sel.step.targetZone ?? { x: 200, y: 200 };
-    layerCtrl.tutorial.updateStep(idx, {
+    layerCtrl.selection.tutorial.updateStep(idx, {
       enemyNpc: enabled ? { x, y, count: 1, hp: DEFAULT_ENEMY_HP, meleeDamage: 10 } : undefined,
     });
   });
@@ -398,7 +398,7 @@ export function bindTutorialStepDetail(binder: DetailBinder, sel: TutStepSel): v
   /** 敵 NPC スポーン座標・HP の入力値を反映する */
   const syncEnemy = (): void => {
     const [x, y, hp] = ENEMY_FIELD_IDS.map((id) => Number(fieldValue(panel, id)));
-    layerCtrl.tutorial.updateStep(idx, { enemyNpc: { ...enemy, x, y, hp: Math.max(MIN_ENEMY_HP, hp) } });
+    layerCtrl.selection.tutorial.updateStep(idx, { enemyNpc: { ...enemy, x, y, hp: Math.max(MIN_ENEMY_HP, hp) } });
   };
   for (const id of ENEMY_FIELD_IDS) bindValue(binder, id, syncEnemy);
 }

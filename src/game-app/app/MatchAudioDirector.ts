@@ -370,7 +370,7 @@ export class MatchAudioDirector {
   private measureBuildingEcho(world: WorldState, local: AudioListenerPosition, dtSec: number): number {
     const z = local.z ?? world.getGroundElevationAt(local.x, local.y);
     return this.buildingEcho.update({ x: local.x, y: local.y, z }, dtSec, (x, y) =>
-      world.mapQuery.getBuildingTopAt(x, y),
+      world.mapQuery.surface.getBuildingTopAt(x, y),
     );
   }
 

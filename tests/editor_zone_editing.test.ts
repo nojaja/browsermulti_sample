@@ -53,7 +53,7 @@ beforeEach(() => {
     zoningAreas: [BASE],
   });
   ctrl = new EditorLayerController(store);
-  ctrl.setActiveLayer('zone');
+  ctrl.selection.setActiveLayer('zone');
 });
 
 /**
@@ -67,7 +67,7 @@ const zone = (id = 'zone_1') => store.getProject().zoningAreas.find((z) => z.id 
  * 選択中の区画の内容
  * @returns 内容
  */
-const detail = () => ctrl.getSelectedItem() as ZoneDetail;
+const detail = () => ctrl.selection.getSelectedItem() as ZoneDetail;
 
 /**
  * 道具で矩形を描く
@@ -76,8 +76,8 @@ const detail = () => ctrl.getSelectedItem() as ZoneDetail;
  * @returns できなかった理由
  */
 function paint(tool: 'area' | 'landmark' | 'add' | 'remove', rect: [number, number, number, number]): string | null {
-  ctrl.zones.setTool(tool);
-  return ctrl.zones.applyRect(...rect);
+  ctrl.selection.zones.setTool(tool);
+  return ctrl.selection.zones.applyRect(...rect);
 }
 
 /**
@@ -87,9 +87,9 @@ function paint(tool: 'area' | 'landmark' | 'add' | 'remove', rect: [number, numb
  * @returns 履歴に積んだか
  */
 function drag(from: [number, number], to: [number, number]): boolean {
-  ctrl.beginSelectDrag(...from, 6);
-  ctrl.updateSelectDrag(...to);
-  return ctrl.commitDrag();
+  ctrl.selection.beginSelectDrag(...from, 6);
+  ctrl.selection.updateSelectDrag(...to);
+  return ctrl.selection.commitDrag();
 }
 
 /**
@@ -155,7 +155,7 @@ describe('区画の配置', () => {
     const { footprint = 0 } = detail();
     expect(footprint).toBeGreaterThan(4000);
     expect(footprint).toBeLessThanOrEqual(6300);
-    const [outline] = ctrl.zones.landmarkOutlines();
+    const [outline] = ctrl.selection.zones.landmarkOutlines();
     expect(outline.id).toBe('zone_1');
     expect(box({ ...BASE, polygon: outline.outline ?? [] })[0]).toBeGreaterThanOrEqual(40);
   });
@@ -163,7 +163,7 @@ describe('区画の配置', () => {
   it('道路の上だけの敷地は、建たないことを示す', () => {
     paint('landmark', [100, 295, 150, 304]);
     expect(detail().footprint).toBe(0);
-    expect(ctrl.zones.landmarkOutlines()).toEqual([{ id: 'zone_1' }]);
+    expect(ctrl.selection.zones.landmarkOutlines()).toEqual([{ id: 'zone_1' }]);
   });
 });
 
@@ -191,7 +191,7 @@ describe('区画の形の変更', () => {
   });
 
   it('区画を選んでいなければ、選ぶように知らせる', () => {
-    ctrl.zones.remove();
+    ctrl.selection.zones.remove();
     expect(paint('add', [0, 0, 5, 5])).toMatch(/選んで/);
   });
 
@@ -276,20 +276,20 @@ describe('区画の形の変更', () => {
   });
 
   it('重なった所では優先度の高い区画を選び、何も無い所では選択を外す', () => {
-    expect(ctrl.selectAtWorld(300, 50)).toMatchObject({ id: 'base' });
-    expect(ctrl.selectAtWorld(110, 110)).toMatchObject({ id: 'zone_1' });
-    expect(ctrl.beginSelectDrag(-50, -50)).toBeNull();
-    expect(ctrl.getSelectedItem()).toBeNull();
+    expect(ctrl.selection.selectAtWorld(300, 50)).toMatchObject({ id: 'base' });
+    expect(ctrl.selection.selectAtWorld(110, 110)).toMatchObject({ id: 'zone_1' });
+    expect(ctrl.selection.beginSelectDrag(-50, -50)).toBeNull();
+    expect(ctrl.selection.getSelectedItem()).toBeNull();
   });
 
   it('移動の途中は、重い建物の計算をしない', () => {
-    ctrl.zones.update({ mergeDensity: 1 });
-    expect(ctrl.zones.landmarkOutlines()).toHaveLength(1);
-    ctrl.beginSelectDrag(120, 115);
-    expect(ctrl.zones.landmarkOutlines()).toEqual([]);
+    ctrl.selection.zones.update({ mergeDensity: 1 });
+    expect(ctrl.selection.zones.landmarkOutlines()).toHaveLength(1);
+    ctrl.selection.beginSelectDrag(120, 115);
+    expect(ctrl.selection.zones.landmarkOutlines()).toEqual([]);
     expect(detail().footprint).toBeUndefined();
-    ctrl.commitDrag();
-    expect(ctrl.zones.landmarkOutlines()).toHaveLength(1);
+    ctrl.selection.commitDrag();
+    expect(ctrl.selection.zones.landmarkOutlines()).toHaveLength(1);
   });
 
   it('削除でき、元に戻せる', () => {
@@ -299,7 +299,7 @@ describe('区画の形の変更', () => {
     store.undo();
     expect(detail().tiles).toBe(12);
     store.undo();
-    expect(ctrl.getSelectedItem()).toBeNull();
+    expect(ctrl.selection.getSelectedItem()).toBeNull();
   });
 });
 
@@ -309,7 +309,7 @@ describe('区画の詳細パネル', () => {
 
   /** パネルを描き直す */
   const show = () => {
-    renderSelectionDetail(panel, ctrl.getSelectedItem(), ctrl, onEdited);
+    renderSelectionDetail(panel, ctrl.selection.getSelectedItem(), ctrl, onEdited);
   };
 
   /**
@@ -372,16 +372,16 @@ describe('区画の詳細パネル', () => {
     const merge = panel.querySelector('#detail-zone-merge') as HTMLInputElement;
     expect([merge.value, merge.placeholder]).toEqual(['', '従来どおり']);
     expect((panel.querySelector('#detail-zone-priority') as HTMLInputElement).placeholder).toBe('');
-    ctrl.zones.update({ streetscape: undefined });
+    ctrl.selection.zones.update({ streetscape: undefined });
     show();
     expect((panel.querySelector('#detail-zone-streetscape option[selected]') as HTMLOptionElement).value).toBe('');
   });
 
   it('街並みと建物の型は、使える値をすべて名前付きで選べ、欄の名前を順に出す', () => {
-    ctrl.zones.update({ mergeDensity: 1 });
-    ctrl.beginSelectDrag(85, 75);
+    ctrl.selection.zones.update({ mergeDensity: 1 });
+    ctrl.selection.beginSelectDrag(85, 75);
     show();
-    ctrl.commitDrag();
+    ctrl.selection.commitDrag();
     /**
      * 選択肢の値と文字
      * @param id 要素 ID
@@ -410,16 +410,16 @@ describe('区画の詳細パネル', () => {
   });
 
   it('目印の建物の敷地は、種別と建物の欄を続けて出し、動かしている間は広さを出さない', () => {
-    ctrl.zones.update({ mergeDensity: 1 });
+    ctrl.selection.zones.update({ mergeDensity: 1 });
     show();
     expect(panel.innerHTML).toMatch(/^<b>種別:<\/b> 目印の建物の敷地<br>/);
     expect(panel.textContent).toMatch(/建物の広さ: \d+m²建物の型:/);
     expect(panel.innerHTML).toMatch(/<br><b>高さ \(m\)。650 まで:/);
     expect((panel.querySelector('#detail-zone-design option[selected]') as HTMLOptionElement).value).toBe('');
-    ctrl.beginSelectDrag(85, 75);
+    ctrl.selection.beginSelectDrag(85, 75);
     show();
     expect(panel.innerHTML).toMatch(/placeholder="従来どおり"[^>]*><br><b>建物の型:/);
-    ctrl.commitDrag();
+    ctrl.selection.commitDrag();
   });
 
   it('必須の欄は空にしても変わらず、建たない敷地では理由を出す', () => {
@@ -468,7 +468,7 @@ describe('区画レイヤーの画面', () => {
     sweep([52, 52], [88, 71]);
     expect(box(zone())).toEqual([50, 50, 90, 80]);
     expect(showNotice).toHaveBeenLastCalledWith('');
-    ctrl.zones.setTool('add');
+    ctrl.selection.zones.setTool('add');
     sweep([300, 300], [310, 310]);
     expect(showNotice).toHaveBeenLastCalledWith(expect.stringContaining('離れた形'));
     expect(refresh).toHaveBeenCalledTimes(2);

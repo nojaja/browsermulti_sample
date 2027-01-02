@@ -68,7 +68,7 @@ function showDetail(sel: object | null, deleted = true) {
   renderSelectionDetail(
     panel,
     sel as SelectedItemDetail | null,
-    calls as unknown as EditorLayerController,
+    { ...calls, selection: calls } as unknown as EditorLayerController,
     onEdited,
     BIOMES,
   );

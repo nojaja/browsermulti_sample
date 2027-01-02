@@ -137,16 +137,16 @@ function isJoining(edge: MapEdge, a: string, b: string): boolean {
 
 /** 編集レイヤーの選択、グラフの接続とドラッグ操作、選択対象の移動を管理する。 */
 export class EditorSelectionController {
-  protected activeLayer: EditorLayer = 'graph';
+  private activeLayer: EditorLayer = 'graph';
   private graphEdgeKind: EdgeKind = 'road';
   private graphConnectorType: ConnectorType = 'line';
   private selectDrag: SelectDragTarget | null = null;
-  protected readonly grid: GridEditor;
+  readonly grid: GridEditor;
   /** 標高ブラシの設定 */
   readonly elevationBrush = new ElevationBrush();
-  protected activeObjectKind: MapObjectKind = 'pickup_weapon';
+  activeObjectKind: MapObjectKind = 'pickup_weapon';
   private defaultNodeOverride: MapNode['override'] = undefined;
-  protected selectedItem: SelectedItemDetail | null = null;
+  selectedItem: SelectedItemDetail | null = null;
   /** 区画レイヤーの編集 */
   readonly zones: ZoneEditor;
   readonly tutorial: TutorialEditor;
@@ -155,7 +155,7 @@ export class EditorSelectionController {
    * ストアを受け取り、タイルロール・チャンクバイオーム未定義のプロジェクトには空の表を用意する
    * @param store 編集対象ストア
    */
-  constructor(protected readonly store: MapEditorStore) {
+  constructor(private readonly store: MapEditorStore) {
     this.zones = new ZoneEditor(store);
     this.tutorial = new TutorialEditor(store);
     this.grid = new GridEditor(store);
@@ -231,7 +231,7 @@ export class EditorSelectionController {
    * ドラッグ中は履歴に積まずに反映し、それ以外はコマンドとして適用する
    * @param cmd 編集コマンド
    */
-  protected applyOrTransient(cmd: EditorCommand): void {
+  applyOrTransient(cmd: EditorCommand): void {
     this.store.applyOrTransient(cmd);
   }
 

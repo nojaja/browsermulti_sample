@@ -188,11 +188,11 @@ describe('3環境統一ソース (4レイヤー道路・25m地形メッシュ・
       const tile = cityMap.tiles[ty * cityMap.width + tx];
       expect(tile).not.toBe(TileType.BUILDING);
       expect(tile).not.toBe(TileType.WATER);
-      expect(query.isPointBlocked(sp.x, sp.y, query.getGroundElevationAt(sp.x, sp.y), 0.5)).toBe(false);
+      expect(query.isPointBlocked(sp.x, sp.y, query.surface.getGroundElevationAt(sp.x, sp.y), 0.5)).toBe(false);
     }
 
     // 25m セル (2,2) の頂点 (50, 50) で連続標高 z=12m が取得できること
-    expect(query.getGroundElevationAt(50, 50)).toBeCloseTo(12, 1);
+    expect(query.surface.getGroundElevationAt(50, 50)).toBeCloseTo(12, 1);
     // スロープ上の park ブロック内 (54, 54) でも段差壁としてブロックされないこと
     expect(query.isTileBlockedForZ(Math.floor(54 / cityMap.tileSize), Math.floor(54 / cityMap.tileSize), 0)).toBe(
       false,

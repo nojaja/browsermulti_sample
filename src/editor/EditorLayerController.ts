@@ -25,6 +25,7 @@ import {
   type TileBrushMode,
   type TileRole,
 } from './layers/LayerTypes';
+import type { MapEditorStore } from './MapEditorStore';
 
 export type { SelectDragKind } from './EditorSelectionController';
 import { EditorSelectionController } from './EditorSelectionController';
@@ -51,13 +52,18 @@ export { type AssetDescription, describeAssetItem } from './layers/AssetCatalog'
 /**
  * 2D 編集のレイヤー切り替えと各編集操作の振り分け、選択状態を管理する
  */
-export class EditorLayerController extends EditorSelectionController {
+export class EditorLayerController {
+  readonly selection: EditorSelectionController;
+  /** @param store 編集操作と選択で共有するストア */
+  constructor(private readonly store: MapEditorStore) {
+    this.selection = new EditorSelectionController(store);
+  }
   /**
    * タイルブラシの半径（ブロック数）
    * @returns 半径
    */
   getTileBrushRadius(): number {
-    return this.grid.getTileBrushRadius();
+    return this.selection.grid.getTileBrushRadius();
   }
 
   /**
@@ -65,7 +71,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @param delta 増減量
    */
   adjustTileBrushRadius(delta: number): void {
-    this.grid.adjustTileBrushRadius(delta);
+    this.selection.grid.adjustTileBrushRadius(delta);
   }
 
   /**
@@ -73,7 +79,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns ブラシモード
    */
   getTileBrushMode(): TileBrushMode {
-    return this.grid.getTileBrushMode();
+    return this.selection.grid.getTileBrushMode();
   }
 
   /**
@@ -81,7 +87,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @param mode ブラシモード
    */
   setTileBrushMode(mode: TileBrushMode): void {
-    this.grid.setTileBrushMode(mode);
+    this.selection.grid.setTileBrushMode(mode);
   }
 
   /**
@@ -89,7 +95,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns タイルロール
    */
   getTileRole(): TileRole {
-    return this.grid.getTileRole();
+    return this.selection.grid.getTileRole();
   }
 
   /**
@@ -97,7 +103,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @param role タイルロール
    */
   setTileRole(role: TileRole): void {
-    this.grid.setTileRole(role);
+    this.selection.grid.setTileRole(role);
   }
 
   /**
@@ -105,7 +111,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 列数
    */
   getTileCols(): number {
-    return this.grid.getTileCols();
+    return this.selection.grid.getTileCols();
   }
 
   /**
@@ -113,7 +119,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 行数
    */
   getTileRows(): number {
-    return this.grid.getTileRows();
+    return this.selection.grid.getTileRows();
   }
 
   /**
@@ -123,7 +129,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns タイルロール
    */
   getTileRoleAt(bx: number, by: number): TileRole {
-    return this.grid.getTileRoleAt(bx, by);
+    return this.selection.grid.getTileRoleAt(bx, by);
   }
 
   /**
@@ -131,7 +137,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 半径
    */
   getChunkBrushRadius(): number {
-    return this.grid.getChunkBrushRadius();
+    return this.selection.grid.getChunkBrushRadius();
   }
 
   /**
@@ -139,7 +145,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @param delta 増減量
    */
   adjustChunkBrushRadius(delta: number): void {
-    this.grid.adjustChunkBrushRadius(delta);
+    this.selection.grid.adjustChunkBrushRadius(delta);
   }
 
   /**
@@ -147,7 +153,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns ブラシモード
    */
   getChunkBrushMode(): TileBrushMode {
-    return this.grid.getChunkBrushMode();
+    return this.selection.grid.getChunkBrushMode();
   }
 
   /**
@@ -155,7 +161,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @param mode ブラシモード
    */
   setChunkBrushMode(mode: TileBrushMode): void {
-    this.grid.setChunkBrushMode(mode);
+    this.selection.grid.setChunkBrushMode(mode);
   }
 
   /**
@@ -163,7 +169,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns バイオーム ID
    */
   getActiveBiomeId(): string {
-    return this.grid.getActiveBiomeId();
+    return this.selection.grid.getActiveBiomeId();
   }
 
   /**
@@ -171,7 +177,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @param biomeId バイオーム ID
    */
   setActiveBiomeId(biomeId: string): void {
-    this.grid.setActiveBiomeId(biomeId);
+    this.selection.grid.setActiveBiomeId(biomeId);
   }
 
   /**
@@ -179,7 +185,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns バイオーム ID
    */
   getDefaultBiomeId(): string {
-    return this.grid.getDefaultBiomeId();
+    return this.selection.grid.getDefaultBiomeId();
   }
 
   /**
@@ -189,7 +195,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns バイオーム ID
    */
   getChunkBiomeAt(cx: number, cy: number): string {
-    return this.grid.getChunkBiomeAt(cx, cy);
+    return this.selection.grid.getChunkBiomeAt(cx, cy);
   }
 
   /**
@@ -200,8 +206,8 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 塗った場合は true
    */
   paintTileCell(bx: number, by: number, role?: TileRole): boolean {
-    if (this.activeLayer !== 'tile') return false;
-    return this.grid.paintTileCell(bx, by, role);
+    if (this.selection.getActiveLayer() !== 'tile') return false;
+    return this.selection.grid.paintTileCell(bx, by, role);
   }
 
   /**
@@ -212,8 +218,8 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 塗った場合は true
    */
   paintChunkCell(cx: number, cy: number, biomeId?: string): boolean {
-    if (this.activeLayer !== 'chunk') return false;
-    return this.grid.paintChunkCell(cx, cy, biomeId);
+    if (this.selection.getActiveLayer() !== 'chunk') return false;
+    return this.selection.grid.paintChunkCell(cx, cy, biomeId);
   }
 
   /**
@@ -225,8 +231,8 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 塗った場合は true
    */
   paintTileRect(bx0: number, by0: number, bx1: number, by1: number): boolean {
-    if (this.activeLayer !== 'tile') return false;
-    return this.grid.paintTileRect(bx0, by0, bx1, by1);
+    if (this.selection.getActiveLayer() !== 'tile') return false;
+    return this.selection.grid.paintTileRect(bx0, by0, bx1, by1);
   }
 
   /**
@@ -238,8 +244,8 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 塗った場合は true
    */
   paintChunkRect(cx0: number, cy0: number, cx1: number, cy1: number): boolean {
-    if (this.activeLayer !== 'chunk') return false;
-    return this.grid.paintChunkRect(cx0, cy0, cx1, cy1);
+    if (this.selection.getActiveLayer() !== 'chunk') return false;
+    return this.selection.grid.paintChunkRect(cx0, cy0, cx1, cy1);
   }
 
   /**
@@ -250,8 +256,8 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 塗った場合は true
    */
   paintTileCircle(wx: number, wy: number, radiusMeters: number): boolean {
-    if (this.activeLayer !== 'tile') return false;
-    return this.grid.paintTileCircle(wx, wy, radiusMeters);
+    if (this.selection.getActiveLayer() !== 'tile') return false;
+    return this.selection.grid.paintTileCircle(wx, wy, radiusMeters);
   }
 
   /**
@@ -262,8 +268,8 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 塗った場合は true
    */
   paintChunkCircle(wx: number, wy: number, radiusMeters: number): boolean {
-    if (this.activeLayer !== 'chunk') return false;
-    return this.grid.paintChunkCircle(wx, wy, radiusMeters);
+    if (this.selection.getActiveLayer() !== 'chunk') return false;
+    return this.selection.grid.paintChunkCircle(wx, wy, radiusMeters);
   }
 
   /**
@@ -273,8 +279,8 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 塗ったブロック数
    */
   floodFillTile(bx: number, by: number): number {
-    if (this.activeLayer !== 'tile') return 0;
-    return this.grid.floodFillTile(bx, by);
+    if (this.selection.getActiveLayer() !== 'tile') return 0;
+    return this.selection.grid.floodFillTile(bx, by);
   }
 
   /**
@@ -284,8 +290,8 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 塗ったチャンク数
    */
   floodFillChunk(cx: number, cy: number): number {
-    if (this.activeLayer !== 'chunk') return 0;
-    return this.grid.floodFillChunk(cx, cy);
+    if (this.selection.getActiveLayer() !== 'chunk') return 0;
+    return this.selection.grid.floodFillChunk(cx, cy);
   }
 
   /**
@@ -297,9 +303,9 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 範囲選択（グリッド外のみの場合は null）
    */
   selectTileRange(wx0: number, wy0: number, wx1: number, wy1: number): SelectedItemDetail | null {
-    if (this.activeLayer !== 'tile') return null;
-    this.selectedItem = this.grid.selectTileRange(wx0, wy0, wx1, wy1);
-    return this.selectedItem;
+    if (this.selection.getActiveLayer() !== 'tile') return null;
+    this.selection.selectedItem = this.selection.grid.selectTileRange(wx0, wy0, wx1, wy1);
+    return this.selection.selectedItem;
   }
 
   /**
@@ -311,9 +317,9 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 範囲選択（グリッド外のみの場合は null）
    */
   selectChunkRange(wx0: number, wy0: number, wx1: number, wy1: number): SelectedItemDetail | null {
-    if (this.activeLayer !== 'chunk') return null;
-    this.selectedItem = this.grid.selectChunkRange(wx0, wy0, wx1, wy1);
-    return this.selectedItem;
+    if (this.selection.getActiveLayer() !== 'chunk') return null;
+    this.selection.selectedItem = this.selection.grid.selectChunkRange(wx0, wy0, wx1, wy1);
+    return this.selection.selectedItem;
   }
 
   /**
@@ -325,7 +331,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 範囲選択（グリッド外のみの場合は null）
    */
   selectElevationRange(wx0: number, wy0: number, wx1: number, wy1: number): SelectedItemDetail | null {
-    if (this.activeLayer !== 'elevation') return null;
+    if (this.selection.getActiveLayer() !== 'elevation') return null;
     const p = this.store.getProject();
     const cols = p.spec.chunksX * TERRAIN_CELLS_PER_CHUNK;
     const r = clampGridRange(
@@ -337,10 +343,10 @@ export class EditorLayerController extends EditorSelectionController {
       p.spec.chunksY * TERRAIN_CELLS_PER_CHUNK,
     );
     if (r.minX > r.maxX || r.minY > r.maxY) {
-      this.selectedItem = null;
+      this.selection.selectedItem = null;
       return null;
     }
-    this.selectedItem = {
+    this.selection.selectedItem = {
       kind: 'elevation_range',
       minRx: r.minX,
       maxRx: r.maxX,
@@ -348,7 +354,7 @@ export class EditorLayerController extends EditorSelectionController {
       maxRy: r.maxY,
       ...summarizeTerrainRange(p.terrainCells, cols, r),
     };
-    return this.selectedItem;
+    return this.selection.selectedItem;
   }
 
   /**
@@ -357,15 +363,15 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 変更した場合は true
    */
   updateSelectedChunkBiome(biomeId: string): boolean {
-    const sel = this.selectedItem;
-    if (this.activeLayer !== 'chunk' || !sel) return false;
+    const sel = this.selection.selectedItem;
+    if (this.selection.getActiveLayer() !== 'chunk' || !sel) return false;
     if (sel.kind !== 'chunk_cell' && sel.kind !== 'chunk_range') return false;
     const range: GridRange =
       sel.kind === 'chunk_cell'
         ? { minX: sel.cx, maxX: sel.cx, minY: sel.cy, maxY: sel.cy }
         : { minX: sel.minCx, maxX: sel.maxCx, minY: sel.minCy, maxY: sel.maxCy };
-    this.grid.paintGridRange('chunkBiomes', range, biomeId);
-    this.selectedItem = sel.kind === 'chunk_cell' ? { ...sel, biomeId } : { ...sel, commonBiomeId: biomeId };
+    this.selection.grid.paintGridRange('chunkBiomes', range, biomeId);
+    this.selection.selectedItem = sel.kind === 'chunk_cell' ? { ...sel, biomeId } : { ...sel, commonBiomeId: biomeId };
     return true;
   }
 
@@ -375,11 +381,11 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 変更した場合は true
    */
   updateSelectedTileRole(role: TileRole): boolean {
-    const sel = this.selectedItem;
-    if (this.activeLayer !== 'tile' || !sel) return false;
+    const sel = this.selection.selectedItem;
+    if (this.selection.getActiveLayer() !== 'tile' || !sel) return false;
     if (sel.kind !== 'tile_cell' && sel.kind !== 'tile_range') return false;
-    this.grid.paintGridRange('tileRoles', selectedBlockRange(sel), role);
-    this.selectedItem = sel.kind === 'tile_cell' ? { ...sel, role } : { ...sel, commonRole: role };
+    this.selection.grid.paintGridRange('tileRoles', selectedBlockRange(sel), role);
+    this.selection.selectedItem = sel.kind === 'tile_cell' ? { ...sel, role } : { ...sel, commonRole: role };
     return true;
   }
 
@@ -392,8 +398,8 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 変更した場合は true
    */
   updateSelectedElevation(patch: ElevationPatch): boolean {
-    if (this.activeLayer !== 'elevation' || !this.selectedItem) return false;
-    const sel = this.selectedItem;
+    if (this.selection.getActiveLayer() !== 'elevation' || !this.selection.selectedItem) return false;
+    const sel = this.selection.selectedItem;
     if (sel.kind !== 'elevation_cell' && sel.kind !== 'elevation_range') return false;
     const range = selectedCellRange(sel);
     const proj = this.store.getProject();
@@ -405,7 +411,7 @@ export class EditorLayerController extends EditorSelectionController {
       inGridRange(range, idx % cols, Math.floor(idx / cols)) ? patchTerrainCell(c, clampedZ, patch) : c,
     );
     this.store.applyCommand(replaceFieldsCommand({ terrainCells: prevCells }, { terrainCells: nextCells }));
-    this.selectedItem = patchElevationSelection(sel, clampedZ, patch);
+    this.selection.selectedItem = patchElevationSelection(sel, clampedZ, patch);
     return true;
   }
 
@@ -414,7 +420,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @param kind オブジェクト種別
    */
   setObjectKind(kind: MapObjectKind): void {
-    this.activeObjectKind = kind;
+    this.selection.activeObjectKind = kind;
   }
 
   /**
@@ -422,7 +428,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns オブジェクト種別
    */
   getObjectKind(): MapObjectKind {
-    return this.activeObjectKind;
+    return this.selection.activeObjectKind;
   }
 
   /**
@@ -433,8 +439,8 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 配置したオブジェクト（オブジェクト層以外は null）
    */
   placeObject(wx: number, wy: number, kind?: MapObjectKind): MapObjectPlacement | null {
-    if (this.activeLayer !== 'object') return null;
-    const targetKind = kind ?? this.activeObjectKind;
+    if (this.selection.getActiveLayer() !== 'object') return null;
+    const targetKind = kind ?? this.selection.activeObjectKind;
     const rx = Math.round(wx);
     const ry = Math.round(wy);
     const placement: MapObjectPlacement = {
@@ -442,7 +448,7 @@ export class EditorLayerController extends EditorSelectionController {
       kind: targetKind,
       x: rx,
       y: ry,
-      z: this.getTerrainCellZAtWorld(rx, ry),
+      z: this.selection.getTerrainCellZAtWorld(rx, ry),
       rotationRad: 0,
       heightMode: 'terrain',
       ...(targetKind === 'pickup_weapon' ? { weaponId: 'pistol' } : {}),
@@ -476,14 +482,16 @@ export class EditorLayerController extends EditorSelectionController {
       Pick<MapObjectPlacement, 'rotationRad' | 'heightMode' | 'z' | 'weaponId' | 'subKind' | 'stationName'>
     >,
   ): boolean {
-    if (this.activeLayer !== 'object' || this.selectedItem?.kind !== 'object') return false;
-    const sel = this.selectedItem;
+    if (this.selection.getActiveLayer() !== 'object' || this.selection.selectedItem?.kind !== 'object') return false;
+    const sel = this.selection.selectedItem;
     const prevObj = (this.store.getProject().objects ?? []).find((o) => o.id === sel.id);
     if (!prevObj) return false;
     const snapshot = structuredClone(prevObj);
     const nextHeightMode = patch.heightMode ?? prevObj.heightMode ?? 'terrain';
     const nextZ =
-      nextHeightMode === 'terrain' ? this.getTerrainCellZAtWorld(prevObj.x, prevObj.y) : (patch.z ?? prevObj.z);
+      nextHeightMode === 'terrain'
+        ? this.selection.getTerrainCellZAtWorld(prevObj.x, prevObj.y)
+        : (patch.z ?? prevObj.z);
     const nextObj: MapObjectPlacement = {
       ...prevObj,
       rotationRad: patch.rotationRad ?? prevObj.rotationRad ?? 0,
@@ -501,7 +509,7 @@ export class EditorLayerController extends EditorSelectionController {
         () => snapshot,
       ),
     );
-    this.selectedItem = {
+    this.selection.selectedItem = {
       ...sel,
       z: nextObj.z,
       rotationRad: nextObj.rotationRad ?? 0,
@@ -518,7 +526,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 新規に追加したオブジェクト数
    */
   bulkPlaceDefaultObjects(): number {
-    if (this.activeLayer !== 'object') return 0;
+    if (this.selection.getActiveLayer() !== 'object') return 0;
     const proj = this.store.getProject();
     const existing = proj.objects ?? [];
     const existingIds = new Set(existing.map((o) => o.id));
@@ -550,9 +558,9 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 削除した場合は true
    */
   deleteSelected(): boolean {
-    if (this.activeLayer === 'zone') return this.zones.remove();
-    if (this.activeLayer === 'tutorial') return this.tutorial.remove();
-    const sel = this.selectedItem;
+    if (this.selection.getActiveLayer() === 'zone') return this.selection.zones.remove();
+    if (this.selection.getActiveLayer() === 'tutorial') return this.selection.tutorial.remove();
+    const sel = this.selection.selectedItem;
     if (!sel) return false;
     const proj = this.store.getProject();
     if (sel.kind === 'node') {
@@ -564,7 +572,7 @@ export class EditorLayerController extends EditorSelectionController {
           edges: nextEdges,
         }),
       );
-      this.selectedItem = null;
+      this.selection.selectedItem = null;
       return true;
     }
     if (sel.kind === 'edge') {
@@ -576,7 +584,7 @@ export class EditorLayerController extends EditorSelectionController {
           edges: nextEdges,
         }),
       );
-      this.selectedItem = null;
+      this.selection.selectedItem = null;
       return true;
     }
     if (sel.kind === 'object') {
@@ -596,7 +604,7 @@ export class EditorLayerController extends EditorSelectionController {
          */
         undo: (p) => ({ ...p, objects: [...(p.objects ?? []), removed] }),
       });
-      this.selectedItem = null;
+      this.selection.selectedItem = null;
       return true;
     }
     return false;
@@ -610,9 +618,13 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 適用した場合は true
    */
   applyElevationBrush(wx: number, wy: number, button: 'left' | 'right'): boolean {
-    if (this.activeLayer !== 'elevation') return false;
+    if (this.selection.getActiveLayer() !== 'elevation') return false;
     const sign = button === 'left' ? 1 : -1;
-    return this.applyElevationBrushCells(wx, wy, (z, factor) => z + sign * this.elevationBrush.getPeakDelta() * factor);
+    return this.applyElevationBrushCells(
+      wx,
+      wy,
+      (z, factor) => z + sign * this.selection.elevationBrush.getPeakDelta() * factor,
+    );
   }
 
   /**
@@ -623,7 +635,7 @@ export class EditorLayerController extends EditorSelectionController {
    * @returns 適用した場合は true
    */
   adjustElevationInBrush(wx: number, wy: number, deltaZ: number): boolean {
-    if (this.activeLayer !== 'elevation') return false;
+    if (this.selection.getActiveLayer() !== 'elevation') return false;
     return this.applyElevationBrushCells(wx, wy, (z) => z + deltaZ);
   }
 
@@ -638,8 +650,8 @@ export class EditorLayerController extends EditorSelectionController {
     const proj = this.store.getProject();
     const cols = proj.spec.chunksX * TERRAIN_CELLS_PER_CHUNK;
     const prevCells = proj.terrainCells;
-    const nextCells = this.elevationBrush.paint(prevCells, cols, wx, wy, nextZ);
-    this.applyOrTransient(replaceFieldsCommand({ terrainCells: prevCells }, { terrainCells: nextCells }));
+    const nextCells = this.selection.elevationBrush.paint(prevCells, cols, wx, wy, nextZ);
+    this.selection.applyOrTransient(replaceFieldsCommand({ terrainCells: prevCells }, { terrainCells: nextCells }));
     return true;
   }
 

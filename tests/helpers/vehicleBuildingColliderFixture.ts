@@ -87,14 +87,16 @@ export function createColliderFixture(opts: ColliderFixtureOptions = {}) {
       return opts.pointBlocked?.(x, y, radius) ?? false;
     },
     mapQuery: {
-      /**
-       * 建物タイル判定
-       * @param tx タイルX
-       * @param ty タイルY
-       * @returns 建物タイルなら true
-       */
-      isBuildingTile(tx: number, ty: number): boolean {
-        return building.has('*') || building.has(`${tx},${ty}`);
+      surface: {
+        /**
+         * 建物タイル判定
+         * @param tx タイルX
+         * @param ty タイルY
+         * @returns 建物タイルなら true
+         */
+        isBuildingTile(tx: number, ty: number): boolean {
+          return building.has('*') || building.has(`${tx},${ty}`);
+        },
       },
       /**
        * 高さ考慮のタイル通行不可判定（呼び出しを記録する）

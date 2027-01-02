@@ -191,13 +191,13 @@ export class VehicleBuildingCollider {
    */
   private isInternalBuildingEdge(axisIndex: number, tx: number, ty: number, nx: number, ny: number): boolean {
     if (axisIndex === 0) {
-      return this.world.mapQuery.isBuildingTile(tx + (nx > 0 ? 1 : -1), ty);
+      return this.world.mapQuery.surface.isBuildingTile(tx + (nx > 0 ? 1 : -1), ty);
     }
     if (axisIndex === 1) {
-      return this.world.mapQuery.isBuildingTile(tx, ty + (ny > 0 ? 1 : -1));
+      return this.world.mapQuery.surface.isBuildingTile(tx, ty + (ny > 0 ? 1 : -1));
     }
-    const blockedX = Math.abs(nx) > 0.25 && this.world.mapQuery.isBuildingTile(tx + Math.sign(nx), ty);
-    const blockedY = Math.abs(ny) > 0.25 && this.world.mapQuery.isBuildingTile(tx, ty + Math.sign(ny));
+    const blockedX = Math.abs(nx) > 0.25 && this.world.mapQuery.surface.isBuildingTile(tx + Math.sign(nx), ty);
+    const blockedY = Math.abs(ny) > 0.25 && this.world.mapQuery.surface.isBuildingTile(tx, ty + Math.sign(ny));
     return blockedX || blockedY;
   }
 

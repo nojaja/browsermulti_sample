@@ -311,14 +311,13 @@ describe('ドップラー効果と反響の再生', () => {
   });
 
   it('試合では、周りの車両の速度と建物から、ドップラー効果と反響を求めて渡す', () => {
-    const world = new WorldState(
-      testMatchConfig({ targetValue: 500, timeLimitSec: 60 }),
-      { project: createTestMapProject() },
-    );
+    const world = new WorldState(testMatchConfig({ targetValue: 500, timeLimitSec: 60 }), {
+      project: createTestMapProject(),
+    });
     const local = world.addPlayer('local', 'Local', false);
     Object.assign(local, { x: 100, y: 200, z: 0 });
     world.vehicles.clear();
-    const topAt = vi.spyOn(world.mapQuery, 'getBuildingTopAt').mockReturnValue(null);
+    const topAt = vi.spyOn(world.mapQuery.surface, 'getBuildingTopAt').mockReturnValue(null);
     const police = world.spawnVehicle('police', 130, 200, 0);
     Object.assign(police, { vx: -20, vy: 0, sirenActive: true, honking: true, skidIntensity: 0.5, drifting: true });
     const ambience = vi.spyOn(audio, 'updateSpatialAmbience').mockImplementation(() => {});

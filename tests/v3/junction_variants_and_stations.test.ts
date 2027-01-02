@@ -73,11 +73,11 @@ describe('交差点バリエーション・左パネルUI・スクランブル/�
     ];
     const store = new MapEditorStore(project);
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('graph');
+    ctrl.selection.setActiveLayer('graph');
 
-    const sel = ctrl.selectAtWorld(100, 100, 20);
+    const sel = ctrl.selection.selectAtWorld(100, 100, 20);
     expect(sel?.kind).toBe('node');
-    expect(ctrl.updateSelectedNode({ override: 'scramble' })).toBe(true);
+    expect(ctrl.selection.updateSelectedNode({ override: 'scramble' })).toBe(true);
     expect(store.getProject().nodes[0].override).toBe('scramble');
 
     store.undo();
@@ -85,8 +85,8 @@ describe('交差点バリエーション・左パネルUI・スクランブル/�
     store.redo();
     expect(store.getProject().nodes[0].override).toBe('scramble');
 
-    ctrl.setDefaultNodeOverride('no_crosswalk');
-    ctrl.dragCreateEdge(50, 250, 150, 250);
+    ctrl.selection.setDefaultNodeOverride('no_crosswalk');
+    ctrl.selection.dragCreateEdge(50, 250, 150, 250);
     const added = store.getProject().nodes.filter((n) => n.id.startsWith('n_'));
     expect(added).toHaveLength(2);
     expect(added.every((n) => n.override === 'no_crosswalk')).toBe(true);

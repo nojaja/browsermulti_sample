@@ -31,7 +31,7 @@ export function open(layer: EditorLayer, options: ProjectOptions = {}, patch: Pa
     ...patch,
   });
   const ctrl = new EditorLayerController(store);
-  ctrl.setActiveLayer(layer);
+  ctrl.selection.setActiveLayer(layer);
   return { store, ctrl };
 }
 

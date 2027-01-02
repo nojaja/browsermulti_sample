@@ -8,16 +8,16 @@ describe('コントローラの初期値と設定', () => {
   it('開いた直後は道路の直線・ペン・先頭のバイオーム・楕円の標高ブラシ', () => {
     const { ctrl } = open('graph');
     expect({
-      layer: ctrl.getActiveLayer(),
-      edge: ctrl.getGraphEdgeKind(),
-      connector: ctrl.getGraphConnectorType(),
-      override: ctrl.getDefaultNodeOverride(),
+      layer: ctrl.selection.getActiveLayer(),
+      edge: ctrl.selection.getGraphEdgeKind(),
+      connector: ctrl.selection.getGraphConnectorType(),
+      override: ctrl.selection.getDefaultNodeOverride(),
       tile: [ctrl.getTileBrushRadius(), ctrl.getTileBrushMode(), ctrl.getTileRole()],
       chunk: [ctrl.getChunkBrushRadius(), ctrl.getChunkBrushMode(), ctrl.getActiveBiomeId()],
-      elevation: [ctrl.elevationBrush.getShape(), ctrl.elevationBrush.getFillMode()],
-      size: [ctrl.elevationBrush.getRadiusMeters(), ctrl.elevationBrush.getGridCells()],
+      elevation: [ctrl.selection.elevationBrush.getShape(), ctrl.selection.elevationBrush.getFillMode()],
+      size: [ctrl.selection.elevationBrush.getRadiusMeters(), ctrl.selection.elevationBrush.getGridCells()],
       object: ctrl.getObjectKind(),
-      selected: ctrl.getSelectedItem(),
+      selected: ctrl.selection.getSelectedItem(),
     }).toEqual({
       layer: 'graph',
       edge: 'road',
@@ -30,31 +30,33 @@ describe('コントローラの初期値と設定', () => {
       object: 'pickup_weapon',
       selected: null,
     });
-    expect(new EditorLayerController(new MapEditorStore(createTestMapProject())).getActiveLayer()).toBe('graph');
+    expect(new EditorLayerController(new MapEditorStore(createTestMapProject())).selection.getActiveLayer()).toBe(
+      'graph',
+    );
   });
 
   it('設定した値を返す', () => {
     const { ctrl } = open('graph');
-    ctrl.setGraphEdgeKind('railway');
-    ctrl.setGraphConnectorType('spline');
-    ctrl.setDefaultNodeOverride('roundabout');
+    ctrl.selection.setGraphEdgeKind('railway');
+    ctrl.selection.setGraphConnectorType('spline');
+    ctrl.selection.setDefaultNodeOverride('roundabout');
     ctrl.setTileBrushMode('rect');
     ctrl.setTileRole('office');
     ctrl.setChunkBrushMode('circle');
     ctrl.setActiveBiomeId(BIOME_B);
-    ctrl.elevationBrush.setShape('rect');
-    ctrl.elevationBrush.setFillMode('flat');
+    ctrl.selection.elevationBrush.setShape('rect');
+    ctrl.selection.elevationBrush.setFillMode('flat');
     ctrl.setObjectKind('vending');
     expect([
-      ctrl.getGraphEdgeKind(),
-      ctrl.getGraphConnectorType(),
-      ctrl.getDefaultNodeOverride(),
+      ctrl.selection.getGraphEdgeKind(),
+      ctrl.selection.getGraphConnectorType(),
+      ctrl.selection.getDefaultNodeOverride(),
       ctrl.getTileBrushMode(),
       ctrl.getTileRole(),
       ctrl.getChunkBrushMode(),
       ctrl.getActiveBiomeId(),
-      ctrl.elevationBrush.getShape(),
-      ctrl.elevationBrush.getFillMode(),
+      ctrl.selection.elevationBrush.getShape(),
+      ctrl.selection.elevationBrush.getFillMode(),
       ctrl.getObjectKind(),
     ]).toEqual(['railway', 'spline', 'roundabout', 'rect', 'office', 'circle', BIOME_B, 'rect', 'flat', 'vending']);
   });
@@ -75,19 +77,21 @@ describe('コントローラの初期値と設定', () => {
     ctrl.adjustChunkBrushRadius(-9);
     expect(ctrl.getChunkBrushRadius()).toBe(1);
 
-    ctrl.elevationBrush.setGridCells(4.6);
-    expect(ctrl.elevationBrush.getGridCells()).toBe(5);
-    ctrl.elevationBrush.setGridCells(40);
-    expect(ctrl.elevationBrush.getGridCells()).toBe(12);
-    ctrl.elevationBrush.setGridCells(-3);
-    expect(ctrl.elevationBrush.getGridCells()).toBe(1);
+    ctrl.selection.elevationBrush.setGridCells(4.6);
+    expect(ctrl.selection.elevationBrush.getGridCells()).toBe(5);
+    ctrl.selection.elevationBrush.setGridCells(40);
+    expect(ctrl.selection.elevationBrush.getGridCells()).toBe(12);
+    ctrl.selection.elevationBrush.setGridCells(-3);
+    expect(ctrl.selection.elevationBrush.getGridCells()).toBe(1);
 
-    ctrl.elevationBrush.adjustSize(3);
-    expect([ctrl.elevationBrush.getRadiusMeters(), ctrl.elevationBrush.getGridCells()]).toEqual([80, 1]);
-    ctrl.elevationBrush.setRadiusMeters(999);
-    expect(ctrl.elevationBrush.getRadiusMeters()).toBe(300);
-    ctrl.elevationBrush.adjustRadiusMeters(-999);
-    expect(ctrl.elevationBrush.getRadiusMeters()).toBe(25);
+    ctrl.selection.elevationBrush.adjustSize(3);
+    expect([ctrl.selection.elevationBrush.getRadiusMeters(), ctrl.selection.elevationBrush.getGridCells()]).toEqual([
+      80, 1,
+    ]);
+    ctrl.selection.elevationBrush.setRadiusMeters(999);
+    expect(ctrl.selection.elevationBrush.getRadiusMeters()).toBe(300);
+    ctrl.selection.elevationBrush.adjustRadiusMeters(-999);
+    expect(ctrl.selection.elevationBrush.getRadiusMeters()).toBe(25);
   });
 
   it('タイル・バイオームの塗りが無いマップには空の塗りを補い、あるものは残す', () => {

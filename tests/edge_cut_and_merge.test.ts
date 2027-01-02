@@ -206,23 +206,23 @@ describe('エディタのハサミと結合', () => {
     const edges = [gedge('rail', 'A', 'B', { kind: 'rail', roadProfile: 'R2_4L' })];
     const store = new MapEditorStore(createTestMapProject({ chunksX: 1, chunksY: 1, nodes, edges }));
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('graph');
+    ctrl.selection.setActiveLayer('graph');
     return { store, ctrl, before: store.getProject() };
   }
 
   it('線の上で切ると接続点ができて選ばれ、結合すると 1 本に戻る', () => {
     const { store, ctrl, before } = open();
-    expect(ctrl.findCutTarget(80, 105)).toEqual({ kind: 'edge', id: 'rail', x: 80, y: 100 });
-    expect(ctrl.cutEdgeAt(80, 105)).toBe(true);
-    const node = ctrl.getSelectedItem();
+    expect(ctrl.selection.findCutTarget(80, 105)).toEqual({ kind: 'edge', id: 'rail', x: 80, y: 100 });
+    expect(ctrl.selection.cutEdgeAt(80, 105)).toBe(true);
+    const node = ctrl.selection.getSelectedItem();
     expect(store.getProject().nodes.filter((n) => n.id === '')).toEqual([]);
     expect(node).toMatchObject({ kind: 'node', x: 80, y: 100, override: 'none', merge: { differs: false } });
     expect(store.getProject().edges.map((e) => [e.kind, e.roadProfile])).toEqual([
       ['rail', 'R2_4L'],
       ['rail', 'R2_4L'],
     ]);
-    expect(ctrl.mergeAtSelectedNode()).toBe(true);
-    expect(ctrl.getSelectedItem()).toMatchObject({ kind: 'edge', id: 'rail', from: 'A', to: 'B' });
+    expect(ctrl.selection.mergeAtSelectedNode()).toBe(true);
+    expect(ctrl.selection.getSelectedItem()).toMatchObject({ kind: 'edge', id: 'rail', from: 'A', to: 'B' });
     expect(store.getProject().edges).toEqual(before.edges);
     store.undo();
     expect(store.getProject().nodes).toHaveLength(3);
@@ -232,48 +232,52 @@ describe('エディタのハサミと結合', () => {
 
   it('線の無い所・端・グラフ以外のレイヤーでは切らない', () => {
     const { store, ctrl, before } = open();
-    expect([ctrl.cutEdgeAt(80, 160), ctrl.cutEdgeAt(0, 100)]).toEqual([false, false]);
-    ctrl.setActiveLayer('tile');
-    expect([ctrl.findCutTarget(80, 100), ctrl.cutEdgeAt(80, 100)]).toEqual([null, false]);
+    expect([ctrl.selection.cutEdgeAt(80, 160), ctrl.selection.cutEdgeAt(0, 100)]).toEqual([false, false]);
+    ctrl.selection.setActiveLayer('tile');
+    expect([ctrl.selection.findCutTarget(80, 100), ctrl.selection.cutEdgeAt(80, 100)]).toEqual([null, false]);
     expect(store.getProject()).toBe(before);
   });
 
   it('接続点を選んでいないとき・接続が 1 本の端では結合しない', () => {
     const { ctrl } = open();
-    expect(ctrl.mergeAtSelectedNode()).toBe(false);
-    ctrl.selectAtWorld(0, 100);
-    expect(ctrl.getSelectedItem()).not.toHaveProperty('merge');
-    expect(ctrl.mergeAtSelectedNode()).toBe(false);
+    expect(ctrl.selection.mergeAtSelectedNode()).toBe(false);
+    ctrl.selection.selectAtWorld(0, 100);
+    expect(ctrl.selection.getSelectedItem()).not.toHaveProperty('merge');
+    expect(ctrl.selection.mergeAtSelectedNode()).toBe(false);
   });
 
   it('線路の区間に重ねて駅を描くと、描く向きによらず、その区間だけが駅になる', () => {
     const { store, ctrl } = open();
-    ctrl.cutEdgeAt(80, 100);
+    ctrl.selection.cutEdgeAt(80, 100);
     const [left, right] = store.getProject().edges;
-    ctrl.setGraphEdgeKind('station');
+    ctrl.selection.setGraphEdgeKind('station');
     // 右の区間は、線路と逆向きに描く
-    expect(ctrl.dragCreateEdge(200, 100, 80, 100)).toMatchObject({ id: right.id, from: right.from, to: right.to });
+    expect(ctrl.selection.dragCreateEdge(200, 100, 80, 100)).toMatchObject({
+      id: right.id,
+      from: right.from,
+      to: right.to,
+    });
     expect(store.getProject().edges.map((e) => [e.id, e.kind])).toEqual([
       [left.id, 'rail'],
       [right.id, 'station'],
     ]);
-    expect(ctrl.dragCreateEdge(0, 100, 80, 100)).toMatchObject({ id: left.id });
+    expect(ctrl.selection.dragCreateEdge(0, 100, 80, 100)).toMatchObject({ id: left.id });
     expect(store.getProject().edges.map((e) => e.kind)).toEqual(['station', 'station']);
   });
 
   it('切り分けた区間だけを駅にできる', () => {
     const { store, ctrl } = open();
-    ctrl.cutEdgeAt(50, 100);
-    ctrl.cutEdgeAt(150, 100);
-    ctrl.selectAtWorld(100, 100);
-    ctrl.updateSelectedEdge({ kind: 'station' });
+    ctrl.selection.cutEdgeAt(50, 100);
+    ctrl.selection.cutEdgeAt(150, 100);
+    ctrl.selection.selectAtWorld(100, 100);
+    ctrl.selection.updateSelectedEdge({ kind: 'station' });
     expect(
       store
         .getProject()
         .edges.map((e) => e.kind)
         .sort(),
     ).toEqual(['rail', 'rail', 'station']);
-    ctrl.selectAtWorld(50, 100);
-    expect(ctrl.getSelectedItem()).toMatchObject({ merge: { block: 'kind' } });
+    ctrl.selection.selectAtWorld(50, 100);
+    expect(ctrl.selection.getSelectedItem()).toMatchObject({ merge: { block: 'kind' } });
   });
 });

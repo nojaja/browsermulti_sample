@@ -6,7 +6,7 @@ import { idx, makeMap, makeQuery, stubTerrain, TS, W } from './helpers/collision
 describe('接地高度', () => {
   it('旧タイルマップで標高・傾斜配列が無ければ 0m を返す', () => {
     const query = makeQuery(makeMap({ baseElevations: undefined, slopeTiles: undefined }));
-    expect(query.getGroundElevationAt(10, 10)).toBe(0);
+    expect(query.surface.getGroundElevationAt(10, 10)).toBe(0);
   });
 
   it('屋上が地面より低ければ地面の高さを返す', () => {
@@ -15,7 +15,7 @@ describe('接地高度', () => {
     map.baseElevations.fill(4);
     const query = makeQuery(map);
 
-    expect(query.getGroundElevationAt(24, 24, 5)).toBe(2);
+    expect(query.surface.getGroundElevationAt(24, 24, 5)).toBe(2);
   });
 
   it('地形面と路面のうち高い方を返し、高度指定時は高度別の路面を使う', () => {
@@ -29,10 +29,10 @@ describe('接地高度', () => {
     });
     const lower = makeQuery(makeMap(), { terrain, walkSurface: { heightAt: vi.fn().mockReturnValue(1) } });
 
-    expect(higher.getGroundElevationAt(10, 10)).toBe(3);
-    expect(higher.getGroundElevationAt(10, 10, 10)).toBe(5);
-    expect(lower.getGroundElevationAt(10, 10)).toBe(2);
-    expect(lower.getGroundElevationAt(10, 10, 10)).toBe(2);
+    expect(higher.surface.getGroundElevationAt(10, 10)).toBe(3);
+    expect(higher.surface.getGroundElevationAt(10, 10, 10)).toBe(5);
+    expect(lower.surface.getGroundElevationAt(10, 10)).toBe(2);
+    expect(lower.surface.getGroundElevationAt(10, 10, 10)).toBe(2);
   });
 });
 
@@ -282,6 +282,6 @@ describe('接地高度の境界', () => {
       () => ({ z: -3, isCliffEdge: false }),
     );
     const query = makeQuery(makeMap(), { terrain, walkSurface: { heightAt: vi.fn().mockReturnValue(null) } });
-    expect(query.getGroundElevationAt(10, 10)).toBe(-3);
+    expect(query.surface.getGroundElevationAt(10, 10)).toBe(-3);
   });
 });

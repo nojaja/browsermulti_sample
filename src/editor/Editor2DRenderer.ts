@@ -104,8 +104,8 @@ export function drawEditor2D(frame: Editor2DFrame): void {
   ctx.fillRect(0, 0, frame.width, frame.height);
   const dc: DrawContext = {
     ...frame,
-    activeLayer: frame.layerCtrl.getActiveLayer(),
-    sel: frame.layerCtrl.getSelectedItem(),
+    activeLayer: frame.layerCtrl.selection.getActiveLayer(),
+    sel: frame.layerCtrl.selection.getSelectedItem(),
     /**
      * ワールド座標をキャンバス座標へ変換する
      * @param wx ワールド X
@@ -128,7 +128,7 @@ export function drawEditor2D(frame: Editor2DFrame): void {
   // 区画レイヤー: 区画の枠と、目印の建物の外形
   if (dc.activeLayer === 'zone') {
     const id = dc.sel?.kind === 'zone' ? dc.sel.id : undefined;
-    drawZones(dc, id, dc.layerCtrl.zones.landmarkOutlines());
+    drawZones(dc, id, dc.layerCtrl.selection.zones.landmarkOutlines());
   }
   drawChunkGrid(dc);
   drawGraph(dc);
@@ -705,7 +705,7 @@ function drawObjects(dc: DrawContext): void {
  */
 function drawZoneRect(dc: DrawContext): void {
   const { ctx, dragStartWorld: a, dragCurrWorld: b, zoom } = dc;
-  const { zones } = dc.layerCtrl;
+  const { zones } = dc.layerCtrl.selection;
   const { x0, y0, x1, y1 } = zones.tileRect(a.x, a.y, b.x, b.y);
   const size = PLACEMENT_BLOCK_METERS;
   ctx.strokeStyle = zones.getTool() === 'remove' ? '#ef4444' : '#f8fafc';
@@ -730,8 +730,8 @@ function drawDragPreview(dc: DrawContext): void {
   if (dragMode === 'edge_create') {
     // 離した位置が既存線に当たっていれば接続位置まで描く
     const end = dc.hoverTarget ?? dc.dragCurrWorld;
-    const type = layerCtrl.getGraphConnectorType();
-    const kind = layerCtrl.getGraphEdgeKind();
+    const type = layerCtrl.selection.getGraphConnectorType();
+    const kind = layerCtrl.selection.getGraphEdgeKind();
     const { roadProfile = NEW_EDGE_ROAD_PROFILE } = newExpresswayFields(kind);
     ctx.strokeStyle = EDGE_KIND_COLORS[kind];
     ctx.lineWidth = Math.max(2, PROFILE_PX_WIDTH[roadProfile] * dc.zoom);
@@ -763,11 +763,11 @@ function drawElevationBrush(dc: DrawContext): void {
   ctx.strokeStyle = SELECTED_COLOR;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  if (layerCtrl.elevationBrush.getShape() === 'ellipse') {
+  if (layerCtrl.selection.elevationBrush.getShape() === 'ellipse') {
     const [hx, hy] = dc.toScreen(dc.hoverWx, dc.hoverWy);
-    ctx.arc(hx, hy, layerCtrl.elevationBrush.getRadiusMeters() * zoom, 0, Math.PI * 2);
+    ctx.arc(hx, hy, layerCtrl.selection.elevationBrush.getRadiusMeters() * zoom, 0, Math.PI * 2);
   } else {
-    const bounds = layerCtrl.elevationBrush.getRectGridBounds(dc.hoverWx, dc.hoverWy);
+    const bounds = layerCtrl.selection.elevationBrush.getRectGridBounds(dc.hoverWx, dc.hoverWy);
     const [rx0, ry0] = dc.toScreen(bounds.minRx * TERRAIN_CELL_METERS, bounds.minRy * TERRAIN_CELL_METERS);
     const wPx = (bounds.maxRx - bounds.minRx + 1) * TERRAIN_CELL_METERS * zoom;
     const hPx = (bounds.maxRy - bounds.minRy + 1) * TERRAIN_CELL_METERS * zoom;

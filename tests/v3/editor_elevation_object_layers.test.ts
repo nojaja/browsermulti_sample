@@ -58,7 +58,7 @@ describe('標高層', () => {
    */
   function brushRow(setup: (ctrl: EditorLayerController) => void, ry = 4, button: 'left' | 'right' = 'left'): number[] {
     const { store, ctrl } = open('elevation');
-    ctrl.elevationBrush.setPeakDelta(8);
+    ctrl.selection.elevationBrush.setPeakDelta(8);
     setup(ctrl);
     expect(ctrl.applyElevationBrush(C, C, button)).toBe(true);
     return [3, 4, 5, 6, 7, 8].map((rx) => zAt(store, rx, ry));
@@ -70,7 +70,7 @@ describe('標高層', () => {
      * @param ctrl コントローラ
      */
     function ellipse(ctrl: EditorLayerController): void {
-      ctrl.elevationBrush.setRadiusMeters(60);
+      ctrl.selection.elevationBrush.setRadiusMeters(60);
     }
     expect(brushRow(ellipse)).toEqual([4.67, 8, 4.67, 1.33, 0, 0]);
     // 斜め隣は 35.36m
@@ -80,8 +80,8 @@ describe('標高層', () => {
 
   it('楕円ブラシの一括は、半径ちょうどのマスまで同じ高さだけ上げる', () => {
     const row = brushRow((ctrl) => {
-      ctrl.elevationBrush.setFillMode('flat');
-      ctrl.elevationBrush.setRadiusMeters(50);
+      ctrl.selection.elevationBrush.setFillMode('flat');
+      ctrl.selection.elevationBrush.setRadiusMeters(50);
     });
     expect(row).toEqual([8, 8, 8, 8, 0, 0]);
   });
@@ -94,36 +94,36 @@ describe('標高層', () => {
     [2, 'flat', [0, 8, 8, 0, 0, 0]],
   ] as const)('矩形ブラシ %i マス（%s）', (cells, mode, expected) => {
     const row = brushRow((ctrl) => {
-      ctrl.elevationBrush.setShape('rect');
-      ctrl.elevationBrush.setGridCells(cells);
-      ctrl.elevationBrush.setFillMode(mode);
+      ctrl.selection.elevationBrush.setShape('rect');
+      ctrl.selection.elevationBrush.setGridCells(cells);
+      ctrl.selection.elevationBrush.setFillMode(mode);
     });
     expect(row).toEqual(expected);
   });
 
   it('矩形ブラシは縦にも同じ範囲だけ塗り、端でも 15% は上げる', () => {
     const { store, ctrl } = open('elevation');
-    ctrl.elevationBrush.setPeakDelta(8);
-    ctrl.elevationBrush.setShape('rect');
-    ctrl.elevationBrush.setGridCells(4);
+    ctrl.selection.elevationBrush.setPeakDelta(8);
+    ctrl.selection.elevationBrush.setShape('rect');
+    ctrl.selection.elevationBrush.setGridCells(4);
     ctrl.applyElevationBrush(C, C, 'left');
     expect([2, 3, 4, 5, 6, 7].map((ry) => zAt(store, 4, ry))).toEqual([0, 2, 6, 6, 2, 0]);
-    ctrl.elevationBrush.setGridCells(12);
+    ctrl.selection.elevationBrush.setGridCells(12);
     ctrl.applyElevationBrush(412.5, 212.5, 'left');
     expect([zAt(store, 11, 8), zAt(store, 22, 8)]).toEqual([1.2, 1.2]);
   });
 
   it('矩形ブラシの範囲は、偶数なら右下へ 1 マス広い', () => {
     const { ctrl } = open('elevation');
-    ctrl.elevationBrush.setGridCells(3);
-    expect(ctrl.elevationBrush.getRectGridBounds(C, 60)).toEqual({ minRx: 3, maxRx: 5, minRy: 1, maxRy: 3 });
-    ctrl.elevationBrush.setGridCells(4);
-    expect(ctrl.elevationBrush.getRectGridBounds(C, 60)).toEqual({ minRx: 3, maxRx: 6, minRy: 1, maxRy: 4 });
+    ctrl.selection.elevationBrush.setGridCells(3);
+    expect(ctrl.selection.elevationBrush.getRectGridBounds(C, 60)).toEqual({ minRx: 3, maxRx: 5, minRy: 1, maxRy: 3 });
+    ctrl.selection.elevationBrush.setGridCells(4);
+    expect(ctrl.selection.elevationBrush.getRectGridBounds(C, 60)).toEqual({ minRx: 3, maxRx: 6, minRy: 1, maxRy: 4 });
   });
 
   it('ブラシ内の高さをまとめて同じ量だけ動かす', () => {
     const { store, ctrl } = open('elevation');
-    ctrl.elevationBrush.setRadiusMeters(30);
+    ctrl.selection.elevationBrush.setRadiusMeters(30);
     expect(ctrl.adjustElevationInBrush(C, C, -2.345)).toBe(true);
     expect([zAt(store, 4, 4), zAt(store, 5, 4), zAt(store, 5, 5)]).toEqual([-2.35, -2.35, 0]);
     store.undo();
@@ -134,20 +134,20 @@ describe('標高層', () => {
     const { ctrl } = open('elevation', {
       configureCell: numberedCell,
     });
-    expect(ctrl.getTerrainCellZAtWorld(60, 30)).toBe(102);
-    expect(ctrl.getTerrainCellZAtWorld(-50, 9999)).toBe(1500);
-    expect(ctrl.getTerrainCellZAtWorld(9999, -50)).toBe(23);
-    expect(open('elevation', {}, { terrainCells: [] }).ctrl.getTerrainCellZAtWorld(0, 0)).toBe(0);
+    expect(ctrl.selection.getTerrainCellZAtWorld(60, 30)).toBe(102);
+    expect(ctrl.selection.getTerrainCellZAtWorld(-50, 9999)).toBe(1500);
+    expect(ctrl.selection.getTerrainCellZAtWorld(9999, -50)).toBe(23);
+    expect(open('elevation', {}, { terrainCells: [] }).ctrl.selection.getTerrainCellZAtWorld(0, 0)).toBe(0);
   });
 
   it('1 マスを選んで高さと傾きを変え、高さは ±64m に収める', () => {
     const { store, ctrl } = open('elevation');
     expect(ctrl.updateSelectedElevation({ z: 5 })).toBe(false);
-    expect(ctrl.selectAtWorld(599, 399)).toEqual({ kind: 'elevation_cell', rx: 23, ry: 15, z: 0, ...FLAT });
+    expect(ctrl.selection.selectAtWorld(599, 399)).toEqual({ kind: 'elevation_cell', rx: 23, ry: 15, z: 0, ...FLAT });
     expect(ctrl.updateSelectedElevation({ z: 90, slopeNorth: false })).toBe(true);
     const raised = { z: 64, ...FLAT, slopeNorth: false };
     expect(store.getProject().terrainCells[15 * 24 + 23]).toEqual(raised);
-    expect(ctrl.getSelectedItem()).toEqual({ kind: 'elevation_cell', rx: 23, ry: 15, ...raised });
+    expect(ctrl.selection.getSelectedItem()).toEqual({ kind: 'elevation_cell', rx: 23, ry: 15, ...raised });
     ctrl.updateSelectedElevation({ z: -90, slopeWest: false });
     ctrl.updateSelectedElevation({ slopeEast: false });
     ctrl.updateSelectedElevation({ slopeSouth: false });
@@ -162,12 +162,12 @@ describe('標高層', () => {
     [24, 0],
     [0, 16],
   ])('マップの外 (%i, %i) の標高セルは選べない', (rx, ry) => {
-    expect(open('elevation').ctrl.selectAtWorld(rx * 25 + 5, ry * 25 + 5)).toBeNull();
+    expect(open('elevation').ctrl.selection.selectAtWorld(rx * 25 + 5, ry * 25 + 5)).toBeNull();
   });
 
   it('標高データの欠けたマスは、高さ 0・全方向に傾きありとみなす', () => {
     const { ctrl } = open('elevation', {}, { terrainCells: [] });
-    expect(ctrl.selectAtWorld(30, 30)).toEqual({ kind: 'elevation_cell', rx: 1, ry: 1, z: 0, ...FLAT });
+    expect(ctrl.selection.selectAtWorld(30, 30)).toEqual({ kind: 'elevation_cell', rx: 1, ry: 1, z: 0, ...FLAT });
     expect(ctrl.selectElevationRange(0, 0, 30, 30)).toMatchObject({
       commonZ: 0,
       commonSlopeNorth: true,
@@ -195,12 +195,12 @@ describe('標高層', () => {
 
     ctrl.selectElevationRange(160, 80, 130, 60);
     expect(ctrl.updateSelectedElevation({ [slopes[index]]: false })).toBe(true);
-    expect(ctrl.getSelectedItem()).toEqual({ ...range, ...all, [commons[index]]: false });
+    expect(ctrl.selection.getSelectedItem()).toEqual({ ...range, ...all, [commons[index]]: false });
     const cells = store.getProject().terrainCells;
     const offs = cells.flatMap((c, i) => (c[slopes[index]] === false && i % 24 !== 6 ? [i] : []));
     expect(offs).toEqual([2 * 24 + 5, 3 * 24 + 5]);
     ctrl.updateSelectedElevation({ z: 3 });
-    expect(ctrl.getSelectedItem()).toMatchObject({ commonZ: 3, [commons[index]]: false });
+    expect(ctrl.selection.getSelectedItem()).toMatchObject({ commonZ: 3, [commons[index]]: false });
   });
 });
 
@@ -245,7 +245,7 @@ describe('配置物の層', () => {
       configureCell: levelCell,
     });
     expect(ctrl.updateSelectedObject({ z: 1 })).toBe(false);
-    ctrl.selectAtWorld(200, 60);
+    ctrl.selection.selectAtWorld(200, 60);
     expect(ctrl.updateSelectedObject({ z: 9 })).toBe(true);
     const same = { ...objects[1], z: 4 };
     expect(store.getProject().objects).toEqual([objects[0], same]);
@@ -253,7 +253,7 @@ describe('配置物の層', () => {
     const changed = { ...same, heightMode: 'manual', z: 9, weaponId: 'rocket', subKind: 'van', rotationRad: 2 };
     expect(store.getProject().objects?.[1]).toEqual(changed);
     const { kind: _kind, ...detail } = changed;
-    expect(ctrl.getSelectedItem()).toEqual({ ...detail, kind: 'object', objectKind: 'lamp' });
+    expect(ctrl.selection.getSelectedItem()).toEqual({ ...detail, kind: 'object', objectKind: 'lamp' });
     ctrl.updateSelectedObject({ rotationRad: 3 });
     expect(store.getProject().objects?.[1]).toMatchObject({ z: 9, rotationRad: 3 });
     store.undo();
@@ -266,39 +266,39 @@ describe('配置物の層', () => {
       objects: [placed('a', 60, 60), placed('m', 200, 60, { heightMode: 'manual', z: 30 })],
       configureCell: columnCell,
     });
-    ctrl.selectAtWorld(60, 60);
-    expect(ctrl.moveSelectedTo(255.4, 99.6)).toBe(true);
+    ctrl.selection.selectAtWorld(60, 60);
+    expect(ctrl.selection.moveSelectedTo(255.4, 99.6)).toBe(true);
     expect(store.getProject().objects?.[0]).toMatchObject({ x: 255, y: 100, z: 10 });
-    expect(ctrl.getSelectedItem()).toMatchObject({ id: 'a', x: 255, y: 100, z: 10 });
+    expect(ctrl.selection.getSelectedItem()).toMatchObject({ id: 'a', x: 255, y: 100, z: 10 });
     store.undo();
     expect(store.getProject().objects?.[0]).toMatchObject({ x: 60, y: 60, z: 0 });
-    ctrl.selectAtWorld(200, 60);
-    ctrl.moveSelectedTo(400, 100);
+    ctrl.selection.selectAtWorld(200, 60);
+    ctrl.selection.moveSelectedTo(400, 100);
     expect(store.getProject().objects?.[1]).toMatchObject({ x: 400, y: 100, z: 30 });
   });
 
   it('ドラッグで動かし、離すと 1 回の取り消しで戻る', () => {
     const { store, ctrl } = open('object', { objects: [placed('a', 60, 60)] });
-    expect(ctrl.beginSelectDrag(500, 300)).toBeNull();
-    expect(ctrl.updateSelectDrag(10, 10)).toBe(false);
-    expect(ctrl.beginSelectDrag(62, 60)).toBe('item');
-    expect(ctrl.getDragConnectTarget()).toBeNull();
-    ctrl.updateSelectDrag(100, 90);
-    expect(ctrl.updateSelectDrag(140, 95)).toBe(true);
-    expect(ctrl.commitDrag()).toBe(true);
+    expect(ctrl.selection.beginSelectDrag(500, 300)).toBeNull();
+    expect(ctrl.selection.updateSelectDrag(10, 10)).toBe(false);
+    expect(ctrl.selection.beginSelectDrag(62, 60)).toBe('item');
+    expect(ctrl.selection.getDragConnectTarget()).toBeNull();
+    ctrl.selection.updateSelectDrag(100, 90);
+    expect(ctrl.selection.updateSelectDrag(140, 95)).toBe(true);
+    expect(ctrl.selection.commitDrag()).toBe(true);
     expect(store.getProject().objects?.[0]).toMatchObject({ x: 140, y: 95 });
-    expect(ctrl.updateSelectDrag(10, 10)).toBe(false);
+    expect(ctrl.selection.updateSelectDrag(10, 10)).toBe(false);
     store.undo();
     expect(store.getProject().objects?.[0]).toMatchObject({ x: 60, y: 60 });
   });
 
   it('当たり判定の半径ちょうどまで選べ、選んだ物だけを消す', () => {
     const { store, ctrl } = open('object', { objects: [placed('a', 60, 60), placed('b', 200, 60)] });
-    expect(ctrl.selectAtWorld(219, 60)).toBeNull();
+    expect(ctrl.selection.selectAtWorld(219, 60)).toBeNull();
     expect(ctrl.deleteSelected()).toBe(false);
-    expect(ctrl.selectAtWorld(218, 60)).toMatchObject({ id: 'b' });
+    expect(ctrl.selection.selectAtWorld(218, 60)).toMatchObject({ id: 'b' });
     expect(ctrl.deleteSelected()).toBe(true);
-    expect(ctrl.getSelectedItem()).toBeNull();
+    expect(ctrl.selection.getSelectedItem()).toBeNull();
     expect(store.getProject().objects?.map((o) => o.id)).toEqual(['a']);
     store.undo();
     expect(store.getProject().objects?.map((o) => o.id)).toEqual(['a', 'b']);
@@ -307,12 +307,12 @@ describe('配置物の層', () => {
   it('選択中の物が取り消しで消えた後は、変更も削除もしない', () => {
     const { store, ctrl } = open('object');
     ctrl.placeObject(60, 60, 'lamp');
-    ctrl.selectAtWorld(60, 60);
+    ctrl.selection.selectAtWorld(60, 60);
     store.undo();
     expect(ctrl.updateSelectedObject({ rotationRad: 1 })).toBe(false);
     expect(ctrl.deleteSelected()).toBe(false);
-    ctrl.moveSelectedTo(90, 90);
-    expect(ctrl.getSelectedItem()).toMatchObject({ x: 60, y: 60 });
+    ctrl.selection.moveSelectedTo(90, 90);
+    expect(ctrl.selection.getSelectedItem()).toMatchObject({ x: 60, y: 60 });
     expect(store.undo()).toBe(false);
   });
 

@@ -67,8 +67,8 @@ describe('地形表面の共有（§8）', () => {
       terrain: getProjectTerrainSurface(project),
       random: fixedRandom,
     });
-    expect(query.getGroundElevationAt(...onRamp)).toBeCloseTo(1.8, 3);
-    expect(query.getGroundElevationAt(...offRamp)).toBeCloseTo(0, 3);
+    expect(query.surface.getGroundElevationAt(...onRamp)).toBeCloseTo(1.8, 3);
+    expect(query.surface.getGroundElevationAt(...offRamp)).toBeCloseTo(0, 3);
   });
 
   it('地形メッシュは公園パッドより奥へ描画されるよう polygonOffsetFactor=2 が設定される', async () => {

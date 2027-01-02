@@ -74,8 +74,8 @@ function setup(steps: TutorialStep[], extra: Partial<TutorialConfig> = {}): void
 beforeEach(() => {
   store = new MapEditorStore(createTestMapProject({ chunksX: 2, chunksY: 2 }));
   ctrl = new EditorLayerController(store);
-  ctrl.setActiveLayer('tutorial');
-  tutorial = ctrl.tutorial;
+  ctrl.selection.setActiveLayer('tutorial');
+  tutorial = ctrl.selection.tutorial;
   // 画面に付いていない要素は、押しても change が起きない
   panel = document.createElement('div');
   document.body.append(panel);
@@ -221,7 +221,7 @@ describe('左パネル', () => {
 describe('詳細パネル', () => {
   /** パネルを描き直す */
   const show = (): void => {
-    renderSelectionDetail(panel, ctrl.getSelectedItem(), ctrl, onChanged);
+    renderSelectionDetail(panel, ctrl.selection.getSelectedItem(), ctrl, onChanged);
   };
 
   /**

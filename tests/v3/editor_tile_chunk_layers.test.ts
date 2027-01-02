@@ -67,7 +67,7 @@ describe('タイル層', () => {
     const { store, ctrl } = open('tile');
     ctrl.setTileRole('office');
     expect(ctrl.floodFillTile(bx, by)).toBe(0);
-    expect(ctrl.selectAtWorld(bx * 10 + 5, by * 10 + 5)).toBeNull();
+    expect(ctrl.selection.selectAtWorld(bx * 10 + 5, by * 10 + 5)).toBeNull();
     expect(store.undo()).toBe(false);
   });
 
@@ -87,11 +87,11 @@ describe('タイル層', () => {
   it('選んだ 1 マスの役割だけを変え、選択中の表示も変える', () => {
     const { store, ctrl } = open('tile');
     expect(ctrl.updateSelectedTileRole('office')).toBe(false);
-    expect(ctrl.selectAtWorld(599, 399)).toEqual({ kind: 'tile_cell', bx: 59, by: 39, role: 'plaza' });
+    expect(ctrl.selection.selectAtWorld(599, 399)).toEqual({ kind: 'tile_cell', bx: 59, by: 39, role: 'plaza' });
     expect(ctrl.updateSelectedTileRole('office')).toBe(true);
     expect(store.getProject().tileRoles).toEqual({ '59,39': 'office' });
-    expect(ctrl.getSelectedItem()).toEqual({ kind: 'tile_cell', bx: 59, by: 39, role: 'office' });
-    expect(ctrl.moveSelectedTo(10, 10)).toBe(false);
+    expect(ctrl.selection.getSelectedItem()).toEqual({ kind: 'tile_cell', bx: 59, by: 39, role: 'office' });
+    expect(ctrl.selection.moveSelectedTo(10, 10)).toBe(false);
     expect(ctrl.deleteSelected()).toBe(false);
   });
 });
@@ -142,22 +142,22 @@ describe('チャンク層', () => {
     ctrl.setActiveBiomeId(BIOME_B);
     expect(ctrl.getChunkBiomeAt(cx, cy)).toBe(BIOME_A);
     expect(ctrl.floodFillChunk(cx, cy)).toBe(0);
-    expect(ctrl.selectAtWorld(cx * 200 + 50, cy * 200 + 50)).toBeNull();
+    expect(ctrl.selection.selectAtWorld(cx * 200 + 50, cy * 200 + 50)).toBeNull();
   });
 
   it('1 チャンクまたは範囲を選んでバイオームを変える', () => {
     const { store, ctrl } = open('chunk');
     expect(ctrl.updateSelectedChunkBiome(BIOME_B)).toBe(false);
-    expect(ctrl.selectAtWorld(599, 399)).toEqual({ kind: 'chunk_cell', cx: 2, cy: 1, biomeId: BIOME_A });
+    expect(ctrl.selection.selectAtWorld(599, 399)).toEqual({ kind: 'chunk_cell', cx: 2, cy: 1, biomeId: BIOME_A });
     expect(ctrl.updateSelectedChunkBiome(BIOME_B)).toBe(true);
     expect(store.getProject().chunkBiomes).toEqual({ '2,1': BIOME_B });
-    expect(ctrl.getSelectedItem()).toMatchObject({ kind: 'chunk_cell', biomeId: BIOME_B });
+    expect(ctrl.selection.getSelectedItem()).toMatchObject({ kind: 'chunk_cell', biomeId: BIOME_B });
 
     const range = { kind: 'chunk_range', minCx: 1, maxCx: 2, minCy: 0, maxCy: 1 };
     expect(ctrl.selectChunkRange(900, 900, 250, 50)).toEqual({ ...range, commonBiomeId: null });
     ctrl.updateSelectedChunkBiome(BIOME_B);
     expect(keys(store.getProject().chunkBiomes)).toEqual(['1,0', '1,1', '2,0', '2,1']);
-    expect(ctrl.getSelectedItem()).toEqual({ ...range, commonBiomeId: BIOME_B });
+    expect(ctrl.selection.getSelectedItem()).toEqual({ ...range, commonBiomeId: BIOME_B });
   });
 });
 
@@ -189,9 +189,9 @@ describe('範囲選択の共通の決まり', () => {
       for (const area of outside) {
         selectRange(ctrl, layer, [0, 0, 0, 0]);
         expect(selectRange(ctrl, layer, area)).toBeNull();
-        expect(ctrl.getSelectedItem()).toBeNull();
+        expect(ctrl.selection.getSelectedItem()).toBeNull();
       }
-      ctrl.setActiveLayer('object');
+      ctrl.selection.setActiveLayer('object');
       expect(selectRange(ctrl, layer, [0, 0, 0, 0])).toBeNull();
     },
   );
@@ -218,21 +218,21 @@ describe('範囲選択の共通の決まり', () => {
 
   it('選んだ後で別の層へ移ると、選択中の項目を変更できない', () => {
     const { store, ctrl } = open('tile');
-    ctrl.selectAtWorld(5, 5);
+    ctrl.selection.selectAtWorld(5, 5);
     for (const layer of ['chunk', 'elevation', 'object', 'graph'] as const) {
-      ctrl.setActiveLayer(layer);
+      ctrl.selection.setActiveLayer(layer);
       expect([
         ctrl.updateSelectedTileRole('office'),
         ctrl.updateSelectedChunkBiome(BIOME_B),
         ctrl.updateSelectedElevation({ z: 5 }),
         ctrl.updateSelectedObject({ z: 5 }),
-        ctrl.updateSelectedNode({ override: 'scramble' }),
-        ctrl.updateSelectedEdge({ roadProfile: 'R1_2L' }),
+        ctrl.selection.updateSelectedNode({ override: 'scramble' }),
+        ctrl.selection.updateSelectedEdge({ roadProfile: 'R1_2L' }),
       ]).toEqual([false, false, false, false, false, false]);
     }
-    ctrl.setActiveLayer('chunk');
-    ctrl.selectAtWorld(5, 5);
-    ctrl.setActiveLayer('tile');
+    ctrl.selection.setActiveLayer('chunk');
+    ctrl.selection.selectAtWorld(5, 5);
+    ctrl.selection.setActiveLayer('tile');
     expect([ctrl.updateSelectedTileRole('office'), ctrl.updateSelectedChunkBiome(BIOME_B)]).toEqual([false, false]);
     expect(store.undo()).toBe(false);
   });
@@ -242,14 +242,14 @@ describe('塗りのドラッグ', () => {
   it('塗り済みのマスを通る間は区画の表を作り直さず、全体を 1 回で取り消せる', () => {
     const { store, ctrl } = open('tile');
     ctrl.setTileRole('water');
-    ctrl.beginDrag();
+    ctrl.selection.beginDrag();
     ctrl.paintTileCell(3, 4);
     const painted = store.getProject().tileRoles;
     expect(ctrl.paintTileCell(3, 4)).toBe(true);
     expect(store.getProject().tileRoles).toBe(painted);
     ctrl.paintTileCell(4, 4);
     expect(store.getProject().tileRoles).toEqual({ '3,4': 'water', '4,4': 'water' });
-    expect(ctrl.commitDrag()).toBe(true);
+    expect(ctrl.selection.commitDrag()).toBe(true);
     expect(store.undo()).toBe(true);
     expect(store.getProject().tileRoles).toEqual({});
     expect(store.undo()).toBe(false);

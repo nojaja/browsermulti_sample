@@ -30,12 +30,17 @@ export class MapSurfaceQuery {
    * @param options 地形と歩行面の参照情報
    */
   constructor(
-    protected readonly map: CityMapData,
-    protected readonly options: MapCollisionQueryOptions,
+    private readonly map: CityMapData,
+    private readonly options: MapCollisionQueryOptions,
   ) {}
 
   /** v3 建物連続矩形の空間バケットキャッシュ */
-  protected buildingBuckets: BuildingBucketGrid | null = null;
+  private buildingBuckets: BuildingBucketGrid | null = null;
+  /** @returns 同期済みの建物の空間バケット */
+  getBuildingBuckets(): BuildingBucketGrid | null {
+    this.syncBuildingBuckets();
+    return this.buildingBuckets;
+  }
   /** タイル単位の静的障害物クリアキャッシュ (0: 未検査, 1: 障害物なし, 2: 要詳細検査) */
   private tileClearCache: Uint8Array | null = null;
   private cachedBoxesRef: BuildingCollisionBox[] | undefined = undefined;
@@ -46,7 +51,7 @@ export class MapSurfaceQuery {
    * @param ty タイルY座標
    * @returns 範囲内なら true
    */
-  protected isInMap(tx: number, ty: number): boolean {
+  isInMap(tx: number, ty: number): boolean {
     return tx >= 0 && ty >= 0 && tx < this.map.width && ty < this.map.height;
   }
 
@@ -166,7 +171,7 @@ export class MapSurfaceQuery {
    * @param box 建物矩形
    * @returns 建物タイル上なら true
    */
-  protected isBoxReferenceOnBuildingTile(box: BuildingCollisionBox): boolean {
+  isBoxReferenceOnBuildingTile(box: BuildingCollisionBox): boolean {
     return this.getTileAtWorld(boxReferenceX(box), boxReferenceY(box)) === TileType.BUILDING;
   }
 
@@ -205,7 +210,7 @@ export class MapSurfaceQuery {
   /**
    * 連続矩形の建物当たり判定キャッシュを最新化する
    */
-  protected syncBuildingBuckets(): void {
+  syncBuildingBuckets(): void {
     if (this.map.buildingBoxes === this.cachedBoxesRef) return;
     this.cachedBoxesRef = this.map.buildingBoxes;
     this.buildingBuckets = this.map.buildingBoxes ? BuildingBucketGrid.build(this.map.buildingBoxes) : null;
@@ -334,7 +339,7 @@ export class MapSurfaceQuery {
    * @param ty タイル Y
    * @returns 完全に安全なら true
    */
-  protected isTileStaticallyClear(tx: number, ty: number): boolean {
+  isTileStaticallyClear(tx: number, ty: number): boolean {
     // マップ外・建物・橋脚列は毎回判定する（建物の破壊でタイルが変わるため、キャッシュしない）
     if (this.isBuildingTile(tx, ty)) return false;
     const cache = this.ensureTileClearCache();

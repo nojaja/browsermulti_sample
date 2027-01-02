@@ -35,7 +35,8 @@ const EMPTY_BUILDING_BOXES: BuildingCollisionBox[] = [];
  * マップのタイル種別・バイオーム・地面高度・スロープ接続・建物遮蔽および
  * 安全スポーン地点の探索を担当するクエリクラス。
  */
-export class MapCollisionQuery extends MapSurfaceQuery {
+export class MapCollisionQuery {
+  readonly surface: MapSurfaceQuery;
   /** v3 地形の崖タイル判定キャッシュ（0: 未計算, 1: 崖なし, 2: 崖あり） */
   private v3CliffState: Uint8Array | null = null;
   /** v3 地形の崖タイル標高キャッシュ */
@@ -63,11 +64,11 @@ export class MapCollisionQuery extends MapSurfaceQuery {
    * @param options 地形面 (v3 マップ。無ければ旧タイル標高) と [0,1) の乱数源
    */
   constructor(
-    map: CityMapData,
+    private readonly map: CityMapData,
     private readonly getPlayers: () => Iterable<PlayerActor>,
-    options: MapCollisionQueryOptions,
+    private readonly options: MapCollisionQueryOptions,
   ) {
-    super(map, options);
+    this.surface = new MapSurfaceQuery(map, options);
   }
 
   /**
@@ -92,7 +93,7 @@ export class MapCollisionQuery extends MapSurfaceQuery {
     if (box.polygon && box.polygon.length >= 3 && !circleIntersectsConvexPolygon(cx, cy, radius, box.polygon)) {
       return false;
     }
-    return this.isBoxReferenceOnBuildingTile(box);
+    return this.surface.isBoxReferenceOnBuildingTile(box);
   }
 
   /**
@@ -127,13 +128,13 @@ export class MapCollisionQuery extends MapSurfaceQuery {
    * @returns バケットごとの建物矩形配列
    */
   private buildingListsInRect(minX: number, maxX: number, minY: number, maxY: number): BuildingCollisionBox[][] {
-    this.syncBuildingBuckets();
+    const grid = this.surface.getBuildingBuckets();
     const buf = this.bucketListBuf;
-    if (!this.buildingBuckets) {
+    if (!grid) {
       buf.length = 0;
       return buf;
     }
-    return this.buildingBuckets.listsInRect(minX, maxX, minY, maxY, buf);
+    return grid.listsInRect(minX, maxX, minY, maxY, buf);
   }
 
   /**
@@ -146,8 +147,7 @@ export class MapCollisionQuery extends MapSurfaceQuery {
    * @returns 建物矩形と重なる場合 true
    */
   private hitsBuildingBox(cx: number, cy: number, radius: number, currentZ?: number): boolean {
-    this.syncBuildingBuckets();
-    const grid = this.buildingBuckets;
+    const grid = this.surface.getBuildingBuckets();
     if (!grid) return false;
     const bx0 = grid.clampBx(toBucketCoord(cx - radius));
     const bx1 = grid.clampBx(toBucketCoord(cx + radius));
@@ -184,7 +184,7 @@ export class MapCollisionQuery extends MapSurfaceQuery {
     for (const box of list) {
       if (seen.has(box)) continue;
       if (maxX <= box.minX || minX >= box.maxX || maxY <= box.minY || minY >= box.maxY) continue;
-      if (!this.isBoxReferenceOnBuildingTile(box)) continue;
+      if (!this.surface.isBoxReferenceOnBuildingTile(box)) continue;
       seen.add(box);
       result.push(box);
     }
@@ -365,7 +365,7 @@ export class MapCollisionQuery extends MapSurfaceQuery {
      * @returns スロープに重なっている場合は true
      */
     const checkSlopeTile = (sx: number, sy: number, expectedDir: number) => {
-      if (!this.isInMap(sx, sy)) return false;
+      if (!this.surface.isInMap(sx, sy)) return false;
       if (slopeTiles[sy * w + sx] !== expectedDir) return false;
       // 車両・プレイヤーの領域がそのスロープタイルに重なっているか
       const minX = sx * ts - radius;
@@ -512,7 +512,7 @@ export class MapCollisionQuery extends MapSurfaceQuery {
    * @returns 進入不可の場合は true
    */
   isTileBlockedForZ(tx: number, ty: number, currentZ: number, refX?: number, refY?: number, radius = 0.5): boolean {
-    if (this.isBuildingTile(tx, ty)) {
+    if (this.surface.isBuildingTile(tx, ty)) {
       const bTop = this.getBuildingTopInTile(tx, ty);
       return !(bTop !== null && currentZ >= bTop - 0.15);
     }
@@ -587,7 +587,7 @@ export class MapCollisionQuery extends MapSurfaceQuery {
    * @returns 頂点が遮蔽される場合は true
    */
   private isCornerBlocked(blocked: boolean | null, x: number, y: number, currentZ?: number): boolean {
-    return blocked ?? (currentZ !== undefined && this.getGroundElevationAt(x, y) > currentZ + 0.65);
+    return blocked ?? (currentZ !== undefined && this.surface.getGroundElevationAt(x, y) > currentZ + 0.65);
   }
 
   /**
@@ -609,7 +609,7 @@ export class MapCollisionQuery extends MapSurfaceQuery {
     currentZ?: number,
   ): boolean | null {
     if (currentZ === undefined) {
-      return this.isBuildingTile(tx, ty);
+      return this.surface.isBuildingTile(tx, ty);
     }
     if (this.isTileBlockedForZ(tx, ty, currentZ, wx, wy, radius)) {
       return true;
@@ -637,7 +637,7 @@ export class MapCollisionQuery extends MapSurfaceQuery {
     const y1 = Math.floor((wy + radius) / ts);
     for (let ty = Math.floor((wy - radius) / ts); ty <= y1; ty++) {
       for (let tx = Math.floor((wx - radius) / ts); tx <= x1; tx++) {
-        if (!this.isTileStaticallyClear(tx, ty)) return false;
+        if (!this.surface.isTileStaticallyClear(tx, ty)) return false;
       }
     }
     return true;
@@ -654,7 +654,7 @@ export class MapCollisionQuery extends MapSurfaceQuery {
    * @returns いずれかの頂点が遮蔽されている場合は true
    */
   isPointBlocked(wx: number, wy: number, radius: number, currentZ?: number): boolean {
-    this.syncBuildingBuckets();
+    this.surface.syncBuildingBuckets();
     const invTs = 1 / this.map.tileSize;
     const tx0 = Math.floor((wx - radius) * invTs);
     const tx1 = Math.floor((wx + radius) * invTs);
@@ -663,7 +663,7 @@ export class MapCollisionQuery extends MapSurfaceQuery {
     const sameTile = tx0 === tx1 && ty0 === ty1;
     if (
       radius <= 1.5 &&
-      (sameTile ? this.isTileStaticallyClear(tx0, ty0) : this.areOverlappedTilesClear(wx, wy, radius, currentZ))
+      (sameTile ? this.surface.isTileStaticallyClear(tx0, ty0) : this.areOverlappedTilesClear(wx, wy, radius, currentZ))
     ) {
       return false;
     }
@@ -792,7 +792,7 @@ export class MapCollisionQuery extends MapSurfaceQuery {
     if (pb?.hasBorder && (x < pb.minX + 0.6 || x > pb.maxX - 0.6 || y < pb.minY + 0.6 || y > pb.maxY - 0.6)) {
       return false;
     }
-    return !this.isPointBlocked(x, y, 0.6, this.getGroundElevationAt(x, y));
+    return !this.isPointBlocked(x, y, 0.6, this.surface.getGroundElevationAt(x, y));
   }
 
   /**

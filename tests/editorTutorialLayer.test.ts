@@ -11,28 +11,28 @@ describe('Editor Tutorial Layer', () => {
   it('チュートリアル設定の初期化・ステップ追加・移動・並べ替え・削除・Undo が動作する', () => {
     const store = new MapEditorStore(createInitialSampleProject());
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('tutorial');
+    ctrl.selection.setActiveLayer('tutorial');
 
     // ステップ追加
-    const idx0 = ctrl.tutorial.addStep(100, 200);
+    const idx0 = ctrl.selection.tutorial.addStep(100, 200);
     expect(idx0).toBe(1); // ensureConfig で既定の 1 件 + 追加 1 件
     expect(store.getProject().tutorial?.steps).toHaveLength(2);
 
     // 選択・移動
-    const sel = ctrl.selectAtWorld(100, 200, 15);
+    const sel = ctrl.selection.selectAtWorld(100, 200, 15);
     expect(sel?.kind).toBe('tutorial_step');
-    expect(ctrl.moveSelectedTo(140, 220)).toBe(true);
+    expect(ctrl.selection.moveSelectedTo(140, 220)).toBe(true);
     expect(store.getProject().tutorial?.steps[1].targetZone).toEqual({ x: 140, y: 220, radius: 6 });
 
     // 並べ替え
-    expect(ctrl.tutorial.moveStep(1, -1)).toBe(true);
+    expect(ctrl.selection.tutorial.moveStep(1, -1)).toBe(true);
     expect(store.getProject().tutorial?.steps[0].targetZone?.x).toBe(140);
 
     // 詳細パネル＆左パネル描画（コントローラグリフプレビューを含む）
     const leftPanel = document.createElement('div');
     const detailPanel = document.createElement('div');
     renderTutorialLeftPanel(leftPanel, store.getProject(), ctrl, () => {});
-    renderSelectionDetail(detailPanel, ctrl.getSelectedItem(), ctrl, () => {});
+    renderSelectionDetail(detailPanel, ctrl.selection.getSelectedItem(), ctrl, () => {});
     expect(leftPanel.innerHTML).toContain('ステップ一覧');
     expect(detailPanel.innerHTML).toContain('ctrl-glyph-svg');
 
@@ -50,9 +50,9 @@ describe('Editor Tutorial Layer', () => {
       edges: [],
     });
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('graph');
-    ctrl.setGraphEdgeKind('guardrail');
-    const created = ctrl.dragCreateEdge(100, 190, 100, 210);
+    ctrl.selection.setActiveLayer('graph');
+    ctrl.selection.setGraphEdgeKind('guardrail');
+    const created = ctrl.selection.dragCreateEdge(100, 190, 100, 210);
     expect(created).not.toBeNull();
 
     const proj = store.getProject();
@@ -69,7 +69,7 @@ describe('Editor Tutorial Layer', () => {
     expect(mesh.guardrailBarriers.length).toBeGreaterThan(0);
 
     // ノードを選択した詳細パネルでは交差点バリエーションが 'none' のみで、変更を試みても 'none' のまま
-    const sel = ctrl.selectAtWorld(100, 190, 10);
+    const sel = ctrl.selection.selectAtWorld(100, 190, 10);
     expect(sel?.kind).toBe('node');
     const detailPanel = document.createElement('div');
     renderSelectionDetail(detailPanel, sel, ctrl, () => {});
@@ -78,7 +78,7 @@ describe('Editor Tutorial Layer', () => {
     );
     expect(optionVals).toEqual(['none']);
 
-    ctrl.updateSelectedNode({ override: 'scramble' });
+    ctrl.selection.updateSelectedNode({ override: 'scramble' });
     expect(store.getProject().nodes[0].override).toBe('none');
   });
 });

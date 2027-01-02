@@ -36,8 +36,8 @@ function open() {
  */
 function draw(kind: EdgeKind, line: [number, number, number, number]) {
   const { store, ctrl } = open();
-  ctrl.setGraphEdgeKind(kind);
-  const created = ctrl.dragCreateEdge(...line) as MapEdge;
+  ctrl.selection.setGraphEdgeKind(kind);
+  const created = ctrl.selection.dragCreateEdge(...line) as MapEdge;
   const { edges } = store.getProject();
   return { store, edges, edge: edges.find((e) => e.id === created.id) as MapEdge };
 }
@@ -133,16 +133,16 @@ describe('高速道路の編集', () => {
      * @returns 線
      */
     const edge = (id: string) => store.getProject().edges.find((e) => e.id === id);
-    ctrl.selectGraphItemById({ kind: 'edge', id: 'deck' });
-    ctrl.updateSelectedEdge({ deckProfile: 'follow' });
+    ctrl.selection.selectGraphItemById({ kind: 'edge', id: 'deck' });
+    ctrl.selection.updateSelectedEdge({ deckProfile: 'follow' });
     expect(edge('deck')?.deckProfile).toBeUndefined();
-    ctrl.updateSelectedEdge({ deckProfile: 'smooth', interchangeName: '試験' });
+    ctrl.selection.updateSelectedEdge({ deckProfile: 'smooth', interchangeName: '試験' });
     expect(edge('deck')).toMatchObject({ deckProfile: 'smooth', interchangeName: '試験', roadClass: 'expressway' });
-    ctrl.updateSelectedEdge({ interchangeName: ' 飯倉 ' });
+    ctrl.selection.updateSelectedEdge({ interchangeName: ' 飯倉 ' });
     expect(edge('deck')?.interchangeName).toBe('飯倉');
-    ctrl.updateSelectedEdge({ interchangeName: '  ' });
+    ctrl.selection.updateSelectedEdge({ interchangeName: '  ' });
     expect(edge('deck')?.interchangeName).toBeUndefined();
-    ctrl.updateSelectedEdge({ roadClass: 'street' });
+    ctrl.selection.updateSelectedEdge({ roadClass: 'street' });
     expect(edge('deck')?.roadClass).toBeUndefined();
     store.undo();
     expect(edge('deck')?.roadClass).toBe('expressway');
@@ -157,17 +157,17 @@ describe('高速道路の編集', () => {
      * @returns 道路の種類・縦断・出入口の名前・進行方向の欄の値（欄が無ければ undefined）
      */
     const show = (id: string) => {
-      ctrl.selectGraphItemById({ kind: 'edge', id });
-      renderSelectionDetail(panel, ctrl.getSelectedItem(), ctrl, vi.fn(), []);
+      ctrl.selection.selectGraphItemById({ kind: 'edge', id });
+      renderSelectionDetail(panel, ctrl.selection.getSelectedItem(), ctrl, vi.fn(), []);
       return ['road-class', 'deck-profile', 'interchange-name', 'oneway'].map(
         (n) => panel.querySelector<HTMLInputElement>(`#detail-edge-${n}`)?.value,
       );
     };
     expect(show('street')).toEqual(['street', undefined, undefined, undefined]);
     expect(show('deck')).toEqual(['expressway', 'smooth', undefined, undefined]);
-    ctrl.updateSelectedEdge({ elevationMode: 'ramp', interchangeName: '"<試験>' });
+    ctrl.selection.updateSelectedEdge({ elevationMode: 'ramp', interchangeName: '"<試験>' });
     expect(show('deck')).toEqual(['expressway', undefined, '"<試験>', undefined]);
-    ctrl.updateSelectedEdge({ roadProfile: 'R1_2L', onewayDirection: 'backward' });
+    ctrl.selection.updateSelectedEdge({ roadProfile: 'R1_2L', onewayDirection: 'backward' });
     expect(show('deck')[3]).toBe('backward');
     const input = panel.querySelector('#detail-edge-interchange-name') as HTMLInputElement;
     input.value = '飯倉';
@@ -184,8 +184,8 @@ describe('高速道路の編集', () => {
      * @returns 防音壁・照明柱の欄（無ければ null）
      */
     const fields = (id: string) => {
-      ctrl.selectGraphItemById({ kind: 'edge', id });
-      renderSelectionDetail(panel, ctrl.getSelectedItem(), ctrl, vi.fn(), []);
+      ctrl.selection.selectGraphItemById({ kind: 'edge', id });
+      renderSelectionDetail(panel, ctrl.selection.getSelectedItem(), ctrl, vi.fn(), []);
       return ['sound-wall', 'deck-lights'].map((n) => panel.querySelector<HTMLSelectElement>(`#detail-edge-${n}`));
     };
     /**
@@ -207,7 +207,7 @@ describe('高速道路の編集', () => {
     expect(choose(0, 'off')?.soundWall).toBeUndefined();
     store.undo();
     expect(store.getProject().edges.find((e) => e.id === 'deck')?.soundWall).toBe(true);
-    ctrl.updateSelectedEdge({ elevationMode: 'ramp' });
+    ctrl.selection.updateSelectedEdge({ elevationMode: 'ramp' });
     expect(fields('deck').map((f) => f !== null)).toEqual([false, true]);
     expect(choose(1, 'off')?.deckLights).toBeUndefined();
   });

@@ -926,7 +926,7 @@ export class WorldEntities implements IWorldState {
    * @returns タイル種別
    */
   getTileAtWorld(wx: number, wy: number): TileType {
-    return this.mapQuery.getTileAtWorld(wx, wy);
+    return this.mapQuery.surface.getTileAtWorld(wx, wy);
   }
 
   /**
@@ -938,7 +938,7 @@ export class WorldEntities implements IWorldState {
    * @returns バイオームID
    */
   getBiomeAtWorld(wx: number, wy: number): BiomeId {
-    return this.mapQuery.getBiomeAtWorld(wx, wy);
+    return this.mapQuery.surface.getBiomeAtWorld(wx, wy);
   }
 
   /**
@@ -951,7 +951,7 @@ export class WorldEntities implements IWorldState {
    * @returns 地面高度（メートル）
    */
   getGroundElevationAt(wx: number, wy: number, actorZ?: number): number {
-    return this.mapQuery.getGroundElevationAt(wx, wy, actorZ);
+    return this.mapQuery.surface.getGroundElevationAt(wx, wy, actorZ);
   }
 
   /**

@@ -337,9 +337,9 @@ describe('交差点・取付道路・箱ビル・線路・高架橋', () => {
 
     const store = new MapEditorStore(makeBaseProject());
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('graph');
-    ctrl.setGraphEdgeKind('railway');
-    const created = ctrl.dragCreateEdge(20, 40, 120, 40);
+    ctrl.selection.setActiveLayer('graph');
+    ctrl.selection.setGraphEdgeKind('railway');
+    const created = ctrl.selection.dragCreateEdge(20, 40, 120, 40);
     expect(created).not.toBeNull();
     expect(created!.elevationMode).toBe('viaduct');
   });

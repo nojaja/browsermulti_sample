@@ -363,7 +363,7 @@ describe('レイヤーとツール', () => {
     expect(shown(...all, 'tool-draw')).toEqual(bars);
     expect(shown(IDS.left, IDS.leftGraph, IDS.leftObject)).toEqual(panels);
     expect(activeButtons()).toEqual([`layer-${layer}`, IDS.select]);
-    expect(drawn().layerCtrl.getActiveLayer()).toBe(layer);
+    expect(drawn().layerCtrl.selection.getActiveLayer()).toBe(layer);
     expect(drawn().subTool).toBe('select');
   });
 
@@ -393,8 +393,8 @@ describe('レイヤーとツール', () => {
     expect(el('connector-menu').classList.contains('open')).toBe(true);
     press(`#connector-menu ${item}`);
     const ctrl = drawn().layerCtrl;
-    expect(ctrl.getGraphEdgeKind()).toBe(edgeKind);
-    expect(ctrl.getGraphConnectorType()).toBe(item.includes('spline') ? 'spline' : 'line');
+    expect(ctrl.selection.getGraphEdgeKind()).toBe(edgeKind);
+    expect(ctrl.selection.getGraphConnectorType()).toBe(item.includes('spline') ? 'spline' : 'line');
     expect(el(IDS.graphLabel).textContent!.startsWith(label)).toBe(true);
     expect(el(IDS.graphLabel).textContent!.length).toBeGreaterThan(label.length);
     expect(activeButtons()).toEqual(['layer-graph', 'tool-draw', lit]);
@@ -458,7 +458,7 @@ describe('レイヤーとツール', () => {
     await openEditor();
     press('#layer-zone');
     press('[data-zone-tool="landmark"]');
-    expect(drawn().layerCtrl.zones.getTool()).toBe('landmark');
+    expect(drawn().layerCtrl.selection.zones.getTool()).toBe('landmark');
     expect(activeButtons()).toEqual(['layer-zone', 'tool-draw', 'landmark']);
     press(PRESS.objectLayer);
     press('[data-obj-kind="crusher"]');
@@ -483,21 +483,21 @@ describe('標高ブラシと大きさの表示', () => {
     press('#layer-elevation');
     const ctrl = drawn().layerCtrl;
     press('[data-elev-shape="rect"]');
-    const cells = ctrl.elevationBrush.getGridCells();
-    expect(ctrl.elevationBrush.getShape()).toBe('rect');
+    const cells = ctrl.selection.elevationBrush.getGridCells();
+    expect(ctrl.selection.elevationBrush.getShape()).toBe('rect');
     expect(el(IDS.elevLabel).textContent).toBe(`範囲: ${cells}×${cells}セル (${cells * 25}m)`);
     press('[data-elev-shape="ellipse"]');
-    expect(el(IDS.elevLabel).textContent).toBe(`半径: ${ctrl.elevationBrush.getRadiusMeters()}m`);
+    expect(el(IDS.elevLabel).textContent).toBe(`半径: ${ctrl.selection.elevationBrush.getRadiusMeters()}m`);
 
     const fill = el('btn-elev-fill-mode');
     fill.click();
-    expect([ctrl.elevationBrush.getFillMode(), fill.dataset.fillMode, fill.textContent]).toEqual([
+    expect([ctrl.selection.elevationBrush.getFillMode(), fill.dataset.fillMode, fill.textContent]).toEqual([
       'flat',
       'flat',
       '一括',
     ]);
     fill.click();
-    expect([ctrl.elevationBrush.getFillMode(), fill.dataset.fillMode, fill.textContent]).toEqual([
+    expect([ctrl.selection.elevationBrush.getFillMode(), fill.dataset.fillMode, fill.textContent]).toEqual([
       'gradient',
       'gradient',
       'グラデーション',
@@ -526,9 +526,9 @@ describe('標高ブラシと大きさの表示', () => {
       expect(el(label).textContent).toBe(text);
     }
     press('#layer-elevation');
-    const before = drawn().layerCtrl.elevationBrush.getRadiusMeters();
+    const before = drawn().layerCtrl.selection.elevationBrush.getRadiusMeters();
     enlargeBrush(canvas);
-    const after = drawn().layerCtrl.elevationBrush.getRadiusMeters();
+    const after = drawn().layerCtrl.selection.elevationBrush.getRadiusMeters();
     expect(after).toBeGreaterThan(before);
     expect(el(IDS.elevLabel).textContent).toBe(`半径: ${after}m`);
   });
@@ -581,22 +581,22 @@ describe('2D の編集操作', () => {
       select.dispatchEvent(new Event('change'));
     };
     choose('scramble');
-    expect(drawn().layerCtrl.getDefaultNodeOverride()).toBe('scramble');
+    expect(drawn().layerCtrl.selection.getDefaultNodeOverride()).toBe('scramble');
     expect(el(IDS.info).textContent).toBe('新規交差点ノード種別: scramble');
     choose('');
-    expect(drawn().layerCtrl.getDefaultNodeOverride()).toBeUndefined();
+    expect(drawn().layerCtrl.selection.getDefaultNodeOverride()).toBeUndefined();
     expect(el(IDS.info).textContent).toBe('新規交差点ノード種別: 通常交差点');
     choose('no_crosswalk');
     window.dispatchEvent(new Event('resize'));
     expect(select.value).toBe('no_crosswalk');
 
     selectCenter();
-    expect(drawn().layerCtrl.getSelectedItem()).toMatchObject({ kind: 'node', id: 'shibuya_c' });
+    expect(drawn().layerCtrl.selection.getSelectedItem()).toMatchObject({ kind: 'node', id: 'shibuya_c' });
     expect(select.value).toBe('');
     choose('scramble');
     expect(drawn().project.nodes.find((n) => n.id === 'shibuya_c')).toMatchObject({ override: 'scramble' });
     expect(select.value).toBe('scramble');
-    expect(drawn().layerCtrl.getDefaultNodeOverride()).toBe('no_crosswalk');
+    expect(drawn().layerCtrl.selection.getDefaultNodeOverride()).toBe('no_crosswalk');
     expect(el('selection-detail').textContent).not.toContain('未選択');
   });
 
@@ -705,8 +705,8 @@ describe('2D の編集操作', () => {
     )!;
     issue.click();
     expect(drawn()).toMatchObject({ camX: 620, camY: 340, subTool: 'select' });
-    expect(drawn().layerCtrl.getActiveLayer()).toBe('graph');
-    expect(drawn().layerCtrl.getSelectedItem()).toMatchObject({ id: 'alone' });
+    expect(drawn().layerCtrl.selection.getActiveLayer()).toBe('graph');
+    expect(drawn().layerCtrl.selection.getSelectedItem()).toMatchObject({ id: 'alone' });
   });
 });
 

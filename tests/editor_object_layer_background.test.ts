@@ -78,8 +78,10 @@ describe('配置物レイヤーの背景', () => {
       height: 400,
       project,
       layerCtrl: {
-        getActiveLayer,
-        getSelectedItem,
+        selection: {
+          getActiveLayer,
+          getSelectedItem,
+        },
         getTileRows,
         getTileCols,
         getTileRoleAt,

@@ -16,11 +16,11 @@ import {
 } from '../src/domain/placement/subwayEntrances';
 import { roadHalfWidth } from '../src/domain/road/profiles';
 import type { MapObjectPlacement, MapProject } from '../src/domain/schema/mapSchema';
+import { EditorLayerController } from '../src/editor/EditorLayerController';
+import { MapEditorStore } from '../src/editor/MapEditorStore';
 import { TileType } from '../src/map/MapTypes';
 import { applyBlockCollisions } from '../src/map/runtime/BuildingTileRaster';
 import { populateV3SceneGroup, type V3ChunkRenderEntry } from '../src/map/V3SceneBuilder';
-import { EditorLayerController } from '../src/editor/EditorLayerController';
-import { MapEditorStore } from '../src/editor/MapEditorStore';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 import { buildParkTileRoles, createBlankCityMap, createTestMapProject } from './helpers/testMapProject';
 
@@ -189,7 +189,17 @@ describe('地下鉄の出入口の取り込み', () => {
       PLAYABLE,
     );
     expect([objects.length, skipped]).toEqual([1, 2]);
-    expect(objects.every((o) => !pointInPolygon(o.x, o.y, [[0, 100 - 5], [400, 95], [400, 105], [0, 105]]))).toBe(true);
+    expect(
+      objects.every(
+        (o) =>
+          !pointInPolygon(o.x, o.y, [
+            [0, 100 - 5],
+            [400, 95],
+            [400, 105],
+            [0, 105],
+          ]),
+      ),
+    ).toBe(true);
   });
 });
 
@@ -197,7 +207,7 @@ describe('エディタでの出入口の編集', () => {
   it('仮の駅名を付けて置き、駅名を変えて元に戻せる', () => {
     const store = new MapEditorStore(streetProject());
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('object');
+    ctrl.selection.setActiveLayer('object');
     const placed = ctrl.placeObject(100, 130, 'subway_entrance') as MapObjectPlacement;
     expect(placed.stationName).toBeTruthy();
     /**
@@ -205,7 +215,7 @@ describe('エディタでの出入口の編集', () => {
      * @returns 駅名
      */
     const name = () => store.getProject().objects?.find((o) => o.id === placed.id)?.stationName;
-    ctrl.selectAtWorld(100, 130);
+    ctrl.selection.selectAtWorld(100, 130);
     expect(ctrl.updateSelectedObject({ stationName: ' 赤坂 ' })).toBe(true);
     expect(name()).toBe('赤坂');
     store.undo();

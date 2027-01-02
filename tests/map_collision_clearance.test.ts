@@ -31,12 +31,12 @@ describe('タイル種別とバイオームの参照', () => {
     map.tiles[idx(W - 1, H - 1)] = TileType.SIDEWALK;
     const query = makeQuery(map);
 
-    expect(query.getTileAtWorld(0, 0)).toBe(TileType.PARK);
-    expect(query.getTileAtWorld(W * TS - 0.01, H * TS - 0.01)).toBe(TileType.SIDEWALK);
-    expect(query.getTileAtWorld(-0.01, 5)).toBe(TileType.BUILDING);
-    expect(query.getTileAtWorld(5, -0.01)).toBe(TileType.BUILDING);
-    expect(query.getTileAtWorld(W * TS, 5)).toBe(TileType.BUILDING);
-    expect(query.getTileAtWorld(5, H * TS)).toBe(TileType.BUILDING);
+    expect(query.surface.getTileAtWorld(0, 0)).toBe(TileType.PARK);
+    expect(query.surface.getTileAtWorld(W * TS - 0.01, H * TS - 0.01)).toBe(TileType.SIDEWALK);
+    expect(query.surface.getTileAtWorld(-0.01, 5)).toBe(TileType.BUILDING);
+    expect(query.surface.getTileAtWorld(5, -0.01)).toBe(TileType.BUILDING);
+    expect(query.surface.getTileAtWorld(W * TS, 5)).toBe(TileType.BUILDING);
+    expect(query.surface.getTileAtWorld(5, H * TS)).toBe(TileType.BUILDING);
   });
 
   it('範囲外はバイオームの既定値、範囲内はタイルのインデックスを返す', () => {
@@ -44,24 +44,26 @@ describe('タイル種別とバイオームの参照', () => {
     map.biomes[idx(W - 1, H - 1)] = 1;
     const query = makeQuery(map);
 
-    expect(query.getBiomeAtWorld(0, 0)).toBe(BIOME_LIST[0]);
-    expect(query.getBiomeAtWorld(W * TS - 0.01, H * TS - 0.01)).toBe(BIOME_LIST[1]);
+    expect(query.surface.getBiomeAtWorld(0, 0)).toBe(BIOME_LIST[0]);
+    expect(query.surface.getBiomeAtWorld(W * TS - 0.01, H * TS - 0.01)).toBe(BIOME_LIST[1]);
     for (const [x, y] of [
       [-0.01, 5],
       [5, -0.01],
       [W * TS, 5],
       [5, H * TS],
     ]) {
-      expect(query.getBiomeAtWorld(x, y)).toBe('shibuya_neon');
+      expect(query.surface.getBiomeAtWorld(x, y)).toBe('shibuya_neon');
     }
   });
 
   it('バイオーム配列が無ければ 2 番、対応表に無い番号は先頭、対応表が空なら既定値を返す', () => {
-    expect(makeQuery(makeMap({ biomes: undefined, biomeIds: ['a', 'b', 'c'] })).getBiomeAtWorld(5, 5)).toBe('c');
+    expect(makeQuery(makeMap({ biomes: undefined, biomeIds: ['a', 'b', 'c'] })).surface.getBiomeAtWorld(5, 5)).toBe(
+      'c',
+    );
     const map = makeMap({ biomeIds: ['x'] });
     map.biomes[idx(1, 1)] = 5;
-    expect(makeQuery(map).getBiomeAtWorld(5, 5)).toBe('x');
-    expect(makeQuery(makeMap({ biomeIds: [] })).getBiomeAtWorld(5, 5)).toBe('shibuya_neon');
+    expect(makeQuery(map).surface.getBiomeAtWorld(5, 5)).toBe('x');
+    expect(makeQuery(makeMap({ biomeIds: [] })).surface.getBiomeAtWorld(5, 5)).toBe('shibuya_neon');
   });
 
   it('マップ外・建物・橋脚列のタイルを通行不可とする', () => {
@@ -71,15 +73,15 @@ describe('タイル種別とバイオームの参照', () => {
     map.medianTiles[idx(4, 2)] = 2;
     const query = makeQuery(map);
 
-    expect(query.isBuildingTile(0, 0)).toBe(false);
-    expect(query.isBuildingTile(W - 1, H - 1)).toBe(false);
-    expect([query.isBuildingTile(-1, 1), query.isBuildingTile(1, -1)]).toEqual([true, true]);
-    expect([query.isBuildingTile(W, 1), query.isBuildingTile(1, H)]).toEqual([true, true]);
-    expect([query.isBuildingTile(2, 2), query.isBuildingTile(3, 2), query.isBuildingTile(4, 2)]).toEqual([
-      true,
-      true,
-      false,
-    ]);
+    expect(query.surface.isBuildingTile(0, 0)).toBe(false);
+    expect(query.surface.isBuildingTile(W - 1, H - 1)).toBe(false);
+    expect([query.surface.isBuildingTile(-1, 1), query.surface.isBuildingTile(1, -1)]).toEqual([true, true]);
+    expect([query.surface.isBuildingTile(W, 1), query.surface.isBuildingTile(1, H)]).toEqual([true, true]);
+    expect([
+      query.surface.isBuildingTile(2, 2),
+      query.surface.isBuildingTile(3, 2),
+      query.surface.isBuildingTile(4, 2),
+    ]).toEqual([true, true, false]);
   });
 });
 
@@ -412,7 +414,7 @@ describe('頂点が 3 未満の多角形を持つ建物矩形', () => {
   it('外形を矩形として扱い、代表点に矩形の中心を使う', () => {
     const { query, box } = emptyPolygonQuery();
     expect(query.getActiveBuildingBoxesNear(21, 22, 21, 22)).toEqual([box]);
-    expect(query.getBuildingTopAt(21, 21)).toBe(9);
+    expect(query.surface.getBuildingTopAt(21, 21)).toBe(9);
     expect(query.isPointBlocked(24, 19.25, 1)).toBe(true);
   });
 
@@ -500,10 +502,10 @@ it('タイル境界で判定を共有しても坂・建物・段差を四隅で�
       [y - radius, y + radius].some((sy) => {
         const tx = Math.floor(sx / TS);
         const ty = Math.floor(sy / TS);
-        if (z === undefined) return query.isBuildingTile(tx, ty);
+        if (z === undefined) return query.surface.isBuildingTile(tx, ty);
         return (
           query.isTileBlockedForZ(tx, ty, z, x, y, radius) ||
-          (map.slopeTiles[idx(tx, ty)] > 0 && query.getGroundElevationAt(sx, sy) > z + 0.65)
+          (map.slopeTiles[idx(tx, ty)] > 0 && query.surface.getGroundElevationAt(sx, sy) > z + 0.65)
         );
       }),
     );

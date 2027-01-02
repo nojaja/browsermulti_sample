@@ -30,7 +30,7 @@ describe('建物の屋上判定', () => {
     map.buildingBoxes = [{ minX: 42, maxX: 58, minY: 42, maxY: 58, topZ: 12 }];
     const query = createTileQuery(map);
 
-    expect(query.getBuildingTopAt(x, y)).toBe(top);
+    expect(query.surface.getBuildingTopAt(x, y)).toBe(top);
   });
 
   it('同じ地点の屋上から、外形と高度の条件を満たす最も高い面を返す', () => {
@@ -52,20 +52,20 @@ describe('建物の屋上判定', () => {
     ];
     const query = createTileQuery(map);
 
-    expect(query.getBuildingTopAt(45, 45)).toBe(12);
-    expect(query.getGroundElevationAt(45, 45, 11.5)).toBe(12);
-    expect(query.getBuildingTopAt(45, 45, 11.49)).toBe(6);
-    expect(query.getBuildingTopAt(45, 45, 5.49)).toBeNull();
-    expect(query.getBuildingTopAt(55, 55, 12)).toBe(6);
+    expect(query.surface.getBuildingTopAt(45, 45)).toBe(12);
+    expect(query.surface.getGroundElevationAt(45, 45, 11.5)).toBe(12);
+    expect(query.surface.getBuildingTopAt(45, 45, 11.49)).toBe(6);
+    expect(query.surface.getBuildingTopAt(45, 45, 5.49)).toBeNull();
+    expect(query.surface.getBuildingTopAt(55, 55, 12)).toBe(6);
 
     // 斜辺から約3cm外側は許容範囲内、約7cm外側は下の矩形の屋上になる。
-    expect(query.getBuildingTopAt(50.02, 50.02, 12)).toBe(12);
-    expect(query.getBuildingTopAt(50.05, 50.05, 12)).toBe(6);
+    expect(query.surface.getBuildingTopAt(50.02, 50.02, 12)).toBe(12);
+    expect(query.surface.getBuildingTopAt(50.05, 50.05, 12)).toBe(6);
 
     // 三角形の重心タイルを破壊すると、その屋上だけが無効になる。
     const centerTile = Math.floor(142 / 3 / map.tileSize);
     map.tiles[centerTile * map.width + centerTile] = TileType.SIDEWALK;
-    expect(query.getBuildingTopAt(45, 45, 12)).toBe(6);
+    expect(query.surface.getBuildingTopAt(45, 45, 12)).toBe(6);
   });
 
   it('建物配列を差し替えると屋上判定の空間インデックスを更新する', () => {
@@ -73,11 +73,11 @@ describe('建物の屋上判定', () => {
     map.tiles.fill(TileType.BUILDING);
     map.buildingBoxes = [{ minX: 42, maxX: 58, minY: 42, maxY: 58, topZ: 12 }];
     const query = createTileQuery(map);
-    expect(query.getBuildingTopAt(50, 50)).toBe(12);
+    expect(query.surface.getBuildingTopAt(50, 50)).toBe(12);
 
     map.buildingBoxes = [{ minX: 62, maxX: 78, minY: 62, maxY: 78, topZ: 9 }];
-    expect(query.getBuildingTopAt(50, 50)).toBeNull();
-    expect(query.getBuildingTopAt(70, 70)).toBe(9);
+    expect(query.surface.getBuildingTopAt(50, 50)).toBeNull();
+    expect(query.surface.getBuildingTopAt(70, 70)).toBe(9);
   });
 });
 
@@ -100,7 +100,7 @@ describe('旧タイルマップの接地高度', () => {
     const x = (tileX + 0.25) * map.tileSize;
     const y = (tileY + 0.75) * map.tileSize;
 
-    expect(query.getGroundElevationAt(x, y)).toBe(height);
+    expect(query.surface.getGroundElevationAt(x, y)).toBe(height);
   });
 
   it('境界タイルの標高を返し、マップ外の座標で配列の別の行を参照しない', () => {
@@ -110,13 +110,13 @@ describe('旧タイルマップの接地高度', () => {
     const widthMeters = map.width * map.tileSize;
     const heightMeters = map.height * map.tileSize;
 
-    expect(query.getGroundElevationAt(0, 20)).toBe(2);
-    expect(query.getGroundElevationAt(20, 0)).toBe(2);
-    expect(query.getGroundElevationAt(-1, 20)).toBe(0);
-    expect(query.getGroundElevationAt(20, -1)).toBe(0);
-    expect(query.getGroundElevationAt(widthMeters, 20)).toBe(0);
-    expect(query.getGroundElevationAt(20, heightMeters)).toBe(0);
-    expect(query.getTileAtWorld(widthMeters, 20)).toBe(TileType.BUILDING);
+    expect(query.surface.getGroundElevationAt(0, 20)).toBe(2);
+    expect(query.surface.getGroundElevationAt(20, 0)).toBe(2);
+    expect(query.surface.getGroundElevationAt(-1, 20)).toBe(0);
+    expect(query.surface.getGroundElevationAt(20, -1)).toBe(0);
+    expect(query.surface.getGroundElevationAt(widthMeters, 20)).toBe(0);
+    expect(query.surface.getGroundElevationAt(20, heightMeters)).toBe(0);
+    expect(query.surface.getTileAtWorld(widthMeters, 20)).toBe(TileType.BUILDING);
   });
 });
 

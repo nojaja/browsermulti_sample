@@ -138,48 +138,48 @@ describe('エディタの操作', () => {
 
   it('線を選んで始点側の端を別の末端へ重ねると、その線がつながり、選択は線のまま残る', () => {
     const { store, ctrl } = open(LINES);
-    ctrl.selectGraphItemById({ kind: 'edge', id: 'cd' });
-    expect(ctrl.beginSelectDrag(300, 100)).toBe('node');
+    ctrl.selection.selectGraphItemById({ kind: 'edge', id: 'cd' });
+    expect(ctrl.selection.beginSelectDrag(300, 100)).toBe('node');
     // 自分の反対側の端へは、つなげない
-    ctrl.updateSelectDrag(445, 100);
-    expect(ctrl.getDragConnectTarget()).toBeNull();
-    ctrl.updateSelectDrag(205, 100);
-    expect(ctrl.getDragConnectTarget()).toMatchObject({ kind: 'node', id: 'B' });
-    ctrl.commitDrag();
+    ctrl.selection.updateSelectDrag(445, 100);
+    expect(ctrl.selection.getDragConnectTarget()).toBeNull();
+    ctrl.selection.updateSelectDrag(205, 100);
+    expect(ctrl.selection.getDragConnectTarget()).toMatchObject({ kind: 'node', id: 'B' });
+    ctrl.selection.commitDrag();
     expect(store.getProject().edges.map((e) => [e.id, e.from, e.to])).toEqual([
       ['ab', 'A', 'B'],
       ['cd', 'B', 'D'],
     ]);
-    expect(ctrl.getSelectedItem()).toMatchObject({ kind: 'edge', id: 'cd', from: 'B', to: 'D' });
+    expect(ctrl.selection.getSelectedItem()).toMatchObject({ kind: 'edge', id: 'cd', from: 'B', to: 'D' });
   });
 
   it('線の終点側の端も、自分の始点へはつなげない', () => {
     const { ctrl } = open(LINES);
-    expect(ctrl.beginSelectDrag(450, 100)).toBe('node');
-    ctrl.updateSelectDrag(305, 100);
-    expect(ctrl.getDragConnectTarget()).toBeNull();
+    expect(ctrl.selection.beginSelectDrag(450, 100)).toBe('node');
+    ctrl.selection.updateSelectDrag(305, 100);
+    expect(ctrl.selection.getDragConnectTarget()).toBeNull();
   });
 
   it('2 本の線がつながる接続点は、別の末端へ重ねてもつながない', () => {
     const edges = [...LINES.edges, gedge('bd', 'B', 'D')];
     const { ctrl } = open({ ...LINES, edges });
-    expect(ctrl.beginSelectDrag(200, 100)).toBe('node');
-    ctrl.updateSelectDrag(295, 100);
-    expect(ctrl.getDragConnectTarget()).toBeNull();
+    expect(ctrl.selection.beginSelectDrag(200, 100)).toBe('node');
+    ctrl.selection.updateSelectDrag(295, 100);
+    expect(ctrl.selection.getDragConnectTarget()).toBeNull();
   });
 
   it('地形は、クリックした列と行のセルを選ぶ', () => {
     const { ctrl } = open({
       terrainCells: Array.from({ length: 24 * 16 }, (_, i) => ({ z: i, slopeEast: true, slopeSouth: true })),
     });
-    ctrl.setActiveLayer('elevation');
-    expect(ctrl.selectAtWorld(80, 60)).toMatchObject({ kind: 'elevation_cell', rx: 3, ry: 2, z: 51 });
-    expect(ctrl.selectAtWorld(0, 0)).toMatchObject({ rx: 0, ry: 0, z: 0 });
-    expect(ctrl.selectAtWorld(-1, 60)).toBeNull();
-    ctrl.setActiveLayer('tile');
-    expect(ctrl.selectAtWorld(5, 5)).toMatchObject({ kind: 'tile_cell', bx: 0, by: 0 });
-    ctrl.setActiveLayer('chunk');
-    expect(ctrl.selectAtWorld(5, 5)).toMatchObject({ kind: 'chunk_cell', cx: 0, cy: 0 });
+    ctrl.selection.setActiveLayer('elevation');
+    expect(ctrl.selection.selectAtWorld(80, 60)).toMatchObject({ kind: 'elevation_cell', rx: 3, ry: 2, z: 51 });
+    expect(ctrl.selection.selectAtWorld(0, 0)).toMatchObject({ rx: 0, ry: 0, z: 0 });
+    expect(ctrl.selection.selectAtWorld(-1, 60)).toBeNull();
+    ctrl.selection.setActiveLayer('tile');
+    expect(ctrl.selection.selectAtWorld(5, 5)).toMatchObject({ kind: 'tile_cell', bx: 0, by: 0 });
+    ctrl.selection.setActiveLayer('chunk');
+    expect(ctrl.selection.selectAtWorld(5, 5)).toMatchObject({ kind: 'chunk_cell', cx: 0, cy: 0 });
   });
 });
 
@@ -193,21 +193,25 @@ describe('駅の線の編集', () => {
     const edges = [gedge('rail', 'A', 'B', { kind: 'rail', roadProfile: 'R2_4L' }), gedge('road', 'C', 'D')];
     const store = new MapEditorStore(createTestMapProject({ chunksX: 1, chunksY: 1, nodes, edges }));
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('graph');
+    ctrl.selection.setActiveLayer('graph');
     return { store, ctrl };
   }
 
   it('線路を駅に変えて名前と形を付け、線路に戻せる', () => {
     const { store, ctrl } = open();
-    ctrl.selectAtWorld(100, 100);
-    expect(ctrl.updateSelectedEdge({ kind: 'station' })).toBe(true);
-    expect(ctrl.getSelectedItem()).toMatchObject({ edgeKind: 'station', stationName: '新駅', stationForm: 'elevated' });
-    ctrl.updateSelectedEdge({ stationName: '東' });
-    ctrl.updateSelectedEdge({ stationForm: 'overtrack' });
-    ctrl.updateSelectedEdge({ viaductHeightMeters: 20 });
+    ctrl.selection.selectAtWorld(100, 100);
+    expect(ctrl.selection.updateSelectedEdge({ kind: 'station' })).toBe(true);
+    expect(ctrl.selection.getSelectedItem()).toMatchObject({
+      edgeKind: 'station',
+      stationName: '新駅',
+      stationForm: 'elevated',
+    });
+    ctrl.selection.updateSelectedEdge({ stationName: '東' });
+    ctrl.selection.updateSelectedEdge({ stationForm: 'overtrack' });
+    ctrl.selection.updateSelectedEdge({ viaductHeightMeters: 20 });
     const named = { kind: 'station', stationName: '東', stationForm: 'overtrack', viaductHeightMeters: 20 };
     expect(store.getProject().edges[0]).toMatchObject(named);
-    ctrl.updateSelectedEdge({ kind: 'rail' });
+    ctrl.selection.updateSelectedEdge({ kind: 'rail' });
     const [rail] = store.getProject().edges;
     expect([rail.kind, rail.stationName, rail.stationForm]).toEqual(['rail', undefined, undefined]);
     store.undo();
@@ -216,27 +220,27 @@ describe('駅の線の編集', () => {
 
   it('歩道の種類を片側ずつ変えられ、元に戻せる', () => {
     const { store, ctrl } = open();
-    ctrl.selectAtWorld(100, 180);
+    ctrl.selection.selectAtWorld(100, 180);
     const before = store.getProject().edges[1];
-    expect(ctrl.updateSelectedEdge({ sidewalkRight: 'S2_BOULEVARD' })).toBe(true);
+    expect(ctrl.selection.updateSelectedEdge({ sidewalkRight: 'S2_BOULEVARD' })).toBe(true);
     const lined = { sidewalkLeft: before.sidewalkLeft, sidewalkRight: 'S2_BOULEVARD' };
     expect(store.getProject().edges[1]).toMatchObject(lined);
-    expect(ctrl.getSelectedItem()).toMatchObject(lined);
+    expect(ctrl.selection.getSelectedItem()).toMatchObject(lined);
     store.undo();
     expect(store.getProject().edges[1]).toEqual(before);
   });
 
   it('道路は駅に変えない', () => {
     const { store, ctrl } = open();
-    ctrl.selectAtWorld(100, 180);
-    ctrl.updateSelectedEdge({ kind: 'station' });
+    ctrl.selection.selectAtWorld(100, 180);
+    ctrl.selection.updateSelectedEdge({ kind: 'station' });
     expect(store.getProject().edges[1].kind).toBe('road');
   });
 
   it('線路の上に駅を描くと、線を重ねずにその区間を駅にし、1 回で元に戻る', () => {
     const { store, ctrl } = open();
-    ctrl.setGraphEdgeKind('station');
-    expect(ctrl.dragCreateEdge(60, 102, 140, 98)).toMatchObject({
+    ctrl.selection.setGraphEdgeKind('station');
+    expect(ctrl.selection.dragCreateEdge(60, 102, 140, 98)).toMatchObject({
       kind: 'station',
       stationName: '新駅',
       roadProfile: 'R2_4L',
@@ -249,8 +253,8 @@ describe('駅の線の編集', () => {
 
   it('線路の端から先へ描くと、線路につながる高架の駅を足す', () => {
     const { store, ctrl } = open();
-    ctrl.setGraphEdgeKind('station');
-    ctrl.dragCreateEdge(200, 100, 200, 20);
+    ctrl.selection.setGraphEdgeKind('station');
+    ctrl.selection.dragCreateEdge(200, 100, 200, 20);
     const added = store.getProject().edges[2];
     expect(added).toMatchObject({ kind: 'station', from: 'B', elevationMode: 'viaduct', stationName: '新駅' });
     expect(store.getProject().nodes.find((n) => n.id === added.to)?.override).toBe('none');

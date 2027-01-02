@@ -208,10 +208,10 @@ describe('エディタ: エッジ確定時の自動ノード化', () => {
   it('既存道路を横切る線ドラッグで交点ノードを挿入し、Undo で元に戻る', () => {
     const store = new MapEditorStore(editorProject());
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('graph');
+    ctrl.selection.setActiveLayer('graph');
     const before = structuredClone(store.getProject());
 
-    const created = ctrl.dragCreateEdge(200, 100, 200, 300);
+    const created = ctrl.selection.dragCreateEdge(200, 100, 200, 300);
     expect(created).not.toBeNull();
     const p = store.getProject();
     const crossing = p.nodes.find((n) => Math.abs(n.x - 200) < 0.01 && Math.abs(n.y - 200) < 0.01);
@@ -229,8 +229,8 @@ describe('エディタ: エッジ確定時の自動ノード化', () => {
     p.edges = [edge('e1', 'n1', 'n2', { elevationMode: 'viaduct' })];
     const store = new MapEditorStore(p);
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('graph');
-    ctrl.dragCreateEdge(200, 100, 200, 300);
+    ctrl.selection.setActiveLayer('graph');
+    ctrl.selection.dragCreateEdge(200, 100, 200, 300);
     expect(store.getProject().edges).toHaveLength(2);
   });
 });

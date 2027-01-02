@@ -22,11 +22,11 @@ it('格子の編集はドラッグ中の複数の塗りをまとめ、取り消�
 it('別レイヤーの塗りと範囲選択を拒否し、現在の選択と履歴を保持する', () => {
   const store = new MapEditorStore(createTestMapProject());
   const ctrl = new EditorLayerController(store);
-  ctrl.setActiveLayer('tile');
+  ctrl.selection.setActiveLayer('tile');
   const selection = ctrl.selectTileRange(0, 0, 20, 20);
   expect(selection?.kind).toBe('tile_range');
   expect(ctrl.paintChunkCell(0, 0, 'port')).toBe(false);
   expect(ctrl.selectChunkRange(0, 0, 0, 0)).toBeNull();
-  expect(ctrl.getSelectedItem()).toEqual(selection);
+  expect(ctrl.selection.getSelectedItem()).toEqual(selection);
   expect(store.undo()).toBe(false);
 });

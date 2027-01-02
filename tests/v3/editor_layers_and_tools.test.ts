@@ -73,14 +73,14 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
 
-    expect(ctrl.getActiveLayer()).toBe('graph');
+    expect(ctrl.selection.getActiveLayer()).toBe('graph');
     // graph 選択中に tile や elevation 操作を呼んでも無効（false / 状態不変）
     expect(ctrl.paintTileCell(0, 0, 'commercial')).toBe(false);
     expect(ctrl.applyElevationBrush(100, 100, 'left')).toBe(false);
 
-    ctrl.setActiveLayer('tile');
-    expect(ctrl.getActiveLayer()).toBe('tile');
-    expect(ctrl.dragCreateEdge(50, 50, 150, 50)).toBeNull();
+    ctrl.selection.setActiveLayer('tile');
+    expect(ctrl.selection.getActiveLayer()).toBe('tile');
+    expect(ctrl.selection.dragCreateEdge(50, 50, 150, 50)).toBeNull();
   });
 
   it('2a. グラフ層の種別別色分け (road/sidewalk/railway/river) と線ドラッグ配置・同じ種類の既存ノードスナップ・新規配置は最小太さ固定', () => {
@@ -91,11 +91,11 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
 
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('graph');
+    ctrl.selection.setActiveLayer('graph');
     // 始点 (104, 102) は既存ノード n1 (100, 100) にスナップし、終点 (100, 250) は新規ノード作成
     // (線は同じ種類同士でのみ接続するため、道路ノード n1 へは道路で接続する)
-    ctrl.setGraphEdgeKind('road');
-    const createdEdge = ctrl.dragCreateEdge(104, 102, 100, 250);
+    ctrl.selection.setGraphEdgeKind('road');
+    const createdEdge = ctrl.selection.dragCreateEdge(104, 102, 100, 250);
     expect(createdEdge).not.toBeNull();
     expect(createdEdge?.kind).toBe('road');
     expect(createdEdge?.from).toBe('n1');
@@ -106,9 +106,9 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
   it('2b. スプライン制御点ドラッグで直線エッジが自動的に spline へ変換され曲率が編集できる', () => {
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('graph');
+    ctrl.selection.setActiveLayer('graph');
 
-    ctrl.dragSplineControlPoint('e1', 200, 180);
+    ctrl.selection.dragSplineControlPoint('e1', 200, 180);
     const edge = store.getProject().edges.find((e) => e.id === 'e1');
     expect(edge?.geometryType).toBe('spline');
     expect(edge?.controlPoints[0]).toEqual([200, 180]);
@@ -118,7 +118,7 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
     expect(ctrl.getTileRoleAt(0, 0)).toBe('plaza');
-    ctrl.setActiveLayer('tile');
+    ctrl.selection.setActiveLayer('tile');
 
     // ホイール上下でペン半径調整
     const r0 = ctrl.getTileBrushRadius();
@@ -148,35 +148,35 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
 
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('elevation');
-    ctrl.elevationBrush.setShape('ellipse');
-    ctrl.elevationBrush.setRadiusMeters(60);
-    ctrl.elevationBrush.setPeakDelta(10);
+    ctrl.selection.setActiveLayer('elevation');
+    ctrl.selection.elevationBrush.setShape('ellipse');
+    ctrl.selection.elevationBrush.setRadiusMeters(60);
+    ctrl.selection.elevationBrush.setPeakDelta(10);
 
     // 左クリック：中心から縁へ下がる山型グラデーション
     expect(ctrl.applyElevationBrush(CHUNK_METERS, CHUNK_METERS, 'left')).toBe(true);
-    const centerZ = ctrl.getTerrainCellZAtWorld(CHUNK_METERS, CHUNK_METERS);
-    const edgeZ = ctrl.getTerrainCellZAtWorld(CHUNK_METERS + 50, CHUNK_METERS);
+    const centerZ = ctrl.selection.getTerrainCellZAtWorld(CHUNK_METERS, CHUNK_METERS);
+    const edgeZ = ctrl.selection.getTerrainCellZAtWorld(CHUNK_METERS + 50, CHUNK_METERS);
     expect(centerZ).toBeGreaterThan(edgeZ);
 
     // 右クリック：中心が最も低いすり鉢型グラデーション
     ctrl.applyElevationBrush(100, 100, 'right');
-    const pitCenterZ = ctrl.getTerrainCellZAtWorld(100, 100);
-    const pitRimZ = ctrl.getTerrainCellZAtWorld(150, 100);
+    const pitCenterZ = ctrl.selection.getTerrainCellZAtWorld(100, 100);
+    const pitRimZ = ctrl.selection.getTerrainCellZAtWorld(150, 100);
     expect(pitCenterZ).toBeLessThan(pitRimZ);
 
     // 矩形ブラシ：グリッド(25m)単位でのサイズ変更と一括モード
-    ctrl.elevationBrush.setShape('rect');
-    ctrl.elevationBrush.setGridCells(2); // 2x2 = 50m
-    expect(ctrl.elevationBrush.getGridCells()).toBe(2);
-    ctrl.elevationBrush.adjustSize(1);
-    expect(ctrl.elevationBrush.getGridCells()).toBe(3); // 3x3 = 75m
-    ctrl.elevationBrush.setFillMode('flat');
-    ctrl.elevationBrush.setGridCells(2);
-    const zBefore = ctrl.getTerrainCellZAtWorld(12, 12);
+    ctrl.selection.elevationBrush.setShape('rect');
+    ctrl.selection.elevationBrush.setGridCells(2); // 2x2 = 50m
+    expect(ctrl.selection.elevationBrush.getGridCells()).toBe(2);
+    ctrl.selection.elevationBrush.adjustSize(1);
+    expect(ctrl.selection.elevationBrush.getGridCells()).toBe(3); // 3x3 = 75m
+    ctrl.selection.elevationBrush.setFillMode('flat');
+    ctrl.selection.elevationBrush.setGridCells(2);
+    const zBefore = ctrl.selection.getTerrainCellZAtWorld(12, 12);
     ctrl.applyElevationBrush(12, 12, 'left');
-    expect(ctrl.getTerrainCellZAtWorld(12, 12)).toBeCloseTo(zBefore + 10, 1);
-    expect(ctrl.getTerrainCellZAtWorld(37, 37)).toBeCloseTo(ctrl.getTerrainCellZAtWorld(12, 12), 1);
+    expect(ctrl.selection.getTerrainCellZAtWorld(12, 12)).toBeCloseTo(zBefore + 10, 1);
+    expect(ctrl.selection.getTerrainCellZAtWorld(37, 37)).toBeCloseTo(ctrl.selection.getTerrainCellZAtWorld(12, 12), 1);
   });
 
   it('5. 2D編集でノードやその他アセット(建物)を選択して詳細取得・移動でき、Undo/Redoできる (レイヤー排他)', () => {
@@ -196,20 +196,20 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     const ctrl = new EditorLayerController(store);
 
     // graph レイヤーではノードは選択できるが、オブジェクトやタイルは選択できない
-    ctrl.setActiveLayer('graph');
-    const selNode = ctrl.selectAtWorld(102, 98, 20);
+    ctrl.selection.setActiveLayer('graph');
+    const selNode = ctrl.selection.selectAtWorld(102, 98, 20);
     expect(selNode).toMatchObject({ kind: 'node', id: 'n1', x: 100, y: 100 });
-    expect(ctrl.selectAtWorld(152, 148, 20)).toBeNull();
-    expect(ctrl.selectAtWorld(102, 98, 20)).toMatchObject({ kind: 'node', id: 'n1' });
-    expect(ctrl.moveSelectedTo(140, 130)).toBe(true);
+    expect(ctrl.selection.selectAtWorld(152, 148, 20)).toBeNull();
+    expect(ctrl.selection.selectAtWorld(102, 98, 20)).toMatchObject({ kind: 'node', id: 'n1' });
+    expect(ctrl.selection.moveSelectedTo(140, 130)).toBe(true);
     expect(store.getProject().nodes.find((n) => n.id === 'n1')).toMatchObject({ x: 140, y: 130 });
 
     // object レイヤーでは配置オブジェクトが選択できるが、ノードやエッジは選択できない
-    ctrl.setActiveLayer('object');
-    expect(ctrl.selectAtWorld(140, 130, 20)).toBeNull();
-    const selObj = ctrl.selectAtWorld(152, 148, 20);
+    ctrl.selection.setActiveLayer('object');
+    expect(ctrl.selection.selectAtWorld(140, 130, 20)).toBeNull();
+    const selObj = ctrl.selection.selectAtWorld(152, 148, 20);
     expect(selObj).toMatchObject({ kind: 'object', objectKind: 'lamp', id: 'st_1' });
-    expect(ctrl.moveSelectedTo(220, 210)).toBe(true);
+    expect(ctrl.selection.moveSelectedTo(220, 210)).toBe(true);
     expect(store.getProject().objects?.find((s) => s.id === 'st_1')).toMatchObject({
       x: 220,
       y: 210,
@@ -226,10 +226,10 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
   it('6. グラフレイヤーで線(エッジ)をクリック選択して詳細を取得でき、アセットの日本語説明が得られる', () => {
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('graph');
+    ctrl.selection.setActiveLayer('graph');
 
     // (100,100)-(300,100) 上の中間点 (200,104) をクリックしてエッジ選択
-    const selEdge = ctrl.selectAtWorld(200, 104, 15);
+    const selEdge = ctrl.selection.selectAtWorld(200, 104, 15);
     expect(selEdge).toMatchObject({
       kind: 'edge',
       id: 'e1',
@@ -266,15 +266,15 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     // graph レイヤー時は object 配置が拒否されること
     expect(ctrl.placeObject(120, 120, 'vending')).toBeNull();
 
-    ctrl.setActiveLayer('object');
+    ctrl.selection.setActiveLayer('object');
     const placed = ctrl.placeObject(120, 120, 'pickup_weapon');
     expect(placed).not.toBeNull();
     expect(placed?.kind).toBe('pickup_weapon');
     expect(store.getProject().objects?.length).toBe(1);
 
-    const sel = ctrl.selectAtWorld(122, 118, 20);
+    const sel = ctrl.selection.selectAtWorld(122, 118, 20);
     expect(sel).toMatchObject({ kind: 'object', objectKind: 'pickup_weapon' });
-    expect(ctrl.moveSelectedTo(180, 190)).toBe(true);
+    expect(ctrl.selection.moveSelectedTo(180, 190)).toBe(true);
     expect(store.getProject().objects?.[0]).toMatchObject({ x: 180, y: 190 });
   });
 
@@ -283,16 +283,16 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     const ctrl = new EditorLayerController(store);
 
     // tile レイヤー：タイルセルのみ選択可能、ノードは選択不可
-    ctrl.setActiveLayer('tile');
-    const tileSel = ctrl.selectAtWorld(55, 55, 20);
+    ctrl.selection.setActiveLayer('tile');
+    const tileSel = ctrl.selection.selectAtWorld(55, 55, 20);
     expect(tileSel).toMatchObject({ kind: 'tile_cell', bx: 5, by: 5, role: 'plaza' });
     // ノード (100, 100) 上をクリックしてもタイルセルが選ばれ、ノードは選ばれない
-    const tileOnNode = ctrl.selectAtWorld(100, 100, 20);
+    const tileOnNode = ctrl.selection.selectAtWorld(100, 100, 20);
     expect(tileOnNode?.kind).toBe('tile_cell');
 
     // elevation レイヤー：標高セルのみ選択可能
-    ctrl.setActiveLayer('elevation');
-    const elevSel = ctrl.selectAtWorld(100, 100, 20);
+    ctrl.selection.setActiveLayer('elevation');
+    const elevSel = ctrl.selection.selectAtWorld(100, 100, 20);
     expect(elevSel).toMatchObject({ kind: 'elevation_cell', rx: 4, ry: 4, z: 0 });
   });
 
@@ -316,13 +316,13 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
   it('10. ドラッグ操作 (beginDrag -> 複数回移動 -> commitDrag) は 1 回の Undo でドラッグ開始前に戻ること', () => {
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('graph');
+    ctrl.selection.setActiveLayer('graph');
 
-    ctrl.beginDrag();
-    ctrl.dragSplineControlPoint('e1', 150, 80);
-    ctrl.dragSplineControlPoint('e1', 150, 60);
-    ctrl.dragSplineControlPoint('e1', 150, 40);
-    ctrl.commitDrag();
+    ctrl.selection.beginDrag();
+    ctrl.selection.dragSplineControlPoint('e1', 150, 80);
+    ctrl.selection.dragSplineControlPoint('e1', 150, 60);
+    ctrl.selection.dragSplineControlPoint('e1', 150, 40);
+    ctrl.selection.commitDrag();
 
     expect(store.getProject().edges[0].geometryType).toBe('spline');
     expect(store.getProject().edges[0].controlPoints[0]).toEqual([150, 40]);
@@ -335,14 +335,14 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
   it('11. 自動生成オブジェクトは存在せず、手動配置オブジェクトを移動してもコピーされないこと', () => {
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('object');
+    ctrl.selection.setActiveLayer('object');
 
     expect(resolveWorldObjects(store.getProject())).toHaveLength(0);
     const placed = ctrl.placeObject(150, 150, 'lamp');
     expect(placed).not.toBeNull();
-    const sel = ctrl.selectAtWorld(150, 150, 15);
+    const sel = ctrl.selection.selectAtWorld(150, 150, 15);
     expect(sel?.kind).toBe('object');
-    ctrl.moveSelectedTo(280, 280);
+    ctrl.selection.moveSelectedTo(280, 280);
 
     const after = resolveWorldObjects(store.getProject());
     expect(after).toHaveLength(1);
@@ -354,7 +354,7 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     // テストプロジェクトではデフォルトが park だが、明示的に commercial へ塗った場所だけ建物が建ち、park は建たない
     const store = new MapEditorStore(proj);
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('tile');
+    ctrl.selection.setActiveLayer('tile');
     ctrl.setTileRole('commercial');
     ctrl.paintTileCell(0, 0);
 
@@ -368,16 +368,16 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
   it('13. グラフレイヤーの新規配置は標高モード ground 固定で、選択中エッジの太さ・標高モード変更が Undo/Redo 対応でできること', () => {
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('graph');
+    ctrl.selection.setActiveLayer('graph');
 
-    const created = ctrl.dragCreateEdge(100, 100, 100, 260);
+    const created = ctrl.selection.dragCreateEdge(100, 100, 100, 260);
     expect(created?.elevationMode).toBe('ground');
 
-    const sel = ctrl.selectAtWorld(200, 100, 20);
+    const sel = ctrl.selection.selectAtWorld(200, 100, 20);
     expect(sel?.kind).toBe('edge');
-    expect(ctrl.updateSelectedEdge({ roadProfile: 'R4_6L_MED', elevationMode: 'custom', customHeightMeters: -6 })).toBe(
-      true,
-    );
+    expect(
+      ctrl.selection.updateSelectedEdge({ roadProfile: 'R4_6L_MED', elevationMode: 'custom', customHeightMeters: -6 }),
+    ).toBe(true);
 
     const updated = store.getProject().edges.find((e) => e.id === 'e1');
     expect(updated?.roadProfile).toBe('R4_6L_MED');
@@ -393,7 +393,7 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
   it('15. タイル層の円錐塗りつぶしは中心からの半径内にブロック中心がある区画だけを塗り、1 回の Undo で戻る', () => {
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('tile');
+    ctrl.selection.setActiveLayer('tile');
     ctrl.setTileBrushMode('circle');
     expect(ctrl.getTileBrushMode()).toBe('circle');
     ctrl.setTileRole('office');
@@ -404,7 +404,7 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     expect(ctrl.getTileRoleAt(4, 3)).toBe('plaza');
     store.undo();
     expect(ctrl.getTileRoleAt(4, 4)).toBe('plaza');
-    ctrl.setActiveLayer('graph');
+    ctrl.selection.setActiveLayer('graph');
     expect(ctrl.paintTileCircle(50, 50, 12)).toBe(false);
   });
 
@@ -413,7 +413,7 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     const ctrl = new EditorLayerController(store);
 
     // タイル範囲選択：混在時は commonRole === null、一括変更で全セル更新
-    ctrl.setActiveLayer('tile');
+    ctrl.selection.setActiveLayer('tile');
     ctrl.setTileRole('commercial');
     ctrl.paintTileCell(0, 0); // (0,0)=commercial, (1,0)=park
     const tileRange = ctrl.selectTileRange(0, 0, 15, 5);
@@ -421,13 +421,13 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     expect(ctrl.updateSelectedTileRole('office')).toBe(true);
     expect(ctrl.getTileRoleAt(0, 0)).toBe('office');
     expect(ctrl.getTileRoleAt(1, 0)).toBe('office');
-    expect((ctrl.getSelectedItem() as { commonRole?: string | null })?.commonRole).toBe('office');
+    expect((ctrl.selection.getSelectedItem() as { commonRole?: string | null })?.commonRole).toBe('office');
 
     // 標高範囲選択：zが異なるとき commonZ === null、slopeEast は共通 true
-    ctrl.setActiveLayer('elevation');
-    ctrl.elevationBrush.setShape('rect');
-    ctrl.elevationBrush.setGridCells(1);
-    ctrl.elevationBrush.setPeakDelta(10);
+    ctrl.selection.setActiveLayer('elevation');
+    ctrl.selection.elevationBrush.setShape('rect');
+    ctrl.selection.elevationBrush.setGridCells(1);
+    ctrl.selection.elevationBrush.setPeakDelta(10);
     ctrl.applyElevationBrush(12, 12, 'left'); // (0,0) だけ z=10
     const elevRange = ctrl.selectElevationRange(5, 5, 35, 15);
     expect(elevRange).toMatchObject({
@@ -441,16 +441,16 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
       commonSlopeSouth: true,
     });
     expect(ctrl.updateSelectedElevation({ z: 24, slopeEast: false })).toBe(true);
-    expect(ctrl.getTerrainCellZAtWorld(12, 12)).toBe(24);
-    expect(ctrl.getTerrainCellZAtWorld(37, 12)).toBe(24);
+    expect(ctrl.selection.getTerrainCellZAtWorld(12, 12)).toBe(24);
+    expect(ctrl.selection.getTerrainCellZAtWorld(37, 12)).toBe(24);
     store.undo();
-    expect(ctrl.getTerrainCellZAtWorld(37, 12)).toBe(0);
+    expect(ctrl.selection.getTerrainCellZAtWorld(37, 12)).toBe(0);
   });
 
   it('15. chunk レイヤーでチャンク単位のバイオーム設定・範囲選択・一括更新・塗りつぶしが動作すること', () => {
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('chunk');
+    ctrl.selection.setActiveLayer('chunk');
     expect(ctrl.getChunkBiomeAt(0, 0)).toBe('shibuya_neon');
 
     ctrl.setActiveBiomeId('bunkyo_hill');
@@ -466,10 +466,10 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
   it('16. object レイヤーで向き・高さモード・武器種別・その他アセットを設定し、Delete 削除ができること', () => {
     const store = new MapEditorStore(createLayerTestProject());
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('object');
+    ctrl.selection.setActiveLayer('object');
     const obj = ctrl.placeObject(120, 120, 'pickup_weapon');
     expect(obj).not.toBeNull();
-    ctrl.selectAtWorld(120, 120, 20);
+    ctrl.selection.selectAtWorld(120, 120, 20);
     expect(
       ctrl.updateSelectedObject({ rotationRad: Math.PI / 2, heightMode: 'manual', z: 5, weaponId: 'rocket' }),
     ).toBe(true);
@@ -517,10 +517,10 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     });
     const store = new MapEditorStore(proj);
     const ctrl = new EditorLayerController(store);
-    ctrl.setActiveLayer('graph');
+    ctrl.selection.setActiveLayer('graph');
 
     // e2 を選択して削除 → n3 は未接続になるため同時削除され、e1 が繋がっている n1, n2 は残る
-    ctrl.selectGraphItemById({ kind: 'edge', id: 'e2' });
+    ctrl.selection.selectGraphItemById({ kind: 'edge', id: 'e2' });
     expect(ctrl.deleteSelected()).toBe(true);
     expect(store.getProject().edges.map((e) => e.id)).toEqual(['e1']);
     expect(store.getProject().nodes.map((n) => n.id)).toEqual(['n1', 'n2']);
@@ -539,7 +539,7 @@ describe('エディタ 2D 3レイヤー分離と操作仕様 (TDD)', () => {
     // object レイヤー以外では 0
     expect(ctrl.bulkPlaceDefaultObjects()).toBe(0);
 
-    ctrl.setActiveLayer('object');
+    ctrl.selection.setActiveLayer('object');
     const count = ctrl.bulkPlaceDefaultObjects();
     // 道路 1 本につき武器アイテム 1 つ（街灯と自販機は置かない）
     expect(count).toBeGreaterThanOrEqual(1);

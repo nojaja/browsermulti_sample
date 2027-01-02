@@ -73,11 +73,13 @@ describe('1 車線道路の標示', () => {
       height: 600,
       project,
       layerCtrl: {
-        activeLayer: 'graph',
-        getActiveLayer: vi.fn(() => 'graph'),
-        getSelectedItem: vi.fn(() => null),
-        isVisible: vi.fn(() => false),
-        getOpacity: vi.fn(() => 1),
+        selection: {
+          activeLayer: 'graph',
+          getActiveLayer: vi.fn(() => 'graph'),
+          getSelectedItem: vi.fn(() => null),
+          isVisible: vi.fn(() => false),
+          getOpacity: vi.fn(() => 1),
+        },
       } as unknown as Parameters<typeof drawEditor2D>[0]['layerCtrl'],
       camX: 50,
       camY: 50,

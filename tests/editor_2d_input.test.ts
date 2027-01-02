@@ -61,7 +61,7 @@ beforeEach(() => {
     'floodFillChunk paintChunkCell paintChunkRect paintChunkCircle adjustChunkBrushRadius ' +
     'floodFillTile paintTileCell paintTileRect paintTileCircle adjustTileBrushRadius'
   ).split(' ');
-  const ctrl = {
+  const actions = {
     ...Object.fromEntries(edits.map((name) => [name, logged(name)])),
     elevationBrush: { adjustSize: logged('elevationBrush.adjustSize') },
     getActiveLayer: vi.fn(() => values.layer),
@@ -81,7 +81,8 @@ beforeEach(() => {
       'cutEdgeAt',
       vi.fn(() => values.near !== null),
     ),
-  } as unknown as EditorLayerController;
+  };
+  const ctrl = { ...actions, selection: actions } as unknown as EditorLayerController;
   detach?.abort();
   detach = new AbortController();
   const { signal } = detach;

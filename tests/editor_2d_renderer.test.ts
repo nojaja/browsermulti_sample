@@ -24,7 +24,7 @@ interface LayerState {
  */
 function layers(s: Partial<LayerState>): EditorLayerController {
   const roles = ['residential', 'commercial', 'office', 'park'];
-  return {
+  const actions = {
     getActiveLayer: vi.fn(() => s.layer ?? 'graph'),
     getSelectedItem: vi.fn(() => (s.sel ?? null) as SelectedItemDetail | null),
     getChunkBiomeAt: vi.fn((cx: number, cy: number) => ['known', 'plain', 'missing'][cx + cy]),
@@ -47,7 +47,8 @@ function layers(s: Partial<LayerState>): EditorLayerController {
     getChunkBrushRadius: vi.fn(() => s.radius ?? 1),
     getTileBrushMode: vi.fn(() => s.brush ?? 'pen'),
     getTileBrushRadius: vi.fn(() => s.radius ?? 1),
-  } as unknown as EditorLayerController;
+  };
+  return { ...actions, selection: actions } as unknown as EditorLayerController;
 }
 
 /** 図形を描き終える命令 */
@@ -455,7 +456,10 @@ describe('選択と目印の見え方', () => {
     ['remove', '#ef4444'],
   ])('区画のドラッグ中（%s）は、覆うタイルを %s の枠で囲む', (tool, color) => {
     const zones = { tileRect: vi.fn(() => ({ x0: 2, y0: 3, x1: 4, y1: 3 })), getTool: vi.fn(() => tool) };
-    const layerCtrl = { ...layers({}), zones } as unknown as EditorLayerController;
+    const layerCtrl = {
+      ...layers({}),
+      selection: { ...layers({}).selection, zones },
+    } as unknown as EditorLayerController;
     const frame = { layerCtrl, dragMode: 'zone_rect' as const };
     const lines = draw(small(), {}, frame).filter((l) => l.includes('strokeRect(180,160,60,20)'));
     // 10m のタイルが横 3 枚・縦 1 枚。1m = 2px

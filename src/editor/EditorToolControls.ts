@@ -89,7 +89,7 @@ export function bindEditorTools(options: ToolOptions) {
    * @param layer 切替先レイヤー
    */
   const switchLayer = (layer: EditorLayer) => {
-    layerCtrl.setActiveLayer(layer);
+    layerCtrl.selection.setActiveLayer(layer);
     for (const k of EDITOR_LAYERS) {
       layerButtons[k].classList.toggle('active', k === layer);
     }
@@ -109,12 +109,12 @@ export function bindEditorTools(options: ToolOptions) {
   graphNodeOverrideSelect.addEventListener('change', () => {
     const val = graphNodeOverrideSelect.value;
     const override = val === 'no_crosswalk' || val === 'scramble' ? val : undefined;
-    const sel = layerCtrl.getSelectedItem();
+    const sel = layerCtrl.selection.getSelectedItem();
     if (sel?.kind === 'node') {
-      layerCtrl.updateSelectedNode({ override });
+      layerCtrl.selection.updateSelectedNode({ override });
       refresh();
     } else {
-      layerCtrl.setDefaultNodeOverride(override);
+      layerCtrl.selection.setDefaultNodeOverride(override);
       statusInfo.textContent = `新規交差点ノード種別: ${override ?? '通常交差点'}`;
     }
   });
@@ -142,7 +142,7 @@ export function bindEditorTools(options: ToolOptions) {
 
   /** サブツール・配置モードに合わせてボタンの選択表示を更新する */
   const updateSubToolButtons = () => {
-    const active = layerCtrl.getActiveLayer();
+    const active = layerCtrl.selection.getActiveLayer();
     const isGraphDraw = active === 'graph' && state.subTool === 'draw';
     const isChunkDraw = active === 'chunk' && state.subTool === 'draw';
     const isTileDraw = active === 'tile' && state.subTool === 'draw';
@@ -150,7 +150,10 @@ export function bindEditorTools(options: ToolOptions) {
     btnCut.classList.toggle('active', state.subTool === 'cut');
     btnDraw.classList.toggle('active', state.subTool === 'draw');
     placeButtons.forEach((b) => {
-      b.classList.toggle('active', isGraphDraw && b.dataset.placeKind === edgePlaceKind(layerCtrl.getGraphEdgeKind()));
+      b.classList.toggle(
+        'active',
+        isGraphDraw && b.dataset.placeKind === edgePlaceKind(layerCtrl.selection.getGraphEdgeKind()),
+      );
     });
     chunkBiomeButtonsEl.querySelectorAll<HTMLButtonElement>('[data-place-biome]').forEach((b) => {
       b.classList.toggle('active', isChunkDraw && b.dataset.placeBiome === layerCtrl.getActiveBiomeId());
@@ -160,11 +163,11 @@ export function bindEditorTools(options: ToolOptions) {
     });
     const isZoneDraw = active === 'zone' && state.subTool === 'draw';
     zoneToolButtons.forEach((b) => {
-      b.classList.toggle('active', isZoneDraw && b.dataset.zoneTool === layerCtrl.zones.getTool());
+      b.classList.toggle('active', isZoneDraw && b.dataset.zoneTool === layerCtrl.selection.zones.getTool());
     });
-    const target = PLACE_TARGET_LABELS[layerCtrl.getGraphEdgeKind()] ?? '';
+    const target = PLACE_TARGET_LABELS[layerCtrl.selection.getGraphEdgeKind()] ?? '';
     graphPlaceLabel.textContent = isGraphDraw
-      ? `${target}描画方式: ${CONNECTOR_LABELS[layerCtrl.getGraphConnectorType()]}`
+      ? `${target}描画方式: ${CONNECTOR_LABELS[layerCtrl.selection.getGraphConnectorType()]}`
       : '';
     chunkPlaceLabel.textContent = isChunkDraw ? `描画方式: ${TILE_BRUSH_LABELS[layerCtrl.getChunkBrushMode()]}` : '';
     tilePlaceLabel.textContent = isTileDraw ? `描画方式: ${TILE_BRUSH_LABELS[layerCtrl.getTileBrushMode()]}` : '';
@@ -189,8 +192,8 @@ export function bindEditorTools(options: ToolOptions) {
     document.getElementById('connector-menu')!,
     'data-connector',
     (kind, connector) => {
-      layerCtrl.setGraphEdgeKind(kind as EdgeKind);
-      layerCtrl.setGraphConnectorType(connector as ConnectorType);
+      layerCtrl.selection.setGraphEdgeKind(kind as EdgeKind);
+      layerCtrl.selection.setGraphConnectorType(connector as ConnectorType);
       setSubTool('draw');
     },
   );
@@ -235,12 +238,12 @@ export function bindEditorTools(options: ToolOptions) {
   renderChunkBiomeButtons();
 
   bindExclusiveButtons('data-zone-tool', (tool) => {
-    layerCtrl.zones.setTool(tool as ZoneTool);
+    layerCtrl.selection.zones.setTool(tool as ZoneTool);
     setSubTool('draw');
   });
 
   bindExclusiveButtons('data-elev-shape', (v) => {
-    layerCtrl.elevationBrush.setShape(v as ElevationBrushShape);
+    layerCtrl.selection.elevationBrush.setShape(v as ElevationBrushShape);
     updateElevSizeLabel();
     render2D();
   });
@@ -265,19 +268,20 @@ function bindBrushControls(layerCtrl: EditorLayerController) {
   const btnElevPolarity = document.getElementById('btn-elev-polarity') as HTMLButtonElement;
   const btnElevFillMode = document.getElementById('btn-elev-fill-mode') as HTMLButtonElement;
   btnElevFillMode.addEventListener('click', () => {
-    const next: ElevationBrushFillMode = layerCtrl.elevationBrush.getFillMode() === 'gradient' ? 'flat' : 'gradient';
-    layerCtrl.elevationBrush.setFillMode(next);
+    const next: ElevationBrushFillMode =
+      layerCtrl.selection.elevationBrush.getFillMode() === 'gradient' ? 'flat' : 'gradient';
+    layerCtrl.selection.elevationBrush.setFillMode(next);
     btnElevFillMode.dataset.fillMode = next;
     btnElevFillMode.textContent = next === 'gradient' ? 'グラデーション' : '一括';
   });
   /** 標高ブラシの大きさ表示（矩形はセル数、楕円は半径）を更新する */
   const updateElevSizeLabel = () => {
     const el = document.getElementById('elev-radius-label')!;
-    if (layerCtrl.elevationBrush.getShape() === 'rect') {
-      const cells = layerCtrl.elevationBrush.getGridCells();
+    if (layerCtrl.selection.elevationBrush.getShape() === 'rect') {
+      const cells = layerCtrl.selection.elevationBrush.getGridCells();
       el.textContent = `範囲: ${cells}×${cells}セル (${cells * TERRAIN_CELL_METERS}m)`;
     } else {
-      el.textContent = `半径: ${layerCtrl.elevationBrush.getRadiusMeters()}m`;
+      el.textContent = `半径: ${layerCtrl.selection.elevationBrush.getRadiusMeters()}m`;
     }
   };
   let elevPolarity: ElevationPolarity = 'left';

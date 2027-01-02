@@ -136,7 +136,7 @@ export function bindZoneDetail(binder: DetailBinder): void {
    * @param patch 変える項目
    */
   const update = (patch: ZonePatch): void => {
-    binder.layerCtrl.zones.update(patch);
+    binder.layerCtrl.selection.zones.update(patch);
   };
   bindMixedValue(binder, 'detail-zone-archetype', (archetype) => update({ archetype }));
   bindValue(binder, 'detail-zone-streetscape', (value) =>

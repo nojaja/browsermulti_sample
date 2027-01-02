@@ -127,7 +127,7 @@ async function bootEditor(): Promise<void> {
     if (issue.target) {
       switchLayer('graph');
       setSubTool('select');
-      layerCtrl.selectGraphItemById(issue.target);
+      layerCtrl.selection.selectGraphItemById(issue.target);
     }
     render2D();
   };
@@ -164,14 +164,14 @@ async function bootEditor(): Promise<void> {
     });
     renderSelectionDetail(
       selectionDetail,
-      layerCtrl.getSelectedItem(),
+      layerCtrl.selection.getSelectedItem(),
       layerCtrl,
       refresh,
       store.getProject().spec.biomes,
     );
-    const sel = layerCtrl.getSelectedItem();
+    const sel = layerCtrl.selection.getSelectedItem();
     graphNodeOverrideSelect.value =
-      sel?.kind === 'node' ? (sel.override ?? '') : (layerCtrl.getDefaultNodeOverride() ?? '');
+      sel?.kind === 'node' ? (sel.override ?? '') : (layerCtrl.selection.getDefaultNodeOverride() ?? '');
     linterPanel.update(store.getProject());
   };
 
@@ -183,7 +183,7 @@ async function bootEditor(): Promise<void> {
   /** 現在のモードで描き直し、プレビューへ同期する */
   const refresh = () => {
     renderChunkBiomeButtons();
-    if (layerCtrl.getActiveLayer() === 'tutorial') {
+    if (layerCtrl.selection.getActiveLayer() === 'tutorial') {
       renderTutorialLeftPanel(leftPanelTutorial, store.getProject(), layerCtrl, refresh);
     }
     if (state.mode === 'meta') {
@@ -242,7 +242,7 @@ async function bootEditor(): Promise<void> {
     metaView.style.display = next === 'meta' ? 'block' : 'none';
     layerBar.style.display = is2d ? 'flex' : 'none';
     workspace2d.style.display = is2d || is3d ? 'flex' : 'none';
-    syncLeftPanelForLayer(layerCtrl.getActiveLayer());
+    syncLeftPanelForLayer(layerCtrl.selection.getActiveLayer());
     rightPanel.style.display = is2d ? 'block' : 'none';
     canvas2d.style.display = is2d ? 'block' : 'none';
     container3d.style.display = is3d ? 'block' : 'none';
