@@ -159,7 +159,8 @@ it('ディレクトリの入口、別名再公開、全件再公開と動的impo
   })['drive.md'];
   expect(page).toContain('static.test.ts');
   expect(page).toContain('dynamic.test.ts');
-  expect(page).not.toContain('stop.test.ts');
+  expect(page).toContain('影響先 [stop]');
+  expect(page).not.toContain('入口 [stop]');
 });
 
 it('短くても利用元が20件以上または関連テストが30件以上なら共通部品の一覧に載る', () => {
@@ -257,4 +258,11 @@ it('全テストの逆引きで代表・候補・未分類を識別する', () =
   expect(page).toMatch(/car.test.ts.*候補.*運転/);
   expect(page).toMatch(/other.test.ts.*未分類/);
   expect(searchIndex([feature], sources, tests, ['other.test.ts'])).toContain('tests/other.test.ts');
+});
+
+it('影響先だけを呼ぶテストも理由付きで逆引きできる', () => {
+  const suites = { ...tests, 'tests/brake.test.ts': "import { Car } from '../src/moved/Car'; new Car().stop();" };
+  const pages = renderIndex([feature], sources, suites);
+  expect(pages['drive.md']).toMatch(/影響先.*brake.test.ts/);
+  expect(searchIndex([feature], sources, suites, ['brake.test.ts'])).toContain('影響先 tests/brake.test.ts');
 });

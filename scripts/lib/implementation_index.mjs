@@ -136,7 +136,7 @@ function resolveFile(files, key, suffix) {
   return matches[0];
 }
 
-/** 変更項目の参照を解決し、入口を直接使う追加テストを抽出する。 */
+/** 変更項目の参照を解決し、入口・影響先を直接使う追加テストを抽出する。 */
 function renderRow([label, entry, impact, testKeys], context, feature) {
   const { id } = feature;
   const { sources, tests, lines, refs } = context;
@@ -145,7 +145,7 @@ function renderRow([label, entry, impact, testKeys], context, feature) {
     .trim()
     .split(/\s+/)
     .map((key) => resolveFile(Object.keys(tests), key, '.test.ts'));
-  const extra = new Set();
+  const extra = new Map();
   const targets = new Set();
   /** モジュールの短縮名と宣言名をソースへのリンクに置き換える。 */
   function link(text, primary) {
@@ -155,11 +155,10 @@ function renderRow([label, entry, impact, testKeys], context, feature) {
       if (!lines.has(file)) lines.set(file, declarations(file, sources[file]));
       const line = lines.get(file).get(name);
       if (name && !line) throw new Error(`${token} の定義を一意に特定できません (${file})`);
-      if (primary) {
-        if (name) targets.add(file + '#' + name);
-        for (const [test, names] of refs.get(file) ?? []) {
-          if ((!name || names.has(name)) && !selected.includes(test)) extra.add(test);
-        }
+      if (primary && name) targets.add(file + '#' + name);
+      for (const [test, names] of refs.get(file) ?? []) {
+        if ((name && !names.has(name)) || selected.includes(test) || extra.has(test)) continue;
+        extra.set(test, primary ? '入口' : '影響先');
       }
       return `[${path.basename(token.slice(1))}](../../${file}${line ? '#L' + line : ''})`;
     });
@@ -171,7 +170,7 @@ function renderRow([label, entry, impact, testKeys], context, feature) {
     return `[${file.slice(6, -8)}](../../${file})`;
   }
   context.onRow?.({ feature, label, first, next, selected, extra, targets });
-  const candidates = [...extra].sort().map(testLink);
+  const candidates = [...extra.keys()].sort().map((file) => extra.get(file) + ' ' + testLink(file));
   let more = extra.size ? ' ／ 自動 ' + candidates.join('、') : '';
   if (extra.size > 3) {
     const key = entry.match(/@([\w/-]+(?:\.\w+)?)/)?.[1] ?? 'entry';
@@ -181,9 +180,7 @@ function renderRow([label, entry, impact, testKeys], context, feature) {
     context.anchors.add(anchor);
     context.additional.push(
       `## ${anchor}\n\n${label}\n\n` +
-        [...extra]
-          .sort()
-          .map((file) => '- ' + testLink(file))
+        candidates.map((candidate) => '- ' + candidate)
           .join('\n'),
     );
     more = ` ／ [自動 ${extra.size}件](additional-tests.md#${anchor})`;
@@ -198,8 +195,8 @@ export function renderIndex(features, sources, tests, onRow, program = sourcePro
   const context = {
     /** 各テストの掲載先と選定理由を記録する。 */
     onRow: onRow ?? (({ feature, label, selected, extra }) => {
-      for (const file of [...selected, ...extra]) {
-        const role = selected.includes(file) ? '代表' : '候補';
+      for (const file of [...selected, ...extra.keys()]) {
+        const role = selected.includes(file) ? '代表' : extra.get(file) + '候補';
         reverse.get(file).push(role + ' [' + feature.title + '](' + feature.id + '.md) ' + label);
       }
     }),
@@ -263,7 +260,7 @@ export function renderIndex(features, sources, tests, onRow, program = sourcePro
     '',
     '[ドキュメント目次](../INDEX.md) で仕様とADRを確認後、下の該当ページで変更内容に近い行を読む。入口のリンクは宣言位置を指す。影響先は変更に関係するものだけ辿る。',
     '',
-    'テスト欄の先頭は代表例。「自動」は入口を直接または再公開経由で参照する追加候補（識別子による推定）。間接的な利用や仕様上の受け入れ条件も確認する。',
+    'テスト欄の先頭は代表例。「自動」は入口・影響先を直接または再公開経由で参照する追加候補（識別子による推定）。間接的な利用や仕様上の受け入れ条件も確認する。',
   ];
   for (const [group, rows] of groups)
     index.push('', '## ' + group, '', '| 機能 | 探す内容 |', '| --- | --- |', ...rows);
@@ -479,7 +476,7 @@ export function searchIndex(features, sources, tests, terms) {
     sources,
     tests,
     ({ feature, label, first, next, selected, extra, targets }) => {
-      const text = [feature.id, feature.title, feature.keywords, label, first, next, ...selected, ...extra]
+      const text = [feature.id, feature.title, feature.keywords, label, first, next, ...selected, ...extra.keys()]
         .join(' ')
         .toLowerCase();
       if (!words.every((word) => text.includes(word))) return;
@@ -492,6 +489,7 @@ export function searchIndex(features, sources, tests, terms) {
         [
           feature.id + ' / ' + label,
           '入口  ' + compactLinks(first),
+          ...(extra.size ? ['候補  ' + shorten([...extra].map(([file, reason]) => reason + ' ' + file), 5)] : []),
           ...(users.length ? ['参照  ' + shorten(users, 5)] : []),
           '影響  ' + compactLinks(next),
           '代表  ' + selected.join(' ') + (extra.size ? '  （追加候補 ' + extra.size + '件）' : ''),
