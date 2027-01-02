@@ -6,7 +6,7 @@ import type { PeerMessageChannel } from './RoomSignaling';
 export const REPLAY_SEEK_STEP_MS = 5000;
 
 /**
- * シーク先時刻における整合済みリプレイ状態（replay_and_free_camera_spec §3.3）
+ * シーク先時刻における整合済みリプレイ状態（replay_and_free_camera.md §3.3）
  * 一過性の演出イベントを除き、その時刻の状態を再現するために必要な最新スナップショットと参加者集合だけを抽出する。
  */
 export interface ReplaySeekState {
@@ -149,7 +149,7 @@ function applySeekFrame(
 }
 
 /**
- * リプレイ再生（記録フレームを時刻順に擬似チャネルへ流す。replay_and_free_camera_spec §3.2）
+ * リプレイ再生（記録フレームを時刻順に擬似チャネルへ流す。replay_and_free_camera.md §3.2）
  *
  * 擬似チャネルを観戦ゲストの受信処理へ渡せば、WebRTC 無しでゲストと同じ処理で試合を再現できる。
  */

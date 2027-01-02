@@ -14,7 +14,8 @@ import { RocketTrailVfx } from '../../src/game-app/engine/vfx/RocketTrailVfx';
 import { WorldState } from '../../src/game-app/game/WorldState';
 import { buildPreviewSceneDescriptor } from '../../src/map/V3RuntimeBridge';
 import { populateV3SceneGroup, updateV3SceneCulling } from '../../src/map/V3SceneBuilder';
-import { PERF_CULLING_TEST_MAP, PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
+import { PERF_CULLING_TEST_MAP, PERF_TEST_MAP, readTestMapProject } from '../helpers/map/testMaps';
+import { testMatchConfig } from '../helpers/world/testMatchConfig';
 
 describe('V3 Render & Map Precompile Stretch Profile (tests/stretch)', () => {
   it('buildPreviewSceneDescriptor (shibuya / shinjuku) のフェーズ別時間と事前処理余地を計測する', () => {
@@ -153,14 +154,7 @@ describe('V3 Render & Map Precompile Stretch Profile (tests/stretch)', () => {
 
   it('SpriteStackRenderer.sync はタイヤ煙・遠方ハザード・遠方弾丸で毎フレーム Mesh を生成/破棄しないこと', () => {
     const world = new WorldState(
-      {
-        mode: 'points',
-        mapId: PERF_TEST_MAP,
-        targetValue: 50000,
-        timeLimitSec: 300,
-        copsEnabled: false,
-        maxWantedLevel: 4,
-      },
+      testMatchConfig({ mapId: PERF_TEST_MAP }),
       { seed: 42 },
     );
     const p1 = world.addPlayer('p1', 'Alice', false);

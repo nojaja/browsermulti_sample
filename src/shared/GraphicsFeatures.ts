@@ -1,5 +1,5 @@
 /**
- * グラフィック機能フラグ（visual_update_daytime_tokyo_spec §2.3・§12）
+ * グラフィック機能フラグ（visual_update_daytime_tokyo.md §2.3・§12）
  *
  * 描画機能ごとの有効・無効を品質プリセットから解決する。描画コードは品質名を直接見ず、この結果だけを見る。
  * オーナーレビューと A/B テストのため、URL クエリ `?gfx=機能名:on,機能名:off` で個別に上書きできる。
@@ -178,7 +178,7 @@ export interface RoadSurfaceFeatureOptions {
 }
 
 /**
- * 描画機能から路面の描画オプション（visual_update_daytime_tokyo_spec §4）を作る
+ * 描画機能から路面の描画オプション（visual_update_daytime_tokyo.md §4）を作る
  * 路面ディテールの 3 要素がすべて無効ならディテールは渡さない（シェーダを差し込まない）。
  * @param f 描画機能
  * @returns 路面の描画オプション
@@ -205,7 +205,7 @@ export interface RooftopFeatureOptions {
 }
 
 /**
- * 描画機能と品質から屋上の描画オプション（visual_update_daytime_tokyo_spec §5）を作る
+ * 描画機能と品質から屋上の描画オプション（visual_update_daytime_tokyo.md §5）を作る
  * @param f 描画機能
  * @param quality 品質名（不明な名前は medium として扱う）
  * @returns 屋上の描画オプション

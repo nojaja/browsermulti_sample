@@ -1,19 +1,31 @@
 import type { LaneNetwork } from '../../../../domain/road/laneNetwork';
+import type { RoadSurfaceQuery } from '../../../../domain/road/walkSurface';
 import { TileType } from '../../../../map/MapData';
 import { VEHICLES } from '../../constants';
 import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
+import type { VehicleActor } from '../../VehicleActor';
 import { removePedestrian, seatNpcDriver } from '../../VehicleOccupants';
-import type {
-  NpcPedestrian,
-  INpcVehicleManager as NpcVehicleManager,
-  VehicleActor,
-  IWorldState as WorldState,
-} from '../../WorldTypes';
-import { canStartCrossing, decidePedestrianRoadWalk, turnAlongSidewalk } from '../PedestrianRoadRules';
-import { hasLineOfSightInMap } from '../PoliceDispatchSystem';
+import type { INpcVehicleManager, IWorldState, NpcPedestrian } from '../../WorldTypes';
+import { hasLineOfSightInMap } from '../police/PoliceDispatchSystem';
 import { angleDiff, findTrafficLightAt, getTrafficLightState } from '../RoadNavigation';
-import { PedestrianRoadEscape } from './PedestrianRoadEscape';
+import { PedestrianRoadEscape, type PedestrianRoadEscapeWorld } from './PedestrianRoadEscape';
+import { canStartCrossing, decidePedestrianRoadWalk, turnAlongSidewalk } from './PedestrianRoadRules';
 import type { PedestrianSpatialDodge } from './PedestrianSpatialDodge';
+
+/** {@link PedestrianWalkAndCarTheft} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
+export type PedestrianWalkAndCarTheftWorld = Pick<
+  IWorldState,
+  | 'elapsedSec'
+  | 'forceExitVehicle'
+  | 'isPointBlocked'
+  | 'laneNetwork'
+  | 'map'
+  | 'moveActorOnFoot'
+  | 'random'
+  | 'roadSurfaces'
+  | 'vehicles'
+> &
+  PedestrianRoadEscapeWorld;
 
 const TURN_CANDIDATES = [Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, Math.PI] as const;
 /** 横断歩道待機の最大許容時間（秒）。超過時は walk へ復帰する */
@@ -73,8 +85,8 @@ export class PedestrianWalkAndCarTheft {
    * @param ejectDriverForCarjack - カージャック時のドライバー強制降車コールバック
    */
   constructor(
-    private readonly world: WorldState,
-    private readonly manager: NpcVehicleManager,
+    private readonly world: PedestrianWalkAndCarTheftWorld,
+    private readonly manager: INpcVehicleManager,
     private readonly pedestrians: NpcPedestrian[],
     private readonly dodge: PedestrianSpatialDodge,
     private readonly ejectDriverForCarjack: (
@@ -145,7 +157,7 @@ export class PedestrianWalkAndCarTheft {
    * @param dt - 経過時間（秒）
    */
   updateWaitCrosswalkPedestrian(ped: NpcPedestrian, dt: number): void {
-    // スクランブル交差点の群衆は歩行者用の青で一斉に渡る（visual_update_daytime_tokyo_spec §9.3）
+    // スクランブル交差点の群衆は歩行者用の青で一斉に渡る（visual_update_daytime_tokyo.md §9.3）
     if (this.manager.scrambleCrowd.updateWaiting(ped, dt)) {
       this.waitCrosswalkTimers.delete(ped);
       return;
@@ -610,7 +622,7 @@ export class PedestrianWalkAndCarTheft {
   }
 
   /**
-   * v3 マップの平常歩行の道路ルール（車道を避ける・横断歩道でだけ渡る・信号を待つ。npc_vehicle_ai_spec.md §7.6）
+   * v3 マップの平常歩行の道路ルール（車道を避ける・横断歩道でだけ渡る・信号を待つ。npc_vehicle_ai.md §7.6）
    * @param ped - 歩行NPC
    * @param net - 車線ネットワーク（横断歩道）
    * @param surfaces - 車道・歩道の範囲
@@ -620,8 +632,8 @@ export class PedestrianWalkAndCarTheft {
    */
   private resolveV3RoadWalk(
     ped: NpcPedestrian,
-    net: NonNullable<WorldState['laneNetwork']>,
-    surfaces: NonNullable<WorldState['roadSurfaces']>,
+    net: LaneNetwork,
+    surfaces: RoadSurfaceQuery,
     nextX?: number,
     nextY?: number,
   ): boolean {

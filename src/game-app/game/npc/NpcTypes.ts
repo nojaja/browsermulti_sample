@@ -39,7 +39,7 @@ export type PoliceTacticalRole =
   | 'LEAD_CUTTER'
   | 'REAR_PINCHER'
   | 'FLANK_SEALER'
-  /** 徒歩プレイヤーへの車両突撃担当（police_wanted_ai_spec §3.1） */
+  /** 徒歩プレイヤーへの車両突撃担当（police_wanted_ai.md §3.1） */
   | 'PED_HUNTER';
 
 export type PoliceTacticalState =
@@ -89,7 +89,7 @@ export interface NpcDriverAI {
   avoidanceLaneX?: number;
   avoidanceLaneY?: number;
   roadAlignTimer?: number;
-  /** 車線走行（v3 マップ。npc_vehicle_ai_spec.md §7）: 走っている車線・接続路と、次に進む経路 */
+  /** 車線走行（v3 マップ。npc_vehicle_ai.md §7）: 走っている車線・接続路と、次に進む経路 */
   laneId?: string | null;
   laneNextId?: string | null;
   /** 次の交差点で使う車線番号（左折は 0、右折は右端。null は通常の車線選択） */
@@ -169,3 +169,11 @@ export type NpcPedState =
   | 'arrest'
   | 'dead'
   | 'revived';
+
+/** 警察・軍の徒歩 NPC の役割（視認・反撃・脅威の判定で共通に使う） */
+export const POLICE_PED_ROLES: ReadonlySet<NpcPedRole> = new Set<NpcPedRole>([
+  'cop',
+  'swat_trooper',
+  'agent',
+  'soldier',
+]);

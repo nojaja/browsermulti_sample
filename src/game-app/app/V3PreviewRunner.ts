@@ -2,17 +2,17 @@ import * as THREE from 'three';
 import { getProjectTerrainSurface } from '../../domain/road/roadCorridor';
 import { CHUNK_METERS, type MapProject } from '../../domain/schema/mapSchema';
 import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
-import { updateGiantVisions } from '../../map/GiantVisionMesh';
-import { addPreviewLights } from '../../map/PreviewLights';
-import { createPreviewSeeThrough } from '../../map/PreviewSeeThrough';
-import { loadEditorDraftFromIndexedDb, RegionStreamManager, receiveEditorPreviewSync } from '../../map/V3RuntimeBridge';
-import { type PopulateV3SceneOptions, populateV3SceneGroup, releaseGpuGeometry } from '../../map/V3SceneBuilder';
+import { updateGiantVisions } from '../../map/buildings/GiantVisionMesh';
+import { addPreviewLights } from '../../map/preview/PreviewLights';
+import { createPreviewSeeThrough } from '../../map/preview/PreviewSeeThrough';
 import {
   applyWorldLightToGroup,
   getWorldLightUniforms,
   updateWorldLightUniforms,
   type WorldLightOptions,
-} from '../../map/WorldLightShader';
+} from '../../map/shaders/WorldLightShader';
+import { loadEditorDraftFromIndexedDb, RegionStreamManager, receiveEditorPreviewSync } from '../../map/V3RuntimeBridge';
+import { type PopulateV3SceneOptions, populateV3SceneGroup, releaseGpuGeometry } from '../../map/V3SceneBuilder';
 import { BackgroundFrames } from './BackgroundFrames';
 
 /**
@@ -72,11 +72,11 @@ export interface V3PreviewOptions {
     | 'japaneseSignals'
     | 'crowRoosts'
   >;
-  /** 雲の影・木漏れ日（任意。visual_update_daytime_tokyo_spec §7.1・§7.2） */
+  /** 雲の影・木漏れ日（任意。visual_update_daytime_tokyo.md §7.1・§7.2） */
   worldLight?: WorldLightOptions;
   /**
    * ゲーム本体と同じ描画環境（トーンマッピング・空の色・高さのかすみ・光）を作る（任意。省略時はプレビュー共通のライトだけ）
-   * map レイヤーは engine の描画環境へ依存できないため、エントリポイントから注入する（visual_update_daytime_tokyo_spec §3.5）。
+   * map レイヤーは engine の描画環境へ依存できないため、エントリポイントから注入する（visual_update_daytime_tokyo.md §3.5）。
    */
   setupScene?: (renderer: THREE.WebGLRenderer, scene: THREE.Scene) => { updateHaze(cameraDistance: number): void };
   /** ポストエフェクトを作る（任意。無効・非対応なら null を返し、シーンを直接描く） */
@@ -113,7 +113,7 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0f172a);
   const rig = options.createCameraRig(window.innerWidth / Math.max(1, window.innerHeight));
-  // 光と投影影の向きを一致させる（visual_update_daytime_tokyo_spec §3.2）。エディタの 3D 簡易プレビューと共通
+  // 光と投影影の向きを一致させる（visual_update_daytime_tokyo.md §3.2）。エディタの 3D 簡易プレビューと共通
   // ゲーム本体と同じ描画環境（注入が無ければプレビュー共通のライトだけ）
   const daylight = options.setupScene?.(renderer, scene) ?? null;
   if (!daylight) addPreviewLights(scene);
@@ -230,7 +230,7 @@ export async function startV3PreviewMode(root: HTMLElement, options: V3PreviewOp
     });
   });
 
-  // ポストエフェクト（visual_update_daytime_tokyo_spec §6）。X キーで画面中央に爆発の衝撃（陽炎・色収差）を起こして確認できる
+  // ポストエフェクト（visual_update_daytime_tokyo.md §6）。X キーで画面中央に爆発の衝撃（陽炎・色収差）を起こして確認できる
   const postFx = options.createPostFx?.(renderer) ?? null;
   window.addEventListener('keydown', (e) => {
     if (e.key.toLowerCase() !== 'x') return;

@@ -1,5 +1,5 @@
 /**
- * ヘッドライト・テールランプの路面照射（visual_update_daytime_tokyo_spec §10.4）
+ * ヘッドライト・テールランプの路面照射（visual_update_daytime_tokyo.md §10.4）
  *
  * 車両ごとに前方の配光コーンと後方の赤い照り返しの加算合成の板を路面に置く（光の形は参考デモの式。nightLights）。
  * 車両ごとのメッシュは作らず、全車両で 2 つのインスタンス描画（2 ドローコール）にまとめる。
@@ -26,7 +26,7 @@ import {
   type HeadlightVehicle,
   vehicleHeadlightMode,
 } from '../../../domain/vfx/vehicleHeadlights';
-import { createFalloffTexture } from '../../../map/FalloffTexture';
+import { createFalloffTexture } from '../../../map/environment/FalloffTexture';
 
 /** 照射を置く車両（運転者・クラクション・番号で点灯状態を決める） */
 export interface LightPoolVehicle extends HeadlightVehicle {

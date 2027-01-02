@@ -160,7 +160,7 @@ function* populateAllChunks(
 /**
  * 乗り入れる施設の周囲に掛かるブロックを建物不可にする（グラフに塞がれたブロックと同じく広場にする）
  * 施設と建物が重なると、後から置く施設タイルで建物の当たり判定が無効になり、施設にも入れなくなるため
- * （collision_dent_shadow_and_vehicle_tuning_spec §1）。
+ * （collision_dent_shadow_and_vehicle_tuning.md §1）。
  * @param project マッププロジェクト
  * @param cx チャンク X
  * @param cy チャンク Y

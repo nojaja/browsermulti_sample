@@ -6,7 +6,7 @@ import {
 import { buildingRect, insetPolygonRingUniform } from './structures/PolygonOps';
 
 /**
- * 建物の層の平面多角形（建物メッシュと屋上設備で共有する。visual_update_daytime_tokyo_spec §5.0）
+ * 建物の層の平面多角形（建物メッシュと屋上設備で共有する。visual_update_daytime_tokyo.md §5.0）
  */
 
 export type Vec2 = [number, number];

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { buildProceduralEnvironment, isWorldPointBlockedByGraph } from '../../src/domain/index';
-import { PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
+import { PERF_TEST_MAP, readTestMapProject } from '../helpers/map/testMaps';
 
 const SAMPLE_COUNT = 6000;
 const BATCH_SIZE = 25;
@@ -11,8 +11,9 @@ const MAX_EXACT_DISTANCES_PER_QUERY = 250;
 const BASELINE_ROAD_QUERY_DIGEST = '8cc8aba7d9bbc4fec9887197c9a6548b6e2207f2170da39b2f64ac6153f41aee';
 // プロシージャル配置結果の基準ダイジェスト。配置仕様を意図的に変えたときだけ更新する。
 // 更新履歴: 0f1833c（平面パーキング追加）、8bd3e89（道路クリアランスによる建物フットプリントの切り詰め・除去、
-// 駅セットバック、曲線道路レイアウト基準の道路線分）で配置仕様が変わったため再取得した。
-const BASELINE_ENVIRONMENT_DIGEST = '485c5c799948525794899d1a9a1ed8edc2dc6b892d953490b263b2332837fa5e';
+// 駅セットバック、曲線道路レイアウト基準の道路線分）、
+// 9e8253c・bc3a8af（線路の分岐・駅のエッジ化・建物の多様化）、117a136（公園と広場の境・水辺のレンガ縁）で配置仕様が変わったため再取得した。
+const BASELINE_ENVIRONMENT_DIGEST = '2d0471f62841dca05ba5f97086d4bf5b3301b5a689d45d1bfd8029eba53fc460';
 
 /**
  * マップを読み込み、道路占有クエリに必要なノード索引を作成する。

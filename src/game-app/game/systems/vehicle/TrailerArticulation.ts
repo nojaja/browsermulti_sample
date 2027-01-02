@@ -1,6 +1,6 @@
 import { VEHICLES } from '../../constants';
 import { angleDiff } from '../../npc/RoadNavigation';
-import type { VehicleActor } from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
 
 /** カプラ（第5輪）とキングピンが接触して再接続する距離 [m]（連結時は車体端が 2.1m 重なるため、OBB接触位置でも届く値にする） */
 export const TRAILER_REATTACH_DISTANCE_METERS = 2.65;

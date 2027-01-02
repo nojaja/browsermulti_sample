@@ -16,7 +16,7 @@ export const DEFAULT_REPLAY_MAX_STATE_BYTES = 256 * 1024 * 1024;
  */
 export type ReplayFrame = { t: number; kind: 'e'; data: string } | { t: number; kind: 's'; data: ArrayBuffer };
 
-/** リプレイデータ（replay_and_free_camera_spec §2.4） */
+/** リプレイデータ（replay_and_free_camera.md §2.4） */
 export interface ReplayData {
   format: typeof REPLAY_FORMAT;
   version: number;

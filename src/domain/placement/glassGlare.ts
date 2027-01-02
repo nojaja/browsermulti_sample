@@ -6,7 +6,7 @@ import { type FacadeWall, ringWalls } from './streetDressing';
 import { hidesGlass } from './structures/coveredWalls';
 
 /**
- * 窓ガラスの照り返し（visual_update_daytime_tokyo_spec §7.3）
+ * 窓ガラスの照り返し（visual_update_daytime_tokyo.md §7.3）
  *
  * オフィス・高層（10 階以上）の建物の、太陽側の壁面のガラスが日光を鏡のように反射して、壁の前の路面に落とす明るいパッチ。
  * 太陽光の水平成分（影の向き）を壁面で鏡映した向きへ、高さ × 影の長さの距離に落ちる

@@ -9,7 +9,7 @@ import {
 import { getSmokeNoiseTexture } from './SmokeShading';
 
 /**
- * 車両の凹み・歪み VFX（collision_dent_shadow_and_vehicle_tuning_spec §2）
+ * 車両の凹み・歪み VFX（collision_dent_shadow_and_vehicle_tuning.md §2）
  *
  * 損傷の位置はネット同期済みの 4 象限の損傷ビット damageMask（前左 1・前右 2・後左 4・後右 8）、
  * 程度は耐久比 hp / maxHp から決め、積層スプライト（水平スライス）のシェーダで
@@ -22,7 +22,7 @@ export const MAX_VEHICLE_DENTS = 4;
 const CRUMPLE_THRESHOLD = 0.1;
 /**
  * 凹みの半径（車幅に対する割合）: 基本 + 損傷度に比例する分。
- * 破損差分テクスチャの廃止に合わせて大げさにしている（visual_update_daytime_tokyo_spec §8.4）
+ * 破損差分テクスチャの廃止に合わせて大げさにしている（visual_update_daytime_tokyo.md §8.4）
  */
 export const DENT_RADIUS_BASE = 0.5;
 /** 凹みの半径の、損傷度に比例して増える分（車幅に対する割合） */
@@ -53,7 +53,7 @@ export interface VehicleDentUniforms {
   uDentSize: { value: THREE.Vector2 };
   uSliceCount: { value: number };
   uCrumple: { value: number };
-  /** 煤の量 0..1（visual_update_daytime_tokyo_spec §8.2） */
+  /** 煤の量 0..1（visual_update_daytime_tokyo.md §8.2） */
   uSoot: { value: number };
   /** 煤の模様のずらし（車両ごとに変える） */
   uSootSeed: { value: THREE.Vector2 };
@@ -61,7 +61,7 @@ export interface VehicleDentUniforms {
 
 /** 凹みシェーダの注入オプション */
 export interface VehicleDentShaderOptions {
-  /** 煤・焦げ（visual_update_daytime_tokyo_spec §8.2）を描くか */
+  /** 煤・焦げ（visual_update_daytime_tokyo.md §8.2）を描くか */
   soot?: boolean;
 }
 

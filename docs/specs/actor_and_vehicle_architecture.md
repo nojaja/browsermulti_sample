@@ -18,7 +18,7 @@
    - 運行 AI（`aiDriver?: NpcDriverAI`）および車載武装（`vehicleWeapon`）は車種と直交するため、継承ではなくコンポジションとして維持する。
 
 3. **`VehiclePool` リソースプールの導入 (`src/game-app/game/VehiclePool.ts`)**
-   - マップのバイオーム定義（`spec.biomes`）および上限設定（交通 NPC 上限・警察展開上限・初期配置車両・列車）から最大同時存在数を算出し、サブクラス別バケットにインスタンスを事前生成して使いまわす。
+   - 地域ごとに車種別の目標台数を非負整数に丸めて合計し、交通上限を超える分を除く。全車種が未指定の地域のみ旧 `carDensity` を事前確保の見積もりに使う。地域別の見積もりの最大値を4倍して切り上げ、交通上限との大きい方に予備24台を足してサブクラス別に事前確保する。
    - `WorldState.spawnVehicle` はプールから `acquire` + `reset` を行い、デスポーン・残骸消滅時は `release` でプールへ返却する。
    - `PeerSync.ts` でクライアント側がスナップショットから車両を同期する際、同一サブクラス内のカテゴリ変化は `resetCategory` で再利用し、別サブクラスへの変化時は旧インスタンスを `release` して新サブクラスをプールから `acquire` して差し替える。
 
@@ -41,5 +41,5 @@
 
 - `VehicleEntity` および `TrainState` の型・生成コードが完全に削除され、`WorldActor` / `VehicleActor`（5 サブクラス）/ `VehiclePool` へ一括移行されていること。
 - `WorldActor`・`VehicleActor`・5 サブクラス・`VehiclePool`・`RailVehicle` 統合・`PeerSync` プール同期に関する先行 TDD テストおよび既存テストがすべてパスすること。
-- 乗員の本人の維持と乗車可能人数は `tests/vehicle_occupants.test.ts` がパスすること。
+- 乗員の本人の維持と乗車可能人数は `tests/game-app/game/vehicle_occupants.test.ts` がパスすること。
 - `npm run qa`（`type-check`, `check:biome`, `lint`, `depcruise`, `cpd`, `test:dedup`, `test:ci`, `audit:deps`, `build`, `docs`）が設定変更・除外なしで通過すること。

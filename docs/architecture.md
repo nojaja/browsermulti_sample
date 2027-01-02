@@ -8,9 +8,15 @@
 
 本プロジェクトは **「共通ドメインロジック」「マップ構築・描画基盤」「共通描画・プレビューUI」「マップエディタ」「ゲーム本体 兼 実ゲームプレビュー」「変換・ビルド・検証 CLI 群」** の責務を明確に分離し、すべてのフロントエンド・ドメインコードを `src/` 配下に集約して単一の品質ゲート（`npm run qa`）で検証している。
 
+以下は責務と主要な入口の抜粋。[ソースのフォルダ構成](implementation/source-tree.md) には、`npm run docs` で集計した各フォルダのファイル数と関連機能を掲載する。
+
 ```text
 src/
 ├── domain/                     # 【共通ドメインロジック】DOM / Node.js / Three.js 非依存・単一ソース
+│   ├── geo/                    # 地理座標の投影
+│   ├── map/                    # v4 チャンクアーカイブ・tar
+│   ├── plateau/                # PLATEAU のゾーニング
+│   ├── water/                  # 河川網・水面
 │   ├── schema/                 # プロジェクトJSON・asset-manifest.json・リージョンバイナリ型定義
 │   ├── math/                   # 決定論的PRNG (Mulberry32) / Rendezvous Hashing / スプライン展開
 │   ├── road/                   # 中心線評価・4レイヤー道路断面展開・交差点トリム・信号機生成・地形密着
@@ -23,15 +29,21 @@ src/
 ├── map/                        # 【マップ構築・描画基盤】Three.js 依存・game 非依存
 │   ├── compiler/               # v3 マップコンパイラ
 │   ├── V3SceneBuilder.ts       # 共通 v3 シーンビルダー（組み立ての順序。部品は scene/）
-│   ├── RooftopLayer.ts         # 屋上・航空障害灯レイヤー
-│   ├── DayTimeSlider.ts        # 時刻スライダー UI
-│   ├── SeeThroughShader.ts     # See-Through シェーダ
-│   └── ...                     # 道路・建物・水域・影・ライティング等のプロシージャルメッシュ群
+│   ├── buildings/              # 建物・屋上
+│   ├── roads/                  # 道路描画
+│   ├── geometry/               # メッシュ生成に使う幾何処理
+│   ├── environment/            # 環境描画
+│   ├── lighting/               # 照明
+│   ├── preview/                # 時刻スライダーなどのプレビュー操作
+│   ├── runtime/                # 実行時のマップ処理
+│   ├── shaders/                # 透過表現などのシェーダ
+│   ├── storage/                # マップの保存・読み込み
+│   └── surfaces/               # 地表・水面
 │
 ├── shared/                     # 【共通描画・プレビュー基盤】game-app と editor が共有
 │   ├── DaylightScene.ts        # 昼夜ライティング・トーンマッピングセットアップ
 │   ├── PostFxPipeline.ts       # ブルーム・カラーグレーディング等のポストエフェクト
-│   ├── CameraPose.ts           # カメラ姿勢計算・モード定義（computeCameraPose 等）
+│   ├── BaseCameraController.ts # カメラ姿勢計算・モード定義（computeCameraPose 等）
 │   ├── PreviewCameraRig.ts     # 共通プレビューカメラリグ
 │   └── PreviewCameraModeSelect.ts # プレビューカメラモード選択 UI
 │
@@ -41,6 +53,8 @@ src/
 │   ├── EditorMapFiles.ts       # ドラフト・JSON・OPFS・配布マップの保存と読み込み
 │   ├── Editor2DRenderer.ts     # 2Dベクター描画
 │   ├── SelectionDetailPanel.ts # 選択要素プロパティ編集パネル
+│   ├── EditorToolControls.ts   # 編集ツールの操作
+│   ├── EditorPreviewScene.ts   # 3Dプレビューのシーン
 │   ├── EditorPreviewCamera.ts  # 3D簡易プレビュー用カメラ制御
 │   └── ...                     # MapEditorStore / GraphEditOps / EditorLayerController 等
 │
@@ -49,7 +63,11 @@ src/
     ├── app/                    # GameApp, V3PreviewRunner, PreviewMobs, PreviewAudio, PreviewBridge, DebugSeed, HiddenMode, StorageService
     ├── engine/                 # 描画・カメラ・音響・VFX（audio/, camera/, world/, lighting/, vfx/, sprite/）
     ├── game/                   # WorldState, WorldActor/VehicleActor/VehiclePool, GameRandom,
-    │                           # config/, data/(生成JSON), rules/, systems/(combat/vehicle), npc/
+    │   ├── config/             # 設定
+    │   ├── data/               # 生成 JSON
+    │   ├── rules/              # ゲームルール
+    │   ├── systems/            # bot, collision, combat, mission, player, tutorial, vehicle
+    │   └── npc/                # pedestrian, police, traffic（driving, emergency, lane, spawning）
     ├── net/                    # RoomSignaling(Trystero), LobbyState, BinaryProtocol, PeerSync,
     │                           # SeedSync, ReplayRecorder, ReplayFile, ReplayPlayer
     ├── input/                  # InputManager(統一入力 PlayerInputState), TouchOverlay
@@ -62,6 +80,9 @@ scripts/                        # 【変換・ビルド・検証 CLI 群】
 ├── check_assets.mjs            # public/assets が現在のソースから生成されたかの確認 (assets:check)
 ├── build_v3_maps.mjs           # 本番ビルド用 v3 マップ生成
 ├── build_v4_maps.mjs           # 配信用 v4 マップ (public/maps/v4) 生成。dev / build / qa / テスト開始時に実行
+├── audit_dist.mjs              # 監査: ビルド成果物の大きさ・画像寸法・未参照ファイル (npm run audit:dist)
+├── audit_startup.mjs           # 監査: 実ブラウザでの起動確認 (npm run audit:startup)
+├── audit_resources.mjs         # 監査: 連戦での資源の増減 (npm run audit:resources)
 └── qa_runner.mjs               # 一括品質ゲート (npm run qa)
 ```
 
@@ -71,6 +92,18 @@ scripts/                        # 【変換・ビルド・検証 CLI 群】
 * `src/shared/` は `src/editor/`・`src/game-app/` への依存禁止（下位の `src/domain/`・`src/map/` のみ参照可能）。
 * `src/editor/` と `src/game-app/` の相互依存（`editor` ⇔ `game-app`）を禁止。
 * `src/game-app/` 内部では、`app` への逆依存禁止、`net` → (`ui`, `engine`) 禁止、`WorldActor.ts` → `CharacterActor.ts` / `VehicleActor.ts` → `VehiclePool.ts` → `WorldTypes.ts` の一方向依存を保ち、循環依存（`no-circular`）を禁止する。
+
+### ワールドと車両の型を探すとき
+
+ゲーム本体では型の名前から定義元を辿れるように、次の経路でインポートする。型だけを使う場合は `import type` または名前付きの `type` を使う。
+
+| 調べる対象 | 定義元 |
+| --- | --- |
+| 具象クラス `WorldState` と生成設定 `WorldStateOptions` | [WorldState.ts](../src/game-app/game/WorldState.ts) |
+| システムが受け取る `IWorldState`・`INpcVehicleManager`、エンティティ型・イベント型 | [WorldTypes.ts](../src/game-app/game/WorldTypes.ts) |
+| 車両 `VehicleActor` と列車 `RailVehicle` | [VehicleActor.ts](../src/game-app/game/VehicleActor.ts) |
+
+インターフェースは宣言名で参照する。具象クラスだけを調べる場合は `rg -w WorldState src/game-app`、ワールドの項目を変えたときの影響を調べる場合は `rg "'項目名'" src/game-app/game` を使う。既存の再エクスポートは互換性のため残している。参照経路は [回帰テスト](../tests/integration/world_imports.test.ts) で確認する。
 
 ---
 
@@ -128,6 +161,7 @@ scripts/                        # 【変換・ビルド・検証 CLI 群】
   1. **Active Ring（自機周辺 $3 \times 3$）**: フル物理・NPC・描画稼働。
   2. **Visual Ring（外周 $5 \times 5$）**: 静的結合メッシュのみ描画。
   3. **Summary Only（それ以遠）**: ジオメトリ解放。常駐サマリで広域・周回列車進行度 $t$ を維持。
+* **試合終了時の解放**: 描画器・キャンバスは試合ごとに作り直す。描画器は使ったマテリアルとテクスチャに破棄の通知先を登録するため、モジュール全体で使い回すものも試合の終わりに `dispose()` し、登録を外す（`SceneDisposal.ts`。外さないと前の試合の描画器が丸ごと残る）。CPU 側の内容は残り、次の試合で送り直される。`window` への入力の登録も同時に解除する。
 
 ---
 
@@ -141,6 +175,16 @@ scripts/                        # 【変換・ビルド・検証 CLI 群】
   4. `ArmoredCombatVehicle`（戦車・APC・SWAT・武装車両）
   5. `RailVehicle`（環状列車：旧 `TrainState` を統合）
 * 生成・破棄の GC スパイクを防ぐため、`VehiclePool`（サブクラス別バケット）でインスタンスを再利用する。
+
+### 5.1 処理の組み立て（継承ではなく合成）
+
+アクター以外の処理は、親クラスの連なりではなく、依存する部品だけをコンストラクタで受け取る部品に分ける（[ADR 0007](./adr/0007-composition-over-inheritance-chains.md)）。
+
+* **ゲーム本体**: `GameApp` が次の部品を組み立て、試合の開始・ゲームループ・終了を進める。依存は上から下への一方向とする。
+  * `GameMenus`（画面遷移）→ `GameReplayControls`（リプレイ・参照モード）/ `GameSceneRuntime`（シーン構築・描画）→ `GameSceneLighting`（描画資源・照明）→ `GameViewport`（画面の枠）/ `GameSession`（試合の状態）
+  * `GameMenus` から試合の開始・終了を頼むときは、`MatchFlow` インターフェースを通す。
+* **ワールドの受け取り方**: 各処理は `IWorldState` を丸ごと受け取らず、使う項目だけを `Pick` した型（例: `TrafficSpawnerWorld`）を自分のファイルに宣言して受け取る。下位の部品へ渡す分は、その部品の型を `&` で足す。丸ごと参照できるのは実装（`WorldEntities`）と組み立て役だけとする。
+* **Bot**: `BotAiController` が `BotWorldSense`・`BotPathFollowing`・`BotVehicleDriving`・`BotFootMovement`・`BotVehicleDecisions` を組み立てる。
 
 ---
 
@@ -160,3 +204,12 @@ scripts/                        # 【変換・ビルド・検証 CLI 群】
   * `state`（`ordered: false, maxRetransmits: 0`）: 入力・エンティティスナップショット（AOI カリング＋固定長バイナリ圧縮）。
   * `event`（`ordered: true`）: `match_seed`, `match_start`, VFX/SFX イベント、乗降、チャット。
 * **リプレイ（`?hidden=1`）**: 観戦ゲストが受け取るパケットを時刻付きで `ReplayRecorder` に記録し、`ReplayPlayer` が擬似チャネルへ流して再生する。
+
+## 継承と合成の適用範囲
+
+独立した操作は専用オブジェクトに分ける。エディタの選択操作は `EditorLayerController.selection`、地表照会は `MapCollisionQuery.surface`、車両ミッションの進行は各ミッションの担当オブジェクトから追う。
+
+次の2組は状態の所有者と利用側の関係を考慮して継承を維持する。
+
+* `WorldState` は `WorldEntities` の初期化時に各システムへ渡すワールドそのものに、入力処理とシミュレーションの進行を加える。各システムは同じワールドを参照する。
+* `AudioEngine` は `AudioPlayback` の再生処理と同じオーディオコンテキストを使い、音声の有効化から停止までを管理する。呼び出し元には一つの再生エンジンとして公開する。

@@ -1,4 +1,5 @@
-import { WEAPONS, type WeaponId } from '../game/constants';
+import { WEAPONS } from '../game/constants';
+import type { WeaponId } from '../game/GameTypes';
 
 export interface ScoreUIState {
   targetScore: number;

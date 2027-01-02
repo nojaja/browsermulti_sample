@@ -8,7 +8,10 @@ import {
 } from '../../../../domain/rail/trainTracks';
 import { VEHICLES } from '../../constants';
 import type { RailVehicle } from '../../VehicleActor';
-import type { IWorldState as WorldState } from '../../WorldTypes';
+import type { IWorldState } from '../../WorldTypes';
+
+/** {@link TrainRailController} がワールドに求めるもの（直接使う項目） */
+export type TrainRailControllerWorld = Pick<IWorldState, 'getRailVehicle' | 'getRailVehicles' | 'map'>;
 
 /** 発車後 2 秒で加速度を 0 から 12m/s² に上げる。 */
 const LAUNCH_SEC = 2;
@@ -86,7 +89,7 @@ export class TrainRailController {
    * 列車運行コントローラの初期化。
    * @param world ワールド状態インターフェース
    */
-  constructor(private readonly world: WorldState) {}
+  constructor(private readonly world: TrainRailControllerWorld) {}
 
   /**
    * 全路線の列車運行を更新する。

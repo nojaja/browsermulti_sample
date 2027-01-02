@@ -1,5 +1,5 @@
 /**
- * カラスの止まり場の候補（visual_update_daytime_tokyo_spec §9.1）
+ * カラスの止まり場の候補（visual_update_daytime_tokyo.md §9.1）
  *
  * 陸屋根の屋上（縁の少し内側）と、地上の道路の歩道の中央を候補にする。
  */

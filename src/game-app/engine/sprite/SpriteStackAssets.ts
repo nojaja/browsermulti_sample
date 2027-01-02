@@ -37,7 +37,7 @@ export function recolorPixels(data: Uint8ClampedArray, colors: Record<string, st
 
 /**
  * 車両の差分テクスチャ一覧
- * 全車両の黒焦げ差分を返す（破損差分は廃止し、凹みシェーダで表す。visual_update_daytime_tokyo_spec §8.4）。
+ * 全車両の黒焦げ差分を返す（破損差分は廃止し、凹みシェーダで表す。visual_update_daytime_tokyo.md §8.4）。
  * 車種を追加しても読み込み対象の固定リストを直さずに済むよう、メタだけから決める。
  * @param assets atlas メタのアセット一覧
  * @returns 読み込むテクスチャのキーと URL
@@ -63,7 +63,17 @@ export interface SpriteStackAtlasMeta {
 }
 
 /**
+ * 画像 URL に付ける版のクエリ。画像の内容が変わったときだけ変わるので、同じ版の画像はブラウザのキャッシュから読める
+ * @returns `?v=<版>`（版が分からなければ空文字）
+ */
+function versionQuery(): string {
+  const version = typeof __SPRITE_ASSET_VERSION__ === 'string' ? __SPRITE_ASSET_VERSION__ : '';
+  return version ? `?v=${version}` : '';
+}
+
+/**
  * 生成済み Sprite Stacking スライスシートの非同期ローダー & パーツ合成キャッシュ
+ * 画像と合成済みの絵は試合をまたいで使い回せる。試合の終わりには releaseGpu で GPU 側だけを手放す。
  */
 export class SpriteStackAssets {
   private meta: SpriteStackAtlasMeta | null = null;
@@ -78,6 +88,7 @@ export class SpriteStackAssets {
    *
    * アトラスメタ JSON を取得し、全スライスシートおよび車両の破損・焼損差分画像を並列ロードする。
    * 描画開始前にテクスチャをキャッシュし、実行時のフレームドロップを防ぐため。
+   * 読めないものが残ったときは、次の呼び出し（次の試合）で足りない分だけを読み直す。
    * @returns 全アセット読み込み完了時に解決する Promise
    */
   loadAll(): Promise<void> {
@@ -89,33 +100,28 @@ export class SpriteStackAssets {
     this.loadPromise = (async () => {
       try {
         const res = await fetch('./assets/assets_atlas_meta.json', { cache: 'no-cache' });
-        if (!res.ok) return;
+        if (!res.ok) {
+          this.loadPromise = null;
+          return;
+        }
         const meta = (await res.json()) as SpriteStackAtlasMeta;
         this.meta = meta;
 
-        const cacheBust = `v=${Date.now()}`;
-        /**
-         * URL にキャッシュ回避用クエリを付与する
-         * @param url 対象 URL
-         * @returns クエリを付与した URL
-         */
-        const withCacheBust = (url: string): string =>
-          url.includes('?') ? `${url}&${cacheBust}` : `${url}?${cacheBust}`;
-
-        const queue: Array<() => Promise<void>> = [];
-        for (const [key, entry] of Object.entries(meta.assets)) {
-          queue.push(() => this.loadTextureEntry(key, withCacheBust(`./${entry.path}`)));
-        }
-
-        // 全車種の黒焦げ差分テクスチャと、破損差分を持つ車種の破損差分テクスチャを先行ロード
-        for (const { key, url } of listVehicleVariantTextures(meta.assets)) {
-          queue.push(() => this.loadTextureEntry(key, withCacheBust(url)));
-        }
-
-        // 戦闘 VFX テクスチャアトラスをロード
-        queue.push(() =>
-          this.loadTextureEntry('vfx/combat_vfx_atlas', withCacheBust('./assets/vfx/combat_vfx_atlas.png')),
-        );
+        const query = versionQuery();
+        const sources = [
+          ...Object.entries(meta.assets).map(([key, entry]) => ({ key, url: `./${entry.path}` })),
+          // 全車種の黒焦げ差分テクスチャを先行ロード
+          ...listVehicleVariantTextures(meta.assets),
+          // 戦闘 VFX テクスチャアトラス
+          { key: 'vfx/combat_vfx_atlas', url: './assets/vfx/combat_vfx_atlas.png' },
+        ];
+        const queue = sources
+          .filter(({ key }) => !this.textures.has(key))
+          .map(
+            ({ key, url }) =>
+              () =>
+                this.loadTextureEntry(key, url + query),
+          );
 
         // CDN への同時大量リクエストによる 503 を防ぐため並列数を制限して読み込む
         const concurrency = 6;
@@ -128,7 +134,9 @@ export class SpriteStackAssets {
         });
         await Promise.all(workers);
         this.ready = true;
+        if (sources.some(({ key }) => !this.textures.has(key))) this.loadPromise = null;
       } catch {
+        this.loadPromise = null;
         // テスト環境・オフライン時はフォールバックジオメトリを維持
       }
     })();
@@ -182,6 +190,14 @@ export class SpriteStackAssets {
       };
       img.src = url;
     });
+  }
+
+  /**
+   * GPU に送ったテクスチャを手放す（読み込んだ画像と合成済みの絵は残し、次の試合の描画器へ送り直す）
+   * 手放さないと、テクスチャの破棄リスナー経由で前の試合の描画器がメモリに残り続ける。
+   */
+  releaseGpu(): void {
+    for (const tex of [...this.textures.values(), ...this.composedCharTextures.values()]) tex.dispose();
   }
 
   /**

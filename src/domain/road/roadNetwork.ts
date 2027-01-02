@@ -321,7 +321,7 @@ function emitExpresswayFurniture(
 
 /**
  * ベクター道路グラフから 4 レイヤープロシージャル道路メッシュと交差点コアを生成する
- * （road_geometry_and_junction_spec.md）
+ * （road_geometry_and_junction.md）
  * @param nodes 交差点ノード配列
  * @param edges 道路エッジ配列
  * @param terrainCells 地形セル（省略時は平坦＝ノード標高補間）

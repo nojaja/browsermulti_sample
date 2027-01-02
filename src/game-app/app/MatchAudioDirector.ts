@@ -35,8 +35,10 @@ import {
 import { CruiseEngines, mixOtherVehicleEngines } from '../engine/audio/VehicleEngineMix';
 import { computeVehicleMusicGain, isVehicleMusicPlaying, isVehicleRadioAllowed } from '../engine/audio/VehicleMusic';
 import type { CameraController } from '../engine/camera/CameraController';
-import { type ExplosionClass, VEHICLES } from '../game/constants';
-import type { RailVehicle, VehicleActor, WorldState } from '../game/WorldState';
+import { VEHICLES } from '../game/constants';
+import type { ExplosionClass } from '../game/GameTypes';
+import type { RailVehicle, VehicleActor } from '../game/VehicleActor';
+import type { WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
 import { InputAction, type PlayerInputState } from '../input/InputManager';
 
@@ -368,7 +370,7 @@ export class MatchAudioDirector {
   private measureBuildingEcho(world: WorldState, local: AudioListenerPosition, dtSec: number): number {
     const z = local.z ?? world.getGroundElevationAt(local.x, local.y);
     return this.buildingEcho.update({ x: local.x, y: local.y, z }, dtSec, (x, y) =>
-      world.mapQuery.getBuildingTopAt(x, y),
+      world.mapQuery.surface.getBuildingTopAt(x, y),
     );
   }
 
@@ -573,7 +575,7 @@ export class MatchAudioDirector {
   /**
    * 処理名: 最も近い飛行中のロケット弾の距離・定位
    * 処理概要: 飛行中のロケット弾（weaponId === 'rocket'）のうち自機に最も近いものの距離とステレオパンを返す。
-   * 実装理由: ロケット飛行音のループを最も近いロケットで鳴らすため（shadow_sfx_and_casual_controls_spec §2.2）。
+   * 実装理由: ロケット飛行音のループを最も近いロケットで鳴らすため（shadow_sfx_and_casual_controls.md §2.2）。
    * @param world ワールド状態
    * @param local フォーカス対象プレイヤー
    * @returns 距離とパン（ロケットが無ければ距離は Infinity）
@@ -598,13 +600,15 @@ export class MatchAudioDirector {
   /**
    * 処理名: 吹き飛んだプレイヤーの悲鳴
    * 処理概要: 爆発で吹き飛んだ瞬間（吹き飛び状態になった最初のフレーム）のプレイヤーごとに悲鳴を 1 回鳴らす。
-   * 実装理由: 爆発で吹き飛ぶ演出を音でも強調するため（shadow_sfx_and_casual_controls_spec §2.2）。
+   * 実装理由: 爆発で吹き飛ぶ演出を音でも強調するため（shadow_sfx_and_casual_controls.md §2.2）。
    * @param world ワールド状態
    * @param local フォーカス対象プレイヤー（距離減衰の基準）
    */
   private playBlownPlayerScreams(world: WorldState, local: AudioListenerPosition): void {
     for (const p of world.players.values()) {
-      const blown = isPlayerBlownAirborne(p, world.getGroundElevationAt(p.x, p.y, p.z));
+      // 爆発による撃破待ちは高さによらず、通常の立ち姿では悲鳴を鳴らさない。
+      const ground = p.downed && !p.pendingExplosionKill ? world.getGroundElevationAt(p.x, p.y, p.z) : 0;
+      const blown = isPlayerBlownAirborne(p, ground);
       if (blown && !this.blownPlayerIds.has(p.id)) {
         this.audio.playPlayerBlownScream(Math.hypot(p.x - local.x, p.y - local.y));
       }
@@ -682,6 +686,7 @@ export class MatchAudioDirector {
    * @param state 最短音響状態を保持する集約オブジェクト
    */
   private accumulateVehicleAudio(v: VehicleActor, local: AudioListenerPosition, state: NearbyVehicleAudioState): void {
+    if (!v.sirenActive && !v.honking && !VEHICLES[v.category]?.music) return;
     const dx = v.x - local.x;
     const dy = v.y - local.y;
     const d = Math.hypot(dx, dy);

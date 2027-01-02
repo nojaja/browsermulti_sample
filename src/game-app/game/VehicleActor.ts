@@ -80,14 +80,14 @@ export abstract class VehicleActor extends WorldActor {
   isPoliceNpc = false;
   policeTargetId: string | null = null;
   isAnchorPinning?: boolean;
-  /** 警察の幅寄せ（SIDE_SWIPE_RAM）中の衝突質量倍率（police_wanted_ai_spec §3.4。未設定は 1） */
+  /** 警察の幅寄せ（SIDE_SWIPE_RAM）中の衝突質量倍率（police_wanted_ai.md §3.4。未設定は 1） */
   policeRamMassMult?: number;
   vehicleWeapon: VehicleWeaponKind | null = null;
   vehicleWeaponAmmo = 0;
   vehicleFireCooldown = 0;
   isNpc?: boolean;
   honking?: boolean;
-  /** ゲストが受け取った乗車中のフラグ（ヘッドライトの点灯に使う。visual_update_daytime_tokyo_spec §10.4） */
+  /** ゲストが受け取った乗車中のフラグ（ヘッドライトの点灯に使う。visual_update_daytime_tokyo.md §10.4） */
   lightsOccupied?: boolean;
   antennaAngle?: number;
   jammedAccelerator?: boolean;

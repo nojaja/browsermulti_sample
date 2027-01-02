@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { DEFAULT_BIOME_POPULATION } from '../src/domain/schema/biomePopulation';
 import { unzipSync } from 'fflate';
 import {
   type GeoBounds,
@@ -964,10 +965,7 @@ export function runImportMap(options: ImportMapOptions): MapProject {
       id: 'shibuya_neon',
       name: '渋谷・原宿繁華街',
       color: '#ec4899',
-      carDensity: 850,
-      pedDensity: 950,
-      carMultiplier: 1.0,
-      pedMultiplier: 1.0,
+      ...DEFAULT_BIOME_POPULATION,
     },
   ];
 

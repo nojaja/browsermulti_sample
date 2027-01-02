@@ -2,14 +2,14 @@
  * カメラからの距離によるチャンク・草・細部の表示切り替え
  */
 import * as THREE from 'three';
-import { updateGiantVisions } from '../GiantVisionMesh';
-import { updateV3AviationLights } from '../RooftopLayer';
+import { updateGiantVisions } from '../buildings/GiantVisionMesh';
+import { updateV3AviationLights } from '../buildings/RooftopLayer';
 import type { GrassSubCellEntry, V3ChunkRenderEntry } from './SceneTypes';
 
 /** チャンク中心と注視点のチェビシェフ距離による描画上限 [m] */
 export const CHUNK_CULL_RADIUS_METERS = 380;
 
-/** 草を描くチャンクの距離 [m]（チャンク中心とのチェビシェフ距離。collision_dent_shadow_and_vehicle_tuning_spec §4） */
+/** 草を描くチャンクの距離 [m]（チャンク中心とのチェビシェフ距離。collision_dent_shadow_and_vehicle_tuning.md §4） */
 export const GRASS_CULL_RADIUS_METERS = 150;
 
 /** 草パッチを細分化カリングするサブセル幅 [m]（2x2分割でドローコール増を抑えつつカリング） */

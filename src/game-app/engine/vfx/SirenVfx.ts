@@ -7,7 +7,7 @@ import {
   sirenSweepFalloff,
   sirenWashFalloff,
 } from '../../../domain/vfx/nightLights';
-import { createFalloffTexture } from '../../../map/FalloffTexture';
+import { createFalloffTexture } from '../../../map/environment/FalloffTexture';
 import { createFanGlareMesh, getSirenFanGeometry } from '../lighting/FanGlare';
 import {
   computeSirenFlare,
@@ -20,8 +20,8 @@ import {
 } from '../lighting/VehicleLights';
 
 /**
- * 緊急車両の回転灯 VFX（env_water_grass_and_emergency_vfx_spec §5）
- * 日本の緊急車両に合わせた赤一色の光を、ヘッドライトの路面照射（visual_update_daytime_tokyo_spec §10.4）と同じく、
+ * 緊急車両の回転灯 VFX（env_water_grass_and_emergency_vfx.md §5）
+ * 日本の緊急車両に合わせた赤一色の光を、ヘッドライトの路面照射（visual_update_daytime_tokyo.md §10.4）と同じく、
  * 光の式を減衰のテクスチャに焼いた加算合成の板で描く（回転式の光束・点滅式の円・路面照射）。
  * 光束・点滅の板は灯火マスクで決めた灯の位置（高さ）に置き、車両自体も照らす。路面照射の板だけ路面に置く。
  * 灯体の中心のグレアは対向する 2 枚の扇状のグレア、横長のフレアは残す。
@@ -30,8 +30,6 @@ import {
 export const SIREN_SWEEP_OPACITY = 0.35;
 /** 夜間・夕方の強さの倍率（光の板と路面照射） */
 export const SIREN_POOL_NIGHT_FACTOR = 1.3;
-/** 路面照射の半径 [m]（domain と同じ） */
-export const SIREN_GROUND_WASH_RADIUS = SIREN_WASH_RADIUS;
 /** 路面照射の昼の不透明度 */
 const SIREN_GROUND_WASH_OPACITY = 0.2;
 /** 扇状のグレアの不透明度（回転式・点滅式） */
@@ -117,6 +115,7 @@ function makeGlowMaterial(
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
   });
 }
 

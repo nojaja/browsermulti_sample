@@ -1,5 +1,5 @@
 /**
- * 衝突時の破片（visual_update_daytime_tokyo_spec §8.3）
+ * 衝突時の破片（visual_update_daytime_tokyo.md §8.3）
  *
  * 車両同士・車両と建物の衝突で、衝突の強さに応じた数の破片（車体色の小片）を衝突の向きへ扇形に散らす。
  * 描画は既存のパーティクルプールを使う。

@@ -3,7 +3,12 @@
  */
 import type { MapProject } from '../../domain/schema/mapSchema';
 import { getCatalogMapHash } from '../MapSpecs';
-import { type OpfsMapScope, extractTarGzToOpfs, loadFullProjectFromOpfs, loadV4MetaFromOpfs } from '../opfsMapStorage';
+import {
+  type OpfsMapScope,
+  extractTarGzToOpfs,
+  loadFullProjectFromOpfs,
+  loadV4MetaFromOpfs,
+} from '../storage/opfsMapStorage';
 
 const v3ProjectCache = new Map<string, MapProject>();
 

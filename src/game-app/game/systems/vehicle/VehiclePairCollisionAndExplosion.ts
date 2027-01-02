@@ -1,9 +1,11 @@
 import { CoherentXSorter } from '../../../../domain/math/coherentSort';
 import { CRASH_DEBRIS_MIN_SPEED } from '../../../../domain/vfx/collisionDebris';
 import { isBoardingVehicle } from '../../BoardingState';
-import { CRIME_SCORE_WEIGHTS, type ExplosionClass, VEHICLES } from '../../constants';
+import { CRIME_SCORE_WEIGHTS, VEHICLES } from '../../constants';
+import type { ExplosionClass } from '../../GameTypes';
 import { KillCause } from '../../rules/GameRules';
-import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState, PlayerEntity } from '../../WorldTypes';
 import { tryAttachTrailerOnContact } from './TrailerArticulation';
 import type { VehicleBuildingCollider } from './VehicleBuildingCollision';
 import { isOtherLevel } from './VehicleLevels';
@@ -14,6 +16,23 @@ import {
   VEHICLE_WRECK_DURATION_SEC,
   type VehicleObbObbCollision,
 } from './VehicleObbGeometry';
+
+/** {@link VehicleCombatAndPairResolver} がワールドに求めるもの（直接使う項目） */
+export type VehiclePairCollisionAndExplosionWorld = Pick<
+  IWorldState,
+  | 'addCrimeScore'
+  | 'damagePlayer'
+  | 'forceExitVehicle'
+  | 'isPointBlocked'
+  | 'npcManager'
+  | 'players'
+  | 'recentCollisions'
+  | 'recentSparks'
+  | 'recentVehicleRunOvers'
+  | 'rules'
+  | 'triggerExplosionEvent'
+  | 'vehicles'
+>;
 
 const VEHICLE_COLLISION_RESTITUTION = 0.4;
 const VEHICLE_COLLISION_FRICTION = 0.3;
@@ -57,7 +76,7 @@ export class VehicleCombatAndPairResolver {
    * @param buildingCollider 車両対建物衝突ソルバ
    */
   constructor(
-    private readonly world: WorldState,
+    private readonly world: VehiclePairCollisionAndExplosionWorld,
     private readonly buildingCollider: VehicleBuildingCollider,
   ) {}
 
@@ -248,7 +267,7 @@ export class VehicleCombatAndPairResolver {
   }
 
   /**
-   * 車両同士の衝突の破片イベント（visual_update_daytime_tokyo_spec §8.3）
+   * 車両同士の衝突の破片イベント（visual_update_daytime_tokyo.md §8.3）
    * 両車の平均速度に、それぞれが押し戻される向きを足した向きへ、各車の車体色の破片を飛ばす。
    * @param a 車両A（法線の始点側）
    * @param b 車両B

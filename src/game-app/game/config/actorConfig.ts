@@ -1,6 +1,6 @@
 import type { NpcPedRole } from '../npc/NpcTypes';
 import { PLAYER_CONFIG } from './gameConfig';
-import { PED_WALK_SPEED, PEDESTRIAN_CORPSE_DURATION_SEC } from './npcConfig';
+import { PED_WALK_SPEED } from './npcConfig';
 
 /**
  * プレイヤー・Bot・NPC 共通の役割型
@@ -9,9 +9,6 @@ export type ActorRole = 'player' | 'bot' | NpcPedRole;
 
 /** 共通当たり判定半径 [m]（NPC基準 0.4m に統一） */
 export const ACTOR_COLLISION_RADIUS = 0.4;
-
-/** 共通死体残存時間 [秒] */
-export const ACTOR_CORPSE_DURATION_SEC = PEDESTRIAN_CORPSE_DURATION_SEC;
 
 /** 役割ごとのキャラクター基本設定 */
 export interface ActorRoleConfig {

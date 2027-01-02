@@ -69,6 +69,7 @@
 * **3 段階ロードリング描画切替**:
   * **Active Ring（$3 \times 3$ チャンク）**: 4 レイヤー道路（デカール・沿道プロップ含む）、動的ライト、接地影、車両・歩行者、ディザ透過をフル描画。
   * **Visual Ring（$5 \times 5$ チャンク）**: チャンク単位の静的結合メッシュ（建物・道路本体・地形スロープ／崖）のみ描画し、細部プロップ・動的ライトを省略してドローコールを抑える。
+* **半透明・両面の材質は 1 回で描く**: Three.js は半透明かつ両面（`DoubleSide`）の材質を裏・表の 2 回に分けて描く。影・足元の AO・水面などの平らな面と、グレア・路面照射などの加算合成は描く順で見た目が変わらないため、`forceSinglePass: true` を指定して描画回数を半分にする。表裏が重なって見える通常合成の面（マップ端の壁・高架の透光板・煙など）には指定しない。
 * **トンネル上層ジオメトリのディザ透過／カットアウト**: 2.3 節の Bayer $4 \times 4$ ディザ・カットアウトは、カメラ→自機の視線を遮るものをレイキャストで判定し、v3 ワールドのジオメトリ全体（地形・道路・歩道・高架・建物・配置モデル）に適用する。そのため高層ビル裏・高架下と同じ仕組みで、トンネル坑口進入時の上層の地上道路・建物ジオメトリもカットアウトされる。
 
 ### 2.1 Sprite Stacking と 3D 透視投影ビルの重なり整合性
@@ -142,10 +143,10 @@ $$\vec{p}_{\text{shadow}} = \vec{p}_{xy} + \vec{L}_{xy} \cdot (k_0 + k_1 \cdot \
 | 状況 | 採用手法 | 実装方法（WebGL2 / Three.js） |
 | :--- | :--- | :--- |
 | **ビル側面や高架橋の裏に自機・自車が隠れた場合（常時）** | **X-Ray シルエットパス（廃止）** | 自機の位置に、通常描画の後に 2 パス目を追加。`depthTest: true`・`depthFunc: THREE.GreaterDepth`（手前に遮蔽物があるピクセルのみ通過）・`depthWrite: false`・`side: THREE.DoubleSide` で半透明の単色シルエット（不透明度 0.45）を描画する（`SpriteStackRenderer`）。**カメラモード（航空写真 `aerial` は $15^\circ$、クラシック `classic` は $0^\circ$）の視線方向に正対する判定面（`rotation.x = -Math.PI/2 + tiltRad`、または視線に沿った円盤/ビルボード面）を自機上端（$+1.35\text{m}$ 基準、周囲地面最高点より上）へ配置**し、斜め見下ろし時に自機自身や地面・建物縁と干渉して一部が欠けるのを完全に防ぐ。ビルの立体感を一切壊さない。 |
-| **建物・高架の床版などがカメラと自機の間に入った場合（ビル裏・高架下）** | **カメラ視線カットアウト（Bayer Dither Cutout）** | カメラと自機の頭を結ぶ線のそばにあり、自機の周りの地面を隠している画素を **$4 \times 4$ Bayer ディザで `discard`** し、ドット絵調に透かす（`src/map/SeeThroughShader.ts`。範囲は下記「透かす範囲（双円錐）」）。v3 マップはワールドグループ全体、旧タイル描画は建物に適用し、適用時に `needsUpdate` で再コンパイルを要求する。遮蔽は v3 マップではカメラ→自機頭部（足元 $+0.8\text{m}$）のレイキャストで判定し（0.1 秒ごと。頭部の $0.5\text{m}$ 手前までの交差を遮蔽とみなす）、旧タイル描画では自機の南隣が建物タイルかで判定する。遮蔽度 `uOccludedFactor` は時間で補間する（速度 12/秒）。**柱式橋脚・ラーメン橋脚（`viaductPillars`）の視認性維持**: 橋脚は X-Ray 透過時でも位置が分かるよう、プレイヤー高さ付近（`groundZ + 1.8m` 程度）に断面キャップ（天井）または下部柱を透過除外・視認可能にして位置を示す。 |
+| **建物・高架の床版などがカメラと自機の間に入った場合（ビル裏・高架下）** | **カメラ視線カットアウト（Bayer Dither Cutout）** | カメラと自機の頭を結ぶ線のそばにあり、自機の周りの地面を隠している画素を **$4 \times 4$ Bayer ディザで `discard`** し、ドット絵調に透かす（`src/map/shaders/SeeThroughShader.ts`。範囲は下記「透かす範囲（双円錐）」）。v3 マップはワールドグループ全体、旧タイル描画は建物に適用し、適用時に `needsUpdate` で再コンパイルを要求する。遮蔽は v3 マップではカメラ→自機頭部（足元 $+0.8\text{m}$）のレイキャストで判定し（0.1 秒ごと。頭部の $0.5\text{m}$ 手前までの交差を遮蔽とみなす）、旧タイル描画では自機の南隣が建物タイルかで判定する。遮蔽度 `uOccludedFactor` は時間で補間する（速度 12/秒）。**柱式橋脚・ラーメン橋脚（`viaductPillars`）の視認性維持**: 橋脚は X-Ray 透過時でも位置が分かるよう、プレイヤー高さ付近（`groundZ + 1.8m` 程度）に断面キャップ（天井）または下部柱を透過除外・視認可能にして位置を示す。 |
 | **トンネル・屋根付きアーケードへ進入した場合（未実装）** | **上層屋根レイヤーの選択フェード** | 自機の現在グリッド $(x, y)$ の直上に屋根ブロック（$z_{\text{lid}}$ が $z_{\text{player}}$ より高い位置）が存在する場合、その連続する屋根グループ（またはプレイヤー周囲一定半径の Flat / Lid ブロック）のみ不透明度を $0.35\text{〜}0.45$ へ滑らかに補間遷移させる。 |
 
-#### 透かす範囲（双円錐。`src/map/SeeThroughShader.ts`）
+#### 透かす範囲（双円錐。`src/map/shaders/SeeThroughShader.ts`）
 
 「頭より高く、画面上で自機に近い」だけで判定すると、坂道の地面・奥の建物・これから飛び移る奥の段差など、自機を隠していない物まで消える。そのため、次の 2 つの円錐の**両方に入る**画素だけを抜く。
 
@@ -165,9 +166,9 @@ $$\vec{p}_{\text{shadow}} = \vec{p}_{xy} + \vec{L}_{xy} \cdot (k_0 + k_1 \cdot \
 * 地上の車道・歩道は透かしの対象にしない（`noSeeThrough`）。高架の車道・歩道とはマテリアルを分ける（共有すると、高架への差し込みが地上の面にも効いて坂道が消える）。
 * 遮蔽度が $0.01$ 以下のときは抜かない（補間は 0 へ近づくだけなので、下限が無いと点が残る）。
 * `computeSeeThroughFade` はシェーダと同じ式の参照実装で、テストはこれで範囲を確かめる。
-* 受け入れ条件: `tests/see_through_double_cone.test.ts`。
+* 受け入れ条件: `tests/map/shaders/see_through_double_cone.test.ts`。
 
-#### 超高層の建物と鉄塔（`src/map/SeeThroughShader.ts`・`src/map/LatticeTowerMesh.ts`）
+#### 超高層の建物と鉄塔（`src/map/shaders/SeeThroughShader.ts`・`src/map/buildings/LatticeTowerMesh.ts`）
 
 建物の高さの上限は $650\text{m}$ で、カメラ（開始時のズームで約 $190\text{m}$、走行中は最大 $64\text{m}$）より高い建物がある。カメラがビルや鉄塔の中・真上に入っても、自機と道が見えるようにする。
 
@@ -177,14 +178,14 @@ $$\vec{p}_{\text{shadow}} = \vec{p}_{xy} + \vec{L}_{xy} \cdot (k_0 + k_1 \cdot \
 * **鉄塔**: 骨組みは細く、カメラと自機を結ぶ 1 本の線では当たらないことが多い。塔の外形を表す見えない面（`buildLatticeTowerHullMesh`）を遮蔽の判定だけに使い、骨組みは判定から外す。
 * 自由俯瞰のカメラでは、近接カットも透かしも使わない。
 * **影の長さ**: 投影する影は、高さ $120\text{m}$ の建物の長さで打ち切る（`MAX_SHADOW_CASTER_HEIGHT`）。超高層の影が街を覆い、影の範囲と処理が増えるのを防ぐ。
-* 受け入れ条件: `tests/see_through_near_cut.test.ts`・`tests/landmark_rendering.test.ts`。
+* 受け入れ条件: `tests/map/preview/see_through_near_cut.test.ts`・`tests/domain/placement/landmark_rendering.test.ts`。
 
-#### 高架の上の車・タイヤ痕（`src/map/ActorSeeThrough.ts`）
+#### 高架の上の車・タイヤ痕（`src/map/scene/ActorSeeThrough.ts`）
 
 * 透かし窓と近接カットは、道路や建物だけでなく、動く物（車・人物・アイテム・タイヤ痕・血痕・煙や爆発などのエフェクト・ヘッドライトの照射・鳥）にも掛ける。床版だけを抜くと、その上を走る車やタイヤ痕が宙に残って自機を隠すため。
 * 種類は `actor` とし、自機の頭より $4 \text{〜} 5\text{m}$ 以上高い画素だけを抜く（`LEVEL_CLEARANCE`）。自機・隣の車の屋根（最大 $4.1\text{m}$）は残し、高架（$10\text{m}$）の上の物を抜く。
 * 車やエフェクトのマテリアルは試合中にも増えるため、描画の直前に毎回、まだの物へ差し込む。名前・目的地の目印・サーチライトには掛けない。
-* 受け入れ条件: `tests/see_through_actors.test.ts`。
+* 受け入れ条件: `tests/map/shaders/see_through_actors.test.ts`。
 
 #### 進行方向と左右の天井の先読み（`src/game-app/app/CeilingLookahead.ts`）
 
@@ -194,7 +195,7 @@ $$\vec{p}_{\text{shadow}} = \vec{p}_{xy} + \vec{L}_{xy} \cdot (k_0 + k_1 \cdot \
 * 天井とみなすのは `overhead` の面だけ。森の樹冠を含めると、前・左・右の帯が十字に抜ける。森では自機が隠れたときに周りを丸く抜くだけにする。
 * 抜くのは `overhead` と `actor` だけで、その地点に立ったときの頭の高さから $4 \text{〜} 5\text{m}$ より上に限る。路面の高さは手前の点と同じ段を追うので、上り坂の路面や、走っている高架の床版は消えない。
 * 幅は向きの線から片側 $6\text{m}$ で、$9\text{m}$ までにぼかす。地点ごとの開き具合は遮蔽度と同じ速さで補間する。
-* 受け入れ条件: `tests/ceiling_lookahead.test.ts`・`tests/see_through_double_cone.test.ts`。
+* 受け入れ条件: `tests/game-app/app/ceiling_lookahead.test.ts`・`tests/map/shaders/see_through_double_cone.test.ts`。
 
 #### Bayer ディザ・カットアウト シェーダ実装例（GLSL 抜粋）
 

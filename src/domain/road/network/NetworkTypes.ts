@@ -29,9 +29,9 @@ export interface ProceduralRoadMeshData {
   railTrackVertices?: Float32Array;
   /** X-Ray透過時も橋脚位置を示すプレイヤー高さ付近の断面キャップ頂点 */
   viaductPillarCapVertices?: Float32Array;
-  /** 地形に密着させた路面標示メッシュ（terrain_elevation_and_road_draping_spec §7） */
+  /** 地形に密着させた路面標示メッシュ（terrain_elevation_and_road_draping.md §7） */
   layer3DecalVertices: Float32Array;
-  /** 東京らしい白い路面標示（止まれ・矢印・菱形・ゼブラ。visual_update_daytime_tokyo_spec §4.2） */
+  /** 東京らしい白い路面標示（止まれ・矢印・菱形・ゼブラ。visual_update_daytime_tokyo.md §4.2） */
   layer3MarkingVertices: Float32Array;
   /** 路面の色付き層（黒ずみ・マンホール・バス専用レーン。同 §4.4） */
   layer3TintVertices: Float32Array;
@@ -45,7 +45,7 @@ export interface ProceduralRoadMeshData {
   viaductStructureVertices: Float32Array;
   viaductBarriers: ViaductBarrierSegment[];
   viaductPillars: ViaductPillarBox[];
-  /** 高架・取付道路の床版の外形（visual_update_daytime_tokyo_spec §7.5） */
+  /** 高架・取付道路の床版の外形（visual_update_daytime_tokyo.md §7.5） */
   viaductDecks: ViaductDeckOutline[];
   layer3DecalPlacements: Array<{ kind: string; x: number; y: number; z: number; angle: number; width?: number }>;
   intersectionCores: Array<{ nodeId: string; polygon: Array<[number, number]> }>;
@@ -83,7 +83,7 @@ export interface RoadOutline {
   side: 1 | -1;
 }
 
-/** 層の高さ（road_geometry_and_junction_spec §3） */
+/** 層の高さ（road_geometry_and_junction.md §3） */
 export const ROAD_SURFACE_OFFSET = 0.05;
 
 export const SIDEWALK_SURFACE_OFFSET = 0.12;
@@ -96,7 +96,7 @@ export { MEDIAN_PROFILES } from '../roadLanes';
 export interface TerrainRef {
   /** 高速道路の線の ID → 床版（上段の橋脚が下段をよけるための参照） */
   expresswayDecks?: ReadonlyMap<string, DeckRef>;
-  /** 地形表面（地上の層はこれに密着させる。terrain_elevation_and_road_draping_spec §6） */
+  /** 地形表面（地上の層はこれに密着させる。terrain_elevation_and_road_draping.md §6） */
   surface?: TerrainSurface;
   /** 川底の標高（川の外は null。川が無ければ省略。river_and_bridge §4） */
   riverBedAt?: (x: number, y: number) => number | null;

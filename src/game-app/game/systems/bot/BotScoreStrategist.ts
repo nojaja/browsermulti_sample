@@ -1,5 +1,5 @@
 import { TileType } from '../../../../map/MapData';
-import type { PlayerEntity, IWorldState as WorldState } from '../../WorldTypes';
+import type { IWorldState, PlayerEntity } from '../../WorldTypes';
 import {
   attackResponseGoal,
   type BotGoal,
@@ -19,9 +19,15 @@ import {
   createBotPersonality,
   decideScoreStrategy,
   type ScoreStrategyDecision,
-  shouldInterruptMissionForHunt,
   type ScoreStrategyInput,
+  shouldInterruptMissionForHunt,
 } from './BotScoreStrategy';
+
+/** {@link BotScoreStrategist} がワールドに求めるもの（直接使う項目） */
+export type BotScoreStrategistWorld = Pick<
+  IWorldState,
+  'elapsedSec' | 'getTileAtWorld' | 'isPointBlocked' | 'players' | 'random' | 'rules' | 'vehicles'
+>;
 
 /** 先頭の目的に従った行動（default は目的を保留して従来の交戦） */
 export type BotGoalDecision =
@@ -44,7 +50,7 @@ const DRIVABLE_PROBE_RADIUS = 1.0;
 /** 相手（距離付き） */
 type Opponents = ReadonlyArray<{ player: PlayerEntity; dist: number }>;
 
-/** Bot の目標の表示用情報（隠しモードの参照モード F4 表示。replay_and_free_camera_spec §5.2） */
+/** Bot の目標の表示用情報（隠しモードの参照モード F4 表示。replay_and_free_camera.md §5.2） */
 export interface BotGoalDebugInfo {
   /** 直近の判断 */
   decision: BotGoalDecision;
@@ -85,7 +91,7 @@ export class BotScoreStrategist {
    * スコア戦の目的スタックを作る。
    * @param world ワールド状態
    */
-  constructor(private readonly world: WorldState) {}
+  constructor(private readonly world: BotScoreStrategistWorld) {}
 
   /**
    * Bot の性格を返す（初回はシードと Bot ID から決定論的に作る）。
@@ -111,7 +117,7 @@ export class BotScoreStrategist {
   }
 
   /**
-   * Bot の直近の判断と目的スタックの写しを返す（隠しモードの F4 表示用。replay_and_free_camera_spec §5.2）。
+   * Bot の直近の判断と目的スタックの写しを返す（隠しモードの F4 表示用。replay_and_free_camera.md §5.2）。
    * @param botId Bot ID
    * @returns 表示用情報（まだ判断していなければ null。経路の目標は呼び出し側で埋める）
    */

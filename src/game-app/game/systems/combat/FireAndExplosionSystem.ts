@@ -1,16 +1,25 @@
 import { type CharacterActor, PlayerActor } from '../../CharacterActor';
-import { EXPLOSION_SPECS, type ExplosionClass, VEHICLES } from '../../constants';
+import { EXPLOSION_SPECS, VEHICLES } from '../../constants';
+import type { ExplosionClass } from '../../GameTypes';
 import { KillCause } from '../../rules/GameRules';
-import type {
-  ExplosionEvent,
-  FireZone,
-  NpcPedestrian,
-  PlayerEntity,
-  VehicleActor,
-  IWorldState as WorldState,
-} from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { ExplosionEvent, FireZone, IWorldState, NpcPedestrian, PlayerEntity } from '../../WorldTypes';
 import { isAboveStreet, isOtherLevel, reachesLevel } from '../vehicle/VehicleLevels';
 import type { DamageAndCrimeResolver } from './DamageAndCrimeResolver';
+
+/** {@link FireAndExplosionSystem} がワールドに求めるもの（直接使う項目） */
+export type FireAndExplosionSystemWorld = Pick<
+  IWorldState,
+  | 'allocateEntityId'
+  | 'allocateNumericSeq'
+  | 'fireZones'
+  | 'getGroundElevationAt'
+  | 'npcManager'
+  | 'players'
+  | 'recentExplosions'
+  | 'recentMolotovImpacts'
+  | 'vehicles'
+>;
 
 /** 爆発・小爆発の「ほぼ中心」とみなす最大半径 [m] */
 const EXPLOSION_CORE_RADIUS_MAX = 1.5;
@@ -51,7 +60,7 @@ export class FireAndExplosionSystem {
    * @param damageResolver ダメージ・犯罪リゾルバ
    */
   constructor(
-    private readonly world: WorldState,
+    private readonly world: FireAndExplosionSystemWorld,
     private readonly damageResolver: DamageAndCrimeResolver,
   ) {}
 

@@ -2,7 +2,8 @@ import { vectorLength } from '../../domain/math/scalar';
 import { JUMP_GRAVITY, JUMP_SPEED } from '../../domain/vfx/boardingJump';
 import type { BoardingState, UsedDoor } from './BoardingState';
 import { ACTOR_COLLISION_RADIUS, type ActorRole, type ActorRoleConfig, getActorRoleConfig } from './config/actorConfig';
-import { PLAYER_CONFIG, type WeaponId } from './constants';
+import { PLAYER_CONFIG } from './constants';
+import type { WeaponId } from './GameTypes';
 import type { NpcPedRole, NpcPedState } from './npc/NpcTypes';
 import type { CombatantState, KillCause } from './rules/GameRules';
 import { WorldActor } from './WorldActor';
@@ -683,9 +684,9 @@ export class NpcPedestrianActor extends CharacterActor {
   targetY?: number;
   fleeOriginX?: number;
   fleeOriginY?: number;
-  /** 横断歩道を渡っている（渡ろうとしている）向き [rad]（npc_vehicle_ai_spec.md §7.6） */
+  /** 横断歩道を渡っている（渡ろうとしている）向き [rad]（npc_vehicle_ai.md §7.6） */
   crossingAngle?: number | null;
-  /** スクランブル交差点の群衆の波（visual_update_daytime_tokyo_spec §9.3）: 待っている（向かっている）信号の ID */
+  /** スクランブル交差点の群衆の波（visual_update_daytime_tokyo.md §9.3）: 待っている（向かっている）信号の ID */
   crowdSignalId?: string | null;
   /** 群衆の横断の進み具合（null = 待っている・向かっている、pending = 歩き出した、entered = 車道に出た） */
   crowdCrossing?: 'pending' | 'entered' | 'done' | null;

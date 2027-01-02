@@ -3,7 +3,7 @@ import { cellRangeOf } from '../math/denseCellIndex';
 import { SUB_CELL_METERS, type TerrainSurface } from './terrainSurface';
 
 /**
- * 平面上の三角形を地形メッシュに密着させる（terrain_elevation_and_road_draping_spec §6.2）
+ * 平面上の三角形を地形メッシュに密着させる（terrain_elevation_and_road_draping.md §6.2）
  *
  * 三角形を地形メッシュの三角形（サブ区画を北西-南東の対角線で分けた 2 三角形）でクリップし、
  * 得た凸多角形を扇形に分割して、各頂点の高さを「その地形三角形の平面 + offset」にする。

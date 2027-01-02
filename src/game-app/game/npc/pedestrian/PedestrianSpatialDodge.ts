@@ -5,21 +5,31 @@ import { resolveVehicleDoors } from '../../../../domain/vfx/vehicleDoors';
 import { isBoardingVehicle } from '../../BoardingState';
 import { VEHICLES } from '../../constants';
 import { beginEnter, stepBoarding } from '../../systems/vehicle/VehicleBoarding';
-import { isOffFloor, isOtherLevel } from '../../systems/vehicle/VehicleLevels';
+import { guardFloorZ, isOffFloor, isOtherLevel } from '../../systems/vehicle/VehicleLevels';
 import { vehicleObbSurfaceDist } from '../../systems/vehicle/VehicleObbGeometry';
 import {
   computeVehicleObbContact,
   computeVehiclePedestrianImpactDamage,
   findVehicleTopInList,
   isVehicleObbWithinDist,
-} from '../../systems/VehiclePhysicsSystem';
-import type {
-  NpcPedestrian,
-  INpcVehicleManager as NpcVehicleManager,
-  VehicleActor,
-  IWorldState as WorldState,
-} from '../../WorldTypes';
+} from '../../systems/vehicle/VehiclePhysicsSystem';
+import type { VehicleActor } from '../../VehicleActor';
+import type { INpcVehicleManager, IWorldState, NpcPedestrian } from '../../WorldTypes';
 import { angleDiff } from '../RoadNavigation';
+
+/** {@link PedestrianSpatialDodge} がワールドに求めるもの（直接使う項目） */
+export type PedestrianSpatialDodgeWorld = Pick<
+  IWorldState,
+  | 'forceExitVehicle'
+  | 'getGroundElevationAt'
+  | 'guards'
+  | 'isGuardrailBlocked'
+  | 'isPointBlocked'
+  | 'moveActorOnFoot'
+  | 'players'
+  | 'recentVehicleRunOvers'
+  | 'vehicles'
+>;
 
 const COS_ACTOR_CONE = Math.cos(Math.PI * 0.42);
 const ACTOR_GRID_CELL = 4;
@@ -106,8 +116,8 @@ export class PedestrianSpatialDodge {
    * @param damagePedestrian - 歩行者ダメージ適用コールバック
    */
   constructor(
-    private readonly world: WorldState,
-    private readonly manager: NpcVehicleManager,
+    private readonly world: PedestrianSpatialDodgeWorld,
+    private readonly manager: INpcVehicleManager,
     private readonly pedestrians: NpcPedestrian[],
     private readonly damagePedestrian: (ped: NpcPedestrian, amount: number, attackerId?: string | null) => void,
   ) {}
@@ -173,7 +183,7 @@ export class PedestrianSpatialDodge {
     }
     for (const g of this.world.guards) {
       if (g.hp <= 0) continue;
-      const z = this.world.getGroundElevationAt(g.x, g.y, this.world.players.get(g.ownerId)?.z);
+      const z = guardFloorZ(this.world, g);
       poolIdx = this.pushActorToGrid(g.id, g.x, g.y, z, 0.4, poolIdx);
     }
   }
@@ -335,13 +345,9 @@ export class PedestrianSpatialDodge {
 
     const cosA = Math.cos(baseAngle);
     const sinA = Math.sin(baseAngle);
-    const groundZ =
-      typeof this.world.getGroundElevationAt === 'function' ? this.world.getGroundElevationAt(ped.x, ped.y, ped.z) : 0;
-    const airborne = ped.vz > 0 || ped.z > groundZ + 0.35;
-    const closestVeh = airborne
-      ? null
-      : this.findNearestBlockingVehicle(ped, baseAngle, goalDist, excludeVehicleId, cosA, sinA);
-    if (closestVeh) {
+    const closestVeh = this.findNearestBlockingVehicle(ped, baseAngle, goalDist, excludeVehicleId, cosA, sinA);
+    // 接地高さの検索は重いので、行く手に車両がいるときだけ跳んでいるかを調べる
+    if (closestVeh && !this.isJumping(ped)) {
       return this.computeVehicleDodgeAngle(ped, closestVeh, baseAngle);
     }
 
@@ -354,6 +360,18 @@ export class PedestrianSpatialDodge {
     if (!blockingActorFound) return baseAngle;
 
     return this.resolveActorDodgeAngle(ped, baseAngle, this.bestActorDist, this.bestActorRelAngle);
+  }
+
+  /**
+   * 跳んでいる途中か（車両を避けずに飛び越える）
+   * @param ped 歩行NPC
+   * @returns 足元の床から離れていれば true
+   */
+  private isJumping(ped: NpcPedestrian): boolean {
+    if (ped.vz > 0) return true;
+    const groundZ =
+      typeof this.world.getGroundElevationAt === 'function' ? this.world.getGroundElevationAt(ped.x, ped.y, ped.z) : 0;
+    return ped.z > groundZ + 0.35;
   }
 
   /**

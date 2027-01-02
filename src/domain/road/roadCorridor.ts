@@ -4,7 +4,7 @@ import { ROAD_WIDTH_METERS, SIDEWALK_WIDTH_METERS } from './profiles';
 import { type RoadLayout, resolveRoadLayout } from './roadLayout';
 
 /**
- * 地上道路の道路帯（terrain_elevation_and_road_draping_spec §5.1）と、それを反映したプロジェクトの地形表面
+ * 地上道路の道路帯（terrain_elevation_and_road_draping.md §5.1）と、それを反映したプロジェクトの地形表面
  */
 
 /** 道路帯の余白（歩道外縁から, m） */

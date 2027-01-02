@@ -1,14 +1,30 @@
 import { POLICE_RETURN_VEHICLE_MAX_DIST } from '../../config/npcConfig';
-import { PLAYER_CONFIG, type WeaponId } from '../../constants';
+import { PLAYER_CONFIG } from '../../constants';
+import type { WeaponId } from '../../GameTypes';
 import { KillCause } from '../../rules/GameRules';
 import { deckLevelOf, isOffFloor, isOtherLevel } from '../../systems/vehicle/VehicleLevels';
-import { computeVehicleObbContact } from '../../systems/VehiclePhysicsSystem';
-import type { NpcPedestrian, PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
-import type { NpcPedRole } from '../NpcTypes';
-import { hasLineOfSightInMap } from '../PoliceDispatchSystem';
+import { computeVehicleObbContact } from '../../systems/vehicle/VehiclePhysicsSystem';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState, NpcPedestrian, PlayerEntity } from '../../WorldTypes';
+import { POLICE_PED_ROLES } from '../NpcTypes';
+import { hasLineOfSightInMap } from '../police/PoliceDispatchSystem';
 import type { PedestrianSpatialDodge } from './PedestrianSpatialDodge';
 
-const POLICE_PED_ROLES = new Set<NpcPedRole>(['cop', 'swat_trooper', 'agent', 'soldier']);
+/** {@link PedestrianCombatAi} がワールドに求めるもの（直接使う項目） */
+export type PedestrianCombatAiWorld = Pick<
+  IWorldState,
+  | 'bustPlayer'
+  | 'damagePlayer'
+  | 'forceExitVehicle'
+  | 'getGroundElevationAt'
+  | 'map'
+  | 'moveActorOnFoot'
+  | 'players'
+  | 'recentShots'
+  | 'recordMeleeHit'
+  | 'spawnNpcProjectile'
+  | 'vehicles'
+>;
 
 interface LawVsPlayerContext {
   ped: NpcPedestrian;
@@ -47,7 +63,7 @@ export class PedestrianCombatAi {
    * @param damagePedestrian - 歩行者ダメージ適用コールバック
    */
   constructor(
-    private readonly world: WorldState,
+    private readonly world: PedestrianCombatAiWorld,
     private readonly pedestrians: NpcPedestrian[],
     private readonly dodge: PedestrianSpatialDodge,
     private readonly damagePedestrian: (ped: NpcPedestrian, amount: number, attackerId?: string | null) => void,

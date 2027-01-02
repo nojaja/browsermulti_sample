@@ -1,6 +1,7 @@
 /**
  * バイオームの出現テーブルとチャンクごとの割り当て
  */
+import { biomeCarCounts } from '../../domain/schema/biomePopulation';
 import { CHUNK_METERS, type MapProject } from '../../domain/schema/mapSchema';
 import { BIOME_LIST, type BiomeId, type BiomeSpawnConfig, type CityMapData } from '../MapTypes';
 
@@ -27,13 +28,7 @@ export function buildBiomeSpawnsFromMeta(project: MapProject): Record<BiomeId, B
       pedCounts.mugger +
       pedCounts.side_by_side_walker +
       pedCounts.hansya_member;
-    const carCounts = {
-      good_car: Math.max(0, Math.round(b.goodCarCount ?? 0)),
-      bad_car: Math.max(0, Math.round(b.badCarCount ?? 0)),
-      police: Math.max(0, Math.round(b.policeCarCount ?? 0)),
-      hansya_car: Math.max(0, Math.round(b.hansyaCarCount ?? 0)),
-    };
-    const totalCars = carCounts.good_car + carCounts.bad_car + carCounts.police + carCounts.hansya_car;
+    const { counts: carCounts, total: totalCars } = biomeCarCounts(b);
     table[b.id as BiomeId] = {
       car_density: totalCars > 0 ? 600 : 0,
       ped_density: totalPeds > 0 ? 600 : 0,

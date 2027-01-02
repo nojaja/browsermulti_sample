@@ -1,5 +1,5 @@
 /**
- * 時間帯のリアルタイム変化（visual_update_daytime_tokyo_spec §10.1）
+ * 時間帯のリアルタイム変化（visual_update_daytime_tokyo.md §10.1）
  *
  * ゲーム内の時計は 5 分で半日（12 時間）進む。時計の時刻から、昼・夕方・夜の 3 つの時間帯の
  * どれとどれをどの割合で混ぜるかを求める（パレット・色調補正・灯りの強さの補間に使う）。
@@ -123,7 +123,7 @@ export function dayBlendWeight(blend: DayBlend, weights: Readonly<Record<DayPhas
 }
 
 /**
- * 時刻を「時:分」で表す（分は 2 桁。visual_update_daytime_tokyo_spec §10.7）
+ * 時刻を「時:分」で表す（分は 2 桁。visual_update_daytime_tokyo.md §10.7）
  * @param hours 時刻 [時]
  * @returns 表示用の文字列
  */

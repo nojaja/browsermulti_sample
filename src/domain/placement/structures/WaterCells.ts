@@ -89,7 +89,7 @@ function buildDualWaterCellAt(
 
 /**
  * Dual-Grid 方式でマップ全体の水域の表示格子セル（マスク 1〜15）を収集する
- * チャンク単位ではなくマップ全体の格子で判定し、チャンク境界をまたぐ水域も正しく繋ぐ（env_water_grass_and_emergency_vfx_spec §3）。
+ * チャンク単位ではなくマップ全体の格子で判定し、チャンク境界をまたぐ水域も正しく繋ぐ（env_water_grass_and_emergency_vfx.md §3）。
  * @param project マッププロジェクト
  * @param surface 地形表面
  * @param grid 地表種別の格子

@@ -1,5 +1,5 @@
 ﻿import { expect, it, vi } from 'vitest';
-import { MapCollisionQuery } from '../../src/game-app/game/systems/MapCollisionQuery';
+import { MapCollisionQuery } from '../../src/game-app/game/systems/collision/MapCollisionQuery';
 import { TileType, type CityMapData } from '../../src/map/MapData';
 
 /**

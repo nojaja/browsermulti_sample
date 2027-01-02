@@ -1,14 +1,16 @@
 import { TileType } from '../../../../map/MapData';
-import type {
-  NpcPedestrian,
-  PickupEntity,
-  PlayerEntity,
-  VehicleActor,
-  IWorldState as WorldState,
-} from '../../WorldTypes';
-import type { LaneBounds } from '../BotLaneRouter';
-import type { PathPoint } from '../BotPathfinder';
+import { POLICE_PED_ROLES } from '../../npc/NpcTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState, NpcPedestrian, PickupEntity, PlayerEntity } from '../../WorldTypes';
 import { isOtherLevel } from '../vehicle/VehicleLevels';
+import type { LaneBounds } from './BotLaneRouter';
+import type { PathPoint } from './BotPathfinder';
+
+/** {@link BotWorldSense} がワールドに求めるもの（直接使う項目） */
+export type BotWorldSenseWorld = Pick<
+  IWorldState,
+  'getTileAtWorld' | 'isPointBlocked' | 'map' | 'npcManager' | 'pickups' | 'players' | 'vehicles'
+>;
 
 const VEHICLE_LOW_HP_RATIO = 0.25;
 
@@ -25,8 +27,6 @@ const POLICE_THREAT_HOLD_SEC = 1.0;
 
 const POLICE_VEH_THREAT_DIST = 22.0;
 
-const POLICE_PED_ROLES: ReadonlySet<string> = new Set(['cop', 'swat_trooper', 'agent', 'soldier']);
-
 const SHOT_LOS_STEP_METERS = 0.75;
 
 export const SHOT_LOS_RADIUS = 0.2;
@@ -34,13 +34,13 @@ export const SHOT_LOS_RADIUS = 0.2;
 /**
  * Bot が周囲を把握する処理（当たり・射線・活動範囲・アイテム・警察の脅威）。
  */
-export abstract class BotWorldSense {
+export class BotWorldSense {
   /**
    * 車両が低HP・誘爆中・カーボム作動中など爆発危険状態かを判定する。
    * @param v 対象車両
    * @returns 危険状態なら true
    */
-  protected isVehicleDangerous(v: VehicleActor): boolean {
+  isVehicleDangerous(v: VehicleActor): boolean {
     const lowHp = typeof v.maxHp === 'number' && v.maxHp > 0 && v.hp < v.maxHp * VEHICLE_LOW_HP_RATIO;
     const chainArmed = (v.chainExplosionTimer ?? 0) > 0;
     const bombArmed = (v.bombTimer ?? 0) > 0;
@@ -50,7 +50,7 @@ export abstract class BotWorldSense {
   /**
    * @param world ワールド状態インターフェース
    */
-  constructor(protected readonly world: WorldState) {}
+  constructor(private readonly world: BotWorldSenseWorld) {}
 
   /**
    * 徒歩移動で指定座標が建物・壁または水域により通行不可か判定する。
@@ -60,7 +60,7 @@ export abstract class BotWorldSense {
    * @param z 現在Z高度
    * @returns 通行不可なら true
    */
-  protected isFootPosBlocked(x: number, y: number, radius: number, z?: number): boolean {
+  isFootPosBlocked(x: number, y: number, radius: number, z?: number): boolean {
     if (this.world.isPointBlocked(x, y, radius, z)) return true;
     const tile = this.world.getTileAtWorld?.(x, y);
     return tile === TileType.WATER;
@@ -73,7 +73,7 @@ export abstract class BotWorldSense {
    * @param bounds 矩形境界（null なら常に true）
    * @returns 内側なら true
    */
-  protected isInsideOptionalBounds(x: number, y: number, bounds: LaneBounds | null): boolean {
+  isInsideOptionalBounds(x: number, y: number, bounds: LaneBounds | null): boolean {
     return !bounds || (x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY);
   }
 
@@ -83,7 +83,7 @@ export abstract class BotWorldSense {
    * @param allowNpcOccupied NPC 運転車両の奪取を許可するか
    * @returns 搭乗・奪取可能な場合は true
    */
-  protected isVehicleClaimable(v: VehicleActor, allowNpcOccupied: boolean): boolean {
+  isVehicleClaimable(v: VehicleActor, allowNpcOccupied: boolean): boolean {
     if (v.driverId === null) return true;
     if (!allowNpcOccupied || v.isPoliceNpc) return false;
     return !this.world.players.has(v.driverId);
@@ -96,7 +96,7 @@ export abstract class BotWorldSense {
    * @param bot 対象BOTプレイヤー
    * @returns 距離順にソートされた他プレイヤー配列
    */
-  protected collectAliveOpponents(bot: PlayerEntity): Array<{ player: PlayerEntity; dist: number }> {
+  collectAliveOpponents(bot: PlayerEntity): Array<{ player: PlayerEntity; dist: number }> {
     const others: Array<{ player: PlayerEntity; dist: number }> = [];
     for (const other of this.world.players.values()) {
       if (other.id === bot.id || !other.alive) continue;
@@ -141,11 +141,11 @@ export abstract class BotWorldSense {
    * @param y BOTのY座標
    * @returns 最寄りの武器ピックアップ（存在しない場合は null）
    */
-  protected findNearestWeaponPickup(x: number, y: number): PickupEntity | null {
+  findNearestWeaponPickup(x: number, y: number): PickupEntity | null {
     return this.findNearestPickupByKind(x, y, 'weapon');
   }
 
-  protected botPoliceLatch = new Map<string, { ped: NpcPedestrian; holdTimer: number; x: number; y: number }>();
+  botPoliceLatch = new Map<string, { ped: NpcPedestrian; holdTimer: number; x: number; y: number }>();
 
   /**
    * 進行方向前方の進路を塞ぐ車両を検出する
@@ -153,7 +153,7 @@ export abstract class BotWorldSense {
    * @param moveAngle 進行方向角
    * @returns 前方を塞いでいる車両（なければ null）
    */
-  protected findBlockingVehicleAhead(bot: PlayerEntity, moveAngle: number): VehicleActor | null {
+  findBlockingVehicleAhead(bot: PlayerEntity, moveAngle: number): VehicleActor | null {
     const dirX = Math.cos(moveAngle);
     const dirY = Math.sin(moveAngle);
     for (const v of this.world.vehicles.values()) {
@@ -174,7 +174,7 @@ export abstract class BotWorldSense {
    * Bot が運転する車両は境界でクランプされるため、境界外の目標・経路は境界際の停止（スタック）を招く。
    * @returns 境界（境界なしのマップでは null）
    */
-  protected getBotBounds(): LaneBounds | null {
+  getBotBounds(): LaneBounds | null {
     const pb = this.world.map?.playableBounds;
     if (!pb?.hasBorder) return null;
     const m = BOT_PLAYABLE_MARGIN_METERS;
@@ -188,7 +188,7 @@ export abstract class BotWorldSense {
    * @param y Y座標
    * @returns クランプ後の座標
    */
-  protected clampToBotBounds(x: number, y: number): PathPoint {
+  clampToBotBounds(x: number, y: number): PathPoint {
     const b = this.getBotBounds();
     if (!b) return { x, y };
     return { x: Math.max(b.minX, Math.min(b.maxX, x)), y: Math.max(b.minY, Math.min(b.maxY, y)) };
@@ -210,7 +210,7 @@ export abstract class BotWorldSense {
    * @param y BOTのY座標
    * @returns 最寄りの回復ピックアップ（存在しない場合は null）
    */
-  protected findNearestHealthPickup(x: number, y: number): PickupEntity | null {
+  findNearestHealthPickup(x: number, y: number): PickupEntity | null {
     return this.findNearestPickupByKind(x, y, 'health');
   }
 
@@ -224,14 +224,7 @@ export abstract class BotWorldSense {
    * @param radius 射線チェック半径
    * @returns 射線が通る場合は true
    */
-  protected hasClearShotLine(
-    x1: number,
-    y1: number,
-    x2: number,
-    y2: number,
-    z?: number,
-    radius = SHOT_LOS_RADIUS,
-  ): boolean {
+  hasClearShotLine(x1: number, y1: number, x2: number, y2: number, z?: number, radius = SHOT_LOS_RADIUS): boolean {
     const dx = x2 - x1;
     const dy = y2 - y1;
     const dist = Math.hypot(dx, dy);
@@ -283,7 +276,7 @@ export abstract class BotWorldSense {
    * @param bot 対象BOTプレイヤー
    * @returns 警察脅威（なければ null）
    */
-  protected findNearestPolicePedThreat(bot: PlayerEntity): { x: number; y: number; dist: number } | null {
+  findNearestPolicePedThreat(bot: PlayerEntity): { x: number; y: number; dist: number } | null {
     if (bot.wantedLevel <= 0) {
       this.botPoliceLatch.delete(bot.id);
       return null;
@@ -335,7 +328,7 @@ export abstract class BotWorldSense {
    * @param bot 対象BOTプレイヤー
    * @returns 最寄りの警察車両脅威（なければ null）
    */
-  protected findNearestPoliceVehicleThreat(bot: PlayerEntity): VehicleActor | null {
+  findNearestPoliceVehicleThreat(bot: PlayerEntity): VehicleActor | null {
     if (bot.wantedLevel <= 0) return null;
     let best: VehicleActor | null = null;
     let bestDist = POLICE_VEH_THREAT_DIST;

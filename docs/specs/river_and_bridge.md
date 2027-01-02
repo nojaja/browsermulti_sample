@@ -49,4 +49,4 @@
 
 ## 9. テスト
 
-* `tests/river_and_bridge.test.ts`（人工の小さいマップだけを使う）
+* `tests/domain/placement/river_and_bridge.test.ts`（人工の小さいマップだけを使う）

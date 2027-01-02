@@ -7,7 +7,7 @@
 ## 1. ワークフローの概要
 
 ワークフロー定義は [build-and-deploy.yml](file:///.github/workflows/build-and-deploy.yml) に配置されています。
-**Build & Test (`build`)** と **Deploy (`deploy`)** の 2 つのジョブに分離されており、PR 時には品質検証とビルドのみを実行し、`main` ブランチへのプッシュ時のみ GitHub Pages へ公開します。
+**Build & Test (`build`)**・**Performance Audit (`audit`)**・**Deploy (`deploy`)** の 3 つのジョブに分離されており、PR 時には品質検証・ビルド・監査のみを実行し、`main` ブランチへのプッシュ時のみ GitHub Pages へ公開します。
 
 > [!NOTE]
 > 本リポジトリのデフォルトブランチは `main` であるため、トリガーおよびデプロイ条件は `main` ブランチを対象としています。`master` 等へ変更する場合は `on.push.branches` / `on.pull_request.branches` および `deploy` ジョブの `if` 条件を合わせて更新してください。
@@ -26,6 +26,12 @@
 9. **Build frontend (`npm run build`)**: 型チェックおよび `vite build` を実行し、`dist/` ディレクトリへ本番ビルドを出力します。
 10. **Upload build artifact (`actions/upload-artifact@v4`)**: `dist/` の内容をワークフローアーティファクト（`github-pages-dist`）としてアップロードします。
 
+#### `audit` ジョブ (`ubuntu-latest`)
+- `build` ジョブの成果物を実ブラウザ（ランナーに入っている Chrome）で開き、起動と、連戦での資源の増減を監査します（[performance_audit.md](./performance_audit.md)）。
+- 画面の写しをアーティファクト（`audit-screenshots`）に残します。
+- PR では、不合格ならチェックを失敗にして知らせます。
+- `main` への push では配信を止めません。`deploy` の条件に含めず、不合格でもワークフロー全体は成功とします（Cloudflare への配信が全体の成功を条件に動くため）。
+
 #### `deploy` ジョブ (`ubuntu-latest`)
 - `needs: build` により `build` ジョブ成功後にのみ実行されます。
 - `if: github.ref == 'refs/heads/main' && github.event_name == 'push'` により、`main` ブランチへの `push` 時のみ実行されます。
@@ -41,8 +47,8 @@
 
 | イベント | 対象ブランチ | 実行されるジョブ | 動作 |
 | :--- | :--- | :--- | :--- |
-| `push` | `main` | `build` → `deploy` | アセット生成・型チェック・テスト・ビルド後、GitHub Pages へ自動デプロイ |
-| `pull_request` | `main` | `build` のみ | アセット生成・型チェック・テスト・ビルドのみ実行（デプロイなし） |
+| `push` | `main` | `build` → `audit`・`deploy` | アセット生成・型チェック・テスト・ビルド後、GitHub Pages へ自動デプロイ |
+| `pull_request` | `main` | `build` → `audit` | アセット生成・型チェック・テスト・ビルド・監査のみ実行（デプロイなし） |
 
 ---
 
@@ -130,7 +136,7 @@ npm run preview
 
 ## 7. トラブルシューティング
 
-### 1. CI で `tests/asset_pipeline.test.ts` が失敗する / ゲーム起動時にアセットが 404 になる
+### 1. CI で `tests/scripts/asset_pipeline.test.ts` が失敗する / ゲーム起動時にアセットが 404 になる
 - **原因**: `public/assets/` は `.gitignore` で管理対象外となっているため、`npm run assets:build` を実行しないとアセットが存在しません。
 - **対処**: ワークフロー内の `Generate assets` ステップ（`npm run assets:build`）がテストおよび `npm run build` より前に実行されていることを確認してください。
 

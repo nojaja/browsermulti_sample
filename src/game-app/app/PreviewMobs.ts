@@ -4,7 +4,7 @@ import type { ShadowField } from '../../domain/placement/projectedShadow';
 import type { UnderDeckField } from '../../domain/road/viaductShade';
 import type { MapProject } from '../../domain/schema/mapSchema';
 import type { CrowPerchFn, CrowRoost } from '../../domain/vfx/crows';
-import type { TrafficSignalLights } from '../../map/TrafficSignalMesh';
+import type { TrafficSignalLights } from '../../map/roads/TrafficSignalMesh';
 import type { AudioEngine } from '../engine/audio/AudioEngine';
 import type { SpriteStackRendererOptions } from '../engine/sprite/RendererTypes';
 import { SpriteStackRenderer } from '../engine/sprite/SpriteStackRenderer';

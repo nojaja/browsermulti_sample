@@ -1,5 +1,5 @@
 /**
- * ヘッドライトの点灯状態（visual_update_daytime_tokyo_spec §10.4）
+ * ヘッドライトの点灯状態（visual_update_daytime_tokyo.md §10.4）
  *
  * - 状態は OFF・スモール・ロービーム・ハイビーム
  * - 運転者がいない車両は OFF。乗っている車両は夕方（16:30）〜朝 8:00 がロービーム、それ以外はスモール

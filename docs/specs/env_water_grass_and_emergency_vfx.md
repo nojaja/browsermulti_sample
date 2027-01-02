@@ -95,7 +95,7 @@
 * この距離は**隣接セルの共有辺上で一致する（C0 連続）**。岸線（距離 0）は必ず辺の中点を通り、辺に垂直に交わるため、直線辺・外角・内角・サドルのどの組み合わせでも縁が途切れず滑らかに繋がる。
 * 岸の縁（§3.6）の線分 `resolveDualGridShoreSegments(mask)` も同じ形状（中点を通る直線・半径 = 半セルの四分円）から作る。
 
-### 3.3 描画（`src/map/WaterSurfaceBuilder.ts`）
+### 3.3 描画（`src/map/surfaces/WaterSurfaceBuilder.ts`）
 
 * 水域パッド（四角）は**描画に使わない**（当たり判定 `TileType.WATER` の生成にだけ使う）。
 * 表示格子セル 1 個 = 四角形 1 枚とし、属性 `aCell`（セル内座標）・`aMask`（マスク）を持たせ、**フラグメントシェーダで §3.2 の距離を評価**して形を切り抜く（ポリゴン分割ではないため曲線が常に滑らか）。
@@ -111,7 +111,7 @@
 
 ### 3.5 種別が混ざるセルの地面（公園・広場・水域のなだらかな境界）
 
-四角いタイルのままの境界を作らない。4 隅の種別が 2 つ以上ある表示格子セルでは、地面を四角いパッドから外し、境界の地面（`groundEdgePads`）として 1 枚の中を塗り分ける（ドメイン: `structures/GroundEdges.ts`・`dualGridGround.ts`、描画: `src/map/GroundEdgeMesh.ts`）。
+四角いタイルのままの境界を作らない。4 隅の種別が 2 つ以上ある表示格子セルでは、地面を四角いパッドから外し、境界の地面（`groundEdgePads`）として 1 枚の中を塗り分ける（ドメイン: `structures/GroundEdges.ts`・`dualGridGround.ts`、描画: `src/map/roads/GroundEdgeMesh.ts`）。
 
 * **パッドの移し替え**: 公園・広場のパッドを半セル（5m）の線で分け、混ざるセルに掛かる部分を移す。水域のタイルにも岸線の外側に陸があるので、同じように足す（当たり判定に使う `waterPads` は変えない）。車道を避けた形はそのまま引き継ぐ。高さは地形 + 0.12m。
 * **水と陸**: §3.2 の距離 < 0 は描かない。パッドが水面（+0.07m）を覆わないので、陸の角でも岸線が丸く見える。
@@ -192,7 +192,7 @@
 
 ### 6.2 仕様
 
-* `AudioEngine` は `enterVehicleRadio` で乗車中の車両 ID（`activeVehicleId`）が設定されているときだけラジオを再生する。`activeVehicleId` が無ければ（降車後・専用 BGM 車両）ラジオのループと選局ノイズを止める。
+* `AudioEngine`（ラジオの状態と再生は `CarRadio`）は `enterVehicleRadio` で乗車中の車両 ID（`activeVehicleId`）が設定されているときだけラジオを再生する。`activeVehicleId` が無ければ（降車後・専用 BGM 車両）ラジオのループと選局ノイズを止める。
 * 判定 `isVehicleRadioAllowed(spec)`（`spec.music` が無い車両だけ許可）は従来どおり `GameApp` の乗降・選局・HUD に使う。
 
 ---
@@ -201,9 +201,9 @@
 
 | 対象 | テスト |
 | :--- | :--- |
-| §1 | `tests/v3/grass_shell_budget.test.ts`: 層の結合（子 1 個・6 層）、上限での決定論的間引きとスケール補正、共有マテリアル、風 uniform |
-| §1.3・§2 | `tests/see_through_aerial.test.ts`: 航空写真カメラで自機の南の地面を抜かない・手前のビルは抜く、シェーダにワールド高さ条件が入る、既存 `onBeforeCompile` とのチェーン |
-| §3 | `tests/ground_edges.test.ts`: 公園と広場の境の形、境界の地面の振り分け、レンガの縁の連続、チャンク単位の生成の一致。`tests/v3/dual_grid_water.test.ts`: マスク・距離の形状、共有辺での連続性（ランダム格子）、チャンク境界をまたぐ水域、全面水セル、擁壁線分の端点が辺の中点 |
+| §1 | `tests/domain/grass_shell_budget.test.ts`: 層の結合（子 1 個・6 層）、上限での決定論的間引きとスケール補正、共有マテリアル、風 uniform |
+| §1.3・§2 | `tests/map/shaders/see_through_aerial.test.ts`: 航空写真カメラで自機の南の地面を抜かない・手前のビルは抜く、シェーダにワールド高さ条件が入る、既存 `onBeforeCompile` とのチェーン |
+| §3 | `tests/domain/placement/ground_edges.test.ts`: 公園と広場の境の形、境界の地面の振り分け、レンガの縁の連続、チャンク単位の生成の一致。`tests/domain/placement/dual_grid_water.test.ts`: マスク・距離の形状、共有辺での連続性（ランダム格子）、チャンク境界をまたぐ水域、全面水セル、擁壁線分の端点が辺の中点 |
 | §3・§4 | 同上: 水面・岸メッシュの属性とシェーダの注入 |
-| §5 | `tests/vehicle_lights.test.ts`: 回転数・左右交互ダブルフラッシュ・`intensity`・`computeSirenFlare`、路面照射とフレアの生成 |
-| §6 | `tests/vehicle_radio_music.test.ts`: ラジオ車から降りて専用 BGM 車に乗ってもラジオが再生されない（`tests/milestone4_audio_hud.test.ts` のゲイン経路テストは乗車を明示） |
+| §5 | `tests/scripts/vehicle_lights.test.ts`: 回転数・左右交互ダブルフラッシュ・`intensity`・`computeSirenFlare`、路面照射とフレアの生成 |
+| §6 | `tests/game-app/engine/audio/vehicle_radio_music.test.ts`: ラジオ車から降りて専用 BGM 車に乗ってもラジオが再生されない（`tests/game-app/engine/audio/audio_gain_routing.test.ts` のゲイン経路テストは乗車を明示） |

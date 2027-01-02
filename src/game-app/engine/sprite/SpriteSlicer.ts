@@ -10,7 +10,7 @@ export interface FourViewMasks {
 /**
  * 4面図スライス変換
  *
- * topdown_25d_asset_procurement_spec.md 10.1節に基づき、
+ * asset_procurement_and_pipeline.md 2.2節に基づき、
  * 正投影 4面図 (上面・前面・側面) の Visual-Hull 交差判定により Z 層ごとの水平スライス配列を生成する。
  * 2D テンプレート画像群から 3D ボクセル状の積層データを自動復元するため。
  * @param masks 4面図の占有マスク情報

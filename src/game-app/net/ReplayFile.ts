@@ -42,7 +42,7 @@ function fromBase64(text: string): ArrayBuffer {
 }
 
 /**
- * リプレイファイルの書き出し（JSON を UTF-8 にして gzip。replay_and_free_camera_spec §2.4）
+ * リプレイファイルの書き出し（JSON を UTF-8 にして gzip。replay_and_free_camera.md §2.4）
  * @param data リプレイデータ
  * @returns ファイルの中身
  */

@@ -130,7 +130,7 @@
 
 * `pedestrian_crossing` で 2 枝が直進関係（角度差 $160^\circ$ 以上）の場合は、横断歩道をノード中心に 1 本だけ置く（角度は枝 0 の向き、幅は 2 枝の大きい方の $1.9h$）。停止線は各枝のノードから 3.2m に置く。屈曲する度数 2 ノードは、交差点と同じく枝ごとの口元に置く。
 * 横断歩道・停止線は、その枝のトリム後の残り長（エッジ長 − 両端のトリム）が 8m 以上ある場合に限り生成する。
-* **取付道路（`elevationMode: 'ramp'`）の枝には横断歩道を置かない**。口元から 0.8〜3.2m の位置でも取付道路は地面から上り始めているため、縞が宙に浮いて歩道橋のように見える。停止線は従来どおり置く（下ってきた車両が交差点の手前で止まるため）。高架上のノード（`viaduct`）は横断歩道・停止線ともに置かない。受け入れ条件: `tests/v3/ramp_junction_continuity.test.ts`（`ramp_test` マップの全取付道路の枝に横断歩道が無く、地上の枝には有ること）。
+* **取付道路（`elevationMode: 'ramp'`）の枝には横断歩道を置かない**。口元から 0.8〜3.2m の位置でも取付道路は地面から上り始めているため、縞が宙に浮いて歩道橋のように見える。停止線は従来どおり置く（下ってきた車両が交差点の手前で止まるため）。高架上のノード（`viaduct`）は横断歩道・停止線ともに置かない。受け入れ条件: `tests/domain/road/ramp_junction_continuity.test.ts`（`ramp_test` マップの全取付道路の枝に横断歩道が無く、地上の枝には有ること）。
 * 横断歩道を置く端（`junction` / `pedestrian_crossing`。`no_crosswalk` を除く）では、**停止線と横断歩道の間（口元から $5.2\text{m}$ まで）には車線破線・中央線を描画せず、停止線から手前 $3.0\text{m}$（口元から $5.2\text{m} \sim 8.2\text{m}$）区間は破線ではなく実線** とし、それより手前から破線を開始する。
 * **4車線道路の中央線は破線ではなく実線**（2車線道路のみ中央破線）とし、路肩実線と中央分離帯の実線は口元まで引く。
 * 行き止まり（度数 1）と `waypoint` には生成しない。
@@ -141,8 +141,8 @@
 * **取付道路（`ramp`）スロープのスカートと橋脚**: `elevationMode === 'ramp'` のスロープ側面は、路面と地上標高の差が **5.0m 未満の区間** のみに床版底面から地上標高までを覆うスカート壁メッシュと進入防止物理バリアを生成し、**5.0m 以上高くなった箇所でスカートを打ち切って反対側のスカートと閉鎖壁（端壁メッシュ＋物理バリア）で接続**する。また、**スカートが無い `5.0m` 以上の区間には高架橋（`viaduct`）と同じルールで橋脚（柱式/ラーメン）を設置し、各設置点のスロープ勾配に沿った補間標高に合わせて橋脚高さを決定する**。
 * **鉄道（`rail`）の線数連動描画**: `kind === 'rail'` のエッジは `roadProfile` の車線規模（`R1_1L`: 1線、`R1_2L`: 2線/複線、`R2_4L`・`R3_4L_MED`: 4線/複々線、`R4_6L_MED`: 6線）に応じた道床幅・枕木・複数組の2本レールを描画する。エディタ新規配置時のデフォルト標高モードは `'viaduct'` とする。
 * **高架橋脚の車両衝突判定**: 柱式橋脚（`column`）およびラーメン橋脚（`portal`）の脚柱矩形は、歩行者判定だけでなく車両 SAT 衝突判定（`getActiveBuildingBoxesNear`）にも高度帯付きで含める。
-* **交差点には橋脚を置かない**: 地上の道路が 3 本以上集まる交差点（停止線・横断歩道の手前まで）に掛かる橋脚は、高架の線に沿って前後 $13\text{m}$ までの近い所へずらす。ずらす先が無ければ置かない。柱式・ラーメン橋脚のどちらも同じ。受け入れ条件: `tests/viaduct_pillar_junctions.test.ts`。
-* **壁高欄・スカート・閉鎖壁の車両衝突判定**: 高架と取付道路の壁高欄、取付道路のスカート、閉鎖壁は、歩行者だけでなく車両 SAT 衝突判定にも高度帯付きで含める（`MapCollisionQuery`）。壁の上端より上の車（高架の上の車から見た下の道の壁）と、床版の下を通る車（上の道の壁）には当たらない。受け入れ条件: `tests/vehicle_viaduct_barriers.test.ts`。
+* **交差点には橋脚を置かない**: 地上の道路が 3 本以上集まる交差点（停止線・横断歩道の手前まで）に掛かる橋脚は、高架の線に沿って前後 $13\text{m}$ までの近い所へずらす。ずらす先が無ければ置かない。柱式・ラーメン橋脚のどちらも同じ。受け入れ条件: `tests/domain/road/viaduct_pillar_junctions.test.ts`。
+* **壁高欄・スカート・閉鎖壁の車両衝突判定**: 高架と取付道路の壁高欄、取付道路のスカート、閉鎖壁は、歩行者だけでなく車両 SAT 衝突判定にも高度帯付きで含める（`MapCollisionQuery`）。壁の上端より上の車（高架の上の車から見た下の道の壁）と、床版の下を通る車（上の道の壁）には当たらない。受け入れ条件: `tests/game-app/game/systems/vehicle/vehicle_viaduct_barriers.test.ts`。
 
 ## 6. 出力（`ProceduralRoadMeshData`）
 
@@ -178,7 +178,7 @@
 
 ## 8. 検証
 
-* 単体テスト: `tests/v3/road_geometry_junction.test.ts`、`tests/v3/road_graph_normalize.test.ts`
+* 単体テスト: `tests/domain/road/road_geometry_junction.test.ts`、`tests/domain/road/road_graph_normalize.test.ts`
 * 回帰テスト（パターン計測）: `tests/road_patterns/road_patterns.test.ts`。指標の定義は `tests/road_patterns/roadPatternMetrics.ts` を参照。
   * 理想形状は入力グラフから生成実装と独立に求めた中心線±規定幅とする。
   * 浅角度で L 字に曲げた枝（X03・X09）は、意図した形状である曲げ後の中心線を理想とする（`roadPatternIdeal.ts`）。
@@ -209,7 +209,7 @@
 * 取付道路（`ramp`）の両端の高さは、その端のノードに接続する高架エッジの高さ（複数あれば最大値）とする。高架の無い端は 0m（地上）。両端とも高架が無い場合は従来どおり 0m → 10m。
 * 高架交差点（全枝が高架または取付道路）の舗装高さは、接続する高架エッジの高さの最大値とする。
 * **取付道路の高さの補間は交差点トリム後の区間（口元〜口元）で行う**（`edgeParamAt`）。両端の口元の路面は、地上交差点側は地上（0m）、高架側は高架交差点の舗装高さ（§9.1 の端の高さ）にちょうど一致し、交差点との境に段差を作らない。トリム前の全長で補間すると、地上交差点側の口元が「トリム量 ÷ 全長 × 高さ」だけ浮く（shinjuku の 38m の取付道路で約 2.8m の段差になっていた）。地上道路・高架など取付道路以外はトリム前の全長で補間する（ノード標高の補間用）。
-  * 受け入れ条件: `tests/v3/ramp_junction_continuity.test.ts`（テストマップ `assets/map/v3_test/ramp_test.json`）。地上交差点 → 10m / 20m / 30m 高架、shinjuku 再現（三叉の地上交差点 → 38m の短い取付 → 10m 高架）、高架 10m → 20m、高架 20m → 下りの取付 → 地上交差点の各ケースで、0.5m 刻みに走らせた路面の高さの変化が 1 刻み 0.4m 未満、両端が交差点の高さに一致し、取付道路の床版の地上側の端が 0.3m 未満であること。
+  * 受け入れ条件: `tests/domain/road/ramp_junction_continuity.test.ts`（テストマップ `assets/map/v3_test/ramp_test.json`）。地上交差点 → 10m / 20m / 30m 高架、shinjuku 再現（三叉の地上交差点 → 38m の短い取付 → 10m 高架）、高架 10m → 20m、高架 20m → 下りの取付 → 地上交差点の各ケースで、0.5m 刻みに走らせた路面の高さの変化が 1 刻み 0.4m 未満、両端が交差点の高さに一致し、取付道路の床版の地上側の端が 0.3m 未満であること。
 * エディタ: 線の選択中、標高モードが「高架橋」のとき右パネルに「高架の高さ (m)」セレクト（10〜60m、10m 刻み）を表示する。
 
 ### 9.2 異種の高架橋同士の交差（自動嵩上げ）
@@ -230,7 +230,7 @@ $$\Delta z(d) = 10 \cdot \mathrm{clamp}\left(1 - \frac{d - P}{L},\ 0,\ 1\right)$
 
 * 門型架線柱・架線ビーム・トロリ線（ちょう架線）は**鉄道の高架床版（`ViaductDeckOutline.rail === true`、`kind === 'rail'` のエッジ）にだけ**張る。道路の高架・取付道路には張らない（`buildViaductCatenaryVertices` が `rail` の無い床版を読み飛ばす）。
 * 駅の線（`station`）には、門型架線柱と壁高欄を置かない（[rail_station.md](./rail_station.md) §3.4）。
-* 受け入れ条件: `tests/shibuya_visual_upgrades.test.ts`。
+* 受け入れ条件: `tests/domain/placement/shibuya_visual_upgrades.test.ts`。
 
 ### 9.4 線路の分岐の壁高欄（`src/domain/road/barrierOpenings.ts`）
 
@@ -238,7 +238,7 @@ $$\Delta z(d) = 10 \cdot \mathrm{clamp}\left(1 - \frac{d - P}{L},\ 0,\ 1\right)$
 * 外側の壁高欄は途切れずに続き、本線と分岐線の間の壁は、両方の床版が離れた所（股）から始まる。
 * 床版の縁に沿う壁（自分の縁の続き）と、床版の端より先の壁は残す。床版の面・裏面・橋脚・レールは変えない。
 * 2 本がつながるだけの接続点、行き止まり、道路の高架は対象外（壁高欄は従来どおり）。
-* 受け入れ条件: `tests/rail_branch_barriers.test.ts`。
+* 受け入れ条件: `tests/domain/road/rail_branch_barriers.test.ts`。
 
 ### 9.4.1 川を渡る地上道路の橋
 
@@ -265,7 +265,7 @@ $$\Delta z(d) = 10 \cdot \mathrm{clamp}\left(1 - \frac{d - P}{L},\ 0,\ 1\right)$
 * 線路は、点と点の間ごとの構造（`segmentStructures`）を持つ。電車の走行音の響きに使う（shadow_sfx_and_casual_controls §2.3）。
   * 高架: 標高モードが `viaduct` の線。
   * トンネル: 標高モードが `custom` で、線の中央の地面より 2m 以上低い線。人工地盤の駅（`overtrack`）も、上を覆われているためトンネルとして扱う。
-* 受け入れ条件: `tests/rail_lines.test.ts`、`tests/train_run_audio.test.ts`、`tests/v3/runtime_bridge_topology.test.ts`。
+* 受け入れ条件: `tests/domain/rail/rail_lines.test.ts`、`tests/game-app/engine/audio/train_run_audio.test.ts`、`tests/map/runtime/runtime_bridge_topology.test.ts`。
 
 ### 9.6 高架道路の縦断をならす（`src/domain/road/network/DeckProfile.ts`）
 
@@ -276,7 +276,7 @@ $$\Delta z(d) = 10 \cdot \mathrm{clamp}\left(1 - \frac{d - P}{L},\ 0,\ 1\right)$
 * 地面は横断面（左端・中央・右端）の最大値とし、床版は横に傾けない。ならす高架どうしの接続点では、線をまたいでならすため段差ができない。
 * 取付道路は、ならす高架につながる端をその高さに合わせる。地上側の口元は交差点の舗装の高さに合わせ、$24\text{m}$ かけて地面へ戻す。
 * 線の両端が接続する高架には、同じ指定を付ける。指定が違う高架どうしの接続点には段差ができることがある。
-* 受け入れ条件: `tests/deck_profile.test.ts`。
+* 受け入れ条件: `tests/domain/road/deck_profile.test.ts`。
 
 ### 9.7 高速道路の標示と標識（`src/domain/road/expressway.ts`）
 
@@ -307,7 +307,7 @@ $$\Delta z(d) = 10 \cdot \mathrm{clamp}\left(1 - \frac{d - P}{L},\ 0,\ 1\right)$
 * 標識は進んでくる車に正面を向ける（左側通行）。会社名・ロゴは入れない。
 * 一方通行の線では、走る向きにだけ標識を置く。
 * 短くて収まらない線には置かない（減速帯・合流の矢印 $60\text{m}$ 未満、出口の標識 $80\text{m}$ 未満）。
-* 受け入れ条件: `tests/expressway_signs.test.ts`、`tests/expressway_merge.test.ts`。
+* 受け入れ条件: `tests/domain/road/expressway_signs.test.ts`、`tests/domain/road/expressway_merge.test.ts`。
 
 ### 9.8 防音壁と照明柱（`src/domain/road/deckFittings.ts`）
 
@@ -316,4 +316,4 @@ $$\Delta z(d) = 10 \cdot \mathrm{clamp}\left(1 - \frac{d - P}{L},\ 0,\ 1\right)$
 * **照明柱**: 高さ $7\text{m}$、間隔 $30\text{m}$、線の両端 $12\text{m}$ は空ける。一方通行は進行方向の右側だけ、対面通行は左右で互い違いに立てる。当たり判定は持たない。夜は高架の路面を照らし、下の地面には光を落とさない。表示は街灯の設定に従う。
 * **合流・分岐の口元**: 2 本の床版が離れるまでの 1 枚の路面では、外周の壁高欄に沿って続ける。防音壁は、外周の両端の線のどちらかに指定があれば付ける。照明柱は進行方向の右側の外周だけに立てる。
 * 上の床版まで $2\text{m}$ の余裕がない所と、ほかの床版の中に入る所には、板も柱も置かない。
-* 受け入れ条件: `tests/deck_fittings.test.ts`。
+* 受け入れ条件: `tests/domain/road/deck_fittings.test.ts`。

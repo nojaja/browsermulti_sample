@@ -6,8 +6,9 @@ import { TrainRunSynth } from '../../src/game-app/engine/audio/TrainRunAudio';
 import { computeE231Vvvf, type TrainRunPlayback } from '../../src/game-app/engine/audio/TrainRunModel';
 import { VvvfPwmCore } from '../../src/game-app/engine/audio/VvvfPwmCore';
 import { WorldState } from '../../src/game-app/game/WorldState';
-import { createRecordingAudioContext, type RecordedNode, type RecordingAudio } from '../helpers/recordingAudioGraph';
-import { PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
+import { createRecordingAudioContext, type RecordedNode, type RecordingAudio } from '../helpers/audio/recordingAudioGraph';
+import { PERF_TEST_MAP, readTestMapProject } from '../helpers/map/testMaps';
+import { testMatchConfig } from '../helpers/world/testMatchConfig';
 
 /** 60fps の 1 フレームの長さ [ms] */
 const FRAME_BUDGET_MS = 1000 / 60;
@@ -70,14 +71,7 @@ function countLiveLoops(audio: RecordingAudio): number {
 describe('音の処理の負荷', () => {
   it('毎フレームの走査は、車両 120 台・プレイヤー 6 人でもフレームの予算に収まる', () => {
     const world = new WorldState(
-      {
-        mode: 'points',
-        mapId: PERF_TEST_MAP,
-        targetValue: 500,
-        timeLimitSec: 60,
-        copsEnabled: false,
-        maxWantedLevel: 4,
-      },
+      testMatchConfig({ mapId: PERF_TEST_MAP, targetValue: 500, timeLimitSec: 60 }),
       { project: readTestMapProject(PERF_TEST_MAP) },
     );
     const local = world.addPlayer('local', 'Local', false);

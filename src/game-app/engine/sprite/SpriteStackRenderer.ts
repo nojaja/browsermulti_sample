@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ShadowField } from '../../../domain/placement/projectedShadow';
 import type { UnderDeckField } from '../../../domain/road/viaductShade';
-import { getWorldShadowMaterial } from '../../../map/WorldShadowBuilder';
+import { getWorldShadowMaterial } from '../../../map/lighting/WorldShadowBuilder';
 import { RENDER_LAYERS, type TimeOfDay } from '../../../shared/LightingShadowSystem';
 import type { WorldState } from '../../game/WorldState';
 import { DynamicLightPool } from '../lighting/DynamicLightPool';
@@ -53,7 +53,6 @@ export class SpriteStackRenderer {
   readonly group = new THREE.Group();
   readonly decals: DecalParticlePool;
   readonly skidMarks: SkidMarkSystem;
-  readonly assets = new SpriteStackAssets();
   readonly vfxPool = new CombatVfxPool(2048);
   readonly explosionVfx = new ExplosionVfxManager();
   readonly muzzleVfx = new MuzzleVfxManager();
@@ -66,9 +65,9 @@ export class SpriteStackRenderer {
   private readonly pickupMeshes = new Map<string, THREE.Object3D>();
   private readonly geoCache: StackGeometryCache;
   private readonly shadeTracker = new ActorShadeTracker();
-  private readonly characterVisuals: CharacterStackVisuals;
-  private readonly vehicleVisuals: VehicleStackVisuals;
-  private readonly combatVfxSync: CombatEventVfxSync;
+  readonly characterVisuals: CharacterStackVisuals;
+  readonly vehicleVisuals: VehicleStackVisuals;
+  readonly combatVfxSync: CombatEventVfxSync;
   private elevQueryWorld: WorldState | null = null;
   /**
    * 地形高度クエリの事前バインド関数（クロージャ生成回避用）
@@ -87,9 +86,15 @@ export class SpriteStackRenderer {
    * 時間帯に応じたヘッドライト有無を設定し、全描画レイヤーを一括管理するため。
    * @param timeOfDay 初期時間帯モード
    * @param maxDecals デカールプールの最大保持数
-   * @param options 描画機能の指定（visual_update_daytime_tokyo_spec §12。省略時は無効）
+   * @param options 描画機能の指定（visual_update_daytime_tokyo.md §12。省略時は無効）
+   * @param assets スプライト画像（試合をまたいで使い回すときに渡す。省略時は専用に読み込む）
    */
-  constructor(timeOfDay: TimeOfDay = 'noon', maxDecals = 2048, options: SpriteStackRendererOptions = {}) {
+  constructor(
+    timeOfDay: TimeOfDay = 'noon',
+    maxDecals = 2048,
+    options: SpriteStackRendererOptions = {},
+    readonly assets: SpriteStackAssets = new SpriteStackAssets(),
+  ) {
     const contactAoEnabled = options.contactAo ?? false;
     const vehicleSootEnabled = options.vehicleSoot ?? false;
     const collisionDebrisEnabled = options.collisionDebris ?? false;
@@ -164,7 +169,7 @@ export class SpriteStackRenderer {
   }
 
   /**
-   * 建物・高架の影の場を設定する（影の中の車両・人物を暗くする。shadow_sfx_and_casual_controls_spec §1.4）
+   * 建物・高架の影の場を設定する（影の中の車両・人物を暗くする。shadow_sfx_and_casual_controls.md §1.4）
    * @param field 影の場（無ければ null）
    */
   setShadowField(field: ShadowField | null): void {
@@ -172,7 +177,7 @@ export class SpriteStackRenderer {
   }
 
   /**
-   * 高架下の判定を設定する（高架下の車両・人物を UNDER_VIADUCT_BRIGHTNESS 倍に暗くする。visual_update_daytime_tokyo_spec §7.5）
+   * 高架下の判定を設定する（高架下の車両・人物を UNDER_VIADUCT_BRIGHTNESS 倍に暗くする。visual_update_daytime_tokyo.md §7.5）
    * @param field 高架下の判定（無ければ null）
    */
   setUnderDeckField(field: UnderDeckField | null): void {
@@ -180,7 +185,7 @@ export class SpriteStackRenderer {
   }
 
   /**
-   * 雲の影の明るさ係数を返す関数を設定する（建物影の係数と掛け合わせる。visual_update_daytime_tokyo_spec §7.1・§7.4）
+   * 雲の影の明るさ係数を返す関数を設定する（建物影の係数と掛け合わせる。visual_update_daytime_tokyo.md §7.1・§7.4）
    * 毎フレーム呼ぶため、関数はアロケーションしないこと。
    * @param fn 地点の明るさ係数（無効なら null）
    */
@@ -358,111 +363,6 @@ export class SpriteStackRenderer {
     return this.vehicleVisuals.getVehicleDoorAngle(vehicleId);
   }
 
-  /** @returns 弾丸グループ（テスト互換用） */
-  get projectileGroup(): THREE.Group {
-    return this.combatVfxSync.projectileGroup;
-  }
-
-  /** @returns ハザードグループ（テスト互換用） */
-  get hazardGroup(): THREE.Group {
-    return this.combatVfxSync.hazardGroup;
-  }
-
-  /** @returns オイルハザード InstancedMesh（テスト互換用） */
-  get oilHazardInstanced(): THREE.InstancedMesh {
-    return this.combatVfxSync.oilHazardInstanced;
-  }
-
-  /** @returns 地雷ハザード InstancedMesh（テスト互換用） */
-  get mineHazardInstanced(): THREE.InstancedMesh {
-    return this.combatVfxSync.mineHazardInstanced;
-  }
-
-  /** @returns 弾丸球 InstancedMesh（テスト互換用） */
-  get projectileSphereInstanced(): THREE.InstancedMesh {
-    return this.combatVfxSync.projectileSphereInstanced;
-  }
-
-  /** @returns オイルハザードジオメトリ（テスト互換用） */
-  get oilHazardGeo(): THREE.BufferGeometry {
-    return this.combatVfxSync.oilHazardGeo;
-  }
-
-  /** @returns 地雷ハザードジオメトリ（テスト互換用） */
-  get mineHazardGeo(): THREE.BufferGeometry {
-    return this.combatVfxSync.mineHazardGeo;
-  }
-
-  /** @returns オイルハザードマテリアル（テスト互換用） */
-  get oilHazardMat(): THREE.Material {
-    return this.combatVfxSync.oilHazardMat;
-  }
-
-  /** @returns 地雷ハザードマテリアル（テスト互換用） */
-  get mineHazardMat(): THREE.Material {
-    return this.combatVfxSync.mineHazardMat;
-  }
-
-  /** @returns 弾丸球ジオメトリ（テスト互換用） */
-  get projectileSphereGeo(): THREE.BufferGeometry {
-    return this.combatVfxSync.projectileSphereGeo;
-  }
-
-  /** @returns 弾丸球共有マテリアル（テスト互換用） */
-  get projectileSphereSharedMat(): THREE.Material {
-    return this.combatVfxSync.projectileSphereSharedMat;
-  }
-
-  /** @returns タイヤ煙メッシュ（テスト互換用） */
-  get smokeMesh(): THREE.InstancedMesh {
-    return this.vehicleVisuals.smokeMesh;
-  }
-
-  /** @returns タイヤ煙マテリアル（テスト互換用） */
-  get smokeMat(): THREE.ShaderMaterial {
-    return this.vehicleVisuals.smokeMat;
-  }
-
-  /** @returns タイヤ煙発生座標バッファ（テスト互換用） */
-  get smokeOrigins(): Float32Array {
-    return this.vehicleVisuals.smokeOrigins;
-  }
-
-  /** @returns 車両メッシュマップ（テスト互換用） */
-  get vehicleMeshes(): Map<string, THREE.Group> {
-    return this.vehicleVisuals.vehicleMeshes;
-  }
-
-  /** @returns 車両影マップ（テスト互換用） */
-  get vehicleShadows(): Map<string, THREE.Mesh> {
-    return this.vehicleVisuals.vehicleShadows;
-  }
-
-  /** @returns プレイヤーメッシュマップ（テスト互換用） */
-  get playerMeshes(): Map<string, THREE.Group> {
-    return this.characterVisuals.playerMeshes;
-  }
-
-  /** @returns プレイヤー影マップ（テスト互換用） */
-  get playerShadows(): Map<string, THREE.Mesh> {
-    return this.characterVisuals.playerShadows;
-  }
-
-  /** @returns 歩行者メッシュマップ（テスト互換用） */
-  get pedestrianMeshes(): Map<string, THREE.Group> {
-    return this.characterVisuals.pedestrianMeshes;
-  }
-
-  /** @returns 歩行者影マップ（テスト互換用） */
-  get pedestrianShadows(): Map<string, THREE.Mesh> {
-    return this.characterVisuals.pedestrianShadows;
-  }
-
-  /** @returns オープン車両搭乗者メッシュマップ（テスト互換用） */
-  get openRiderMeshes(): Map<string, THREE.Group> {
-    return this.characterVisuals.openRiderMeshes;
-  }
-
   /**
    * レンダラーが保持する全 GPU リソース（ジオメトリ・マテリアル・VFXサブシステム）を解放する
    */
@@ -490,6 +390,7 @@ export class SpriteStackRenderer {
     this.disposeEntityMaps(sharedShadowMat);
     this.vehicleVisuals.disposeResources();
     this.characterVisuals.clear();
+    this.assets.releaseGpu();
   }
 
   /**
@@ -515,7 +416,7 @@ export class SpriteStackRenderer {
       });
     }
     for (const s of [...this.vehicleVisuals.collectOwnedShadows(), ...this.characterVisuals.collectOwnedShadows()]) {
-      s.geometry.dispose();
+      if (!s.userData.sharedGeo) s.geometry.dispose();
     }
     this.pickupMeshes.clear();
   }

@@ -34,7 +34,7 @@ export function computePointerNdc(
 }
 
 /**
- * マウス照準角（カジュアル操作。shadow_sfx_and_casual_controls_spec §3.2）
+ * マウス照準角（カジュアル操作。shadow_sfx_and_casual_controls.md §3.2）
  * カメラからカーソルへのレイと、自機の高さの水平面との交点の方向をワールド角（atan2(dy, dx)）で返す。
  * @param camera 描画カメラ（ワールド行列更新済み）
  * @param ndcX カーソルの正規化デバイス座標 X（-1..1、右が +）

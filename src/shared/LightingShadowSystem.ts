@@ -32,11 +32,11 @@ export interface TimeOfDayPalette {
   environmentIntensity: number;
   shadowTintRgb: [number, number, number]; // 青〜青紫シフト LUT
   enableHeadlights: boolean;
-  /** 高さのかすみ: 霧の開始距離 = カメラ距離 × この比率（visual_update_daytime_tokyo_spec §3.3） */
+  /** 高さのかすみ: 霧の開始距離 = カメラ距離 × この比率（visual_update_daytime_tokyo.md §3.3） */
   hazeNearRatio: number;
   /** 高さのかすみ: 霧の終了距離 = カメラ距離 × この比率 */
   hazeFarRatio: number;
-  /** 航空障害灯の半径 [m]・強さ（visual_update_daytime_tokyo_spec §5.3。時間帯で変えない） */
+  /** 航空障害灯の半径 [m]・強さ（visual_update_daytime_tokyo.md §5.3。時間帯で変えない） */
   aviationLightRadius: number;
   aviationLightIntensity: number;
 }
@@ -129,7 +129,7 @@ const LERP_KEYS = [
 const HEX_KEYS = ['skyHex', 'fogHex', 'ambientHex', 'groundHex', 'sunHex'] as const;
 
 /**
- * 2 つの時間帯パレットを補間する（visual_update_daytime_tokyo_spec §10.1。書き込み先を使い回し、割り当てなし）。
+ * 2 つの時間帯パレットを補間する（visual_update_daytime_tokyo.md §10.1。書き込み先を使い回し、割り当てなし）。
  * 時間帯ごとに切り替えるもの（mode・ヘッドライト）は割合の大きい方を取る
  * @param a パレット a
  * @param b パレット b
@@ -153,7 +153,7 @@ export function lerpTimeOfDayPalette(
 }
 
 /**
- * 高さのかすみの霧の範囲（visual_update_daytime_tokyo_spec §3.3）
+ * 高さのかすみの霧の範囲（visual_update_daytime_tokyo.md §3.3）
  *
  * 真上視点ではカメラからの距離がほぼ高さの差になるため、霧の範囲をカメラ距離に比例させると、
  * 地面は薄くかすみ、カメラに近い超高層の屋上はくっきり残る（地面のかすみの割合はズームに依らず一定）。
@@ -197,7 +197,7 @@ export function applyHeightHaze(
   linear.far = h * palette.hazeFarRatio;
 }
 
-/** 車両の接地 AO の大きさ（車体の全長・全幅に対する倍率。visual_update_daytime_tokyo_spec §3.4） */
+/** 車両の接地 AO の大きさ（車体の全長・全幅に対する倍率。visual_update_daytime_tokyo.md §3.4） */
 export const CONTACT_AO_SCALE = 1.1;
 /** 車両の接地 AO の中心の不透明度 */
 export const CONTACT_AO_OPACITY = 0.35;
@@ -301,7 +301,7 @@ export function computeBuildingLidShading(
  * @param sunDirXY 太陽光 XY 方向単位ベクトル
  * @param sunDirXY.x 太陽光 X 方向成分
  * @param sunDirXY.y 太陽光 Y 方向成分
- * @param lengthPerMeter 高さ 1m あたりの影の長さ（今の太陽。visual_update_daytime_tokyo_spec §10.6）
+ * @param lengthPerMeter 高さ 1m あたりの影の長さ（今の太陽。visual_update_daytime_tokyo.md §10.6）
  * @param out 書き込み先（毎フレーム呼ぶときに使い回す。省略時は新しく作る）
  * @param out.x 影の X 座標
  * @param out.y 影の Y 座標

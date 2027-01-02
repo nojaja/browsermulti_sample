@@ -1,17 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { WorldState } from '../../src/game-app/game/WorldState';
-import { PERF_TEST_MAP } from '../helpers/testMaps';
+import { PERF_TEST_MAP } from '../helpers/map/testMaps';
+import { testMatchConfig } from '../helpers/world/testMatchConfig';
 
 describe('ヘッドレス AI 自動走破テスト (yamanote_map_generation_spec.md 4.5節)', () => {
   it('6人対戦 (Bot5体 + 警察ON) を 10秒間 (600ステップ) 実行しても NaN や境界逸脱が発生しない', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: PERF_TEST_MAP,
-      targetValue: 100000,
-      timeLimitSec: 300,
-      copsEnabled: true,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig({ mapId: PERF_TEST_MAP, targetValue: 100000, copsEnabled: true }));
 
     const p1 = world.addPlayer('p1', 'Human', false);
     for (let i = 1; i <= 5; i++) {

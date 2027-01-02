@@ -1,5 +1,5 @@
 /**
- * 街路樹付きの歩道（`S2_BOULEVARD`）の街路樹と植樹桝（visual_update_daytime_tokyo_spec §7.2.1）
+ * 街路樹付きの歩道（`S2_BOULEVARD`）の街路樹と植樹桝（visual_update_daytime_tokyo.md §7.2.1）
  *
  * 断面は車道側から「縁石 → 植樹帯（街灯・植樹桝）→ 歩行帯 → 建物」。
  * 木は公園・緑地の木と同じ形・材質で描くため、配置だけをここで決める。

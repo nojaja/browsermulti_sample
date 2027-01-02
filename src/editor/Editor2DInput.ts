@@ -67,7 +67,7 @@ export function flipPolarity(polarity: ElevationPolarity): ElevationPolarity {
  * @returns 塗る操作（チャンク以外のレイヤーでは区画）
  */
 function cellPainter(ctrl: EditorLayerController): CellPainter {
-  if (ctrl.getActiveLayer() === 'chunk') {
+  if (ctrl.selection.getActiveLayer() === 'chunk') {
     return {
       size: CHUNK_METERS,
       brush: ctrl.getChunkBrushMode(),
@@ -123,7 +123,7 @@ class Editor2DInput {
     } else if (state.subTool === 'select') {
       this.startSelect(e, wx, wy);
     } else if (state.subTool === 'cut') {
-      if (this.layerCtrl.cutEdgeAt(wx, wy, this.pickMeters())) state.hoverTarget = null;
+      if (this.layerCtrl.selection.cutEdgeAt(wx, wy, this.pickMeters())) state.hoverTarget = null;
       this.hooks.refresh();
     } else {
       this.startDraw(e, wx, wy);
@@ -158,7 +158,7 @@ class Editor2DInput {
     else if (state.dragMode === 'zone_rect') this.finishZoneRect();
     else if (state.dragMode === 'pan') this.hooks.syncUrl(true);
     else if (COMMIT_ON_RELEASE.has(state.dragMode)) {
-      this.layerCtrl.commitDrag();
+      this.layerCtrl.selection.commitDrag();
       state.hoverTarget = null;
       this.hooks.refresh();
     }
@@ -208,7 +208,10 @@ class Editor2DInput {
    * @returns 表示するなら true
    */
   private showsBrushCursor(): boolean {
-    return this.state.subTool === 'draw' && ['elevation', 'tile', 'chunk'].includes(this.layerCtrl.getActiveLayer());
+    return (
+      this.state.subTool === 'draw' &&
+      ['elevation', 'tile', 'chunk'].includes(this.layerCtrl.selection.getActiveLayer())
+    );
   }
 
   /**
@@ -227,9 +230,9 @@ class Editor2DInput {
    * @param wy ワールド Y
    */
   private startSelect(e: MouseEvent, wx: number, wy: number): void {
-    if (['chunk', 'tile', 'elevation'].includes(this.layerCtrl.getActiveLayer())) {
+    if (['chunk', 'tile', 'elevation'].includes(this.layerCtrl.selection.getActiveLayer())) {
       this.state.dragMode = 'range_select';
-    } else if (this.layerCtrl.beginSelectDrag(wx, wy, this.pickMeters())) {
+    } else if (this.layerCtrl.selection.beginSelectDrag(wx, wy, this.pickMeters())) {
       // graph は操作点・接続点・線全体、object は配置物をドラッグ移動する
       this.state.dragMode = 'move_selected';
     } else {
@@ -245,7 +248,7 @@ class Editor2DInput {
    * @param wy ワールド Y
    */
   private startDraw(e: MouseEvent, wx: number, wy: number): void {
-    const active = this.layerCtrl.getActiveLayer();
+    const active = this.layerCtrl.selection.getActiveLayer();
     if (active === 'graph') {
       this.startEdge(wx, wy);
     } else if (active === 'chunk' || active === 'tile') {
@@ -255,7 +258,7 @@ class Editor2DInput {
     } else if (active === 'elevation') {
       this.startElevation(e, wx, wy);
     } else if (active === 'tutorial') {
-      this.layerCtrl.tutorial.addStep(wx, wy);
+      this.layerCtrl.selection.tutorial.addStep(wx, wy);
       this.hooks.refresh();
     } else {
       this.layerCtrl.placeObject(wx, wy);
@@ -270,7 +273,7 @@ class Editor2DInput {
    */
   private startEdge(wx: number, wy: number): void {
     const { state } = this;
-    state.hoverTarget = this.layerCtrl.findGraphHoverTarget(wx, wy, this.pickMeters());
+    state.hoverTarget = this.layerCtrl.selection.findGraphHoverTarget(wx, wy, this.pickMeters());
     const start = state.hoverTarget ?? { x: wx, y: wy };
     state.dragStartWorld = { x: start.x, y: start.y };
     state.dragMode = 'edge_create';
@@ -288,7 +291,7 @@ class Editor2DInput {
       painter.fill(Math.floor(wx / size), Math.floor(wy / size));
       this.hooks.refresh();
     } else if (brush === 'pen') {
-      this.layerCtrl.beginDrag();
+      this.layerCtrl.selection.beginDrag();
       this.state.dragMode = 'tile_paint';
       painter.pen(Math.floor(wx / size), Math.floor(wy / size));
       this.hooks.render();
@@ -306,7 +309,7 @@ class Editor2DInput {
   private startElevation(e: MouseEvent, wx: number, wy: number): void {
     const polarity = this.hooks.elevationPolarity();
     this.brushPolarity = e.altKey ? flipPolarity(polarity) : polarity;
-    this.layerCtrl.beginDrag();
+    this.layerCtrl.selection.beginDrag();
     this.state.dragMode = 'elev_brush';
     this.layerCtrl.applyElevationBrush(wx, wy, this.brushPolarity);
     this.hooks.refresh();
@@ -324,7 +327,7 @@ class Editor2DInput {
       state.camX = panStart.camX - (e.clientX - panStart.x) / state.zoom;
       state.camY = panStart.camY - (e.clientY - panStart.y) / state.zoom;
     } else if (state.dragMode === 'move_selected') {
-      this.layerCtrl.updateSelectDrag(wx, wy);
+      this.layerCtrl.selection.updateSelectDrag(wx, wy);
     } else if (state.dragMode === 'tile_paint') {
       const { pen, size } = cellPainter(this.layerCtrl);
       pen(Math.floor(wx / size), Math.floor(wy / size));
@@ -344,15 +347,17 @@ class Editor2DInput {
     const prev = state.hoverTarget;
     if (state.subTool === 'cut') {
       // 切る位置の印をカーソルに合わせて動かすため、線の上では毎回描き直す
-      state.hoverTarget = state.dragMode === 'none' ? layerCtrl.findCutTarget(wx, wy, this.pickMeters()) : null;
+      state.hoverTarget =
+        state.dragMode === 'none' ? layerCtrl.selection.findCutTarget(wx, wy, this.pickMeters()) : null;
       return state.hoverTarget !== null || prev !== null;
     }
-    const isPlacing = state.subTool === 'draw' && layerCtrl.getActiveLayer() === 'graph' && state.dragMode !== 'pan';
+    const isPlacing =
+      state.subTool === 'draw' && layerCtrl.selection.getActiveLayer() === 'graph' && state.dragMode !== 'pan';
     if (state.dragMode === 'move_selected') {
       // 未接続の末端を他の末端へ接触させると接続先をホバー色で示す
-      state.hoverTarget = layerCtrl.getDragConnectTarget();
+      state.hoverTarget = layerCtrl.selection.getDragConnectTarget();
     } else {
-      state.hoverTarget = isPlacing ? layerCtrl.findGraphHoverTarget(wx, wy, this.pickMeters()) : null;
+      state.hoverTarget = isPlacing ? layerCtrl.selection.findGraphHoverTarget(wx, wy, this.pickMeters()) : null;
     }
     return prev?.id !== state.hoverTarget?.id || prev?.kind !== state.hoverTarget?.kind;
   }
@@ -361,8 +366,8 @@ class Editor2DInput {
   private finishRangeSelect(): void {
     const { layerCtrl } = this;
     const { dragStartWorld: a, dragCurrWorld: b } = this.state;
-    const active = layerCtrl.getActiveLayer();
-    if (Math.hypot(b.x - a.x, b.y - a.y) < CLICK_METERS) layerCtrl.selectAtWorld(b.x, b.y, this.pickMeters());
+    const active = layerCtrl.selection.getActiveLayer();
+    if (Math.hypot(b.x - a.x, b.y - a.y) < CLICK_METERS) layerCtrl.selection.selectAtWorld(b.x, b.y, this.pickMeters());
     else if (active === 'chunk') layerCtrl.selectChunkRange(a.x, a.y, b.x, b.y);
     else if (active === 'tile') layerCtrl.selectTileRange(a.x, a.y, b.x, b.y);
     else layerCtrl.selectElevationRange(a.x, a.y, b.x, b.y);
@@ -375,14 +380,14 @@ class Editor2DInput {
     const start = state.dragStartWorld;
     const end = state.hoverTarget ?? state.dragCurrWorld;
     if (Math.hypot(end.x - start.x, end.y - start.y) <= MIN_EDGE_METERS) return;
-    this.layerCtrl.dragCreateEdge(start.x, start.y, end.x, end.y, this.pickMeters());
+    this.layerCtrl.selection.dragCreateEdge(start.x, start.y, end.x, end.y, this.pickMeters());
     this.hooks.refresh();
   }
 
   /** 区画の矩形を確定する（できなければ理由を知らせる） */
   private finishZoneRect(): void {
     const { dragStartWorld: a, dragCurrWorld: b } = this.state;
-    const problem = this.layerCtrl.zones.applyRect(a.x, a.y, b.x, b.y);
+    const problem = this.layerCtrl.selection.zones.applyRect(a.x, a.y, b.x, b.y);
     this.hooks.showNotice(problem ?? '');
     this.hooks.refresh();
   }
@@ -403,11 +408,11 @@ class Editor2DInput {
    */
   private resizeBrush(dir: number): void {
     const { layerCtrl } = this;
-    const active = layerCtrl.getActiveLayer();
+    const active = layerCtrl.selection.getActiveLayer();
     if (active !== 'chunk' && active !== 'tile' && active !== 'elevation') return;
     if (active === 'chunk') layerCtrl.adjustChunkBrushRadius(dir);
     else if (active === 'tile') layerCtrl.adjustTileBrushRadius(dir);
-    else layerCtrl.adjustElevationBrushSize(dir);
+    else layerCtrl.selection.elevationBrush.adjustSize(dir);
     this.hooks.showBrushSize(active);
   }
 }

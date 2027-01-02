@@ -1,8 +1,9 @@
 import { VEHICLES } from '../../constants';
-import type { PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
-import { findLaneGraphPath } from '../BotLaneRouter';
-import { BotPathfinder, PATHFIND_MAX_TARGET_DIST, type PathPoint } from '../BotPathfinder';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState, PlayerEntity } from '../../WorldTypes';
 import { footBrakePower } from '../vehicle/VehicleBraking';
+import { findLaneGraphPath } from './BotLaneRouter';
+import { BotPathfinder, type BotPathfinderWorld, PATHFIND_MAX_TARGET_DIST, type PathPoint } from './BotPathfinder';
 import {
   advanceLaneRouteIndex,
   cornerSpeedLimit,
@@ -10,7 +11,11 @@ import {
   pickPursuitPoint,
   pursuitLookahead,
 } from './BotPursuit';
-import { BotWorldSense } from './BotWorldSense';
+import type { BotWorldSense } from './BotWorldSense';
+
+/** {@link BotPathFollowing} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
+export type BotPathFollowingWorld = Pick<IWorldState, 'laneNetwork' | 'random' | 'roadSurfaces' | 'vehicles'> &
+  BotPathfinderWorld;
 
 interface BotPathState {
   targetId: string;
@@ -77,15 +82,15 @@ function distToSegment(px: number, py: number, a: PathPoint, b: PathPoint): numb
 /**
  * 目的地までの経路を探し、たどる点を選ぶ処理。
  */
-export abstract class BotPathFollowing extends BotWorldSense {
+export class BotPathFollowing {
   private readonly pathfinder: BotPathfinder;
 
-  protected readonly pathCache = new Map<string, BotPathState>();
+  readonly pathCache = new Map<string, BotPathState>();
 
   private repathsThisTick = 0;
 
   /** 全 Bot 共通のタイマーを、このティックで進めたか */
-  protected sharedTimersTicked = false;
+  sharedTimersTicked = false;
 
   /**
    * ティック開始時にフレーム内 A* 再計算予算をリセットする。
@@ -97,17 +102,20 @@ export abstract class BotPathFollowing extends BotWorldSense {
 
   /**
    * @param world ワールド状態インターフェース
+   * @param sense 周囲の把握
    */
-  constructor(world: WorldState) {
-    super(world);
+  constructor(
+    private readonly world: BotPathFollowingWorld,
+    private readonly sense: BotWorldSense,
+  ) {
     this.pathfinder = new BotPathfinder(world);
   }
 
   /** 直近の resolvePathWaypoint が返した点が最終目標か（同ティックの driveBotTowards で 1 回だけ消費。§16-1） */
-  protected botFinalTargetFlag = new Map<string, boolean>();
+  botFinalTargetFlag = new Map<string, boolean>();
 
   /** 直近の resolvePathWaypoint が求めた車速の上限（同ティックの driveBotTowards で 1 回だけ消費。§18-1） */
-  protected readonly botRouteSpeedLimit = new Map<string, number>();
+  readonly botRouteSpeedLimit = new Map<string, number>();
 
   /**
    * 車両が狭い道で通れない場合（A* が空配列、または近中距離で目標手前で途切れている）か判定する。
@@ -119,7 +127,7 @@ export abstract class BotPathFollowing extends BotWorldSense {
    * @param expectedInVehicle 期待する乗車状態（一致しないキャッシュは無視）
    * @returns 到達不能な場合は true
    */
-  protected isCachedPathUnreachable(
+  isCachedPathUnreachable(
     botId: string,
     goalX?: number,
     goalY?: number,
@@ -175,7 +183,7 @@ export abstract class BotPathFollowing extends BotWorldSense {
    * @param dt 経過時間（秒）
    * @returns 次に目指すべき移動先座標
    */
-  protected resolveMoveTargetPoint(bot: PlayerEntity, target: PlayerEntity, dist: number, dt: number): PathPoint {
+  resolveMoveTargetPoint(bot: PlayerEntity, target: PlayerEntity, dist: number, dt: number): PathPoint {
     return this.resolvePathWaypoint(bot, target.id, target.x, target.y, dist, dt, bot.vehicleId);
   }
 
@@ -195,7 +203,7 @@ export abstract class BotPathFollowing extends BotWorldSense {
     // 末尾（車線から目標への進入区間）は判定しない。タイル種別では棄却しない（§14-3）
     for (let i = 0; i < waypoints.length - 1; i++) {
       const p = waypoints[i];
-      if (!this.hasClearShotLine(prevX, prevY, p.x, p.y, bot.z, radius)) {
+      if (!this.sense.hasClearShotLine(prevX, prevY, p.x, p.y, bot.z, radius)) {
         return false;
       }
       prevX = p.x;
@@ -231,7 +239,7 @@ export abstract class BotPathFollowing extends BotWorldSense {
       veh ? veh.angle : bot.angle,
       goalX,
       goalY,
-      this.getBotBounds(),
+      this.sense.getBotBounds(),
       // 目的地ミッションは交差点で車線に関係なく最短方向へ曲がる（§17-1）
       { freeTurns: goalId.startsWith('mission_') },
     );
@@ -300,7 +308,7 @@ export abstract class BotPathFollowing extends BotWorldSense {
     excludeVehicleId?: string | null,
   ): BotPathState {
     const clearanceRadius = inVehicle ? VEHICLE_PATH_CLEARANCE : FOOT_PATH_CLEARANCE;
-    const bounds = this.getBotBounds();
+    const bounds = this.sense.getBotBounds();
     const laneWaypoints = this.tryFindClearLanePath(bot, goalId, goalX, goalY, inVehicle, clearanceRadius);
     const gridGoal = this.clampGoalForGrid(bot, goalX, goalY);
     const waypoints =
@@ -337,9 +345,9 @@ export abstract class BotPathFollowing extends BotWorldSense {
    */
   private clampGoalForGrid(bot: PlayerEntity, goalX: number, goalY: number): PathPoint {
     const dist = Math.hypot(goalX - bot.x, goalY - bot.y);
-    if (dist <= PATHFIND_MAX_TARGET_DIST) return this.clampToBotBounds(goalX, goalY);
+    if (dist <= PATHFIND_MAX_TARGET_DIST) return this.sense.clampToBotBounds(goalX, goalY);
     const ratio = (PATHFIND_MAX_TARGET_DIST - 2.0) / dist;
-    return this.clampToBotBounds(bot.x + (goalX - bot.x) * ratio, bot.y + (goalY - bot.y) * ratio);
+    return this.sense.clampToBotBounds(bot.x + (goalX - bot.x) * ratio, bot.y + (goalY - bot.y) * ratio);
   }
 
   /**
@@ -353,7 +361,7 @@ export abstract class BotPathFollowing extends BotWorldSense {
    * @param excludeVehicleId 経路探索時に除外する車両ID
    * @returns 次に目指すべき移動先座標
    */
-  protected resolvePathWaypoint(
+  resolvePathWaypoint(
     bot: PlayerEntity,
     goalId: string,
     goalX: number,
@@ -365,7 +373,7 @@ export abstract class BotPathFollowing extends BotWorldSense {
     const inVehicle = Boolean(bot.vehicleId);
     // 乗車中で車線ネットワークがあれば実目標で車線経路を探索する（グリッド A* 時のみ切り詰め。§14-3）
     const useRawGoal = inVehicle && Boolean(this.world.laneNetwork);
-    const eff = useRawGoal ? this.clampToBotBounds(goalX, goalY) : this.clampGoalForGrid(bot, goalX, goalY);
+    const eff = useRawGoal ? this.sense.clampToBotBounds(goalX, goalY) : this.clampGoalForGrid(bot, goalX, goalY);
     const effGoalX = eff.x;
     const effGoalY = eff.y;
     const validDist = useRawGoal ? dist : Math.min(dist, PATHFIND_MAX_TARGET_DIST);

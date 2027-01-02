@@ -10,7 +10,8 @@ interface LagFrame {
 }
 
 /**
- * 仕様 5.2節: ホスト権威のラグ補償用 200ms 位置履歴バッファ
+ * ホスト権威のラグ補償用 200ms 位置履歴バッファ
+ * 未接続。combat_vfx_and_damage.md §5.2 の仕様で、本番の命中判定はまだ使わない。
  */
 export class LagCompensationBuffer {
   private frames: LagFrame[] = [];

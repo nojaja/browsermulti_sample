@@ -1,11 +1,24 @@
 import { KillCause } from '../../rules/GameRules';
-import type { NpcPedestrian, PlayerEntity, VehicleActor, IWorldState as WorldState } from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState, NpcPedestrian, PlayerEntity, ProjectileEntity } from '../../WorldTypes';
 import { deckLevelOf, reachesLevel } from '../vehicle/VehicleLevels';
 import { computeVehicleObbContact } from '../vehicle/VehicleObbGeometry';
 import type { DamageAndCrimeResolver } from './DamageAndCrimeResolver';
 import type { FireAndExplosionSystem } from './FireAndExplosionSystem';
 
-type ProjectileEntity = WorldState['projectiles'][number];
+/** {@link ProjectileSimulator} がワールドに求めるもの（直接使う項目） */
+export type ProjectileSimulatorWorld = Pick<
+  IWorldState,
+  | 'getGroundElevationAt'
+  | 'isPointBlocked'
+  | 'npcManager'
+  | 'players'
+  | 'projectiles'
+  | 'recentBloodSparks'
+  | 'recentSparks'
+  | 'vehiclePhysics'
+  | 'vehicles'
+>;
 
 /** 足元が床からこれより離れていたら跳躍中とみなす [m]（7cm の縁石を車道へ降りた直後は、跳躍ではない） */
 const JUMP_LIFT = 0.1;
@@ -25,7 +38,7 @@ export class ProjectileSimulator {
    * @param fireSystem 火災・爆発システム
    */
   constructor(
-    private readonly world: WorldState,
+    private readonly world: ProjectileSimulatorWorld,
     private readonly damageResolver: DamageAndCrimeResolver,
     private readonly fireSystem: FireAndExplosionSystem,
   ) {}

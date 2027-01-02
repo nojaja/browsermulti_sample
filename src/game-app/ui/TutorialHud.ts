@@ -8,7 +8,7 @@ import {
   renderThreeMoveModesHtml,
   renderTutorialDescriptionHtml,
 } from '../../shared/ControllerGlyphs';
-import type { TutorialStepClearEvent, TutorialSystem } from '../game/systems/TutorialSystem';
+import type { TutorialStepClearEvent, TutorialSystem } from '../game/systems/tutorial/TutorialSystem';
 
 /** チュートリアル HUD のアクションコールバック */
 export interface TutorialHudCallbacks {

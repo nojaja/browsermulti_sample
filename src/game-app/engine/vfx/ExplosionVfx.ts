@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { RENDER_LAYERS } from '../../../shared/LightingShadowSystem';
-import { EXPLOSION_SPECS, type ExplosionClass } from '../../game/constants';
-import type { ExplosionEvent } from '../../game/WorldState';
+import { EXPLOSION_SPECS } from '../../game/constants';
+import type { ExplosionClass } from '../../game/GameTypes';
+import type { ExplosionEvent } from '../../game/WorldTypes';
 
 // ============================================================================
 // 1. プロシージャル・シェーダー定義（テクスチャ完全不要）
@@ -550,7 +551,7 @@ export class ExplosionVfxManager {
   private readonly sharedPlaneGeo = new THREE.PlaneGeometry(1, 1);
   /**
    * 事前コンパイル用の爆発（非表示のまま保持する）。マテリアルを破棄しないことで、three.js がシェーダの
-   * プログラムを解放せず、爆発のたびの再コンパイル（引っかかり）を防ぐ（visual_update_daytime_tokyo_spec §2.2）
+   * プログラムを解放せず、爆発のたびの再コンパイル（引っかかり）を防ぐ（visual_update_daytime_tokyo.md §2.2）
    */
   private warmDummy: ExplosionVFX | null = null;
 

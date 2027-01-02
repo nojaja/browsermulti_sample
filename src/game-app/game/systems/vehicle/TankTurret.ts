@@ -1,7 +1,7 @@
 import { InputAction, type PlayerInputState } from '../../../input/InputManager';
 import { VEHICLES } from '../../constants';
 import { angleDiff } from '../../npc/RoadNavigation';
-import type { VehicleActor } from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
 
 /** 戦車の砲塔が旋回する速さ [rad/秒] */
 const TANK_TURRET_TURN_SPEED = 2.0;

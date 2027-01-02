@@ -83,7 +83,7 @@
 
 * 倍率の分は倒された側から奪うのではなく上乗せ（倒された側が失うのは常に半分）。手配度は死亡時に 0 へ戻るため、倍率は手配度を解除する前の値で決める。
 * 例: 所持 1,000 点・手配度 Lv.3 の相手を倒すと、相手は 500 点を失い、倒した側は 500 × 2.1 = 1,050 点を得る。
-* 受け入れ条件: `tests/game_rules_wanted_bounty.test.ts`・`tests/world_state_player_rules.test.ts`。
+* 受け入れ条件: `tests/game-app/game/rules/game_rules_wanted_bounty.test.ts`・`tests/game-app/game/world_state_player_rules.test.ts`。
 
 ---
 
@@ -183,7 +183,7 @@ Sprite Stacking による3D視覚表現と、Rapier2D によるアーケード�
   * **塗装・修理ショップ**: 進入で `$5,000` 消費（残高不足時は無料または拒否。※マルチプレイではテンポ重視のため **所持金不足でも `$0` で利用可能、または安価 `$1,000` に調整** してもよい。本仕様では **`$1,000`** とし、所持金が `$1,000` 未満の場合は「資金不足」表示とする）。
   * **カークラッシャー**: 車種に応じたスコア（`$500`〜`$2,500`）またはランダム武器を排出。
 
-### 4.5 タクシーの目的地ミッション（`src/game-app/game/systems/VehicleMissionSystem.ts`）
+### 4.5 タクシーの目的地ミッション（`src/game-app/game/systems/mission/TaxiMissions.ts`）
 
 タクシーに乗ると、**乗車マーカー → 乗客が乗る → 降車マーカー → 降車・運賃** を繰り返す。停車しただけで車の脇に乗客を出すことはしない。
 
@@ -191,9 +191,9 @@ Sprite Stacking による3D視覚表現と、Rapier2D によるアーケード�
 2. **乗車（`waiting_passenger`）**: 運転中のプレイヤーが乗車マーカーの到着半径（`TAXI_ARRIVAL_RADIUS_METERS` = `6.5m`）内または枠の中（§4.6）で停車（`1.2 m/s` 以下）すると、乗客が歩いてタクシーへ乗り込む（`MISSION_NPC_BOARD_TIMEOUT_SEC` で打ち切り、乗車扱い）。待っている乗客が居なくなったら（死亡・消滅）、マーカーを消し、`2` 秒後（`TAXI_PASSENGER_LOST_COOLDOWN_SEC`）に次の乗車地点を選んでマーカーを置く。
 3. **降車地点（`driving`）**: 乗客が乗ったら、`1` チャンク以上離れた降車地点（`pickMissionDestination`）へ目的地マーカーを移す。無ければ `100m`・`50m`・`20m` と条件を緩め、それでも無ければ `1` 秒ごとに選び直す。**乗客を乗せている間は、それ以上の乗客を乗せない**。乗客のいるタクシーに乗り込んだときも、乗車マーカーではなく降車マーカーを出す。
 4. **降車（`alighting`）**: 降車マーカーの到着半径内または枠の中（§4.6）で停車すると、乗客が降りて運賃（報酬）が入る。降りた乗客は通常の歩行者に戻り、再びタクシーに乗らない。その後 1. に戻る。
-5. 受け入れ条件: `tests/vehicle_mission.test.ts`（タクシー）。
+5. 受け入れ条件: `tests/game-app/game/systems/mission/vehicle_mission.test.ts`（タクシー）。
 
-### 4.6 目的地マーカーの枠と到着判定（`src/game-app/game/systems/MissionMarkerFrame.ts`）
+### 4.6 目的地マーカーの枠と到着判定（`src/game-app/game/systems/mission/MissionMarkerFrame.ts`）
 
 全車両の目的地ミッション（タクシーの乗車・降車、バス、配達など）に共通の規則。
 
@@ -215,9 +215,9 @@ Sprite Stacking による3D視覚表現と、Rapier2D によるアーケード�
    | 車を売る（`sell`） | タクシー・バス以外の車両 | ゴールデンイエロー `#FFD447` |
    | NPC を乗せる（`pickup`） | タクシーの乗車地点、バスの乗車マーカー（§4.7） | スカイブルー `#38BDF8` |
    | NPC を降ろす（`dropoff`） | タクシーの降車地点、バスの降車マーカー（§4.7） | マゼンタ `#FF5CB8` |
-8. 受け入れ条件: `tests/mission_marker_frame.test.ts`・`tests/mission_waiting_spot.test.ts`・`tests/destination_marker_vfx.test.ts`。
+8. 受け入れ条件: `tests/game-app/game/systems/mission/mission_marker_frame.test.ts`・`tests/game-app/game/systems/mission/mission_waiting_spot.test.ts`・`tests/game-app/engine/vfx/destination_marker_vfx.test.ts`。
 
-### 4.7 バスの乗車マーカーと降車マーカー（`src/game-app/game/systems/VehicleMissionSystem.ts`）
+### 4.7 バスの乗車マーカーと降車マーカー（`src/game-app/game/systems/mission/BusMissions.ts`）
 
 1. **乗車マーカー**: 今いる停留所（停車範囲 `10m` 以内または枠の中）、無ければ進行方向の最寄りの停留所に置く。同じ車線の停留所を優先する。
    * 見つからない間は毎ティック探し、運転中に進行方向へ現れたらすぐに置く。停まらずに通り過ぎたら、次の停留所へ移す。
@@ -226,7 +226,7 @@ Sprite Stacking による3D視覚表現と、Rapier2D によるアーケード�
 3. **同時表示**: 乗客がいて満員でなければ、両方のマーカーを同時に出す。同じ停留所になったときは降車マーカー 1 つにまとめる。画面上の矢印は降車マーカーを指し、無ければ乗車マーカーを指す。
 4. **人数の表示**: 乗車マーカーの上に `乗車数/上限`（例 `3/12`。どちらも運転者を除く）を出す。まとめたときと満員のときは降車マーカーに出す。
 5. **同期**: 乗車マーカーの停留所（`pickupStop`）と上限（`passengerCapacity`）をミッションの同期に含める。
-6. 受け入れ条件: `tests/vehicle_mission_bus_flow.test.ts`・`tests/bus_mission.test.ts`・`tests/mission_marker_frame.test.ts`。
+6. 受け入れ条件: `tests/game-app/game/systems/mission/vehicle_mission_bus_flow.test.ts`・`tests/game-app/game/systems/mission/bus_mission.test.ts`・`tests/game-app/game/systems/mission/mission_marker_frame.test.ts`。
 
 ---
 
@@ -317,8 +317,8 @@ AI Bot は人間プレイヤーと同じルール（HP・武器・車両奪取�
      | `grudge`（復讐） | 最後に自分を倒した相手（`lastKilledBy`）を点数に関係なく狙う |
      | `mission_lover`（ミッション没頭） | 高点数の相手がいてもミッションを続ける |
 
-   * 受け入れ条件: `tests/bot_score_strategy.test.ts`・`tests/bot_goal_stack.test.ts`・`tests/bot_ai_score_strategy_integration.test.ts`・`tests/bot_attack_response.test.ts`。
-5. **配達済み車両に乗らない**: 目的地ミッション（`delivery`）で目的地へ届けて配達が成立した車両は、その車両の ID を届けたプレイヤーの `deliveredVehicleIds` に記録する（`VehicleMissionSystem.onPlayerExitVehicle`）。Bot は記録した車両に再び乗らない。依頼人 NPC が乗り込んで NPC 運転車になった後も同じ。車両の探索候補（`BotAiController.findNearestAvailableVehicle`）と、実際の乗車処理（`tryEnterNearestVehicle` の最寄り車両の選択）の両方で除外する。人間のプレイヤーには適用しない。受け入れ条件: `tests/bot_delivered_vehicle.test.ts`・`tests/vehicle_mission.test.ts`。
+   * 受け入れ条件: `tests/game-app/game/systems/bot/bot_score_strategy.test.ts`・`tests/game-app/game/systems/bot/bot_goal_stack.test.ts`・`tests/game-app/game/systems/bot/bot_ai_score_strategy_integration.test.ts`・`tests/game-app/game/systems/bot/bot_attack_response.test.ts`。
+5. **配達済み車両に乗らない**: 目的地ミッション（`delivery`）で目的地へ届けて配達が成立した車両は、その車両の ID を届けたプレイヤーの `deliveredVehicleIds` に記録する（`VehicleMissionSystem.onPlayerExitVehicle`）。Bot は記録した車両に再び乗らない。依頼人 NPC が乗り込んで NPC 運転車になった後も同じ。車両の探索候補（`BotAiController.findNearestAvailableVehicle`）と、実際の乗車処理（`tryEnterNearestVehicle` の最寄り車両の選択）の両方で除外する。人間のプレイヤーには適用しない。受け入れ条件: `tests/game-app/game/systems/bot/bot_delivered_vehicle.test.ts`・`tests/game-app/game/systems/mission/vehicle_mission.test.ts`。
 
 ---
 

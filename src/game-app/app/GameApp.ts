@@ -1,15 +1,13 @@
 import { DEFAULT_START_TIME } from '../../domain/vfx/dayCycle';
 import { loadV3MapProject } from '../../map/MapData';
 import { getCatalogMapHash, loadMapCatalog, type MapId } from '../../map/MapSpecs';
-import { getCachedV3MapProject, releaseOtherLoadedMaps } from '../../map/V3RuntimeBridge';
+import { getCachedV3MapProject } from '../../map/V3RuntimeBridge';
 import { resolveGlyphInputDevice } from '../../shared/ControllerGlyphs';
 import type { MatchConfig } from '../game/rules/GameRules';
 import { WorldState } from '../game/WorldState';
 import type { PlayerEntity } from '../game/WorldTypes';
-import { type PlayerInputState, isTextInputElement } from '../input/InputManager';
-import { normalizeTouchControlMode } from '../input/TouchOverlay';
+import { type PlayerInputState } from '../input/InputManager';
 import { decodeInputPacket, encodeInputPacket } from '../net/BinaryProtocol';
-import { type LobbyMatchSettings, nextSpectateTargetId } from '../net/LobbyState';
 import {
   type MatchPlayerInfo,
   SnapshotInterpolator,
@@ -19,18 +17,10 @@ import {
 import { decodeReplayFile } from '../net/ReplayFile';
 import { ReplayPlayer } from '../net/ReplayPlayer';
 import type { ReplayData } from '../net/ReplayRecorder';
-import {
-  type ActiveRoomHandle,
-  type PeerMessageChannel,
-  bindRoomHashListener,
-  extractRoomIdFromHash,
-} from '../net/RoomSignaling';
-import { buildMatchSeedMessage } from '../net/SeedSync';
 import { BotGoalDebugOverlay } from '../ui/BotGoalDebugOverlay';
 import { FloatingScorePool } from '../ui/FloatingScorePool';
 import { FpsGraphOverlay } from '../ui/FpsMonitor';
-import { shouldShowFullscreenControl } from '../ui/fullscreen';
-import type { LobbyRoomPanel } from '../ui/LobbyRoomPanel';
+import { createMatchHudLayer } from '../ui/MatchHudLayer';
 import { MatchTimerHud } from '../ui/MatchTimerHud';
 import { Minimap } from '../ui/Minimap';
 import { NotificationStack } from '../ui/NotificationStack';
@@ -39,838 +29,58 @@ import { ScoreHudManager } from '../ui/ScoreHudController';
 import { PlayerPointerOverlay } from '../ui/ScreenPointer';
 import { TutorialHud } from '../ui/TutorialHud';
 import { BackgroundFrames } from './BackgroundFrames';
-import { buildSeedReproUrl, resolveMatchSeed } from './DebugSeed';
+import { GameDestinationMarkers } from './GameDestinationMarkers';
+import { GameMenus, type MatchFlow } from './GameMenus';
 import { GameReplayControls } from './GameReplayControls';
-import { QUALITY_MAX_DPR } from './GameSceneRuntime';
-import { MapWaitLobbyError, MatchNetBridge } from './MatchNetBridge';
-import {
-  type HostSessionEntry,
-  type LobbyScreenContext,
-  readHostLobbySettings,
-  renderGuestJoinScreen,
-  renderLobbyScreen,
-} from './screens/LobbyScreens';
-import { renderCreditsScreen, renderResultScreen, renderSettingsScreen } from './screens/SettingsAndResultScreens';
+import { GameSceneChunks } from './GameSceneChunks';
+import { GameSceneLighting } from './GameSceneLighting';
+import { GameSceneRuntime } from './GameSceneRuntime';
+import { GameSession } from './GameSession';
+import { GameViewport } from './GameViewport';
+import { MapWaitLobbyError } from './MatchNetBridge';
+import { type RenderFailureReason, renderRenderFailureScreen } from './screens/RenderFailureScreen';
+import { renderResultScreen } from './screens/SettingsAndResultScreens';
 
-export { type ThreeResourceHolder } from './GameSceneRuntime';
-export { disposeThreeResources } from './GameSceneRuntime';
-
-/** イベントチャネルの送信口（文字列メッセージを送れるもの） */
-interface EventMessageSender {
-  send(data: string): void;
-}
-
-const HUD_HOTBAR_SELECTOR = '#hud-hotbar';
+/** 3D シーンを作っている間のロード画面の文言 */
+const SCENE_LOADING_MESSAGE = '3D シーンとアセットを読み込んでいます...';
 
 /**
- * アプリケーション全体の画面遷移・ゲームループ・P2P同期を統合管理
+ * ゲーム本体の組み立て役。各部品を生成してつなぎ、試合の開始・ゲームループ・終了を進める。
  */
-export class GameApp extends GameReplayControls {
-  private readonly netBridge = new MatchNetBridge({
-    storage: this.storage,
-    audio: this.audio,
-    /**
-     * 現在のワールドを取得する。
-     * @returns ワールド状態または null
-     */
-    getWorld: () => this.world,
-    /**
-     * ローカルプレイヤーIDを取得する。
-     * @returns プレイヤーID
-     */
-    getLocalPlayerId: () => this.localPlayerId,
-    /**
-     * ホストセッション一覧を取得する。
-     * @returns ホストセッション配列
-     */
-    getHostSessions: () => this.hostSessions,
-    /**
-     * 現在のマッチ設定を取得する。
-     * @returns マッチ設定または null
-     */
-    getActiveMatchConfig: () => this.activeMatchConfig,
-    /**
-     * 試合進行中かどうかを取得する。
-     * @returns 進行中なら true
-     */
-    getMatchInProgress: () => this.matchInProgress,
-    /**
-     * 試合進行中フラグを更新する。
-     * @param v 更新値
-     */
-    setMatchInProgress: (v) => {
-      this.matchInProgress = v;
-    },
-    /**
-     * アクティブルームIDを取得する。
-     * @returns ルームIDまたは null
-     */
-    getActiveRoomId: () => this.activeRoomId,
-    /**
-     * ゲスト状態チャネルを取得する。
-     * @returns 状態チャネルまたは null
-     */
-    getGuestStateChannel: () => this.guestStateChannel,
-    /**
-     * ゲストイベントチャネルを取得する。
-     * @returns イベントチャネルまたは null
-     */
-    getGuestEventChannel: () => this.guestEventChannel,
-    /**
-     * ゲスト補間器を取得する。
-     * @returns SnapshotInterpolator
-     */
-    getGuestInterpolator: () => this.guestInterpolator,
-    /**
-     * 通知スタックを取得する。
-     * @returns NotificationStack
-     */
-    getNoticeStack: () => this.noticeStack,
-    /**
-     * スコアポップアッププールを取得する。
-     * @returns FloatingScorePool
-     */
-    getFloatingPool: () => this.floatingPool,
-    /**
-     * ロビーパネルを取得する。
-     * @returns LobbyRoomPanel または null
-     */
-    getLobbyPanel: () => this.lobbyPanel,
-    /**
-     * ホストロビー設定をDOMから読み取る。
-     * @param ov ロビーオーバーレイ要素
-     * @returns ロビー設定
-     */
-    getLobbySettings: (ov) => readHostLobbySettings(ov, this.buildLobbyScreenContext()),
-    /**
-     * 試合シードをイベントチャネルへ送信する。
-     * @param ch 送信先チャネル
-     */
-    sendMatchSeed: (ch) => {
-      this.sendMatchSeed(ch);
-    },
-    /**
-     * 試合参加者ペイロードを構築する。
-     * @returns 参加者情報配列
-     */
-    buildMatchPlayersPayload: () => this.buildMatchPlayersPayload(),
-    /**
-     * ゲスト接続完了コールバックを実行する。
-     */
-    onGuestLobbyConnected: () => {
-      this.onGuestLobbyConnected?.();
-    },
-    /**
-     * ゲスト設定受信コールバックを実行する。
-     * @param settings 受信設定
-     */
-    onGuestSettingsReceived: (settings) => {
-      this.onGuestSettingsReceived?.(settings);
-    },
-    /**
-     * ゲストキック受信コールバックを実行する。
-     * @param reason キック理由
-     */
-    onGuestKicked: (reason) => {
-      this.onGuestKicked?.(reason);
-    },
-    /**
-     * ホストから配信されたシードを保存する。
-     * @param seed 試合シード
-     */
-    setHostDistributedSeed: (seed) => {
-      this.hostDistributedSeed = seed;
-    },
-    /**
-     * ゲストとして試合を開始する。
-     * @param config マッチ設定
-     * @param assignedId 割り当てプレイヤーID
-     * @param guestCount ゲスト数
-     * @param players 参加者一覧
-     * @param isSpectator 観戦モードか否か
-     * @returns 開始完了 Promise
-     */
-    startMatchAsGuest: (config, assignedId, guestCount, players, isSpectator) =>
-      this.startMatchAsGuest(config, assignedId, guestCount, players, isSpectator),
-    /**
-     * ゲームループを停止する。
-     */
-    stopGameLoop: () => {
-      this.stopGameLoop();
-    },
-    /**
-     * タイトル画面へ遷移する。
-     */
-    showTitleScreen: () => {
-      this.showTitleScreen();
-    },
-    /**
-     * ゲスト参加画面を表示する。
-     * @param prefillRoomId 初期ルームID
-     * @param alreadyConnected 接続済みか否か
-     */
-    showGuestJoinScreen: (prefillRoomId, alreadyConnected) => {
-      this.showGuestJoinScreen(prefillRoomId, alreadyConnected);
-    },
-    /**
-     * リザルト画面を表示する。
-     */
-    showResultScreen: () => {
-      this.showResultScreen();
-    },
-    /**
-     * 記録中のリプレイを取得する。
-     * @returns 記録中なら記録、そうでなければ null
-     */
-    getReplayRecorder: () => this.replayRecorder,
-  });
+export class GameApp implements MatchFlow {
+  private readonly session = new GameSession();
+  private readonly viewport: GameViewport;
+  private readonly lighting: GameSceneLighting;
+  private readonly chunks: GameSceneChunks;
+  private readonly markers: GameDestinationMarkers;
+  private readonly runtime: GameSceneRuntime;
+  private readonly replay: GameReplayControls;
+  private readonly menus: GameMenus;
 
-  private globalEventCleanups: Array<() => void> = [];
-
-  private fpsOverlay: FpsGraphOverlay | null = null;
-  private tutorialHud: TutorialHud | null = null;
-
-  /** 試合開始の拍手をまだ鳴らしていないか */
-  private startApplausePending = false;
-
-  private fpsKeyHandler: ((e: KeyboardEvent) => void) | null = null;
-
-  // WebRTC ホスト/ゲスト状態 (Trystero ルームシグナリング)
-  private activeRoom: ActiveRoomHandle | null = null;
-
-  private hostSessions: HostSessionEntry[] = [];
-
-  private guestStateChannel: PeerMessageChannel<ArrayBuffer> | null = null;
-
-  private guestEventChannel: PeerMessageChannel<string> | null = null;
-
-  private activeRoomId: string | null = null;
-
-  private activeInviteUrl: string | null = null;
-
-  private activeQrDataUrl: string | null = null;
-
-  private allowMidGameJoin = false;
-
-  private activeMatchConfig: MatchConfig | null = null;
-
-  private lastMatchConfig: MatchConfig | null = null;
-
-  private lastBotCount = 0;
-
-  private lastHostSpectator = false;
-
-  private matchEndedSent = false;
-
-  /** ホストから配信された試合シード（ゲストのみ。match_start より先に届く） */
-  private hostDistributedSeed: number | null = null;
-
-  /** 直前の試合の記録設定（もう一度遊ぶで引き継ぐ） */
-  private lastRecordReplay = false;
-
-  private lobbyPanel: LobbyRoomPanel | null = null;
-
-  private onGuestLobbyConnected: (() => void) | null = null;
-
-  private onGuestSettingsReceived: ((settings: LobbyMatchSettings) => void) | null = null;
-
-  private onGuestKicked: ((reason: string) => void) | null = null;
+  /** 試合開始からのシミュレーションのティック数（描画の復旧でループを作り直しても続きから数える） */
+  private tickCounter = 0;
 
   /**
-   * 処理名: コンストラクタ
-   * 処理概要: ゲームアプリケーションのコンテナ要素を受け取り、グローバル入力イベントを登録する。
-   * 実装理由: アプリ起動直後からキーボード・タッチ・リサイズイベントを捕捉できるようにするため。
+   * 各部品を、依存する部品だけを渡して組み立てる。
    * @param container ゲーム画面を描画するルートHTML要素
    */
   constructor(container: HTMLElement) {
-    super(container);
-    this.touchOverlay.setControlMode(normalizeTouchControlMode(this.storage.loadSettings().touchControlMode));
-    this.updateViewportRotation();
-    this.bindGlobalInputs();
-    this.exposeDebugConsoleApi();
-  }
-
-  /**
-   * 処理名: デバッグコンソール API 公開
-   * 処理概要: ブラウザのデバッグコンソールから window.gameDebug.seed() / reproUrl() で現在の試合シードと再現用 URL を取得できるようにする。
-   * 実装理由: 表示不具合などが起きたときに、その試合を ?seed= で再現するため（読み取り専用でゲーム状態は変更しない）。
-   */
-  private exposeDebugConsoleApi(): void {
-    Object.defineProperty(window, 'gameDebug', {
-      configurable: true,
-      value: Object.freeze({
-        /**
-         * 現在の試合シード
-         * @returns シード（試合外は null）
-         */
-        seed: () => this.matchSeed,
-        /**
-         * 再現用 URL
-         * @returns ?seed= を付けた現在の URL（試合外は null）
-         */
-        reproUrl: () => (this.matchSeed === null ? null : buildSeedReproUrl(window.location.href, this.matchSeed)),
-        /**
-         * 自機状態のスナップショット
-         * @returns 座標・接地高さ・状態（試合外は null）
-         */
-        localPlayer: () => this.describeLocalPlayerForDebug(),
-        /**
-         * 自機の瞬間移動（場所に依存する表示不具合の再現用。ソロ・ホストのみ）
-         * @param x - ワールド X [m]
-         * @param y - ワールド Y [m]
-         * @returns 移動後の自機状態（ゲスト・試合外は null）
-         */
-        teleport: (x: number, y: number) => this.teleportLocalPlayerForDebug(x, y),
-      }),
-    });
-  }
-
-  /**
-   * 処理名: 自機の瞬間移動（デバッグ）
-   * 処理概要: 自機（乗車中は降車させて）を指定座標の接地面へ移動する。ワールドを持つソロ・ホストだけで有効。
-   * 実装理由: 坂道・高台など特定の場所でだけ起きる表示不具合を、その場所へ直接移動して再現・確認するため。
-   * @param x ワールド X [m]
-   * @param y ワールド Y [m]
-   * @returns 移動後の自機状態（ゲスト・試合外は null）
-   */
-  private teleportLocalPlayerForDebug(x: number, y: number): Record<string, unknown> | null {
-    const p = this.world?.players.get(this.localPlayerId);
-    if (this.isGuest || !this.world || !p || !Number.isFinite(x) || !Number.isFinite(y)) return null;
-    if (p.vehicleId) this.world.forceExitVehicle(p.id, 0);
-    p.boarding = null;
-    p.x = x;
-    p.y = y;
-    p.z = this.world.getGroundElevationAt(x, y);
-    p.vx = 0;
-    p.vy = 0;
-    p.vz = 0;
-    return this.describeLocalPlayerForDebug();
-  }
-
-  /**
-   * 処理名: 自機状態のデバッグ取得
-   * 処理概要: 自機の座標・高さ・接地高さ・生存/乗車/ダウン状態・See-Through の遮蔽判定のコピーを返す（ゲーム状態は変更しない）。
-   * 実装理由: 表示不具合の発生時に、自機が地面に対してどこにいるかをデバッグコンソールから確認するため。
-   * @returns 自機状態のスナップショット（試合外・観戦時は null）
-   */
-  private describeLocalPlayerForDebug(): Record<string, unknown> | null {
-    const p = this.world?.players.get(this.localPlayerId);
-    if (!this.world || !p) return null;
-    return {
-      id: p.id,
-      x: p.x,
-      y: p.y,
-      z: p.z,
-      groundZ: this.world.getGroundElevationAt(p.x, p.y),
-      alive: p.alive,
-      downed: p.downed,
-      vehicleId: p.vehicleId,
-      hp: p.hp,
-      // See-Through の遮蔽判定（v3 マップ: カメラ→自機のレイキャスト結果）と透かしの強さ
-      occluded: this.v3Occluded,
-      seeThroughFactor: this.v3SeeThrough?.uOccludedFactor.value ?? 0,
+    this.viewport = new GameViewport(container);
+    this.lighting = new GameSceneLighting(this.session, this.viewport);
+    this.chunks = new GameSceneChunks(this.session, this.lighting);
+    this.markers = new GameDestinationMarkers(this.session);
+    this.runtime = new GameSceneRuntime(this.session, this.viewport, this.lighting, this.chunks, this.markers);
+    this.replay = new GameReplayControls(this.session, this.viewport, this.lighting);
+    this.menus = new GameMenus(this.session, this.viewport, this.lighting, this.runtime, this.replay, this);
+    /** 試合中の描画コンテキストの喪失を受け取る */
+    this.runtime.onContextLost = () => {
+      this.handleContextLost();
     };
   }
 
-  /**
-   * 処理名: 試合ワールド生成
-   * 処理概要: ホストからの配信シード → URL の ?seed= の順に試合シードを決め、そのシードでワールドを生成してコンソールへ記録する。
-   * 実装理由: ゲームロジックの乱数をシード付きにし、不具合発生時に同じシードで再現できるようにするため。
-   * @param config 試合設定
-   * @returns 生成したワールド
-   */
-  private createMatchWorld(config: MatchConfig): WorldState {
-    const seed = resolveMatchSeed(window.location.search, Math.random, this.hostDistributedSeed);
-    this.hostDistributedSeed = null;
-    this.matchSeed = seed;
-    console.info(`[debug] match seed=${seed} 再現: ${buildSeedReproUrl(window.location.href, seed)}`);
-    // 前の試合のワールドとマップを先に手放す（残したまま作ると、2 マップ分の路面・道路網などが同時にメモリへ載る）
-    this.world = null;
-    releaseOtherLoadedMaps(config.mapId);
-    return new WorldState(config, { seed });
-  }
-
-  /**
-   * 処理名: アプリケーション開始
-   * 処理概要: 保存済み設定の適用、URLハッシュによるゲスト参加判定、およびハッシュ変更監視の登録を行う。
-   * 実装理由: 招待URLからの直接参加と通常のタイトル画面起動を透過的に切り替えるため。
-   */
+  /** アプリケーションを開始する（画面の用意と、招待URLからの参加判定）。 */
   start(): void {
-    this.mountGlobalFullscreenButton();
-    const settings = this.storage.loadSettings();
-    // 廃止したプリセット（type2 / wasd_direct）は読み替え、タッチ端末の案E/案Fはカジュアルを適用する（shadow_sfx_and_casual_controls_spec §3.1）
-    this.input.setPreset(this.resolveControlPreset(settings.controlPreset, settings.touchControlMode));
-    this.touchOverlay.setControlMode(normalizeTouchControlMode(settings.touchControlMode));
-    if (typeof settings.gamepadJumpButton === 'number') {
-      this.input.setGamepadJumpButton(settings.gamepadJumpButton);
-    }
-    this.audio.setVolume(settings.masterVolume);
-    this.audio.setBgmVolume(settings.bgmVolume);
-    this.audio.setSeVolume(settings.seVolume);
-    const hashRoomId = extractRoomIdFromHash(window.location.hash);
-    if (hashRoomId) {
-      this.showGuestJoinScreen(hashRoomId);
-    } else {
-      this.showTitleScreen();
-    }
-    bindRoomHashListener((roomId) => {
-      this.handleRoomHashChange(roomId);
-    });
-  }
-
-  /**
-   * 処理名: ルームハッシュ変更処理
-   * 処理概要: 現在の試合やルーム接続を破棄し、新しいルームIDのゲスト参加画面へ遷移する。
-   * 実装理由: プレイ中やロビー中に別の招待URLへハッシュが変更された場合でも安全に再接続するため。
-   * @param roomId URLハッシュから抽出されたルームID
-   */
-  private handleRoomHashChange(roomId: string): void {
-    this.stopGameLoop();
-    this.matchInProgress = false;
-    this.lobbyPanel = null;
-    this.onGuestLobbyConnected = null;
-    this.onGuestSettingsReceived = null;
-    this.onGuestKicked = null;
-    this.hostSessions = [];
-    if (this.activeRoom) {
-      void this.activeRoom.leave();
-      this.activeRoom = null;
-    }
-    this.showGuestJoinScreen(roomId);
-  }
-
-  /**
-   * 処理名: グローバル入力バインド
-   * 処理概要: 音声アンロック、キーボード入力、観戦ターゲット切替、フォーカス喪失・リサイズイベントを登録する。
-   * 実装理由: ゲームループ外のUI画面や観戦モードを含め、ウィンドウ全体で一貫した操作性を提供するため。
-   */
-  private bindGlobalInputs(): void {
-    /**
-     * グローバルイベントを登録し、dispose 時に解除できるようクリーンアップ関数を保持する
-     * @param target 登録先（window または document）
-     * @param type イベント種別
-     * @param listener リスナー関数
-     * @param options イベントリスナーオプション
-     */
-    const registerListener = <E extends Event>(
-      target: EventTarget,
-      type: string,
-      listener: (e: E) => void,
-      options?: AddEventListenerOptions,
-    ) => {
-      const wrapped = listener as EventListener;
-      target.addEventListener(type, wrapped, options);
-      this.globalEventCleanups.push(() => target.removeEventListener(type, wrapped, options));
-    };
-
-    /**
-     * 処理名: オーディオコンテキスト解除
-     * 処理概要: ユーザー操作を契機に Web Audio API の再生制限を解除し横画面ロックを試行する。
-     * 実装理由: ブラウザの自動再生ポリシーにより初回ジェスチャまで音声出力がブロックされるため。
-     */
-    const unlockAudio = () => {
-      this.audio.unlock();
-      this.tryLockLandscapeOrientation();
-    };
-    registerListener(window, 'touchstart', unlockAudio, { capture: true, passive: true });
-    // ゲームパッド操作で隠した仮想コントローラは、画面に触れたら戻す
-    registerListener(window, 'touchstart', () => this.input.noteScreenTouch(), { capture: true, passive: true });
-    registerListener(window, 'pointerdown', unlockAudio, { capture: true, passive: true });
-    registerListener<KeyboardEvent>(window, 'keydown', (e) => {
-      this.audio.unlock();
-      if (isTextInputElement(e.target)) {
-        return;
-      }
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'AltLeft', 'AltRight'].includes(e.code)) {
-        e.preventDefault();
-      }
-      if (this.handleMatchShortcutKey(e)) {
-        return;
-      }
-      if (this.handleHiddenModeKey(e)) {
-        return;
-      }
-      if (this.isSpectator && this.world && !this.paused) {
-        if (e.code === 'ArrowRight' || e.code === 'ArrowDown') {
-          this.spectateTargetId = nextSpectateTargetId(Array.from(this.world.players.keys()), this.spectateTargetId, 1);
-          return;
-        }
-        if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') {
-          this.spectateTargetId = nextSpectateTargetId(
-            Array.from(this.world.players.keys()),
-            this.spectateTargetId,
-            -1,
-          );
-          return;
-        }
-      }
-      this.input.handleKeyDown(e.code);
-    });
-    registerListener<KeyboardEvent>(window, 'keyup', (e) => {
-      this.freeCamera.handleKey(e.code, false);
-      this.input.handleKeyUp(e.code);
-    });
-    registerListener(window, 'blur', () => {
-      this.touchOverlay.reset();
-      // 離したことが届かなくなるので、押したままの操作をやめる
-      this.input.releaseAll();
-    });
-    /** 電話・画面の切り替えなどで止められた音を、戻ってきたときに再開する */
-    const resumeAudio = () => {
-      this.audio.resumeIfStopped();
-    };
-    registerListener(window, 'focus', resumeAudio);
-    registerListener(window, 'pageshow', resumeAudio);
-    registerListener(document, 'visibilitychange', resumeAudio);
-    /** 画面回転とレンダラー・カメラのサイズを更新する */
-    const onViewportResize = () => {
-      this.updateViewportRotation();
-      this.resizeRendererAndCamera();
-      this.applyTouchLayout();
-    };
-    registerListener(window, 'resize', onViewportResize);
-    registerListener(window, 'orientationchange', onViewportResize);
-    /**
-     * フルスクリーン変更イベントをハンドラへ転送する
-     */
-    const onFullscreenChange = () => {
-      this.handleFullscreenChange();
-    };
-    registerListener(document, 'fullscreenchange', onFullscreenChange);
-    registerListener(document, 'webkitfullscreenchange', onFullscreenChange);
-  }
-
-  /**
-   * 処理名: 試合中ショートカットキー処理
-   * 処理概要: Escape でポーズメニューを開閉し、F8 で試合シードを表示 (デバッグ)、B でラジオのバンドパスフィルタを ON/OFF して状態を中央通知で表示する。
-   * 実装理由: プレイヤー入力へ流さないシステム系キーを keydown ハンドラから分離し、認知的複雑度を抑えるため。
-   * @param e キーボードイベント
-   * @returns キーを消費した場合は true
-   */
-  private handleMatchShortcutKey(e: KeyboardEvent): boolean {
-    if (!this.matchInProgress) return false;
-    if (e.code === 'Escape') {
-      e.preventDefault();
-      this.togglePauseMenu();
-      return true;
-    }
-    if (e.code === 'F8' && !e.repeat) {
-      e.preventDefault();
-      this.showMatchSeed();
-      return true;
-    }
-    if (e.code !== 'KeyB' || e.repeat || this.paused) return false;
-    const enabled = this.audio.toggleRadioFilter();
-    this.noticeStack.pushCenterNotice(`RADIO FILTER: ${enabled ? 'ON' : 'OFF'}`, 'pickup', 1.5);
-    return true;
-  }
-
-  /**
-   * 処理名: タイトル画面表示
-   * 処理概要: ゲームループとマルチ接続を停止し、プロフィール入力と各モード遷移ボタンを持つタイトル画面を描画する。
-   * 実装理由: ソロプレイ・ホスト・ゲスト参加・設定・クレジットへの起点を提供するため。
-   */
-  showTitleScreen(): void {
-    this.stopGameLoop();
-    this.replayRecorder = null;
-    this.endReplay();
-    this.isMultiplayerHost = false;
-    this.isGuest = false;
-    this.hostSessions = [];
-    if (this.activeRoom) {
-      void this.activeRoom.leave();
-      this.activeRoom = null;
-    }
-    this.activeRoomId = null;
-    this.activeInviteUrl = null;
-    this.activeQrDataUrl = null;
-    const profile = this.storage.loadProfile();
-    const stats = this.storage.loadStats();
-
-    const ov = this.createOverlay(`
-      <div class="title-logo">Tokyo Car Thief</div>
-      <div class="subtitle">完全クライアントサイド / PC・スマホ対応 / 1〜6人マルチプレイ</div>
-      <div class="field" style="margin-bottom:14px">
-        <label>プレイヤー名（戦績: ${stats.totalMatches}戦 / ${stats.totalKills}キル）</label>
-        <input id="inp-name" type="text" maxlength="16" value="${profile.name}" />
-      </div>
-      <div class="btn-stack">
-        <button id="btn-tutorial" class="btn btn-primary">🎓 チュートリアル（基本操作を学ぶ）</button>
-        <button id="btn-solo" class="btn">🚗 すぐ遊ぶ（1人 / Bot対戦）</button>
-        <button id="btn-host" class="btn">📡 ルームを作る（ホスト）</button>
-        <button id="btn-join" class="btn">🔗 ルームに参加（ゲスト）</button>
-        <button id="btn-settings" class="btn">⚙️ 画質・音量・操作設定</button>
-        <button id="btn-credits" class="btn">📜 ライセンス・クレジット</button>
-      </div>
-    `);
-
-    /**
-     * 処理名: プレイヤー名保存
-     * 処理概要: 入力欄からプレイヤー名を取得しローカルストレージへ保存する。
-     * 実装理由: モード選択時に入力中の名前を確実に永続化するため。
-     */
-    const saveName = () => {
-      const name = (ov.querySelector('#inp-name') as HTMLInputElement).value.trim() || 'Player1';
-      this.storage.saveProfile({ ...profile, name });
-    };
-
-    ov.querySelector('#btn-tutorial')?.addEventListener('click', () => {
-      this.audio.unlock();
-      this.audio.playUiClick();
-      saveName();
-      void this.startTutorialMatch();
-    });
-    ov.querySelector('#btn-solo')?.addEventListener('click', () => {
-      this.audio.unlock();
-      this.audio.playUiClick();
-      saveName();
-      this.showLobbyScreen(false);
-    });
-    ov.querySelector('#btn-host')?.addEventListener('click', () => {
-      this.audio.unlock();
-      this.audio.playUiClick();
-      saveName();
-      this.showLobbyScreen(true);
-    });
-    ov.querySelector('#btn-join')?.addEventListener('click', () => {
-      this.audio.unlock();
-      this.audio.playUiClick();
-      saveName();
-      this.showGuestJoinScreen('');
-    });
-    ov.querySelector('#btn-settings')?.addEventListener('click', () => {
-      this.audio.unlock();
-      this.audio.playUiClick();
-      this.showSettingsScreen();
-    });
-    ov.querySelector('#btn-credits')?.addEventListener('click', () => {
-      this.audio.unlock();
-      this.audio.playUiClick();
-      this.showCreditsScreen();
-    });
-    this.audio.startMenuBgm();
-  }
-
-  /**
-   * 処理名: クレジット画面表示
-   * 処理概要: アセットマニフェストを解析してライセンス一覧をオーバーレイ表示する。
-   * 実装理由: 使用している外部アセットの著作権表示・帰属表記要件を満たすため。
-   */
-  private async showCreditsScreen(): Promise<void> {
-    await renderCreditsScreen(
-      (html) => this.createOverlay(html),
-      () => {
-        this.lobbyPanel = null;
-        this.onGuestLobbyConnected = null;
-        this.showTitleScreen();
-      },
-    );
-  }
-
-  /**
-   * 試合中のゲスト退出処理（テスト互換および内部委譲用）
-   * @param hostSession 退出したゲストのホストセッション情報
-   */
-  private handleGuestMatchDeparture(hostSession: HostSessionEntry): void {
-    this.netBridge.handleGuestMatchDeparture(hostSession);
-  }
-
-  /**
-   * ロビー・ゲスト参加画面用のコンテキストを構築する。
-   * @returns LobbyScreenContext
-   */
-  private buildLobbyScreenContext(): LobbyScreenContext {
-    return {
-      storage: this.storage,
-      hiddenMode: this.hiddenMode,
-      /**
-       * 選んだリプレイファイルの再生を始める。
-       * @param file リプレイファイル
-       */
-      startReplayFromFile: (file) => {
-        void this.startReplayFromFile(file);
-      },
-      /**
-       * オーバーレイを生成する。
-       * @param html 表示HTML
-       * @returns オーバーレイ要素
-       */
-      createOverlay: (html) => this.createOverlay(html),
-      /**
-       * キー操作説明HTMLを生成する。
-       * @returns HTML文字列
-       */
-      buildKeyControlsHelpHtml: () => this.buildKeyControlsHelpHtml(),
-      /**
-       * タイトル画面へ戻る。
-       */
-      showTitleScreen: () => {
-        this.showTitleScreen();
-      },
-      /**
-       * ホストとして試合を開始する。
-       * @param cfg マッチ設定
-       * @param botCount Bot数
-       * @param hostSpectator 観戦モードか否か
-       * @param recordReplay リプレイを記録するか
-       */
-      startMatchAsHost: (cfg, botCount, hostSpectator, recordReplay) => {
-        this.startMatchAsHost(cfg, botCount, hostSpectator, recordReplay);
-      },
-      /**
-       * ゲスト受信チャネルを初期化する。
-       */
-      setupGuestReceivers: () => {
-        this.netBridge.setupGuestReceivers();
-      },
-      /**
-       * ホスト側でゲストメッセージを処理する。
-       * @param ov ロビーオーバーレイ要素
-       * @param hs 対象ゲストセッション
-       * @param raw 受信生データ
-       * @param syncParticipants 参加者同期コールバック
-       * @param broadcastSystemMessage システム通知配信コールバック
-       * @param broadcastLobbyChat チャット配信コールバック
-       */
-      handleHostGuestMessage: (ov, hs, raw, syncParticipants, broadcastSystemMessage, broadcastLobbyChat) => {
-        this.netBridge.handleHostGuestMessage(
-          ov,
-          hs,
-          raw,
-          syncParticipants,
-          broadcastSystemMessage,
-          broadcastLobbyChat,
-        );
-      },
-      /**
-       * ゲスト退出時のワールド離脱処理を行う。
-       * @param removed 離脱したゲストセッション
-       */
-      handleGuestMatchDeparture: (removed) => {
-        this.handleGuestMatchDeparture(removed);
-      },
-      /**
-       * ロビー画面用の現在状態を取得する。
-       * @returns 現在状態スナップショット
-       */
-      getState: () => ({
-        hostSessions: this.hostSessions,
-        activeRoom: this.activeRoom,
-        activeRoomId: this.activeRoomId,
-        activeInviteUrl: this.activeInviteUrl,
-        activeQrDataUrl: this.activeQrDataUrl,
-        matchInProgress: this.matchInProgress,
-        allowMidGameJoin: this.allowMidGameJoin,
-      }),
-      /**
-       * ロビー画面からアプリ状態を部分更新する。
-       * @param patch 更新する状態プロパティ群
-       */
-      setState: (patch) => {
-        for (const [k, v] of Object.entries(patch)) {
-          if (v !== undefined) {
-            (this as unknown as Record<string, unknown>)[k] = v;
-          }
-        }
-      },
-    };
-  }
-
-  /**
-   * 処理名: ロビー画面表示
-   * @param isMultiplayerHost マルチプレイホストモードか否か
-   */
-  private showLobbyScreen(isMultiplayerHost: boolean): void {
-    renderLobbyScreen(this.buildLobbyScreenContext(), isMultiplayerHost);
-  }
-
-  /**
-   * 処理名: ゲスト参加画面表示
-   * @param prefillRoomId 初期入力するルームID
-   * @param alreadyConnected 既にホストへ接続済みかどうか
-   */
-  private showGuestJoinScreen(prefillRoomId: string, alreadyConnected = false): void {
-    renderGuestJoinScreen(
-      this.buildLobbyScreenContext(),
-      prefillRoomId,
-      alreadyConnected,
-      () => this.guestEventChannel,
-    );
-  }
-
-  /**
-   * 処理名: 設定画面表示
-   * @param onBack 保存後に戻る先のコールバック（省略時はタイトル画面へ戻る）
-   */
-  private showSettingsScreen(onBack?: () => void): void {
-    renderSettingsScreen(
-      {
-        storage: this.storage,
-        showMobileBaseZoom: this.mobileBaseZoomEnabled,
-        showNightTuning: this.hiddenMode,
-        /**
-         * オーバーレイを生成する。
-         * @param html 表示HTML
-         * @returns オーバーレイ要素
-         */
-        createOverlay: (html) => this.createOverlay(html),
-        /**
-         * 夜間の明るさ調整を反映する。
-         * @param t 調整パラメータ
-         */
-        applyNightTuning: (t) => {
-          this.applyNightTuning(t);
-        },
-        /**
-         * 画質・操作・カメラ・音量の設定値をランタイムへ反映する。
-         * @param root0 設定オブジェクト
-         * @param root0.quality 画質プリセット
-         * @param root0.controlPreset 操作プリセット
-         * @param root0.touchControlMode タッチ操作モード
-         * @param root0.cameraMode カメラモード
-         * @param root0.mobileBaseZoom スマホ表示の基礎ズーム倍率
-         * @param root0.masterVolume マスター音量
-         * @param root0.bgmVolume BGM音量
-         * @param root0.seVolume SE音量
-         */
-        applyRuntimeSettings: ({
-          quality,
-          controlPreset,
-          touchControlMode,
-          cameraMode,
-          mobileBaseZoom,
-          masterVolume,
-          bgmVolume,
-          seVolume,
-        }) => {
-          if (this.renderer) {
-            const maxDpr = QUALITY_MAX_DPR[quality] ?? 2.0;
-            this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
-            this.postFx?.setSize();
-          }
-          this.cameraCtrl?.setMode(cameraMode);
-          if (mobileBaseZoom !== undefined) this.cameraCtrl?.setBaseZoom(mobileBaseZoom);
-          const effectivePreset = this.resolveControlPreset(controlPreset, touchControlMode);
-          this.input.setPreset(effectivePreset);
-          this.touchOverlay.setControlMode(touchControlMode);
-          const lp = this.world?.players.get(this.localPlayerId);
-          this.hudUpdater.syncHotbarModeClass(this.hudLayer, touchControlMode, lp);
-          this.applyTouchLayout();
-          this.hudUpdater.resetHotbarSignature();
-          if (this.world) this.world.controlPreset = effectivePreset;
-          this.audio.setVolume(masterVolume);
-          this.audio.setBgmVolume(bgmVolume);
-          this.audio.setSeVolume(seVolume);
-        },
-        /**
-         * デフォルトの戻り先（タイトル画面）へ遷移する。
-         */
-        onDefaultBack: () => {
-          this.showTitleScreen();
-        },
-      },
-      onBack,
-    );
+    this.menus.start();
   }
 
   /**
@@ -883,48 +93,45 @@ export class GameApp extends GameReplayControls {
    * @param players 参加プレイヤー情報一覧
    * @param isSpectator 観戦モードとして参加するか否か
    */
-  private async startMatchAsGuest(
+  async startMatchAsGuest(
     config: MatchConfig,
     assignedId: string,
     guestCount: number,
     players?: MatchPlayerInfo[],
     isSpectator = false,
   ): Promise<void> {
-    const loadingUi = this.showLoadingOverlay('マップデータを準備しています...', 5);
+    const loadingUi = this.runtime.showLoadingOverlay('マップデータを準備しています...', 5);
     await new Promise<void>((r) => setTimeout(r, 0));
     if (!(await this.loadGuestMapOrWaitInLobby(config.mapId, loadingUi.update))) return;
-    this.matchStartTime = config.startTime ?? DEFAULT_START_TIME;
-    this.lobbyPanel = null;
-    this.onGuestLobbyConnected = null;
-    this.onGuestSettingsReceived = null;
-    this.onGuestKicked = null;
-    this.audio.stopMenuBgm();
-    this.paused = false;
-    this.isSpectator = isSpectator;
-    this.matchEndedSent = false;
+    this.session.matchStartTime = config.startTime ?? DEFAULT_START_TIME;
+    this.menus.lobbyPanel = null;
+    this.menus.onGuestLobbyConnected = null;
+    this.menus.onGuestSettingsReceived = null;
+    this.menus.onGuestKicked = null;
+    this.session.audio.stopMenuBgm();
+    this.replay.paused = false;
+    this.session.isSpectator = isSpectator;
+    this.menus.matchEndedSent = false;
+    this.tickCounter = 0;
     // リプレイ再生は相手のいない試合なので、ポーズ（Esc）などの試合中ショートカットを使えるようにする
-    if (this.isReplay) this.matchInProgress = true;
-    this.guestInterpolator = new SnapshotInterpolator(80);
+    if (this.session.isReplay) this.session.matchInProgress = true;
+    this.replay.guestInterpolator = new SnapshotInterpolator(80);
     loadingUi.update('ワールドと物理空間を構築しています...', 65);
     await new Promise<void>((r) => setTimeout(r, 0));
-    this.world = this.createMatchWorld(config);
-    this.populateGuestWorldPlayers(this.world, players, guestCount);
-    this.localPlayerId = assignedId;
-    const firstPlayer = Array.from(this.world.players.values())[0];
-    this.spectateTargetId = isSpectator ? (firstPlayer?.id ?? 'p1') : null;
-    const lp = isSpectator ? firstPlayer : (this.world.players.get(this.localPlayerId) ?? firstPlayer);
-    loadingUi.update('3D シーンとアセットを読み込んでいます...', 80);
-    this.initThreeScene(this.world);
-    await this.waitForSpriteAssetsReady(loadingUi.update);
-    if (lp) {
-      lp.loading = false;
-      this.focusSpawnCamera(lp);
-    }
-    if (this.guestEventChannel?.readyState === 'open') {
-      this.guestEventChannel.send(JSON.stringify({ type: 'player_ready', peerId: this.localPlayerId }));
-    }
-    this.mountHud();
-    this.startGameLoop();
+    this.session.world = this.menus.createMatchWorld(config);
+    this.populateGuestWorldPlayers(this.session.world, players, guestCount);
+    this.session.localPlayerId = assignedId;
+    const firstPlayer = Array.from(this.session.world.players.values())[0];
+    this.session.spectateTargetId = isSpectator ? (firstPlayer?.id ?? 'p1') : null;
+    const lp = isSpectator ? firstPlayer : (this.session.world.players.get(this.session.localPlayerId) ?? firstPlayer);
+    loadingUi.update(SCENE_LOADING_MESSAGE, 80);
+    await this.openMatchScene(this.session.world, loadingUi.update, () => {
+      if (lp) lp.loading = false;
+      if (this.menus.guestEventChannel?.readyState === 'open') {
+        this.menus.guestEventChannel.send(JSON.stringify({ type: 'player_ready', peerId: this.session.localPlayerId }));
+      }
+      this.enterMatch(lp);
+    });
   }
 
   /**
@@ -934,15 +141,15 @@ export class GameApp extends GameReplayControls {
    * @param config 試合ルール・マップ設定
    * @param botCount 生成するAI Bot数
    * @param hostSpectator ホストが観戦者として参加するか否か
-   * @param recordReplay リプレイを記録するか（隠しモードのマルチプレイホストのみ有効。replay_and_free_camera_spec §2）
+   * @param recordReplay リプレイを記録するか（隠しモードのマルチプレイホストのみ有効。replay_and_free_camera.md §2）
    */
-  private async startMatchAsHost(
+  async startMatchAsHost(
     config: MatchConfig,
     botCount: number,
     hostSpectator = false,
     recordReplay = false,
   ): Promise<void> {
-    const loadingUi = this.showLoadingOverlay('マップデータを準備しています...', 5);
+    const loadingUi = this.runtime.showLoadingOverlay('マップデータを準備しています...', 5);
     await new Promise<void>((r) => setTimeout(r, 0));
     await loadMapCatalog({ refresh: true });
     await loadV3MapProject(config.mapId, {
@@ -955,38 +162,39 @@ export class GameApp extends GameReplayControls {
        */
       onProgress: (text, pct) => loadingUi.update(text, pct !== undefined ? Math.round(pct * 0.6) : undefined),
     });
-    this.tryLockLandscapeOrientation();
-    this.matchStartTime = config.startTime ?? DEFAULT_START_TIME;
-    this.lastMatchConfig = { ...config };
-    this.lastBotCount = botCount;
-    this.lastHostSpectator = hostSpectator;
-    this.lastRecordReplay = recordReplay;
-    this.discardPendingReplay();
-    this.replayRecorder = null;
-    this.lobbyPanel = null;
-    this.onGuestLobbyConnected = null;
-    this.audio.stopMenuBgm();
-    this.paused = false;
-    this.isGuest = false;
-    this.isSpectator = hostSpectator;
-    this.matchInProgress = true;
-    this.activeMatchConfig = config;
-    this.matchEndedSent = false;
+    this.viewport.tryLockLandscapeOrientation();
+    this.session.matchStartTime = config.startTime ?? DEFAULT_START_TIME;
+    this.menus.lastMatchConfig = { ...config };
+    this.menus.lastBotCount = botCount;
+    this.menus.lastHostSpectator = hostSpectator;
+    this.menus.lastRecordReplay = recordReplay;
+    this.viewport.discardPendingReplay();
+    this.replay.replayRecorder = null;
+    this.menus.lobbyPanel = null;
+    this.menus.onGuestLobbyConnected = null;
+    this.session.audio.stopMenuBgm();
+    this.replay.paused = false;
+    this.session.isGuest = false;
+    this.session.isSpectator = hostSpectator;
+    this.session.matchInProgress = true;
+    this.menus.activeMatchConfig = config;
+    this.menus.matchEndedSent = false;
+    this.tickCounter = 0;
     loadingUi.update('ワールドと物理空間を構築しています...', 65);
     await new Promise<void>((r) => setTimeout(r, 0));
-    this.world = this.createMatchWorld(config);
-    const profile = this.storage.loadProfile();
-    this.localPlayerId = hostSpectator ? '' : 'p1';
+    this.session.world = this.menus.createMatchWorld(config);
+    const profile = this.session.storage.loadProfile();
+    this.session.localPlayerId = hostSpectator ? '' : 'p1';
     const localPlayer = hostSpectator
       ? null
-      : this.world.addPlayer(this.localPlayerId, profile.name, false, profile.colorIndex);
+      : this.session.world.addPlayer(this.session.localPlayerId, profile.name, false, profile.colorIndex);
 
     for (let i = 0; i < botCount; i++) {
-      this.world.addPlayer(`bot_${i + 1}`, `Bot-${i + 1}`, true);
+      this.session.world.addPlayer(`bot_${i + 1}`, `Bot-${i + 1}`, true);
     }
 
     // 接続済みゲストを WorldState に追加し、全プレイヤー一覧を確定してから開始通知を送る
-    const openGuests = this.hostSessions.filter(
+    const openGuests = this.menus.hostSessions.filter(
       (hs) => hs.session.eventChannel.readyState === 'open' && !hs.isSpectator,
     );
     const isMultiplayer = openGuests.length > 0;
@@ -994,7 +202,12 @@ export class GameApp extends GameReplayControls {
       localPlayer.loading = true;
     }
     for (const hs of openGuests) {
-      const gp = this.world.addPlayer(hs.peerId, hs.guestName ?? `Guest-${hs.peerId}`, false, hs.guestColorIndex);
+      const gp = this.session.world.addPlayer(
+        hs.peerId,
+        hs.guestName ?? `Guest-${hs.peerId}`,
+        false,
+        hs.guestColorIndex,
+      );
       gp.loading = true;
       /**
        * 処理名: ゲスト入力パケット受信処理
@@ -1005,16 +218,16 @@ export class GameApp extends GameReplayControls {
       hs.session.stateChannel.onmessage = (ev) => {
         if (ev.data instanceof ArrayBuffer) {
           const inp = decodeInputPacket(ev.data);
-          this.world?.applyInput(hs.peerId, inp);
+          this.session.world?.applyInput(hs.peerId, inp);
         }
       };
     }
 
-    const playersPayload = this.buildMatchPlayersPayload();
-    this.beginReplayRecording(recordReplay, config, playersPayload, openGuests.length);
+    const playersPayload = this.menus.buildMatchPlayersPayload();
+    this.replay.beginReplayRecording(recordReplay, config, playersPayload, openGuests.length);
 
     for (const hs of openGuests) {
-      this.sendMatchSeed(hs.session.eventChannel);
+      this.menus.sendMatchSeed(hs.session.eventChannel);
       hs.session.eventChannel.send(
         JSON.stringify({
           type: 'match_start',
@@ -1026,19 +239,91 @@ export class GameApp extends GameReplayControls {
       );
     }
 
-    const focusTarget = localPlayer ?? Array.from(this.world.players.values())[0];
-    this.spectateTargetId = hostSpectator ? (focusTarget?.id ?? null) : null;
-    loadingUi.update('3D シーンとアセットを読み込んでいます...', 80);
-    this.initThreeScene(this.world);
-    await this.waitForSpriteAssetsReady(loadingUi.update);
-    if (localPlayer) {
-      localPlayer.loading = false;
+    const focusTarget = localPlayer ?? Array.from(this.session.world.players.values())[0];
+    this.session.spectateTargetId = hostSpectator ? (focusTarget?.id ?? null) : null;
+    loadingUi.update(SCENE_LOADING_MESSAGE, 80);
+    await this.openMatchScene(this.session.world, loadingUi.update, () => {
+      if (localPlayer) localPlayer.loading = false;
+      this.enterMatch(focusTarget);
+    });
+  }
+
+  /**
+   * 処理名: 試合の 3D シーンの準備
+   * 処理概要: シーンを作ってアセットを待ち、表示できたら後続の処理を行う。準備できなければエラー画面を出す。
+   * 実装理由: WebGL を使えない端末・メモリ不足の端末で、ロード画面のまま止まるのを防ぐため。
+   * @param world 表示するワールド
+   * @param update ロード画面の進捗更新
+   * @param onReady 表示できる状態になった後の処理
+   */
+  private async openMatchScene(
+    world: WorldState,
+    update: (text: string, percent?: number) => void,
+    onReady: () => void,
+  ): Promise<void> {
+    try {
+      this.runtime.initThreeScene(world);
+      await this.runtime.waitForSpriteAssetsReady(update);
+      if (this.runtime.contextLost) throw new Error('WebGL context lost while loading');
+    } catch (err) {
+      console.error(err);
+      this.showRenderFailure('start', world, onReady);
+      return;
     }
-    if (focusTarget) {
-      this.focusSpawnCamera(focusTarget);
-    }
+    onReady();
+  }
+
+  /**
+   * 準備のできたシーンで、試合の画面とゲームループを始める
+   * @param target カメラを向けるプレイヤー
+   */
+  private enterMatch(target: PlayerEntity | undefined): void {
+    if (target) this.focusSpawnCamera(target);
     this.mountHud();
     this.startGameLoop();
+  }
+
+  /**
+   * 試合中に描画コンテキストを失ったら、試合を止めて再開を選べる画面を出す（ロード中の喪失は openMatchScene が扱う）
+   */
+  private handleContextLost(): void {
+    const { world } = this.session;
+    if (!world || this.replay.rafId === null) return;
+    this.showRenderFailure('lost', world, () => {
+      this.enterMatch(this.runtime.resolveFocusPlayer());
+      // 試合の途中なので、開始の拍手は鳴らさない
+      this.menus.startApplausePending = false;
+    });
+  }
+
+  /**
+   * 壊れたシーンを片付けてエラー画面を出し、選ばれたらワールドを残したままシーンだけを作り直す
+   * @param reason 描画できなくなった理由
+   * @param world 表示するワールド
+   * @param onReady 表示できる状態になった後の処理
+   */
+  private showRenderFailure(reason: RenderFailureReason, world: WorldState, onReady: () => void): void {
+    this.menus.stopGameLoop();
+    this.viewport.renderFailed = true;
+    renderRenderFailureScreen({
+      reason,
+      /**
+       * オーバーレイを生成する
+       * @param html 表示 HTML
+       * @returns オーバーレイ要素
+       */
+      createOverlay: (html) => this.viewport.createOverlay(html),
+      /** シーンを作り直す */
+      onRetry: () => {
+        this.viewport.renderFailed = false;
+        const { update } = this.runtime.showLoadingOverlay(SCENE_LOADING_MESSAGE, 80);
+        void this.openMatchScene(world, update, onReady);
+      },
+      /** 試合をやめる */
+      onLeave: () => {
+        this.menus.leaveAndReturnToTitle();
+      },
+    });
   }
 
   /**
@@ -1046,9 +331,9 @@ export class GameApp extends GameReplayControls {
    * @param target 追従対象のプレイヤー
    */
   private focusSpawnCamera(target: PlayerEntity): void {
-    this.cameraCtrl?.snapTo(target.x, target.y);
-    if (!this.isSpectator) this.startSpawnZoomFromMapCenter();
-    this.spawnZoomArmed = false;
+    this.viewport.cameraCtrl?.snapTo(target.x, target.y);
+    if (!this.session.isSpectator) this.runtime.startSpawnZoomFromMapCenter();
+    this.lighting.spawnZoomArmed = false;
   }
 
   /**
@@ -1081,198 +366,75 @@ export class GameApp extends GameReplayControls {
    * 実装理由: 試合中の各種ステータスや操作UIを画面上に表示するため。
    */
   private mountHud(): void {
-    this.hudLayer?.remove();
-    this.scoreHud = new ScoreHudManager();
-    this.timerHud = new MatchTimerHud();
-    this.noticeStack = new NotificationStack();
-    this.floatingPool = new FloatingScorePool();
+    this.viewport.hudLayer?.remove();
+    this.viewport.scoreHud = new ScoreHudManager();
+    this.viewport.timerHud = new MatchTimerHud();
+    this.viewport.noticeStack = new NotificationStack();
+    this.viewport.floatingPool = new FloatingScorePool();
 
-    const hud = document.createElement('div');
-    hud.className = 'hud-layer';
-    // 全画面ボタンの文言は配置後の updateFullscreenButtons() が現在の状態から書き込む
-    const fsBtnHtml = shouldShowFullscreenControl(detectTouchDevice())
-      ? '<button id="hud-fullscreen" data-fullscreen-toggle class="hud-pause-btn hud-fullscreen-btn"></button>'
-      : '';
-    hud.innerHTML = `
-      <div class="hud-top-left">
-        <div id="hud-ranks" style="display:flex;flex-direction:column;gap:4px"></div>
-        <div id="hud-timer"></div>
-      </div>
-      <div id="hud-center" class="hud-top-center"></div>
-      <div id="hud-wasted"></div>
-      <div id="hud-chat" class="hud-bottom-left"></div>
-      <div id="hud-hotbar" class="hud-hotbar"></div>
-      <div class="hud-top-right">
-        <div class="hud-top-right-actions">
-          ${fsBtnHtml}
-          <button id="hud-pause" class="hud-pause-btn">⏸ メニュー</button>
-        </div>
-        <div id="hud-self" class="hud-box"></div>
-      </div>
-    `;
-    this.minimap = new Minimap((this.world && getCachedV3MapProject(this.world.map.id)) ?? null);
-    this.minimap.canvas.id = 'hud-minimap';
-    hud.prepend(this.minimap.canvas);
-    this.container.appendChild(hud);
-    this.tutorialHud?.dispose(this.hudLayer);
-    this.tutorialHud = null;
-    if (this.world?.tutorial?.isEnabled()) {
-      this.tutorialHud = new TutorialHud(hud, {
+    const hud = createMatchHudLayer({
+      /** HUD の全画面ボタンから表示を切り替える。 */
+      onFullscreen: () => {
+        this.viewport.onFullscreenToggleClick();
+      },
+      /** 試合を一時停止してメニューを開く。 */
+      onPause: () => {
+        this.replay.paused = true;
+        this.menus.showPauseMenu();
+      },
+      /**
+       * 徒歩中に所持している武器への切り替えを要求する。
+       * @param index 武器欄で選択されたスロット番号
+       */
+      onSelectSlot: (index) => {
+        const player = this.session.world?.players.get(this.session.localPlayerId);
+        if (!player || player.vehicleId || index >= player.weapons.length) return;
+        this.viewport.input.requestWeaponSlot(index, player.activeWeaponIndex, player.weapons.length);
+      },
+    });
+    this.viewport.minimap = new Minimap(
+      (this.session.world && getCachedV3MapProject(this.session.world.map.id)) ?? null,
+    );
+    this.viewport.minimap.canvas.id = 'hud-minimap';
+    hud.prepend(this.viewport.minimap.canvas);
+    this.viewport.container.appendChild(hud);
+    this.menus.tutorialHud?.dispose(this.viewport.hudLayer);
+    this.menus.tutorialHud = null;
+    if (this.session.world?.tutorial?.isEnabled()) {
+      this.menus.tutorialHud = new TutorialHud(hud, {
         /**
          * ラップアップ後に次のステージ（マップ）へ遷移する
          * @param nextMapId 遷移先マップ ID
          */
         onNextStage: (nextMapId) => {
-          this.audio.playUiClick();
-          this.world?.tutorial?.confirmCurrentStep(this.world.players.get(this.localPlayerId));
+          this.session.audio.playUiClick();
+          this.session.world?.tutorial?.confirmCurrentStep(this.session.world.players.get(this.session.localPlayerId));
           void this.startTutorialNextStage(nextMapId);
         },
         /**
          * タイトル画面へ戻る
          */
         onReturnToTitle: () => {
-          this.audio.playUiClick();
-          this.leaveAndReturnToTitle();
+          this.session.audio.playUiClick();
+          this.menus.leaveAndReturnToTitle();
         },
       });
     }
-    this.container.appendChild(this.touchOverlay.root);
-    this.pointerOverlay?.dispose();
-    this.pointerOverlay = new PlayerPointerOverlay(this.container);
-    this.hudLayer = hud;
+    this.viewport.container.appendChild(this.viewport.touchOverlay.root);
+    this.runtime.pointerOverlay?.dispose();
+    this.runtime.pointerOverlay = new PlayerPointerOverlay(this.viewport.container);
+    this.viewport.hudLayer = hud;
     // 前の試合と同じ内容（全員 $0 など）でも、作り直した空の要素へ必ず書き込む
-    this.hudUpdater.resetAllSignatures();
-    this.updateFullscreenButtons();
+    this.viewport.hudUpdater.resetAllSignatures();
+    this.viewport.updateFullscreenButtons();
 
-    hud.querySelector('#hud-fullscreen')?.addEventListener('click', () => {
-      this.onFullscreenToggleClick();
-    });
-    hud.querySelector('#hud-pause')?.addEventListener('click', () => {
-      this.paused = true;
-      this.showPauseMenu();
-    });
-    const hotbarEl = hud.querySelector(HUD_HOTBAR_SELECTOR) as HTMLDivElement;
-    const lpHotbar = this.world?.players.get(this.localPlayerId);
-    this.hudUpdater.syncHotbarModeClass(this.hudLayer, this.touchOverlay.getControlMode(), lpHotbar);
-    this.applyTouchLayout();
-    /**
-     * 処理名: ホットバースロット選択処理
-     * 処理概要: タップされた武器スロット要素からスロット番号を取得し武器切替を要求する。
-     * @param target イベントターゲット要素
-     */
-    const selectSlotFromTarget = (target: EventTarget | null) => {
-      const btn = (target as HTMLElement | null)?.closest('[data-slot-index]') as HTMLElement | null;
-      if (!btn || !this.world) return;
-      const idx = Number(btn.dataset.slotIndex);
-      if (!Number.isInteger(idx)) return;
-      const lp = this.world.players.get(this.localPlayerId);
-      if (!lp || lp.vehicleId) return;
-      if (idx >= 0 && idx < lp.weapons.length) {
-        this.input.requestWeaponSlot(idx, lp.activeWeaponIndex, lp.weapons.length);
-      }
-    };
-    /**
-     * 処理名: スライド型ホットバーモード判定
-     * 処理概要: タッチデバイス時に全方式で横スライド式ホットバーを有効とするかを返す。
-     * @returns スライド式ホットバー使用時は true
-     */
-    const isSlideHotbar = () => detectTouchDevice();
-    let hotbarTapPointerId: number | null = null;
-    let hotbarTapX = 0;
-    let hotbarTapY = 0;
-    let hotbarHandledOnPointerUp = false;
-    hotbarEl.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      if (!isSlideHotbar()) {
-        e.preventDefault();
-        selectSlotFromTarget(e.target);
-        return;
-      }
-      hotbarTapPointerId = e.pointerId;
-      hotbarTapX = e.clientX;
-      hotbarTapY = e.clientY;
-    });
-    hotbarEl.addEventListener('pointerup', (e) => {
-      e.stopPropagation();
-      if (!isSlideHotbar() || e.pointerId !== hotbarTapPointerId) return;
-      hotbarTapPointerId = null;
-      if (Math.hypot(e.clientX - hotbarTapX, e.clientY - hotbarTapY) <= 12) {
-        hotbarHandledOnPointerUp = true;
-        selectSlotFromTarget(e.target);
-      }
-    });
-    hotbarEl.addEventListener('pointercancel', () => {
-      hotbarTapPointerId = null;
-    });
-    hotbarEl.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (!isSlideHotbar()) return;
-      if (hotbarHandledOnPointerUp) {
-        hotbarHandledOnPointerUp = false;
-        return;
-      }
-      selectSlotFromTarget(e.target);
-    });
-  }
-
-  /**
-   * 処理名: ポーズメニュー開閉切替
-   * 処理概要: 試合中に Esc キーが押された際、ポーズ状態のオン・オフとメニュー表示を切り替える。
-   * 実装理由: キーボード操作から即座にポーズ画面・設定画面へアクセスできるようにするため。
-   */
-  private togglePauseMenu(): void {
-    if (this.paused) {
-      this.paused = false;
-      this.clearOverlay();
-    } else {
-      this.paused = true;
-      this.showPauseMenu();
-    }
-  }
-
-  /**
-   * 処理名: ポーズメニュー表示
-   * 処理概要: タッチ入力をリセットし、再開・強制終了・タイトル戻りのメニューオーバーレイを表示する。
-   * 実装理由: プレイヤーが試合中に操作確認や中断操作を行えるようにするため。
-   */
-  private showPauseMenu(): void {
-    this.touchOverlay.reset();
-    const ov = this.createOverlay(`
-      <h2 style="margin-bottom:12px">⏸ ポーズメニュー</h2>
-      ${this.buildKeyControlsHelpHtml()}
-      <div class="btn-stack">
-        <button id="btn-resume" class="btn btn-primary">▶ ゲームに戻る</button>
-        <button id="btn-pause-settings" class="btn">⚙️ 画質・音量・操作設定</button>
-        <button id="btn-finish" class="btn btn-danger">🏁 試合を終了してリザルトへ</button>
-        <button id="btn-quit" class="btn">🏠 タイトルへ戻る</button>
-      </div>
-    `);
-    ov.querySelector('#btn-resume')?.addEventListener('click', () => {
-      this.paused = false;
-      this.clearOverlay();
-    });
-    ov.querySelector('#btn-pause-settings')?.addEventListener('click', () => {
-      this.showSettingsScreen(() => this.showPauseMenu());
-    });
-    ov.querySelector('#btn-finish')?.addEventListener('click', () => {
-      this.clearOverlay();
-      this.world?.rules.forceFinish();
-      this.paused = false;
-    });
-    ov.querySelector('#btn-quit')?.addEventListener('click', () => {
-      this.leaveAndReturnToTitle();
-    });
-  }
-
-  /**
-   * ゲスト退出通知送信＋タイトル画面復帰
-   * ポーズ画面・リザルト画面からタイトルへ戻る際、ゲスト接続中であればホストへ退出イベントを通知してからタイトル画面へ遷移する。
-   */
-  private leaveAndReturnToTitle(): void {
-    if (this.guestEventChannel && this.guestEventChannel.readyState === 'open') {
-      this.guestEventChannel.send(JSON.stringify({ type: 'guest_left_game' }));
-    }
-    this.showTitleScreen();
+    const lpHotbar = this.session.world?.players.get(this.session.localPlayerId);
+    this.viewport.hudUpdater.syncHotbarModeClass(
+      this.viewport.hudLayer,
+      this.viewport.touchOverlay.getControlMode(),
+      lpHotbar,
+    );
+    this.viewport.applyTouchLayout();
   }
 
   /**
@@ -1281,27 +443,26 @@ export class GameApp extends GameReplayControls {
    * 実装理由: フレームレートに依存しない安定した物理・ゲーム進行と滑らかな描画を実現するため。
    */
   private startGameLoop(): void {
-    this.cleanupFpsOverlay();
-    this.audioDirector.reset();
-    this.startApplausePending = true;
-    this.fpsOverlay = new FpsGraphOverlay(document.body, { initiallyVisible: false, topPx: 8, rightPx: 8 });
+    this.menus.cleanupFpsOverlay();
+    this.session.audioDirector.reset();
+    this.menus.startApplausePending = true;
+    this.menus.fpsOverlay = new FpsGraphOverlay(document.body, { initiallyVisible: false, topPx: 8, rightPx: 8 });
     /**
      * F3 キーで FPS オーバーレイの表示を切り替える
      * @param e キーボードイベント
      */
-    this.fpsKeyHandler = (e: KeyboardEvent) => {
+    this.menus.fpsKeyHandler = (e: KeyboardEvent) => {
       if (e.key === 'F3') {
         e.preventDefault();
-        this.fpsOverlay?.toggle();
+        this.menus.fpsOverlay?.toggle();
       }
     };
-    window.addEventListener('keydown', this.fpsKeyHandler);
-    this.botGoalOverlay = new BotGoalDebugOverlay(document.body);
-    this.botGoalOverlayTimer = 0;
+    window.addEventListener('keydown', this.menus.fpsKeyHandler);
+    this.replay.botGoalOverlay = new BotGoalDebugOverlay(document.body);
+    this.replay.botGoalOverlayTimer = 0;
     let lastTime = performance.now();
     let acc = 0;
     const fixedDt = 1 / 60;
-    let tickCounter = 0;
     let lastSampledInput: PlayerInputState | null = null;
 
     /**
@@ -1312,33 +473,40 @@ export class GameApp extends GameReplayControls {
      * @param isBackground 画面が隠れていて、描画を省くか
      */
     const runFrame = (now: number, isBackground: boolean) => {
-      if (!this.world || !this.renderer || !this.scene || !this.cameraCtrl || !this.spriteRenderer) return;
+      if (
+        !this.session.world ||
+        !this.viewport.renderer ||
+        !this.lighting.scene ||
+        !this.viewport.cameraCtrl ||
+        !this.lighting.spriteRenderer
+      )
+        return;
 
       const rawDtMs = Math.max(0.5, now - lastTime);
       const rawDt = Math.min(0.05, rawDtMs / 1000);
       lastTime = now;
-      this.fpsOverlay?.update(rawDtMs);
+      this.menus.fpsOverlay?.update(rawDtMs);
       this.handleGamepadMenuButton();
 
-      const shouldFreeze = this.shouldFreezeSimulation();
+      const shouldFreeze = this.replay.shouldFreezeSimulation();
       // リプレイが match_end を流してリザルトへ移ったら、このフレームの残りは処理しない
-      if (!shouldFreeze && this.advanceReplay(rawDt)) return;
+      if (!shouldFreeze && this.replay.advanceReplay(rawDt)) return;
 
       if (!shouldFreeze) {
         acc += rawDt;
         while (acc >= fixedDt) {
-          tickCounter++;
-          lastSampledInput = this.stepSimulationTick(fixedDt, tickCounter);
+          this.tickCounter++;
+          lastSampledInput = this.stepSimulationTick(fixedDt, this.tickCounter);
           acc -= fixedDt;
         }
       }
 
-      if (this.isGuest) {
+      if (this.session.isGuest) {
         if (!shouldFreeze) {
-          this.world.elapsedSec += rawDt;
+          this.session.world.elapsedSec += rawDt;
         }
-        const interpolated = this.guestInterpolator.sample(performance.now());
-        applyInterpolatedSnapshot(this.world, interpolated);
+        const interpolated = this.replay.guestInterpolator.sample(performance.now());
+        applyInterpolatedSnapshot(this.session.world, interpolated);
       }
 
       this.presentFrame(rawDt, lastSampledInput, isBackground);
@@ -1349,19 +517,19 @@ export class GameApp extends GameReplayControls {
      * @param now 現在時刻（ミリ秒）
      */
     const frame = (now: number) => {
-      this.rafId = requestAnimationFrame(frame);
-      this.backgroundFrames?.noteFrame();
+      this.replay.rafId = requestAnimationFrame(frame);
+      this.replay.backgroundFrames?.noteFrame();
       runFrame(now, false);
     };
-    this.backgroundFrames = new BackgroundFrames((now) => runFrame(now, true));
-    this.rafId = requestAnimationFrame(frame);
+    this.replay.backgroundFrames = new BackgroundFrames((now) => runFrame(now, true));
+    this.replay.rafId = requestAnimationFrame(frame);
   }
 
   /**
    * ゲームパッドの START で、試合中のポーズメニューを開閉する（Esc キーと同じ動作）
    */
   private handleGamepadMenuButton(): void {
-    if (this.input.consumeGamepadMenuPress() && this.matchInProgress) this.togglePauseMenu();
+    if (this.viewport.input.consumeGamepadMenuPress() && this.session.matchInProgress) this.menus.togglePauseMenu();
   }
 
   /**
@@ -1371,11 +539,11 @@ export class GameApp extends GameReplayControls {
    * @param isBackground 画面が隠れていて、描画を省くか
    */
   private presentFrame(rawDt: number, lastSampledInput: PlayerInputState | null, isBackground: boolean): void {
-    const local = this.resolveFocusPlayer();
-    this.updateBotGoalOverlay(local, rawDt);
+    const local = this.runtime.resolveFocusPlayer();
+    this.replay.updateBotGoalOverlay(local, rawDt);
     if (local) this.updateLocalPlayerPresentation(local, rawDt, lastSampledInput);
-    if (isBackground) this.updateWithoutRendering(local, rawDt);
-    else this.updateWorldHudAndRender(local, rawDt);
+    if (isBackground) this.runtime.updateWithoutRendering(local, rawDt);
+    else this.runtime.updateWorldHudAndRender(local, rawDt);
     this.playStartApplauseWhenReady();
   }
 
@@ -1383,9 +551,9 @@ export class GameApp extends GameReplayControls {
    * 試合開始の拍手を、開始時の広域表示からの寄りが終わったところで 1 回だけ鳴らす（shadow_sfx_and_casual_controls §2.2）
    */
   private playStartApplauseWhenReady(): void {
-    if (!this.startApplausePending || this.cameraCtrl?.isSpawnZooming()) return;
-    this.startApplausePending = false;
-    this.audio.playMatchStartApplause();
+    if (!this.menus.startApplausePending || this.viewport.cameraCtrl?.isSpawnZooming()) return;
+    this.menus.startApplausePending = false;
+    this.session.audio.playMatchStartApplause();
   }
 
   /**
@@ -1397,37 +565,37 @@ export class GameApp extends GameReplayControls {
    * @returns サンプリングされたローカル入力状態
    */
   private stepSimulationTick(fixedDt: number, tickCounter: number): PlayerInputState {
-    if (!this.paused) {
-      this.updateMouseAim();
+    if (!this.replay.paused) {
+      this.lighting.updateMouseAim();
     }
-    const inp: PlayerInputState = this.paused
+    const inp: PlayerInputState = this.replay.paused
       ? { seq: 0, moveX: 0, moveY: 0, aimAngle: 0, actions: 0 }
-      : this.input.sampleState();
-    if (this.isGuest) {
-      if (!this.isSpectator && this.guestStateChannel?.readyState === 'open') {
-        this.guestStateChannel.send(encodeInputPacket(inp));
+      : this.viewport.input.sampleState();
+    if (this.session.isGuest) {
+      if (!this.session.isSpectator && this.menus.guestStateChannel?.readyState === 'open') {
+        this.menus.guestStateChannel.send(encodeInputPacket(inp));
       }
       return inp;
     }
 
-    if (!this.world) return inp;
-    this.replayRecorder?.setTimeMs((tickCounter * 1000) / 60);
-    if (!this.isSpectator) {
-      this.world.applyInput(this.localPlayerId, inp);
+    if (!this.session.world) return inp;
+    this.replay.replayRecorder?.setTimeMs((tickCounter * 1000) / 60);
+    if (!this.session.isSpectator) {
+      this.session.world.applyInput(this.session.localPlayerId, inp);
     }
-    this.world.step(fixedDt);
+    this.session.world.step(fixedDt);
 
-    const lp = this.world.players.get(this.localPlayerId);
-    this.audioDirector.processHostAudioEvents(
-      this.world,
-      this.localPlayerId,
+    const lp = this.session.world.players.get(this.session.localPlayerId);
+    this.session.audioDirector.processHostAudioEvents(
+      this.session.world,
+      this.session.localPlayerId,
       lp?.x ?? 0,
       lp?.y ?? 0,
-      this.cameraCtrl,
-      (x, y, z, cls, lx, ly) => this.triggerPostFxShock(x, y, z, cls, lx, ly),
+      this.viewport.cameraCtrl,
+      (x, y, z, cls, lx, ly) => this.lighting.triggerPostFxShock(x, y, z, cls, lx, ly),
     );
-    this.netBridge.broadcastHostCombatEvents();
-    this.netBridge.broadcastPeriodicHostSync(tickCounter);
+    this.menus.netBridge.broadcastHostCombatEvents();
+    this.menus.netBridge.broadcastPeriodicHostSync(tickCounter);
     return inp;
   }
 
@@ -1444,39 +612,47 @@ export class GameApp extends GameReplayControls {
     rawDt: number,
     lastSampledInput: PlayerInputState | null,
   ): void {
-    if (!this.world) return;
-    const veh = local.vehicleId ? (this.world.vehicles.get(local.vehicleId) ?? null) : null;
-    this.audioDirector.updatePlayerAudio(this.world, local, veh, rawDt, lastSampledInput);
-    this.touchOverlay.setInVehicle(Boolean(veh), veh?.spec.specialAction === 'cannon');
-    this.touchOverlay.setNearEnterableVehicle(
-      !veh && local.alive && this.world.vehiclePhysics.hasEnterableVehicleNear(local),
+    if (!this.session.world) return;
+    const veh = local.vehicleId ? (this.session.world.vehicles.get(local.vehicleId) ?? null) : null;
+    this.session.audioDirector.updatePlayerAudio(this.session.world, local, veh, rawDt, lastSampledInput);
+    this.viewport.touchOverlay.setInVehicle(Boolean(veh), veh?.spec.specialAction === 'cannon');
+    this.viewport.touchOverlay.setNearEnterableVehicle(
+      !veh && local.alive && this.session.world.vehiclePhysics.hasEnterableVehicleNear(local),
     );
-    this.touchOverlay.setGamepadInUse(this.input.isGamepadInUse());
-    this.noticeStack.setWasted(!local.alive);
+    this.viewport.touchOverlay.setGamepadInUse(this.viewport.input.isGamepadInUse());
+    this.viewport.noticeStack.setWasted(!local.alive);
     this.updateTutorialPresentation();
-    this.updateCameraAndSeeThrough(local, veh, rawDt, lastSampledInput);
+    this.runtime.updateCameraAndSeeThrough(local, veh, rawDt, lastSampledInput);
   }
 
   /**
    * チュートリアル進行 HUD の同期と、操作方式の自動設定・成功エフェクト・効果音の再生を行う
    */
   private updateTutorialPresentation(): void {
-    const tutorial = this.world?.tutorial;
-    if (!tutorial?.isEnabled() || !this.tutorialHud) return;
+    const tutorial = this.session.world?.tutorial;
+    if (!tutorial?.isEnabled() || !this.menus.tutorialHud) return;
     const step = tutorial.getCurrentStep();
-    this.input.setTutorialMultiMoveMode(Boolean(step?.detectControlMode));
-    this.input.setTutorialMoveOnlyMode(Boolean(step?.lockActionsExceptMove));
-    this.input.setTutorialGamepadJumpCapture(Boolean(step?.bindGamepadJump));
+    this.viewport.input.setTutorialMultiMoveMode(Boolean(step?.detectControlMode));
+    this.viewport.input.setTutorialMoveOnlyMode(Boolean(step?.lockActionsExceptMove));
+    this.viewport.input.setTutorialGamepadJumpCapture(Boolean(step?.bindGamepadJump));
 
-    const capturedJump = this.input.consumeCapturedGamepadJumpButton();
+    const capturedJump = this.viewport.input.consumeCapturedGamepadJumpButton();
     if (capturedJump !== null) {
-      const settings = this.storage.loadSettings();
-      this.storage.saveSettings({ ...settings, gamepadJumpButton: capturedJump });
-      this.noticeStack.pushCenterNotice(`ジャンプボタンを設定しました (Button ${capturedJump + 1})`, 'pickup', 2.5);
+      const settings = this.session.storage.loadSettings();
+      this.session.storage.saveSettings({ ...settings, gamepadJumpButton: capturedJump });
+      this.viewport.noticeStack.pushCenterNotice(
+        `ジャンプボタンを設定しました (Button ${capturedJump + 1})`,
+        'pickup',
+        2.5,
+      );
     }
 
-    const device = resolveGlyphInputDevice(this.input.getPreset(), detectTouchDevice(), this.input.isGamepadInUse());
-    this.tutorialHud.update(tutorial, device, this.hudLayer);
+    const device = resolveGlyphInputDevice(
+      this.viewport.input.getPreset(),
+      detectTouchDevice(),
+      this.viewport.input.isGamepadInUse(),
+    );
+    this.menus.tutorialHud.update(tutorial, device, this.viewport.hudLayer);
     while (tutorial.recentStepClears.length > 0) {
       const ev = tutorial.recentStepClears.shift();
       if (!ev) break;
@@ -1484,8 +660,8 @@ export class GameApp extends GameReplayControls {
       if (clearedStep?.detectControlMode) {
         this.applyDetectedTutorialControlMode();
       }
-      this.tutorialHud.playSuccessEffect(ev);
-      this.audio.playMissionComplete();
+      this.menus.tutorialHud.playSuccessEffect(ev);
+      this.session.audio.playMissionComplete();
     }
   }
 
@@ -1493,24 +669,24 @@ export class GameApp extends GameReplayControls {
    * チュートリアル 1 ステップ目で検出された移動方式を操作設定へ反映・保存する
    */
   private applyDetectedTutorialControlMode(): void {
-    const source = this.input.getLastTutorialMoveSource();
+    const source = this.viewport.input.getLastTutorialMoveSource();
     if (source === 'type1' || source === 'casual') {
-      this.input.setPreset(source);
-      if (this.world) this.world.controlPreset = source;
-      const settings = this.storage.loadSettings();
-      this.storage.saveSettings({ ...settings, controlPreset: source });
+      this.viewport.input.setPreset(source);
+      if (this.session.world) this.session.world.controlPreset = source;
+      const settings = this.session.storage.loadSettings();
+      this.session.storage.saveSettings({ ...settings, controlPreset: source });
       const label = source === 'type1' ? '矢印タンク' : 'カジュアル';
-      this.noticeStack.pushCenterNotice(`操作設定を「${label}」に設定しました`, 'pickup', 3.0);
+      this.viewport.noticeStack.pushCenterNotice(`操作設定を「${label}」に設定しました`, 'pickup', 3.0);
     } else if (source === 'gamepad') {
-      this.noticeStack.pushCenterNotice('コントローラ操作を検出しました', 'pickup', 3.0);
+      this.viewport.noticeStack.pushCenterNotice('コントローラ操作を検出しました', 'pickup', 3.0);
     }
   }
 
   /**
    * チュートリアルモード（専用マップ・Bot 0・警察無効）を開始する
    */
-  private async startTutorialMatch(): Promise<void> {
-    this.clearOverlay();
+  async startTutorialMatch(): Promise<void> {
+    this.viewport.clearOverlay();
     await this.startMatchAsHost(
       {
         mode: 'points',
@@ -1531,7 +707,7 @@ export class GameApp extends GameReplayControls {
    * @param nextMapId 遷移先マップ ID
    */
   private async startTutorialNextStage(nextMapId: string): Promise<void> {
-    this.stopGameLoop();
+    this.menus.stopGameLoop();
     await this.startMatchAsHost(
       {
         mode: 'points',
@@ -1568,7 +744,7 @@ export class GameApp extends GameReplayControls {
          */
         onNotFound: (id) => {
           onProgress?.('ホストからマップデータを受信しています...', 25);
-          return this.netBridge.requestMapFromHost(id);
+          return this.menus.netBridge.requestMapFromHost(id);
         },
         /**
          * マップロード進捗をロード画面へ反映する
@@ -1581,11 +757,11 @@ export class GameApp extends GameReplayControls {
       return true;
     } catch (err) {
       if (err instanceof MapWaitLobbyError) {
-        if (this.guestEventChannel?.readyState === 'open') {
-          this.guestEventChannel.send(JSON.stringify({ type: 'guest_left_game' }));
+        if (this.menus.guestEventChannel?.readyState === 'open') {
+          this.menus.guestEventChannel.send(JSON.stringify({ type: 'guest_left_game' }));
         }
-        this.showGuestJoinScreen(this.activeRoomId ?? '', true);
-        this.lobbyPanel?.addSystemMessage(
+        this.menus.showGuestJoinScreen(this.menus.activeRoomId ?? '', true);
+        this.menus.lobbyPanel?.addSystemMessage(
           'ホストは現在試合中です。カスタムマップの配布は試合開始前のみ可能なため、終了までロビーで待機してください。',
         );
         return false;
@@ -1595,25 +771,15 @@ export class GameApp extends GameReplayControls {
   }
 
   /**
-   * 処理名: 試合シードの配信
-   * 処理概要: 現在の試合シードを match_seed パケットでゲストへ送る（match_start より先に送る）。
-   * 実装理由: ゲストのワールドをホストと同じシードで生成させ、乱数で決まる要素を揃えるため。
-   * @param channel ゲストのイベントチャネル
-   */
-  private sendMatchSeed(channel: EventMessageSender): void {
-    if (this.matchSeed !== null) channel.send(JSON.stringify(buildMatchSeedMessage(this.matchSeed)));
-  }
-
-  /**
    * 試合終了判定とリザルト遷移
    * ルール上の終了条件を満たした場合にホストから終了通知を送信しリザルト画面へ遷移する。
    * frame関数の認知的複雑度を10以下に抑えるために実装。
    */
   private handleMatchEndIfFinished(): void {
-    if (!this.world?.rules.isFinished()) return;
-    if (!this.isGuest && !this.matchEndedSent) {
-      this.matchEndedSent = true;
-      this.netBridge.sendToOpenGuests({ type: 'match_end', payload: buildMatchEndPayload(this.world) });
+    if (!this.session.world?.rules.isFinished()) return;
+    if (!this.session.isGuest && !this.menus.matchEndedSent) {
+      this.menus.matchEndedSent = true;
+      this.menus.netBridge.sendToOpenGuests({ type: 'match_end', payload: buildMatchEndPayload(this.session.world) });
     }
     this.showResultScreen();
   }
@@ -1621,62 +787,62 @@ export class GameApp extends GameReplayControls {
   /**
    * 処理名: リザルト画面表示
    */
-  private showResultScreen(): void {
-    const world = this.world;
-    this.matchInProgress = false;
-    this.stopGameLoop();
+  showResultScreen(): void {
+    const world = this.session.world;
+    this.session.matchInProgress = false;
+    this.menus.stopGameLoop();
     if (!world) return;
-    const replay = this.finishReplayRecording();
+    const replay = this.replay.finishReplayRecording();
     renderResultScreen({
-      isReplay: this.isReplay,
-      replayDownload: replay ? () => this.downloadPendingReplay() : null,
+      isReplay: this.session.isReplay,
+      replayDownload: replay ? () => this.replay.downloadPendingReplay() : null,
       world,
-      localPlayerId: this.localPlayerId,
-      storage: this.storage,
-      isGuest: this.isGuest,
-      isMultiplayerHost: this.isMultiplayerHost,
-      hostSessions: this.hostSessions,
-      lastMatchConfig: this.lastMatchConfig,
-      activeMatchConfig: this.activeMatchConfig,
-      lastBotCount: this.lastBotCount,
-      lastHostSpectator: this.lastHostSpectator,
+      localPlayerId: this.session.localPlayerId,
+      storage: this.session.storage,
+      isGuest: this.session.isGuest,
+      isMultiplayerHost: this.replay.isMultiplayerHost,
+      hostSessions: this.menus.hostSessions,
+      lastMatchConfig: this.menus.lastMatchConfig,
+      activeMatchConfig: this.menus.activeMatchConfig,
+      lastBotCount: this.menus.lastBotCount,
+      lastHostSpectator: this.menus.lastHostSpectator,
       /**
        * オーバーレイを生成する。
        * @param html 表示HTML
        * @returns オーバーレイ要素
        */
-      createOverlay: (html) => this.createOverlay(html),
+      createOverlay: (html) => this.viewport.createOverlay(html),
       /**
        * リザルト画面の自動遷移タイマーを解除する。
        */
       clearResultAutoTimer: () => {
-        this.clearResultAutoTimer();
+        this.viewport.clearResultAutoTimer();
       },
       /**
        * 自動遷移タイマーIDを保存する。
        * @param id タイマーID
        */
       setResultAutoTimerId: (id) => {
-        this.resultAutoTimerId = id;
+        this.viewport.resultAutoTimerId = id;
       },
       /**
        * ゲストをロビー画面へ戻す。
        */
       returnGuestToLobbyScreen: () => {
-        this.netBridge.returnGuestToLobbyScreen();
+        this.menus.netBridge.returnGuestToLobbyScreen();
       },
       /**
        * 試合を離脱してタイトル画面へ戻る。
        */
       leaveAndReturnToTitle: () => {
-        this.leaveAndReturnToTitle();
+        this.menus.leaveAndReturnToTitle();
       },
       /**
        * ロビー画面を表示する。
        * @param isHost ホストかどうか
        */
       showLobbyScreen: (isHost) => {
-        this.showLobbyScreen(isHost);
+        this.menus.showLobbyScreen(isHost);
       },
       /**
        * ホストとして試合を開始する。
@@ -1685,16 +851,16 @@ export class GameApp extends GameReplayControls {
        * @param hostSpectator 観戦モードか否か
        */
       startMatchAsHost: (cfg, botCount, hostSpectator) => {
-        this.startMatchAsHost(cfg, botCount, hostSpectator, this.lastRecordReplay);
+        this.startMatchAsHost(cfg, botCount, hostSpectator, this.menus.lastRecordReplay);
       },
       /**
        * タイトル画面へ戻る。
        */
       showTitleScreen: () => {
-        this.showTitleScreen();
+        this.menus.showTitleScreen();
       },
     });
-    if (replay) this.holdReplayOnCurrentOverlay(replay.bytes, replay.fileName);
+    if (replay) this.replay.holdReplayOnCurrentOverlay(replay.bytes, replay.fileName);
   }
 
   /**
@@ -1702,7 +868,7 @@ export class GameApp extends GameReplayControls {
    * 処理概要: 選んだファイルを読み込んで検証し、再生を始める。読み込めなければ案内して何もしない。
    * @param file リプレイファイル
    */
-  private async startReplayFromFile(file: File): Promise<void> {
+  async startReplayFromFile(file: File): Promise<void> {
     let data: ReplayData;
     try {
       data = decodeReplayFile(new Uint8Array(await file.arrayBuffer()));
@@ -1714,22 +880,22 @@ export class GameApp extends GameReplayControls {
   }
 
   /**
-   * 処理名: リプレイ再生開始（replay_and_free_camera_spec §3.2）
+   * 処理名: リプレイ再生開始（replay_and_free_camera.md §3.2）
    * 処理概要: リプレイの擬似チャネルを観戦ゲストの受信処理へ渡し、冒頭（シード → match_start）を流してゲストと同じ試合開始を行う。
    * 実装理由: WebRTC を使わず、観戦ゲストと同じ処理で記録した試合を再現するため。
    * @param data リプレイデータ
    */
   private startReplay(data: ReplayData): void {
-    this.stopGameLoop();
-    this.isMultiplayerHost = false;
-    this.hostSessions = [];
-    this.isGuest = true;
-    this.isReplay = true;
+    this.menus.stopGameLoop();
+    this.replay.isMultiplayerHost = false;
+    this.menus.hostSessions = [];
+    this.session.isGuest = true;
+    this.session.isReplay = true;
     const player = new ReplayPlayer(data);
-    this.replayPlayer = player;
-    this.guestEventChannel = player.eventChannel;
-    this.guestStateChannel = player.stateChannel;
-    this.netBridge.setupGuestReceivers();
+    this.replay.replayPlayer = player;
+    this.menus.guestEventChannel = player.eventChannel;
+    this.menus.guestStateChannel = player.stateChannel;
+    this.menus.netBridge.setupGuestReceivers();
     player.startHeader();
   }
 
@@ -1737,89 +903,25 @@ export class GameApp extends GameReplayControls {
    * 処理名: リプレイ再生の終了
    * 処理概要: 再生と擬似チャネルを捨て、通常の状態へ戻す。
    */
-  private endReplay(): void {
-    if (!this.isReplay) return;
-    this.isReplay = false;
-    this.replayPlayer = null;
-    this.guestEventChannel = null;
-    this.guestStateChannel = null;
-  }
-
-  /**
-   * 処理名: ゲームループ停止
-   * 処理概要: アニメーションフレームをキャンセルし、音声ループ・HUD・タッチオーバーレイを解放する。
-   * 実装理由: 画面遷移や試合終了時にリソースリークや残留UIを防ぐため。
-   */
-  private stopGameLoop(): void {
-    // 予約済みフレームの取り消しは cleanupFpsOverlay が行う
-    this.cleanupFpsOverlay();
-    if (this.renderer && typeof this.renderer.dispose === 'function') {
-      this.disposeThreeScene();
-    }
-    this.freeCamera.reset();
-    this.audio.stopAllGameLoops();
-    this.input.setTutorialMultiMoveMode(false);
-    this.input.setTutorialMoveOnlyMode(false);
-    this.input.setTutorialGamepadJumpCapture(false);
-    this.tutorialHud?.dispose(this.hudLayer);
-    this.tutorialHud = null;
-    this.hudLayer?.remove();
-    this.hudLayer = null;
-    this.minimap = null;
-    this.touchOverlay.reset();
-    this.touchOverlay.root.remove();
-    this.updateFullscreenButtons();
+  endReplay(): void {
+    if (!this.session.isReplay) return;
+    this.session.isReplay = false;
+    this.replay.replayPlayer = null;
+    this.menus.guestEventChannel = null;
+    this.menus.guestStateChannel = null;
   }
 
   /**
    * ゲームアプリ全体のグローバルイベント・ループ・描画リソースを解放する
    */
   dispose(): void {
-    for (const cleanup of this.globalEventCleanups) {
+    for (const cleanup of this.menus.globalEventCleanups) {
       cleanup();
     }
-    this.globalEventCleanups.length = 0;
-    this.cleanupFpsOverlay();
-    if (this.renderer && typeof this.renderer.dispose === 'function') {
-      this.disposeThreeScene();
+    this.menus.globalEventCleanups.length = 0;
+    this.menus.cleanupFpsOverlay();
+    if (this.viewport.renderer && typeof this.viewport.renderer.dispose === 'function') {
+      this.runtime.disposeThreeScene();
     }
-  }
-
-  /**
-   * フレームの予約・FPS オーバーレイ・F3 キーリスナを解放する
-   */
-  private cleanupFpsOverlay(): void {
-    this.backgroundFrames?.dispose();
-    this.backgroundFrames = null;
-    if (this.rafId !== null) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = null;
-    }
-    if (this.fpsKeyHandler) {
-      window.removeEventListener('keydown', this.fpsKeyHandler);
-      this.fpsKeyHandler = null;
-    }
-    if (this.fpsOverlay) {
-      this.fpsOverlay.dispose();
-      this.fpsOverlay = null;
-    }
-    this.botGoalOverlay?.dispose();
-    this.botGoalOverlay = null;
-  }
-
-  /**
-   * 処理名: 試合参加者ペイロード構築
-   * 処理概要: ワールド内の全プレイヤー情報をゲスト同期用の配列形式へ変換する。
-   * 実装理由: ゲスト側でホスト・Bot・他ゲストの名前やカラーを正しく初期化するため。
-   * @returns 参加プレイヤー情報の配列
-   */
-  private buildMatchPlayersPayload(): MatchPlayerInfo[] {
-    if (!this.world) return [];
-    return Array.from(this.world.players.values()).map((p) => ({
-      id: p.id,
-      name: p.name,
-      isBot: p.isBot,
-      colorIndex: p.colorIndex,
-    }));
   }
 }

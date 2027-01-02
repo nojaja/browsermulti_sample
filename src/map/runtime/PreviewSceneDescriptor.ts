@@ -32,7 +32,7 @@ export interface PreviewSceneDescriptor {
   sidewalkOnGround?: Uint8Array;
   lineVertices: Float32Array;
   decalVertices: Float32Array;
-  /** 東京らしい白い路面標示（visual_update_daytime_tokyo_spec §4.2） */
+  /** 東京らしい白い路面標示（visual_update_daytime_tokyo.md §4.2） */
   markingVertices: Float32Array;
   /** 路面の色付き層（同 §4.4） */
   tintVertices: Float32Array;
@@ -44,9 +44,9 @@ export interface PreviewSceneDescriptor {
   railTrackVertices?: Float32Array;
   viaductPillarCapVertices?: Float32Array;
   viaductStructureVertices: Float32Array;
-  /** 高架の床版の外形（桁の縞の影と高架下の判定。visual_update_daytime_tokyo_spec §7.5） */
+  /** 高架の床版の外形（桁の縞の影と高架下の判定。visual_update_daytime_tokyo.md §7.5） */
   viaductDecks: ViaductDeckOutline[];
-  /** 高架の橋脚（橋脚の影。visual_update_daytime_tokyo_spec §7.5） */
+  /** 高架の橋脚（橋脚の影。visual_update_daytime_tokyo.md §7.5） */
   viaductPillars: ViaductPillarBox[];
   /** 高速道路の標識（無ければ省略。road_geometry_and_junction §9.7） */
   expresswaySigns?: ExpresswaySign[];

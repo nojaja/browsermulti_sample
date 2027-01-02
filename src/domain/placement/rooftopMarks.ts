@@ -1,5 +1,5 @@
 /**
- * 緊急救助用スペース（R）・緊急離着陸場（H）の標示の形（visual_update_daytime_tokyo_spec §5.1）
+ * 緊急救助用スペース（R）・緊急離着陸場（H）の標示の形（visual_update_daytime_tokyo.md §5.1）
  * 一辺 s の正方形の中心に、外径 0.72s・線幅 0.035s の円と、高さ 0.4s の文字を置く。文字は北（-Y）が上。
  */
 

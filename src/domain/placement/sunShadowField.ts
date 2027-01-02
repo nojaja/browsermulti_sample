@@ -4,7 +4,7 @@ import type { SunState } from '../vfx/sunPath';
 import { convexHull2D, elevatedTriangleHeights, type ShadowCaster, type ShadowField } from './projectedShadow';
 
 /**
- * 今の太陽で判定する影の場（visual_update_daytime_tokyo_spec §10.6）
+ * 今の太陽で判定する影の場（visual_update_daytime_tokyo.md §10.6）
  *
  * 影を落とす物体（足元の凸多角形と高さ）を足元の 20m 格子へ登録しておき、
  * 点から太陽の方向へさかのぼる線分が物体の足元を通るかで影の中かを判定する。

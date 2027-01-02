@@ -12,7 +12,6 @@ import { buildSurfaceKindGrid } from '../placement/proceduralStructures';
 import { collectRetainingWalls } from '../placement/structures/RetainingWalls';
 import { type MapProject, PLACEMENT_BLOCK_METERS, type RetainingWallDescriptor } from '../schema/mapSchema';
 import { getRiverNetwork } from '../water/riverNetwork';
-import { type GroundFootprint, getRoadFootprint } from './groundFootprint';
 import type { ProceduralRoadMeshData } from './network/NetworkTypes';
 import { type RoadProject, buildProjectRoadGeometry, isFullProject } from './projectRoads';
 import { getProjectTerrainSurface } from './roadCorridor';
@@ -23,7 +22,7 @@ import type { ViaductBarrierSegment, ViaductPillarBox } from './viaductStructure
 const PAD_SURFACE_ELEVATION = 0.12;
 
 /**
- * 接地面（terrain_elevation_and_road_draping_spec §5.4）
+ * 接地面（terrain_elevation_and_road_draping.md §5.4）
  * 地上の車道・歩道は地形メッシュより少し上（車道 +0.05m・歩道 +0.12m）に貼られているため、
  * その上にいるエンティティの接地高さは地形ではなく描画している車道・歩道の上面にする。
  */
@@ -621,12 +620,14 @@ export type WheelSurface = 'road' | 'sidewalk' | 'park' | 'rail';
 
 export type WalkProject = RoadProject;
 
-/** 地上の車道・歩道の範囲（歩行者が車道か歩道かを見分ける。npc_vehicle_ai_spec.md §7.6） */
+/** 地上の車道・歩道の範囲（歩行者が車道か歩道かを見分ける。npc_vehicle_ai.md §7.6） */
 export interface RoadSurfaceQuery {
   /** 車両の接地高さで地上と高架を区別した路面。範囲外は null */
   wheelSurfaceAt?(x: number, y: number, z: number): WheelSurface | null;
   /** 車道（歩道に重ならない車道・交差点舗装）か */
   isRoad(x: number, y: number): boolean;
+  /** 歩道との重なりを除く前の車道・交差点舗装か。歩道外と確認済みの地点で使う。 */
+  isRoadLayerAt?(x: number, y: number): boolean;
   /** 歩道か */
   isSidewalk(x: number, y: number): boolean;
   /**
@@ -646,7 +647,6 @@ interface CacheEntry {
   tileRoles?: MapProject['tileRoles'];
   index: WalkSurfaceIndex;
   surfaces: RoadSurfaceQuery;
-  footprint: GroundFootprint;
 }
 const cache = new WeakMap<object, CacheEntry>();
 
@@ -668,15 +668,6 @@ export function getProjectWalkSurface(project: WalkProject): WalkSurfaceIndex {
  */
 export function getProjectRoadSurfaces(project: WalkProject): RoadSurfaceQuery {
   return projectSurfaces(project).surfaces;
-}
-
-/**
- * プロジェクトの地上の道路・歩道・道路脇の斜面が覆う範囲（キャッシュ付き）
- * @param project プロジェクト（terrainCells が空でないこと）
- * @returns 覆う範囲
- */
-export function getProjectRoadFootprint(project: WalkProject): GroundFootprint {
-  return projectSurfaces(project).footprint;
 }
 
 /**
@@ -784,6 +775,8 @@ function projectSurfaces(project: WalkProject): CacheEntry {
      * @returns 車道なら true
      */
     isRoad: (x, y) => roadOnly.contains(x, y) && !sidewalk.contains(x, y),
+    /** 車道の三角形だけを調べ、歩道の再検索を省く。 */
+    isRoadLayerAt: roadOnly.contains,
     /**
      * 指定座標が歩道かどうかを判定する
      * @param x X 座標
@@ -807,7 +800,6 @@ function projectSurfaces(project: WalkProject): CacheEntry {
     tileRoles: project.tileRoles,
     index,
     surfaces,
-    footprint: getRoadFootprint(road),
   };
   cache.set(project, entry);
   return entry;

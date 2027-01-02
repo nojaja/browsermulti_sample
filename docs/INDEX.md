@@ -2,6 +2,8 @@
 
 本プロジェクト（`browsermulti01`）の設計資料の検索ハブです。調査・実装・レビュー時は、まずここから該当ドキュメントを特定し、必要なファイルのみを参照してください。
 
+機能追加・修正の影響調査には [機能別の実装・テスト索引](./implementation/INDEX.md) を使えます。変更内容から、最初に読む関数、影響が及ぶ処理、関連テストを探せます。[検索例と更新手順](./implementation-guide.md) も参照してください。
+
 ---
 
 ## 1. 全体構成
@@ -14,6 +16,7 @@ docs/
 ├── domain.md           # ドメイン知識・業務ルール（コードから推測しにくい情報）
 ├── adr/                # Architecture Decision Records（設計判断・却下案の記録）
 ├── specs/              # 機能仕様書・要件・受入条件（機能単位で分割）
+├── implementation/     # 機能別の実装箇所・影響範囲・関連テスト（npm run docs で生成）
 ├── artifacts/          # Git非管理：不具合調査・修正時の作業用資料（README.md のみ管理）
 └── tsdoc-md/           # Git非管理：tsdoc-markdown 自動生成 API リファレンス（npm run docs）
 ```
@@ -42,6 +45,7 @@ docs/
 | [0004-actor-vehicle-pool-and-dependency-boundaries.md](./adr/0004-actor-vehicle-pool-and-dependency-boundaries.md) | アクター階層整理・VehiclePool・依存境界・品質ゲート | `WorldActor` / `VehicleActor` 5分類 / `VehiclePool`、`depcruise` 境界、mutator 設定 |
 | [0005-road-geometry-and-terrain-draping.md](./adr/0005-road-geometry-and-terrain-draping.md) | 道路ジオメトリ・交差点・地形密着の確定仕様 | 中心線単一ソース、縁石段差維持、度数2小交差点(`_wp_`除外)、浅角度L字曲げ、坂道交差点の地形密着 |
 | [0006-rail-station-on-edge.md](./adr/0006-rail-station-on-edge.md) | 駅をグラフの線の種別 `station` で表す | 駅の正は線（全長が駅）、`station` 区画は駅ビルを広げる範囲、駅区分の一覧・島式ホームは却下 |
+| [0007-composition-over-inheritance-chains.md](./adr/0007-composition-over-inheritance-chains.md) | 継承の連なりをやめて部品の合成にする | `GameApp` / `BotAiController` は部品を組み立てる役、依存は一方向、逆向きは `MatchFlow` などのインターフェース、試合の状態は `GameSession` |
 
 ---
 
@@ -100,6 +104,7 @@ docs/
 | [actor_and_vehicle_architecture.md](./specs/actor_and_vehicle_architecture.md) | `WorldActor` / `VehicleActor` 5分類 / `VehiclePool` / `RailVehicle` 統合仕様 |
 | [v3_editor_and_gameplay_updates.md](./specs/v3_editor_and_gameplay_updates.md) | v3 マップ仕様変更・エディタ拡充・壁ずり・See-Through・Bot AI 改善記録 |
 | [quality_baseline_and_gates.md](./specs/quality_baseline_and_gates.md) | `npm run qa` 品質ゲート基準・監査結果・例外設定記録 |
+| [performance_audit.md](./specs/performance_audit.md) | ビルド成果物・起動・連戦の資源を確かめる監査の項目と基準値 |
 | [github_pages_deployment.md](./specs/github_pages_deployment.md) | GitHub Actions による GitHub Pages 自動ビルド・デプロイ・事前アセット復元手順 |
 
 ### アーカイブ（`specs/archive/` — 通常参照不要）
