@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_NIGHT_TUNING } from '../src/domain/vfx/nightTuning';
 import { buildNightTuningFieldsHtml } from '../src/game-app/app/NightTuningSettings';
 import { MOBILE_BASE_ZOOM, StorageService } from '../src/game-app/app/StorageService';
 
 describe('保存した設定', () => {
   beforeEach(() => localStorage.clear());
+  afterEach(() => vi.restoreAllMocks());
 
   it.each([
     [MOBILE_BASE_ZOOM.min, MOBILE_BASE_ZOOM.min],
@@ -18,6 +19,18 @@ describe('保存した設定', () => {
   ])('基礎ズーム %s は %s として読む', (saved, expected) => {
     localStorage.setItem('urban25d_v1_settings', JSON.stringify({ mobileBaseZoom: saved }));
     expect(new StorageService().loadSettings().mobileBaseZoom).toBe(expected);
+  });
+
+  it.each([
+    ['スマホ・タブレットで未保存', true, null, 'low'],
+    ['PC で未保存', false, null, 'medium'],
+    ['スマホで画質以外だけ保存済み', true, { bgmVolume: 0.2 }, 'low'],
+    ['スマホで Medium を保存済み', true, { quality: 'medium' }, 'medium'],
+    ['PC で High を保存済み', false, { quality: 'high' }, 'high'],
+  ])('%s の画質', (_name, coarse, saved, expected) => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: coarse } as MediaQueryList);
+    if (saved) localStorage.setItem('urban25d_v1_settings', JSON.stringify(saved));
+    expect(new StorageService().loadSettings().quality).toBe(expected);
   });
 
   it('0 点の試合ではハイスコアを作らない', () => {

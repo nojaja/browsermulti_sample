@@ -690,14 +690,14 @@
 | `japaneseSignals` | 日本の信号機（歩行者用灯器付き。§9.4） | ON | ON | ON | 7 |
 | `windowGlow` | 夜のビル窓の発光（§10.2。昼は分岐で何もしない） | ON | ON | ON | 8 |
 | `neonLights` | ネオン看板・街灯の光（§10.3。1 ドローコール） | ON | ON | ON | 8 |
-| `vehicleLightPools` | ヘッドライト・テールランプの路面照射（§10.4。2 ドローコール） | OFF | ON | ON | 8 |
+| `vehicleLightPools` | ヘッドライト・テールランプの路面照射（§10.4。2 ドローコール） | ON | ON | ON | 8 |
 | `searchlight` | 警察ヘリのサーチライト（§10.5） | ON | ON | ON | 8 |
 | `pigeons` | ハト（§9.5） | OFF | ON | ON | 8 |
 | `streetLights` | 道路沿いの街灯（§10.8。静的メッシュ） | ON | ON | ON | 8 |
 | `puddles` | 水たまり反射 | OFF | OFF | OFF（A/B） | 9 |
 | `depthOfField` | 被写界深度 | OFF | OFF | OFF（設定で選択） | 9 |
 
-* Low でも ON の項目は、追加の描画コストが無い（霧の係数）か、静的メッシュでドローコールが増えないもの
+* Low でも ON の項目は、追加の描画コストが無い（霧の係数）か、静的メッシュでドローコールが増えないもの。`vehicleLightPools` は例外で、夜の運転に必要なため 2 ドローコールを使って Low でも描く
 * 機能の追加時は本表を更新する
 
 ---

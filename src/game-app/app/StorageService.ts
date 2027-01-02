@@ -5,6 +5,7 @@ import type { MapId } from '../game/GameTypes';
 import type { GameMode } from '../game/rules/GameRules';
 import type { ControlPreset } from '../input/InputManager';
 import { DEFAULT_TOUCH_MODE, type TouchControlMode } from '../input/TouchOverlay';
+import { isTouchPrimaryDevice } from '../ui/orientation';
 
 export type QualityPreset = 'low' | 'medium' | 'high';
 
@@ -154,12 +155,15 @@ export class StorageService {
 
   /**
    * 処理名: ゲーム設定読込
-   * 処理概要: 保存済みの音量・画質・操作設定を取得する。
+   * 処理概要: 保存済みの音量・画質・操作設定を取得する。画質が未保存なら、スマホ・タブレットは Low、それ以外は Medium とする。
    * 実装理由: ユーザーが調整した各種環境設定をセッション間で維持するため。
    * @returns ゲーム設定オブジェクト
    */
   loadSettings(): GameSettings {
-    const s = this.readJson('settings', DEFAULT_SETTINGS);
+    const s = this.readJson('settings', {
+      ...DEFAULT_SETTINGS,
+      quality: isTouchPrimaryDevice() ? 'low' : DEFAULT_SETTINGS.quality,
+    });
     const zoom = s.mobileBaseZoom;
     const mobileBaseZoom =
       typeof zoom === 'number' && zoom >= MOBILE_BASE_ZOOM.min && zoom <= MOBILE_BASE_ZOOM.max

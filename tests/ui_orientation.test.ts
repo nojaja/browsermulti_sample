@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   computeLogicalViewportSize,
   detectTouchDevice,
+  isTouchPrimaryDevice,
   mapPointerOffsetToStick,
   shouldRotatePortraitViewport,
 } from '../src/game-app/ui/orientation';
@@ -26,6 +27,18 @@ describe('タッチ端末と画面の向き', () => {
     vi.stubGlobal('navigator', { maxTouchPoints: 1 });
     expect(detectTouchDevice()).toBe(true);
   });
+
+  it.each([
+    [true, true],
+    [false, false],
+  ])(
+    'タッチ主体の判定は、主に使うポインターの粗さ (%s) だけで決まり、タッチ画面の有無に依らない',
+    (coarse, expected) => {
+      vi.stubGlobal('window', { matchMedia: vi.fn().mockReturnValue({ matches: coarse }) });
+      vi.stubGlobal('navigator', { maxTouchPoints: coarse ? 0 : 10 });
+      expect(isTouchPrimaryDevice()).toBe(expected);
+    },
+  );
 
   it('navigator がなければメディアクエリだけで判定する', () => {
     vi.stubGlobal('navigator', undefined);
