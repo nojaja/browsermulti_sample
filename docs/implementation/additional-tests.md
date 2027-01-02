@@ -18,7 +18,6 @@
 - 影響先 [editor/biome_car_ratios](../../tests/editor/biome_car_ratios.test.ts)
 - 影響先 [editor/biome_ped_counts](../../tests/editor/biome_ped_counts.test.ts)
 - 影響先 [editor/biome_ped_override](../../tests/editor/biome_ped_override.test.ts)
-- 影響先 [game-app/app/gameapp_frame_update](../../tests/game-app/app/gameapp_frame_update.test.ts)
 - 影響先 [game-app/app/gameapp_three_scene](../../tests/game-app/app/gameapp_three_scene.test.ts)
 - 影響先 [game-app/app/preview_mobs](../../tests/game-app/app/preview_mobs.test.ts)
 - 影響先 [game-app/engine/audio/npc_walk_and_ambience](../../tests/game-app/engine/audio/npc_walk_and_ambience.test.ts)
@@ -90,7 +89,7 @@
 ロビーの設定項目
 
 - 影響先 [domain/vfx/settings_and_result_screens](../../tests/domain/vfx/settings_and_result_screens.test.ts)
-- 入口 [game-app/app/lobby_screens](../../tests/game-app/app/lobby_screens.test.ts)
+- 影響先 [game-app/app/lobby_guest](../../tests/game-app/app/lobby_guest.test.ts)
 - 影響先 [game-app/app/preview_audio](../../tests/game-app/app/preview_audio.test.ts)
 - 入口 [game-app/app/screens/replay_ui_and_free_camera](../../tests/game-app/app/screens/replay_ui_and_free_camera.test.ts)
 - 影響先 [game-app/app/screens/settings_zoom_and_map_links](../../tests/game-app/app/screens/settings_zoom_and_map_links.test.ts)
@@ -123,7 +122,6 @@
 - 影響先 [game-app/game/npc/pedestrian/pedestrian_exit_and_push_out](../../tests/game-app/game/npc/pedestrian/pedestrian_exit_and_push_out.test.ts)
 - 影響先 [game-app/game/npc/pedestrian/pedestrian_road_escape_rules](../../tests/game-app/game/npc/pedestrian/pedestrian_road_escape_rules.test.ts)
 - 影響先 [game-app/game/npc/pedestrian/pedestrian_spatial_dodge](../../tests/game-app/game/npc/pedestrian/pedestrian_spatial_dodge.test.ts)
-- 影響先 [game-app/game/npc/pedestrian/pedestrian_walk_and_car_theft](../../tests/game-app/game/npc/pedestrian/pedestrian_walk_and_car_theft.test.ts)
 - 影響先 [game-app/game/npc/police/police_dispatch_spawn_rules](../../tests/game-app/game/npc/police/police_dispatch_spawn_rules.test.ts)
 - 影響先 [game-app/game/npc/police/police_dispatch_steering_rules](../../tests/game-app/game/npc/police/police_dispatch_steering_rules.test.ts)
 - 影響先 [game-app/game/npc/police/police_pursuit_tactics](../../tests/game-app/game/npc/police/police_pursuit_tactics.test.ts)
@@ -197,7 +195,6 @@
 ゲーム本体の組み立て・試合の状態
 
 - 影響先 [game-app/app/dist_audit](../../tests/game-app/app/dist_audit.test.ts)
-- 入口 [game-app/app/gameapp_frame_update](../../tests/game-app/app/gameapp_frame_update.test.ts)
 - 入口 [game-app/app/gameapp_input_and_shortcuts](../../tests/game-app/app/gameapp_input_and_shortcuts.test.ts)
 - 入口 [game-app/app/gameapp_lobby_and_result](../../tests/game-app/app/gameapp_lobby_and_result.test.ts)
 - 入口 [game-app/app/gameapp_loop_replay_debug](../../tests/game-app/app/gameapp_loop_replay_debug.test.ts)
@@ -219,7 +216,6 @@
 
 時間切れ・勝敗
 
-- 影響先 [game-app/app/gameapp_frame_update](../../tests/game-app/app/gameapp_frame_update.test.ts)
 - 影響先 [game-app/app/gameapp_loop_replay_debug](../../tests/game-app/app/gameapp_loop_replay_debug.test.ts)
 - 入口 [game-app/game/rules/match_stats_rules](../../tests/game-app/game/rules/match_stats_rules.test.ts)
 - 入口 [game-app/game/systems/vehicle/vehicle_pair_damage](../../tests/game-app/game/systems/vehicle/vehicle_pair_damage.test.ts)
@@ -272,7 +268,6 @@
 - 入口 [editor/biome_car_ratios](../../tests/editor/biome_car_ratios.test.ts)
 - 入口 [editor/biome_ped_counts](../../tests/editor/biome_ped_counts.test.ts)
 - 入口 [editor/biome_ped_override](../../tests/editor/biome_ped_override.test.ts)
-- 入口 [game-app/app/gameapp_frame_update](../../tests/game-app/app/gameapp_frame_update.test.ts)
 - 入口 [game-app/app/gameapp_three_scene](../../tests/game-app/app/gameapp_three_scene.test.ts)
 - 入口 [game-app/app/preview_mobs](../../tests/game-app/app/preview_mobs.test.ts)
 - 入口 [game-app/engine/audio/npc_walk_and_ambience](../../tests/game-app/engine/audio/npc_walk_and_ambience.test.ts)
@@ -341,7 +336,7 @@
 設定画面・結果画面
 
 - 影響先 [domain/vfx/storage](../../tests/domain/vfx/storage.test.ts)
-- 影響先 [game-app/app/lobby_screens](../../tests/game-app/app/lobby_screens.test.ts)
+- 影響先 [game-app/app/lobby_guest](../../tests/game-app/app/lobby_guest.test.ts)
 - 影響先 [game-app/app/preview_audio](../../tests/game-app/app/preview_audio.test.ts)
 - 入口 [game-app/app/screens/replay_ui_and_free_camera](../../tests/game-app/app/screens/replay_ui_and_free_camera.test.ts)
 - 影響先 [game-app/app/screens/ui_host_lobby](../../tests/game-app/app/screens/ui_host_lobby.test.ts)
@@ -366,7 +361,6 @@
 - 影響先 [game-app/game/knockable_system](../../tests/game-app/game/knockable_system.test.ts)
 - 入口 [game-app/game/map_collision_spawn_visibility](../../tests/game-app/game/map_collision_spawn_visibility.test.ts)
 - 入口 [game-app/game/npc/pedestrian/npc_pedestrian_lifecycle](../../tests/game-app/game/npc/pedestrian/npc_pedestrian_lifecycle.test.ts)
-- 入口 [game-app/game/npc/pedestrian/pedestrian_walk_and_car_theft](../../tests/game-app/game/npc/pedestrian/pedestrian_walk_and_car_theft.test.ts)
 - 入口 [game-app/game/player_weapon_input](../../tests/game-app/game/player_weapon_input.test.ts)
 - 入口 [game-app/game/systems/combat/combat_weapon_fire](../../tests/game-app/game/systems/combat/combat_weapon_fire.test.ts)
 - 入口 [game-app/game/systems/mission/bus_mission](../../tests/game-app/game/systems/mission/bus_mission.test.ts)
@@ -402,7 +396,7 @@
 - 影響先 [domain/road/lane_assist](../../tests/domain/road/lane_assist.test.ts)
 - 影響先 [domain/vfx/vehicle_boarding_route](../../tests/domain/vfx/vehicle_boarding_route.test.ts)
 - 入口 [game-app/app/background_frames](../../tests/game-app/app/background_frames.test.ts)
-- 入口 [game-app/app/gameapp_frame_update](../../tests/game-app/app/gameapp_frame_update.test.ts)
+- 影響先 [game-app/app/gameapp_frame_update](../../tests/game-app/app/gameapp_frame_update.test.ts)
 - 影響先 [game-app/app/gameapp_input_and_shortcuts](../../tests/game-app/app/gameapp_input_and_shortcuts.test.ts)
 - 入口 [game-app/app/gameapp_loop_replay_debug](../../tests/game-app/app/gameapp_loop_replay_debug.test.ts)
 - 影響先 [game-app/app/gameapp_ui_wiring](../../tests/game-app/app/gameapp_ui_wiring.test.ts)
@@ -519,7 +513,6 @@
 
 HUDの項目追加
 
-- 入口 [game-app/app/gameapp_frame_update](../../tests/game-app/app/gameapp_frame_update.test.ts)
 - 入口 [game-app/app/gameapp_input_and_shortcuts](../../tests/game-app/app/gameapp_input_and_shortcuts.test.ts)
 - 入口 [game-app/app/gameapp_loop_replay_debug](../../tests/game-app/app/gameapp_loop_replay_debug.test.ts)
 - 入口 [game-app/app/gameapp_match_start_flow](../../tests/game-app/app/gameapp_match_start_flow.test.ts)
@@ -532,7 +525,6 @@ HUDの項目追加
 
 武器欄のタップ・スワイプ
 
-- 影響先 [game-app/app/gameapp_frame_update](../../tests/game-app/app/gameapp_frame_update.test.ts)
 - 影響先 [game-app/app/gameapp_input_and_shortcuts](../../tests/game-app/app/gameapp_input_and_shortcuts.test.ts)
 - 影響先 [game-app/app/gameapp_loop_replay_debug](../../tests/game-app/app/gameapp_loop_replay_debug.test.ts)
 - 影響先 [game-app/app/gameapp_match_start_flow](../../tests/game-app/app/gameapp_match_start_flow.test.ts)
@@ -816,17 +808,7 @@ HUDの項目追加
 - 影響先 [game-app/game/npc/pedestrian/npc_spawn_and_stuck_recovery](../../tests/game-app/game/npc/pedestrian/npc_spawn_and_stuck_recovery.test.ts)
 - 入口 [game-app/game/npc/pedestrian/pedestrian_exit_and_push_out](../../tests/game-app/game/npc/pedestrian/pedestrian_exit_and_push_out.test.ts)
 - 影響先 [game-app/game/npc/pedestrian/pedestrian_road_escape_rules](../../tests/game-app/game/npc/pedestrian/pedestrian_road_escape_rules.test.ts)
-- 影響先 [game-app/game/npc/pedestrian/pedestrian_walk_and_car_theft](../../tests/game-app/game/npc/pedestrian/pedestrian_walk_and_car_theft.test.ts)
 - 影響先 [game-app/game/npc/pedestrian/scramble_crowd](../../tests/game-app/game/npc/pedestrian/scramble_crowd.test.ts)
-
-## tests-npc-traffic-npcvehiclemanager
-
-NPC管理の窓口
-
-- 影響先 [game-app/game/npc/pedestrian/pedestrian_exit_and_push_out](../../tests/game-app/game/npc/pedestrian/pedestrian_exit_and_push_out.test.ts)
-- 影響先 [game-app/game/npc/pedestrian/pedestrian_spatial_dodge](../../tests/game-app/game/npc/pedestrian/pedestrian_spatial_dodge.test.ts)
-- 影響先 [game-app/game/npc/pedestrian/pedestrian_walk_and_car_theft](../../tests/game-app/game/npc/pedestrian/pedestrian_walk_and_car_theft.test.ts)
-- 影響先 [game-app/game/npc/traffic/npc_service_managers](../../tests/game-app/game/npc/traffic/npc_service_managers.test.ts)
 
 ## tests-npc-traffic-pedestrianwalkandcartheft
 
@@ -843,7 +825,6 @@ NPC管理の窓口
 
 部屋作成・参加・退出
 
-- 入口 [game-app/app/lobby_screens](../../tests/game-app/app/lobby_screens.test.ts)
 - 影響先 [game-app/app/match_net_bridge](../../tests/game-app/app/match_net_bridge.test.ts)
 - 影響先 [game-app/net/connection_diagnostics](../../tests/game-app/net/connection_diagnostics.test.ts)
 - 影響先 [game-app/net/connection_diagnostics_outcomes](../../tests/game-app/net/connection_diagnostics_outcomes.test.ts)
@@ -852,20 +833,11 @@ NPC管理の窓口
 - 入口 [game-app/net/room_signaling_diagnostics](../../tests/game-app/net/room_signaling_diagnostics.test.ts)
 - 影響先 [game-app/ui/ui_debug_panels](../../tests/game-app/ui/ui_debug_panels.test.ts)
 
-## tests-multiplayer-binaryprotocol-encodeinputpacket
-
-ゲストの入力
-
-- 影響先 [game-app/app/gameapp_frame_update](../../tests/game-app/app/gameapp_frame_update.test.ts)
-- 影響先 [game-app/app/gameapp_loop_replay_debug](../../tests/game-app/app/gameapp_loop_replay_debug.test.ts)
-- 影響先 [game-app/net/map_transfer_integration](../../tests/game-app/net/map_transfer_integration.test.ts)
-- 入口 [game-app/net/network](../../tests/game-app/net/network.test.ts)
-
 ## tests-multiplayer-hostsnapshot-buildhostsnapshotentities
 
 頻繁に変わる位置・速度
 
-- 影響先 [game-app/app/match_net_bridge](../../tests/game-app/app/match_net_bridge.test.ts)
+- 影響先 [game-app/app/match_net_broadcast](../../tests/game-app/app/match_net_broadcast.test.ts)
 - 入口 [game-app/net/loading_player_protection](../../tests/game-app/net/loading_player_protection.test.ts)
 - 影響先 [game-app/net/network](../../tests/game-app/net/network.test.ts)
 - 入口 [game-app/net/new_vehicles](../../tests/game-app/net/new_vehicles.test.ts)
@@ -876,7 +848,7 @@ NPC管理の窓口
 
 装備・車両・ミッションの状態
 
-- 影響先 [game-app/app/match_net_bridge](../../tests/game-app/app/match_net_bridge.test.ts)
+- 影響先 [game-app/app/match_net_broadcast](../../tests/game-app/app/match_net_broadcast.test.ts)
 - 入口 [game-app/game/knockable_system](../../tests/game-app/game/knockable_system.test.ts)
 - 入口 [game-app/game/systems/mission/vehicle_mission_sync](../../tests/game-app/game/systems/mission/vehicle_mission_sync.test.ts)
 - 入口 [game-app/game/vehicle_occupants](../../tests/game-app/game/vehicle_occupants.test.ts)
@@ -906,7 +878,7 @@ NPC管理の窓口
 
 - 入口 [game-app/app/gameapp_loop_replay_debug](../../tests/game-app/app/gameapp_loop_replay_debug.test.ts)
 - 入口 [game-app/app/gameapp_replay_seek](../../tests/game-app/app/gameapp_replay_seek.test.ts)
-- 影響先 [game-app/app/match_net_bridge](../../tests/game-app/app/match_net_bridge.test.ts)
+- 影響先 [game-app/app/match_net_broadcast](../../tests/game-app/app/match_net_broadcast.test.ts)
 - 入口 [game-app/net/replay_file_contents](../../tests/game-app/net/replay_file_contents.test.ts)
 - 入口 [game-app/net/replay_format_and_player](../../tests/game-app/net/replay_format_and_player.test.ts)
 
@@ -972,8 +944,7 @@ NPC管理の窓口
 - 影響先 [domain/placement/world_shadow_geometry](../../tests/domain/placement/world_shadow_geometry.test.ts)
 - 影響先 [domain/road/map_lighting_mesh_contract](../../tests/domain/road/map_lighting_mesh_contract.test.ts)
 - 影響先 [domain/vfx/night_glow_patches](../../tests/domain/vfx/night_glow_patches.test.ts)
-- 影響先 [editor/editor_entry](../../tests/editor/editor_entry.test.ts)
-- 影響先 [game-app/app/gameapp_frame_update](../../tests/game-app/app/gameapp_frame_update.test.ts)
+- 影響先 [editor/editor_entry_preview](../../tests/editor/editor_entry_preview.test.ts)
 - 影響先 [map/buildings/day_look_values](../../tests/map/buildings/day_look_values.test.ts)
 - 影響先 [map/lighting/light_shader_injection](../../tests/map/lighting/light_shader_injection.test.ts)
 - 影響先 [map/lighting/night_glow_collection](../../tests/map/lighting/night_glow_collection.test.ts)
@@ -1009,7 +980,7 @@ NPC管理の窓口
 
 - 影響先 [domain/placement/visual_brushup_shibuya](../../tests/domain/placement/visual_brushup_shibuya.test.ts)
 - 入口 [domain/vfx/chase_vfx_render](../../tests/domain/vfx/chase_vfx_render.test.ts)
-- 入口 [editor/editor_entry](../../tests/editor/editor_entry.test.ts)
+- 入口 [editor/editor_entry_preview](../../tests/editor/editor_entry_preview.test.ts)
 - 入口 [game-app/app/gameapp_three_scene](../../tests/game-app/app/gameapp_three_scene.test.ts)
 - 入口 [game-app/app/gameapp_warmup_and_aim](../../tests/game-app/app/gameapp_warmup_and_aim.test.ts)
 - 影響先 [map/surfaces/shibuya_city_finish](../../tests/map/surfaces/shibuya_city_finish.test.ts)
@@ -1022,7 +993,6 @@ NPC管理の窓口
 
 - 入口 [domain/placement/visual_brushup_shibuya](../../tests/domain/placement/visual_brushup_shibuya.test.ts)
 - 影響先 [domain/vfx/road_marking_material](../../tests/domain/vfx/road_marking_material.test.ts)
-- 入口 [game-app/app/gameapp_frame_update](../../tests/game-app/app/gameapp_frame_update.test.ts)
 - 影響先 [game-app/app/gameapp_rendering_and_lighting](../../tests/game-app/app/gameapp_rendering_and_lighting.test.ts)
 - 入口 [game-app/engine/world/chunk_renderer_layers_precision](../../tests/game-app/engine/world/chunk_renderer_layers_precision.test.ts)
 - 入口 [map/buildings/day_look_values](../../tests/map/buildings/day_look_values.test.ts)
@@ -1041,8 +1011,7 @@ NPC管理の窓口
 - 影響先 [domain/vfx/night_tuning_settings](../../tests/domain/vfx/night_tuning_settings.test.ts)
 - 影響先 [domain/vfx/settings_and_result_screens](../../tests/domain/vfx/settings_and_result_screens.test.ts)
 - 影響先 [domain/vfx/storage](../../tests/domain/vfx/storage.test.ts)
-- 影響先 [editor/editor_entry](../../tests/editor/editor_entry.test.ts)
-- 影響先 [game-app/app/gameapp_frame_update](../../tests/game-app/app/gameapp_frame_update.test.ts)
+- 影響先 [editor/editor_entry_preview](../../tests/editor/editor_entry_preview.test.ts)
 - 影響先 [game-app/app/stored_settings_loading](../../tests/game-app/app/stored_settings_loading.test.ts)
 - 影響先 [map/buildings/day_look_values](../../tests/map/buildings/day_look_values.test.ts)
 - 影響先 [map/lighting/day_cycle_render](../../tests/map/lighting/day_cycle_render.test.ts)
@@ -1268,7 +1237,6 @@ NPC管理の窓口
 - 影響先 [domain/map/tutorialSchema](../../tests/domain/map/tutorialSchema.test.ts)
 - 影響先 [domain/map/v4_archive_and_tar](../../tests/domain/map/v4_archive_and_tar.test.ts)
 - 影響先 [domain/map/v4_chunk_split_and_assembly](../../tests/domain/map/v4_chunk_split_and_assembly.test.ts)
-- 影響先 [game-app/app/lobby_screens](../../tests/game-app/app/lobby_screens.test.ts)
 - 影響先 [map/streaming/v4_map_loader_flow](../../tests/map/streaming/v4_map_loader_flow.test.ts)
 
 ## tests-map-generation-mapprojectloader-loadv4mapproject
@@ -1446,7 +1414,6 @@ NPC管理の窓口
 - 入口 [editor/editor_expressway](../../tests/editor/editor_expressway.test.ts)
 - 入口 [editor/editor_graph_connectors](../../tests/editor/editor_graph_connectors.test.ts)
 - 入口 [editor/editor_graph_picking](../../tests/editor/editor_graph_picking.test.ts)
-- 影響先 [game-app/app/gameapp_frame_update](../../tests/game-app/app/gameapp_frame_update.test.ts)
 - 入口 [game-app/engine/audio/train_run_audio](../../tests/game-app/engine/audio/train_run_audio.test.ts)
 - 影響先 [game-app/engine/sprite/explosion_vfx](../../tests/game-app/engine/sprite/explosion_vfx.test.ts)
 - 影響先 [game-app/engine/sprite/graphics_shadow](../../tests/game-app/engine/sprite/graphics_shadow.test.ts)
@@ -1469,7 +1436,7 @@ NPC管理の窓口
 - 影響先 [game-app/game/npc/pedestrian/pedestrian_combat_ai](../../tests/game-app/game/npc/pedestrian/pedestrian_combat_ai.test.ts)
 - 影響先 [game-app/game/npc/pedestrian/pedestrian_exit_and_push_out](../../tests/game-app/game/npc/pedestrian/pedestrian_exit_and_push_out.test.ts)
 - 影響先 [game-app/game/npc/pedestrian/pedestrian_road_escape_rules](../../tests/game-app/game/npc/pedestrian/pedestrian_road_escape_rules.test.ts)
-- 影響先 [game-app/game/npc/pedestrian/pedestrian_walk_and_car_theft](../../tests/game-app/game/npc/pedestrian/pedestrian_walk_and_car_theft.test.ts)
+- 影響先 [game-app/game/npc/pedestrian/pedestrian_walk](../../tests/game-app/game/npc/pedestrian/pedestrian_walk.test.ts)
 - 影響先 [game-app/game/npc/police/police_dispatch_roadblock_rules](../../tests/game-app/game/npc/police/police_dispatch_roadblock_rules.test.ts)
 - 影響先 [game-app/game/npc/police/police_dispatch_steering_rules](../../tests/game-app/game/npc/police/police_dispatch_steering_rules.test.ts)
 - 影響先 [game-app/game/npc/police/police_dispatch_system](../../tests/game-app/game/npc/police/police_dispatch_system.test.ts)
@@ -2187,7 +2154,7 @@ PLATEAUの用途・高さの反映
 - 影響先 [editor/editor_detail_panels](../../tests/editor/editor_detail_panels.test.ts)
 - 影響先 [editor/editor_draft_storage](../../tests/editor/editor_draft_storage.test.ts)
 - 影響先 [editor/editor_elevation_object_layers](../../tests/editor/editor_elevation_object_layers.test.ts)
-- 影響先 [editor/editor_entry](../../tests/editor/editor_entry.test.ts)
+- 影響先 [editor/editor_entry_preview](../../tests/editor/editor_entry_preview.test.ts)
 - 影響先 [editor/editor_expressway](../../tests/editor/editor_expressway.test.ts)
 - 影響先 [editor/editor_graph_connectors](../../tests/editor/editor_graph_connectors.test.ts)
 - 影響先 [editor/editor_graph_picking](../../tests/editor/editor_graph_picking.test.ts)
@@ -2417,7 +2384,6 @@ PLATEAUの用途・高さの反映
 - 影響先 [editor/editor_2d_renderer](../../tests/editor/editor_2d_renderer.test.ts)
 - 影響先 [editor/editor_detail_panels](../../tests/editor/editor_detail_panels.test.ts)
 - 影響先 [editor/editor_elevation_object_layers](../../tests/editor/editor_elevation_object_layers.test.ts)
-- 影響先 [editor/editor_entry](../../tests/editor/editor_entry.test.ts)
 - 影響先 [editor/editor_expressway](../../tests/editor/editor_expressway.test.ts)
 - 影響先 [editor/editor_layer_controller_settings](../../tests/editor/editor_layer_controller_settings.test.ts)
 - 影響先 [editor/editor_layer_edits](../../tests/editor/editor_layer_edits.test.ts)
@@ -2430,7 +2396,6 @@ PLATEAUの用途・高さの反映
 保存・読み込み
 
 - 影響先 [domain/road_zone_and_run_edge_cases](../../tests/domain/road_zone_and_run_edge_cases.test.ts)
-- 入口 [editor/editor_entry](../../tests/editor/editor_entry.test.ts)
 - 入口 [editor/editor_small_ops](../../tests/editor/editor_small_ops.test.ts)
 - 影響先 [editor/editor_zone_editing](../../tests/editor/editor_zone_editing.test.ts)
 - 影響先 [editor/map_editor](../../tests/editor/map_editor.test.ts)

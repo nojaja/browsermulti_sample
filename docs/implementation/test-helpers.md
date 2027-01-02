@@ -6,11 +6,15 @@
 | 部品 | 直接 | 間接のみ |
 | --- | ---: | ---: |
 | [tests/helpers/app/documentListeners.ts](../../tests/helpers/app/documentListeners.ts) | 2 | 0 |
+| [tests/helpers/app/editorEntryFixture.ts](../../tests/helpers/app/editorEntryFixture.ts) | 2 | 0 |
 | [tests/helpers/app/editorLayerFixture.ts](../../tests/helpers/app/editorLayerFixture.ts) | 4 | 0 |
-| [tests/helpers/app/gameAppParts.ts](../../tests/helpers/app/gameAppParts.ts) | 18 | 0 |
+| [tests/helpers/app/frameFixture.ts](../../tests/helpers/app/frameFixture.ts) | 2 | 0 |
+| [tests/helpers/app/gameAppParts.ts](../../tests/helpers/app/gameAppParts.ts) | 17 | 2 |
 | [tests/helpers/app/gameAppSource.ts](../../tests/helpers/app/gameAppSource.ts) | 4 | 0 |
 | [tests/helpers/app/gameAppTracker.ts](../../tests/helpers/app/gameAppTracker.ts) | 6 | 0 |
-| [tests/helpers/app/partsView.ts](../../tests/helpers/app/partsView.ts) | 2 | 43 |
+| [tests/helpers/app/lobbyFixture.ts](../../tests/helpers/app/lobbyFixture.ts) | 2 | 0 |
+| [tests/helpers/app/netBridgeFixture.ts](../../tests/helpers/app/netBridgeFixture.ts) | 2 | 0 |
+| [tests/helpers/app/partsView.ts](../../tests/helpers/app/partsView.ts) | 2 | 44 |
 | [tests/helpers/app/snapshotEntity.ts](../../tests/helpers/app/snapshotEntity.ts) | 2 | 0 |
 | [tests/helpers/app/touchPointerFixture.ts](../../tests/helpers/app/touchPointerFixture.ts) | 3 | 0 |
 | [tests/helpers/app/uiHudFixture.ts](../../tests/helpers/app/uiHudFixture.ts) | 2 | 0 |
@@ -26,6 +30,7 @@
 | [tests/helpers/game/laneRouterNetwork.ts](../../tests/helpers/game/laneRouterNetwork.ts) | 2 | 0 |
 | [tests/helpers/game/missionPortFixture.ts](../../tests/helpers/game/missionPortFixture.ts) | 7 | 0 |
 | [tests/helpers/game/pedestrianManagerFixture.ts](../../tests/helpers/game/pedestrianManagerFixture.ts) | 3 | 0 |
+| [tests/helpers/game/pedestrianWalkFixture.ts](../../tests/helpers/game/pedestrianWalkFixture.ts) | 2 | 0 |
 | [tests/helpers/game/policeDismount.ts](../../tests/helpers/game/policeDismount.ts) | 3 | 26 |
 | [tests/helpers/game/policeDispatchScene.ts](../../tests/helpers/game/policeDispatchScene.ts) | 4 | 0 |
 | [tests/helpers/game/policePursuitFixture.ts](../../tests/helpers/game/policePursuitFixture.ts) | 3 | 0 |
@@ -56,7 +61,7 @@
 | [tests/helpers/world/pathfinderStubWorld.ts](../../tests/helpers/world/pathfinderStubWorld.ts) | 2 | 0 |
 | [tests/helpers/world/roadGraphWorld.ts](../../tests/helpers/world/roadGraphWorld.ts) | 111 | 3 |
 | [tests/helpers/world/seededRandom.ts](../../tests/helpers/world/seededRandom.ts) | 6 | 0 |
-| [tests/helpers/world/testMapProject.ts](../../tests/helpers/world/testMapProject.ts) | 167 | 70 |
-| [tests/helpers/world/testMatchConfig.ts](../../tests/helpers/world/testMatchConfig.ts) | 77 | 212 |
+| [tests/helpers/world/testMapProject.ts](../../tests/helpers/world/testMapProject.ts) | 169 | 70 |
+| [tests/helpers/world/testMatchConfig.ts](../../tests/helpers/world/testMatchConfig.ts) | 76 | 216 |
 | [tests/helpers/world/trafficStubWorld.ts](../../tests/helpers/world/trafficStubWorld.ts) | 16 | 0 |
 | [tests/helpers/world/worldStateTestKit.ts](../../tests/helpers/world/worldStateTestKit.ts) | 10 | 0 |

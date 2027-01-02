@@ -91,7 +91,7 @@
       ["バス停・乗客", "@BusMissions.stepBusMission", "次の停留所は @MissionBusStops.pickNextBusStop、設置規則は @busStops。一般NPCのバスは @TransitService.tryTriggerNpcBusStop", "vehicle_mission_bus_flow bus_stop_rules"],
       ["配送・広告車", "@DeliveryMission.stepDeliveryMission、@AdTruckMission.stepAdTruckMission", "目的地候補は @MissionDestinations.pickMissionDestination と @MissionDestinations.pickForwardRoadDestination", "vehicle_mission bot_delivered_vehicle"],
       ["到着判定・マーカー", "@MissionMarkerFrame.isAtMissionDestination", "枠の計算は @MissionMarkerFrame.resolveMissionMarkerFrame、描画は @GameDestinationMarkers.syncDestinationMarkerVfx、Botは @BotMissionApproach", "mission_marker_frame destination_marker_vfx bot_ai_mission_approach_and_lane"],
-      ["報酬・成功音", "@MissionRules.computeVehicleMissionReward、@MissionProgress.grantReward", "本人宛の音は @MatchNetBridge.deliverMissionCompleteSfx、進行状態の配信は @VehicleMissionSync.syncVehicleMissions", "vehicle_mission_rules match_net_bridge vehicle_mission_sync"],
+      ["報酬・成功音", "@MissionRules.computeVehicleMissionReward、@MissionProgress.grantReward", "本人宛の音は @MatchNetBridge.deliverMissionCompleteSfx、進行状態の配信は @VehicleMissionSync.syncVehicleMissions", "vehicle_mission_rules match_net_bridge match_net_broadcast vehicle_mission_sync"],
       ["目的地マーカーの描画", "@DestinationMarkerVfx", "表示位置は @MissionMarkerFrame、地面の傾きは @groundSlope", "destination_marker_vfx ground_slope_vfx"]
     ],
     "note": "乗客の共通動作は [車両](vehicle.md)、Botの目標変更は [Bot](bot.md)、成功音の素材と再生は [音声](audio.md) を参照。"
@@ -148,7 +148,7 @@
       ["救急車・消防車", "@EmergencyServiceManager.tryDispatchAmbulance、@EmergencyServiceManager.tryDispatchFiretruck", "現場へ向かう走行は @EmergencyDriving.updateRespondingEmergencyVehicle", "npc_service_managers traffic_driving_emergency"],
       ["NPC管理の窓口", "@NpcVehicleManager", "各システムへ公開する範囲は @WorldTypes.INpcVehicleManager、車両は @NpcTrafficManager、歩行者は @NpcPedestrianManager", "npc_vehicle_manager_facade"],
       ["歩行者の回避・車両への接近", "@PedestrianSpatialDodge", "呼び出し元は @NpcPedestrianManager と @PedestrianCombatAi", "pedestrian_spatial_dodge"],
-      ["歩行者の巡回・横断・車両窃盗", "@PedestrianWalkAndCarTheft", "信号と歩道の判定は @PedestrianRoadRules、回避は @PedestrianSpatialDodge", "pedestrian_walk_and_car_theft"]
+      ["歩行者の巡回・横断・車両窃盗", "@PedestrianWalkAndCarTheft", "信号と歩道の判定は @PedestrianRoadRules、回避は @PedestrianSpatialDodge", "pedestrian_walk pedestrian_car_theft"]
     ],
     "note": "信号の設置と道路形状は [道路](road.md)、警察の派遣は [警察](police.md)、対戦相手は [Bot](bot.md) を参照。"
   },
@@ -176,20 +176,20 @@
     "keywords": "接続、入力、スナップショット、イベント、マップ転送",
     "specs": "[接続](../specs/multiplayer_and_ui_controls.md)・[同期](../specs/engine_rendering_and_sprite_stacking.md)・[記録対象](../specs/replay_and_free_camera.md)",
     "rows": [
-      ["部屋の開設・参加・切断", "@HostLobby.bindHostRoom、@GuestLobby.renderGuestJoinScreen", "退出時は @LobbyContext.leaveLobbyToTitle、切断時は @GuestLobby.handleGuestHostDisconnected", "lobby_screens ui_host_lobby gameapp_lobby_and_result"],
+      ["部屋の開設・参加・切断", "@HostLobby.bindHostRoom、@GuestLobby.renderGuestJoinScreen", "退出時は @LobbyContext.leaveLobbyToTitle、切断時は @GuestLobby.handleGuestHostDisconnected", "lobby_screens lobby_guest ui_host_lobby gameapp_lobby_and_result"],
       ["タイトル・ロビーとゲスト参加", "@GameMenus.showTitleScreen、@GameMenus.buildLobbyScreenContext、@GameMenus.showGuestJoinScreen", "試合開始は @GameApp.startMatchAsHost、@GameApp.startMatchAsGuest", "ui_host_lobby gameapp_match_start_flow"],
       ["部屋作成・参加・退出", "@RoomSignaling.createHostRoom、@RoomSignaling.joinGuestRoom", "切断の扱いは @MatchNetBridge.handleGuestMatchDeparture、状態表示は @ConnectionDiagnostics", "room_signaling_lifecycle guest_leave_match"],
-      ["ゲストの入力", "@BinaryProtocol.encodeInputPacket、@BinaryProtocol.decodeInputPacket", "送信元は @GameApp.stepSimulationTick、受信は @MatchNetBridge.handleHostGuestMessage", "binary_protocol match_net_bridge"],
+      ["ゲストの入力", "@BinaryProtocol.encodeInputPacket、@BinaryProtocol.decodeInputPacket", "送信元は @GameApp.stepSimulationTick、受信は @MatchNetBridge.handleHostGuestMessage", "binary_protocol match_net_bridge match_net_broadcast"],
       ["頻繁に変わる位置・速度", "@HostSnapshot.buildHostSnapshotEntities、@GuestSnapshot.applyInterpolatedSnapshot", "種別と数値IDは @SnapshotIds、桁・単位は @BinaryProtocol.encodeSnapshotPacket と @BinaryProtocol.decodeSnapshotPacket", "binary_protocol peer_snapshot_lifecycle peer_sync"],
       ["描画位置・角度の補間", "@SnapshotInterpolator.pushSnapshot、@SnapshotInterpolator.sample", "リプレイのシーク時は @SnapshotInterpolator.clear で履歴を破棄", "snapshot_interpolator peer_sync"],
       ["装備・車両・ミッションの状態", "@PeerSync.buildWorldSyncPayload、@PeerSync.applyWorldSyncPayload", "送信条件は @MatchNetBridge.broadcastPeriodicHostSync、受信は @MatchNetBridge.handleGuestWorldEvent", "peer_world_sync_contract peer_sync"],
       ["車載武器・損傷・NPC運転者の同期", "@VehicleStateSync.syncVehicleWeapons、@VehicleStateSync.syncVehicleDamage、@VehicleStateSync.syncOpenRiders", "送信は @VehicleStateSync.buildSyncedVehicleWeapons、@VehicleStateSync.buildSyncedVehicleDamage、@VehicleStateSync.buildSyncedOpenRiders", "vehicle_state_sync peer_world_sync_contract vehicle_occupants"],
       ["車両ミッションの目的地・乗車マーカー同期", "@VehicleMissionSync.buildSyncedVehicleMissions、@VehicleMissionSync.syncVehicleMissions", "乗車停留所だけのバスも対象。旧リプレイの省略項目は @VehicleMissionSync.SyncedVehicleMission を参照", "vehicle_mission_sync vehicle_mission_bus_flow"],
       ["戦績・試合終了", "@MatchResultSync.buildMatchEndPayload、@MatchResultSync.applyMatchEndPayload", "試合中の @PeerSync.applyWorldSyncPayload でも @MatchResultSync.applySyncedCombatants を使う", "match_result_sync peer_world_sync_contract"],
-      ["単発の演出・効果音", "@VfxEventSync.buildVfxEventsPayload、@VfxEventSync.applyVfxEventsPayload", "配信は @MatchNetBridge.broadcastHostCombatEvents、受信は @MatchNetBridge.handleGuestWorldEvent", "vfx_event_sync match_net_bridge"],
-      ["戦闘通知", "@MatchNetBridge.broadcastHostCombatEvents", "通知は @MatchNetBridge.handleGuestHudEvent。宛先別に @MatchNetBridge.sendToGuest と @MatchNetBridge.sendToOpenGuests を区別", "combat_net_sync match_net_bridge"],
-      ["未所持マップの要求・受信", "@MatchMapTransfer.requestMapFromHost、@MatchMapTransfer.prefetchGuestMapIfAvailable", "窓口は @MatchNetBridge.requestMapFromHost、受信は @MapTransferProtocol.MapTransferReceiver、保存は @opfsMapStorage", "match_map_transfer map_transfer_protocol map_transfer_integration match_net_bridge"],
-      ["ホストのマップ配布・待機通知", "@MatchMapTransfer.handleHostMapRequest", "配布元は @MatchMapTransfer.resolveMapTarGzForHost、分割は @MapTransferProtocol.encodeMapTransferMessages。仕様は試合中の配布禁止だが、現行実装の試合中の待機対象は途中参加者のみ", "match_net_bridge map_transfer_integration"]
+      ["単発の演出・効果音", "@VfxEventSync.buildVfxEventsPayload、@VfxEventSync.applyVfxEventsPayload", "配信は @MatchNetBridge.broadcastHostCombatEvents、受信は @MatchNetBridge.handleGuestWorldEvent", "vfx_event_sync match_net_bridge match_net_broadcast"],
+      ["戦闘通知", "@MatchNetBridge.broadcastHostCombatEvents", "通知は @MatchNetBridge.handleGuestHudEvent。宛先別に @MatchNetBridge.sendToGuest と @MatchNetBridge.sendToOpenGuests を区別", "combat_net_sync match_net_bridge match_net_broadcast"],
+      ["未所持マップの要求・受信", "@MatchMapTransfer.requestMapFromHost、@MatchMapTransfer.prefetchGuestMapIfAvailable", "窓口は @MatchNetBridge.requestMapFromHost、受信は @MapTransferProtocol.MapTransferReceiver、保存は @opfsMapStorage", "match_map_transfer map_transfer_protocol map_transfer_integration match_net_bridge match_net_broadcast"],
+      ["ホストのマップ配布・待機通知", "@MatchMapTransfer.handleHostMapRequest", "配布元は @MatchMapTransfer.resolveMapTarGzForHost、分割は @MapTransferProtocol.encodeMapTransferMessages。仕様は試合中の配布禁止だが、現行実装の試合中の待機対象は途中参加者のみ", "match_net_bridge match_net_broadcast map_transfer_integration"]
     ],
     "note": "パケット変更時は [リプレイ](replay.md) の再生とシークも確認。接続前の設定は [ロビー](rules.md)、保存した地図の読み込みは [マップ](map-generation.md)。"
   },
@@ -215,12 +215,12 @@
     "keywords": "スプライト、車体、影、透過、昼夜、画質",
     "specs": "[スプライト](../specs/engine_rendering_and_sprite_stacking.md)・[影・透過](../specs/graphics_shadow_and_occlusion.md)・[昼夜・画質](../specs/visual_update_daytime_tokyo.md)",
     "rows": [
-      ["初期チャンク・読み込み範囲・解放", "@GameSceneChunks.buildV3InitialScene、@GameSceneChunks.updateV3Chunks", "試合終了時は @GameSceneChunks.dispose", "gameapp_frame_update gameapp_match_start_flow"],
+      ["初期チャンク・読み込み範囲・解放", "@GameSceneChunks.buildV3InitialScene、@GameSceneChunks.updateV3Chunks", "試合終了時は @GameSceneChunks.dispose", "gameapp_frame_update gameapp_frame_render gameapp_match_start_flow"],
       ["タイルの高低差と擁壁", "@ChunkElevationWalls.appendTileElevationWalls、@ChunkElevationWalls.emitWallIfHigher", "スロープで接続している辺を除き @ChunkRenderer.buildElevationWalls で描画する", "chunk_elevation_walls chunk_renderer_layers_precision chunk_slopes"],
       ["試合終了時のGPUリソース解放", "@SceneDisposal.disposeThreeResources", "解放対象はシーン側の @SceneDisposal.SceneResourceHolder と画面側の @SceneDisposal.ScreenResourceHolder。レンダラーを最後に破棄する", "gameapp_warmup_and_aim post_fx_wiring"],
       ["描画開始の失敗・コンテキスト喪失からの復旧", "@GameApp.openMatchScene、@GameSceneRuntime.watchContextLoss", "画面は @RenderFailureScreen.renderRenderFailureScreen、試合中の喪失は @GameApp.handleContextLost、片付けは @GameMenus.stopGameLoop", "render_failure gameapp_three_scene"],
       ["試合開始前のシェーダの準備", "@shaderPrograms.waitForShaderPrograms、@GameSceneRuntime.warmUpSceneShaders", "開始前の先描きは @GameSceneRuntime.prewarmFirstView、GPU の完了待ちは @gpuFence.waitForGpu", "shader_programs gpu_fence gameapp_warmup_and_aim"],
-      ["描画順・リソース", "@GameSceneRuntime.initThreeScene、@GameSceneRuntime.updateWorldHudAndRender", "描画を省く場合は @GameSceneRuntime.updateWithoutRendering、再戦時の解放は @GameSceneRuntime.disposeThreeScene", "gameapp_three_scene gameapp_frame_update"],
+      ["描画順・リソース", "@GameSceneRuntime.initThreeScene、@GameSceneRuntime.updateWorldHudAndRender", "描画を省く場合は @GameSceneRuntime.updateWithoutRendering、再戦時の解放は @GameSceneRuntime.disposeThreeScene", "gameapp_three_scene gameapp_frame_render"],
       ["スプライトの積層", "@SpriteStackRenderer.sync、@SpriteStackAssets.loadAll", "車体は @VehicleStackVisuals.syncVehicles、人物は @CharacterStackVisuals、積層の形状は @SpriteStackMesh", "sprite_stack_assets sprite_stack_geometry renderer_character_stack renderer_vehicle_stack"],
       ["カメラ・遮蔽", "@GameSceneRuntime.updateCameraAndSeeThrough", "距離と追跡は @BaseCameraController、建物の透過は @SeeThroughShader.computeSeeThroughFade、人物は @ActorSeeThrough", "base_camera_controller see_through see_through_actors"],
       ["昼夜・影", "@GameSceneLighting.updateDayCycle、@DaylightScene.setupDaylightScene", "太陽は @sunPath、影は @SceneShadows.buildSceneShadowField、夜の光は @NightGlowMesh", "day_cycle_render sun_shadow_field night_glow_mesh"],
@@ -248,7 +248,7 @@
       ["粒子の合成・シェーダー", "@ParticleMaterial.createParticleMaterial", "時刻は @ParticlePoolBuffer.update、煙の陰影は @SmokeShading、アトラスは @ParticlePoolBuffer.setTexture", "particle_material combat_vfx_pool_buffer"],
       ["粒子・路面の高さ", "@ParticlePoolBuffer.resolveVfxBaseHeight", "デカールは @DecalParticlePool、傾きは @groundSlope、発生階は @CombatEventVfxSync.emitAtLevel", "combat_vfx_pool_spawn ground_slope_vfx"],
       ["車体損傷・タイヤ痕", "@vehicleDamageVfx、@VehicleDentVfx", "接地の照会は @SkidMarkSystem.updateVehicleTrails、見た目への反映は @VehicleStackVisuals.syncVehicles", "vehicle_dent_vfx tire_marks"],
-      ["イベントの寿命・同期", "@WorldState.clearTickEvents、@CombatEventVfxSync.syncCombatEvents", "ホストは @GameApp.stepSimulationTick、描画は @GameSceneRuntime.updateWorldHudAndRender、配信は @VfxEventSync.buildVfxEventsPayload", "gameapp_frame_update combat_net_sync vfx_event_sync"],
+      ["イベントの寿命・同期", "@WorldState.clearTickEvents、@CombatEventVfxSync.syncCombatEvents", "ホストは @GameApp.stepSimulationTick、描画は @GameSceneRuntime.updateWorldHudAndRender、配信は @VfxEventSync.buildVfxEventsPayload", "gameapp_frame_render combat_net_sync vfx_event_sync"],
       ["火炎放射器の炎", "@FlamethrowerVfx", "放出の契機は @CombatEventVfxSync", "flamethrower_vfx flamethrower_vfx_precision"]
     ],
     "note": "ティックと描画の回数は一致しないことがある。単発演出は1描画中の複数ティックと、更新なしの連続描画の両方で発行回数を確認。発生条件は [戦闘](weapon.md)、効果音は [音声](audio.md)。"
@@ -264,7 +264,7 @@
       ["音源の事前取得・デコード・キャッシュ", "@AudioBufferLoader.prefetchRawBuffer、@AudioBufferLoader.loadBuffer", "同時要求は共有し、デコード後の生データの保持は @AudioBufferLoader.fetchAndDecode で決める", "audio_buffer_loader audio_engine_lifecycle audio_engine_dynamics"],
       ["素材と再生経路", "@audioConfig.AUDIO_ASSET_PATHS、@AudioPlayback.playBufferOrFallback", "読み込みは @AudioPlayback.preloadAssets、端末での再開は @AudioPlayback.unlock と @AudioPlayback.resumeIfStopped", "audio_engine_playback audio_engine_lifecycle touch_buttons_and_ios_audio"],
       ["発砲・爆発", "@MatchAudioDirector.processHostAudioEvents", "ゲスト側の再生は @GuestCombatAudio.playGuestCombatAudio、音色は @AudioPlayback.playShot と @AudioPlayback.playExplosion", "match_audio_director audio_engine_effects"],
-      ["目的地の成功音", "@MatchNetBridge.deliverMissionCompleteSfx", "所有者宛の `MISSION_COMPLETE_SFX` と @AudioEngine.playMissionComplete。チュートリアルからの呼び出しは @GameApp.updateTutorialPresentation", "match_net_bridge audio_engine_playback"],
+      ["目的地の成功音", "@MatchNetBridge.deliverMissionCompleteSfx", "所有者宛の `MISSION_COMPLETE_SFX` と @AudioEngine.playMissionComplete。チュートリアルからの呼び出しは @GameApp.updateTutorialPresentation", "match_net_bridge match_net_broadcast audio_engine_playback"],
       ["自車のエンジン音・変速・発進", "@EngineSoundDynamics.step、@AudioEngine.updateEngine", "目標回転数は @SoundModel.computeEngineTargetRpm、再生速度は @SoundModel.computeEnginePitchAndCutoff、停止時は @EngineSoundDynamics.reset", "engine_sound_dynamics audio_engine_dynamics audio_engine_effects"],
       ["他車のエンジン音・路面", "@VehicleEngineMix.mixOtherVehicleEngines", "車輪位置と音源選択は @MatchAudioDirector、路面別の音量は @RoadNoiseMix", "vehicle_engine_mix road_noise"],
       ["列車・駅", "@MatchAudioDirector.updateStationChimes、@MatchAudioDirector.findNearestTrain", "走行音は @TrainRunAudio、駅の音は @TrainChimeAudio", "match_audio_nearest_train train_run_audio train_chime_synth"],
@@ -374,10 +374,10 @@
     "keywords": "2D入力、レイヤー、履歴、保存、3D表示、実ゲームプレビュー",
     "specs": "[編集と保存](../specs/map_architecture_and_editor.md)・[境界条件](../specs/map_e2e_and_edge_cases.md)",
     "rows": [
-      ["起動・編集ツール・3D表示", "@editor/main.bootEditor、@EditorToolControls.bindEditorTools、@EditorPreviewControls.mountEditorPreview", "描画時刻は @EditorPreviewControls.setTime、レイヤー切替は @EditorToolControls.switchLayer", "editor_entry visual_update_lighting"],
+      ["起動・編集ツール・3D表示", "@editor/main.bootEditor、@EditorToolControls.bindEditorTools、@EditorPreviewControls.mountEditorPreview", "描画時刻は @EditorPreviewControls.setTime、レイヤー切替は @EditorToolControls.switchLayer", "editor_entry editor_entry_preview visual_update_lighting"],
       ["ドラッグ中の接続・選択の確定", "@EditorSelectionController.beginSelectDrag、@EditorSelectionController.commitDrag", "接続の判定は @EditorSelectionController.getDragConnectTarget、選択位置は @EditorSelectionController.selectAtWorld", "editor_graph_connectors editor_graph_layer editor_elevation_object_layers"],
       ["クリック位置の選択判定", "@EditorSelectionHit.findElevationCellAt、@EditorSelectionHit.findObjectAt、@EditorSelectionHit.findGraphItemAt", "レイヤーによる切り替えは @EditorSelectionController.selectAtWorld", "editor_selection_hit editor_graph_layer editor_elevation_object_layers"],
-      ["画面・入力", "@editor/main.bootEditor、@Editor2DInput.onDown", "選択や描画の分岐は @Editor2DInput.startSelect と @Editor2DInput.startDraw、表示は @Editor2DRenderer.drawEditor2D", "editor_entry editor_2d_input editor_2d_renderer"],
+      ["画面・入力", "@editor/main.bootEditor、@Editor2DInput.onDown", "選択や描画の分岐は @Editor2DInput.startSelect と @Editor2DInput.startDraw、表示は @Editor2DRenderer.drawEditor2D", "editor_entry editor_entry_preview editor_2d_input editor_2d_renderer"],
       ["グラフ編集", "@EditorSelectionController.dragCreateEdge、@EditorSelectionController.dragEdgeHandle", "ハンドル形状は @GraphEditOps.edgeHandles、接続後の整形は @graphNormalize", "editor_graph_connectors road_graph_normalize"],
       ["区画・配置物", "@ZoneEditing.ZoneEditor、@EditorLayerController.placeObject", "プロパティは @SelectionDetailPanel と @ZoneDetailPanel", "editor_zone_editing editor_layer_edits editor_detail_panels"],
       ["タイル・チャンクの塗りと選択", "@GridEditing.paintTileCell、@GridEditing.paintChunkCell、@GridEditing.paintGridRange", "塗りつぶしは @GridSelection.floodFillGrid、範囲選択は @GridEditing.selectTileRange と @GridEditing.selectChunkRange、レイヤー判定は @EditorLayerController", "editor_grid_editing editor_tile_chunk_layers editor_layers_and_tools"],
