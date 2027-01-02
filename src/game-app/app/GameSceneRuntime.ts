@@ -345,6 +345,7 @@ export class GameSceneRuntime {
       tod,
       maxDecals,
       toSpriteRendererOptions(this.lighting.graphicsFeatures),
+      this.lighting.spriteAssets,
     );
     world.controlPreset = this.viewport.resolveControlPreset(settings.controlPreset, settings.touchControlMode);
     this.worldHudRenderer = new WorldHudRenderer();

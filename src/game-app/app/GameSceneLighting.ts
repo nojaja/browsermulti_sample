@@ -26,6 +26,7 @@ import { CameraController, computeShockStrength } from '../engine/camera/CameraC
 import { FreeCameraOverride } from '../engine/camera/FreeCameraOverride';
 import { SearchlightRenderer } from '../engine/lighting/SearchlightRenderer';
 import { VehicleLightPoolRenderer } from '../engine/lighting/VehicleLightPoolRenderer';
+import { SpriteStackAssets } from '../engine/sprite/SpriteStackAssets';
 import { SpriteStackRenderer } from '../engine/sprite/SpriteStackRenderer';
 import { ChunkRenderer } from '../engine/world/ChunkRenderer';
 import { CrowFlockRenderer } from '../engine/world/CrowFlockRenderer';
@@ -82,6 +83,9 @@ export class GameSceneLighting {
   v3Occluded = false;
 
   spriteRenderer: SpriteStackRenderer | null = null;
+
+  /** 車両・人物・アイテムの画像（試合ごとに読み直さないよう、試合をまたいで使い回す） */
+  readonly spriteAssets = new SpriteStackAssets();
 
   /** カラスの群れ（visual_update_daytime_tokyo.md §9.1。無効なら null） */
   crowRenderer: CrowFlockRenderer | null = null;

@@ -320,6 +320,7 @@ interface SceneAccess {
   bindMouseInput: (canvas: HTMLCanvasElement) => void;
   initThreeScene: (world: WorldState) => void;
   contextLost: boolean;
+  spriteAssets: unknown;
   onContextLost: (() => void) | null;
   buildV3InitialScene: (
     group: THREE.Group,
@@ -524,6 +525,9 @@ describe('GameApp.initThreeScene（旧タイル描画）', () => {
     expect(fakes.markerDispose).toBe(0);
     app.shownMarkerKeys.main = 'm1:0:0';
     app.initThreeScene(world);
+    // 画像は試合をまたいで同じものを渡す（読み直さない）
+    expect(fakes.sprites[0]!.args[3]).toBe(app.spriteAssets);
+    expect(fakes.sprites[1]!.args[3]).toBe(app.spriteAssets);
     expect(fakes.markerDispose).toBe(2);
     expect(app.shownMarkerKeys).toEqual({ main: null, pickup: null });
   });

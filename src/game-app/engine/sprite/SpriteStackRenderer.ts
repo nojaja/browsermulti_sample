@@ -53,7 +53,6 @@ export class SpriteStackRenderer {
   readonly group = new THREE.Group();
   readonly decals: DecalParticlePool;
   readonly skidMarks: SkidMarkSystem;
-  readonly assets = new SpriteStackAssets();
   readonly vfxPool = new CombatVfxPool(2048);
   readonly explosionVfx = new ExplosionVfxManager();
   readonly muzzleVfx = new MuzzleVfxManager();
@@ -88,8 +87,14 @@ export class SpriteStackRenderer {
    * @param timeOfDay 初期時間帯モード
    * @param maxDecals デカールプールの最大保持数
    * @param options 描画機能の指定（visual_update_daytime_tokyo.md §12。省略時は無効）
+   * @param assets スプライト画像（試合をまたいで使い回すときに渡す。省略時は専用に読み込む）
    */
-  constructor(timeOfDay: TimeOfDay = 'noon', maxDecals = 2048, options: SpriteStackRendererOptions = {}) {
+  constructor(
+    timeOfDay: TimeOfDay = 'noon',
+    maxDecals = 2048,
+    options: SpriteStackRendererOptions = {},
+    readonly assets: SpriteStackAssets = new SpriteStackAssets(),
+  ) {
     const contactAoEnabled = options.contactAo ?? false;
     const vehicleSootEnabled = options.vehicleSoot ?? false;
     const collisionDebrisEnabled = options.collisionDebris ?? false;
@@ -385,6 +390,7 @@ export class SpriteStackRenderer {
     this.disposeEntityMaps(sharedShadowMat);
     this.vehicleVisuals.disposeResources();
     this.characterVisuals.clear();
+    this.assets.releaseGpu();
   }
 
   /**

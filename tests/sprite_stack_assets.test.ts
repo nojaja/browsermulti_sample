@@ -8,10 +8,10 @@ import {
 
 const BASE = 'characters/player';
 const INVALID_JSON = 'invalid-json';
-/** テスト中に固定する現在時刻 [ms]（画像 URL のキャッシュ回避クエリ値になる） */
-const FIXED_NOW = 1_700_000_000_000;
-/** 画像 URL に付くキャッシュ回避クエリ */
-const CACHE_BUST = `?v=${FIXED_NOW}`;
+/** ビルド時に埋め込まれる画像の版 */
+const ASSET_VERSION = 'abc123';
+/** 画像 URL に付く版のクエリ */
+const VERSION_QUERY = `?v=${ASSET_VERSION}`;
 /** アトラスメタ取得時の fetch 引数（ブラウザキャッシュを使わず再検証する） */
 const META_FETCH_ARGS = ['./assets/assets_atlas_meta.json', { cache: 'no-cache' }] as const;
 const atlas: SpriteStackAtlasMeta = {
@@ -46,7 +46,7 @@ const atlas: SpriteStackAtlasMeta = {
  * @returns 保留中の画像リクエストとメタデータの取得モック
  */
 function installAtlas(metadata = atlas) {
-  vi.setSystemTime(FIXED_NOW);
+  vi.stubGlobal('__SPRITE_ASSET_VERSION__', ASSET_VERSION);
   const requests: AtlasImage[] = [];
   /** 手動で完了・失敗を通知できる画像 */
   class AtlasImage {
@@ -99,17 +99,17 @@ describe('スプライトアトラスの読み込み', () => {
     expect(assets.getMeta(BASE)).toEqual(atlas.assets[BASE]);
     expect(assets.getTexture(BASE)).toBeUndefined();
     expect(requests.map((image) => image.url)).toEqual(
-      Object.values(atlas.assets).map((entry) => `./${entry.path}${CACHE_BUST}`),
+      Object.values(atlas.assets).map((entry) => `./${entry.path}${VERSION_QUERY}`),
     );
 
     requests[0].onload?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(requests).toHaveLength(7);
-    expect(requests[6].url).toBe(`./assets/vehicles/sedan_burned_slices.png${CACHE_BUST}`);
+    expect(requests[6].url).toBe(`./assets/vehicles/sedan_burned_slices.png${VERSION_QUERY}`);
     requests[1].onload?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(requests).toHaveLength(8);
-    expect(requests[7].url).toBe(`./assets/vfx/combat_vfx_atlas.png${CACHE_BUST}`);
+    expect(requests[7].url).toBe(`./assets/vfx/combat_vfx_atlas.png${VERSION_QUERY}`);
     for (const image of requests.slice(2, 7)) image.onload?.();
     await vi.advanceTimersByTimeAsync(0);
     expect(assets.ready).toBe(false);
@@ -159,6 +159,62 @@ describe('スプライトアトラスの読み込み', () => {
     expect(assets.getTexture(BASE)).toBeUndefined();
   });
 
+  it('試合をまたいで使うと、読めなかった画像だけを次の呼び出しで読み直す', async () => {
+    vi.useFakeTimers();
+    const { requests } = installAtlas();
+    vi.stubGlobal('__SPRITE_ASSET_VERSION__', undefined);
+    const assets = new SpriteStackAssets();
+    const first = assets.loadAll();
+    await vi.advanceTimersByTimeAsync(0);
+    const broken = requests[1].url;
+    // 版が埋め込まれていなければクエリを付けない
+    expect(broken).toBe(`./assets/${BASE}.png`);
+    requests[1].onerror?.();
+    for (const image of requests.filter((i) => i.url !== broken)) image.onload?.();
+    await vi.advanceTimersByTimeAsync(0);
+    for (const image of requests.slice(6)) image.onload?.();
+    await vi.advanceTimersByTimeAsync(150);
+    requests.at(-1)?.onerror?.();
+    await first;
+    expect(assets.getTexture(BASE)).toBeUndefined();
+
+    requests.length = 0;
+    const second = assets.loadAll();
+    expect(second).not.toBe(first);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(requests.map((image) => image.url)).toEqual([broken]);
+    requests[0].onload?.();
+    await second;
+    expect(assets.getTexture(BASE)?.image).toBe(requests[0]);
+    expect(assets.loadAll()).toBe(second);
+  });
+
+  it('GPU 側を手放しても、読み込んだ画像と合成済みの絵は同じものを使い回す', async () => {
+    vi.useFakeTimers();
+    const { requests } = installAtlas();
+    const assets = new SpriteStackAssets();
+    const loading = assets.loadAll();
+    for (let batch = 0; batch < 2; batch++) {
+      await vi.advanceTimersByTimeAsync(0);
+      for (const image of requests.slice(batch * 6)) image.onload?.();
+    }
+    await loading;
+    const context = { clearRect: vi.fn(), drawImage: vi.fn() };
+    const createElement = vi.fn().mockReturnValue({ getContext: vi.fn().mockReturnValue(context) });
+    vi.stubGlobal('document', { createElement });
+    const base = assets.getTexture(BASE)!;
+    const walking = assets.getComposedCharacterTexture(BASE, 2, 'fist')!;
+    const onDispose = vi.fn();
+    for (const tex of [base, walking]) tex.addEventListener('dispose', onDispose);
+
+    assets.releaseGpu();
+
+    expect(onDispose).toHaveBeenCalledTimes(2);
+    expect(assets.getTexture(BASE)).toBe(base);
+    expect(assets.getComposedCharacterTexture(BASE, 2, 'fist')).toBe(walking);
+    expect(createElement).toHaveBeenCalledTimes(1);
+  });
+
   it.each(['http-error', INVALID_JSON, 'offline'])(
     'メタデータを読めない場合は未準備のまま継続する (%s)',
     async (failure) => {
@@ -178,6 +234,9 @@ describe('スプライトアトラスの読み込み', () => {
       expect(assets.ready).toBe(false);
       expect(requests).toEqual([]);
       expect(assets.getMeta(BASE)).toBeUndefined();
+      // 次の試合では読み直す
+      void assets.loadAll();
+      expect(fetch).toHaveBeenCalledTimes(2);
     },
   );
 

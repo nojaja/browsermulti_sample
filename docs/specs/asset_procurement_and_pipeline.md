@@ -98,6 +98,11 @@
 * プレイヤーの 4 面図は、部位ごとの色がすべて異なる緑を元にする（ほかの色では髪と襟などが同じ色になり、塗り分けられない）。列は左から緑・空・赤・黄・紫・橙。色はハッシュではなく色番号（`game.json` の `PLAYER_COLORS` の順）で決め、列との対応は `CharacterStackVisuals.ts` の `PLAYER_PALETTE_COLUMNS` に書く。色を増やすときは、パレットの列・`PLAYER_COLORS`・`PLAYER_PALETTE_COLUMNS` の 3 つをそろえて足す。
 * タクシーの 4 面図は、使う色がいちばん多い橙（市松模様の帯）を元にする。側面の小さな点（4 画素）は、緑の車体だけ帯と違う色になるため、帯の白 `#f2f2ee` とは 1 段階違う `#f2f2ef` で描く。描き直すときも同じ色にまとめない。
 
+**実行時の読み込みとキャッシュ**
+
+* 画像の URL には、生成済み PNG 全体の内容から求めた版（`scripts/lib/sprite_asset_version.mjs`。ビルド時に `vite.config.ts` が埋め込む）を `?v=<版>` で付ける。内容が同じ間はブラウザのキャッシュを使い、現在時刻などの毎回変わる値は付けない。
+* 読み込んだ画像と、歩行・武器を合成した絵は、試合をまたいで使い回す（`GameSceneLighting.spriteAssets`）。試合の終わりには GPU に送ったテクスチャだけを手放す（`SpriteStackAssets.releaseGpu`）。読めなかった画像は、次の試合の開始時に足りない分だけを読み直す。
+
 車両の周囲 BGM `spec.music`:
 
 | 項目 | 内容 |
