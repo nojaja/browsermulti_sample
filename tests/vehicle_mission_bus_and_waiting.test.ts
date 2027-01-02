@@ -8,6 +8,7 @@ import { VehicleMissionSystem } from '../src/game-app/game/systems/mission/Vehic
 import { createVehicleActor, type VehicleActor } from '../src/game-app/game/VehicleActor';
 import type { NpcPedestrian } from '../src/game-app/game/WorldTypes';
 import { board, makeCivilian, makeMissionPort, makePlayer, type MissionContext } from './helpers/missionPortFixture';
+import { createPartsView } from './helpers/partsView';
 
 /** 座標 */
 interface Point {
@@ -116,7 +117,7 @@ function setup(
   bounds: PlayableWorldBounds | null = null,
 ): Scene {
   const ctx = board(makeMissionPort({ bounds, randoms: [0.999] }), category, BUS_X, BUS_Y, angle);
-  const inner = ctx.sys as unknown as Internals;
+  const inner = createPartsView<Internals>(ctx.sys, ['bus', 'taxi', 'progress']);
   vi.spyOn(inner.busStops, 'getBusStops').mockReturnValue(stops);
   const mission = ctx.sys.activeMissions.get(ctx.car.id);
   if (!mission) throw new Error('ミッションが始まっていない');
@@ -359,7 +360,7 @@ describe('バスの乗り降り', () => {
   it('乗客を乗せたバスに乗ると、次の停留所へ運ぶよう知らせる', () => {
     const fx = makeMissionPort();
     const sys = new VehicleMissionSystem(fx.port);
-    vi.spyOn((sys as unknown as Internals).busStops, 'getBusStops').mockReturnValue([
+    vi.spyOn(createPartsView<Internals>(sys, ['bus']).busStops, 'getBusStops').mockReturnValue([
       makeStop('next', BUS_X + 100, BUS_Y),
     ]);
     const bus = createVehicleActor('bus', 'car1', undefined, BUS_X, BUS_Y, 0);

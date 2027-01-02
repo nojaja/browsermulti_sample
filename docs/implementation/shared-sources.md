@@ -24,10 +24,11 @@
 | [src/domain/terrain/terrainSurface.ts](../../src/domain/terrain/terrainSurface.ts) | 33 | 27 |
 | [src/game-app/engine/audio/AudioEngine.ts](../../src/game-app/engine/audio/AudioEngine.ts) | 6 | 35 |
 | [src/game-app/engine/sprite/SpriteStackRenderer.ts](../../src/game-app/engine/sprite/SpriteStackRenderer.ts) | 3 | 31 |
+| [src/game-app/game/CharacterActor.ts](../../src/game-app/game/CharacterActor.ts) | 20 | 27 |
 | [src/game-app/game/GameTypes.ts](../../src/game-app/game/GameTypes.ts) | 10 | 36 |
-| [src/game-app/game/VehicleActor.ts](../../src/game-app/game/VehicleActor.ts) | 72 | 80 |
+| [src/game-app/game/VehicleActor.ts](../../src/game-app/game/VehicleActor.ts) | 76 | 80 |
 | [src/game-app/game/WorldState.ts](../../src/game-app/game/WorldState.ts) | 22 | 116 |
-| [src/game-app/game/WorldTypes.ts](../../src/game-app/game/WorldTypes.ts) | 80 | 69 |
+| [src/game-app/game/WorldTypes.ts](../../src/game-app/game/WorldTypes.ts) | 81 | 69 |
 | [src/game-app/game/config/gameConfig.ts](../../src/game-app/game/config/gameConfig.ts) | 2 | 113 |
 | [src/game-app/game/constants.ts](../../src/game-app/game/constants.ts) | 86 | 115 |
 | [src/game-app/game/npc/NpcTypes.ts](../../src/game-app/game/npc/NpcTypes.ts) | 20 | 17 |

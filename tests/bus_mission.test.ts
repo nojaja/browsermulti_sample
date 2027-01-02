@@ -3,7 +3,7 @@ import { planBusStops } from '../src/domain/road/busStops';
 import type { MapProject } from '../src/domain/schema/mapSchema';
 import { NpcPedestrianActor } from '../src/game-app/game/CharacterActor';
 import { GameRandom } from '../src/game-app/game/GameRandom';
-import { BUS_BOARDING_MAX_COUNT } from '../src/game-app/game/systems/mission/BusMissions';
+import { BUS_BOARDING_MAX_COUNT, BusMissions } from '../src/game-app/game/systems/mission/BusMissions';
 import { resolveMissionModeForVehicle } from '../src/game-app/game/systems/mission/MissionRules';
 import type { MissionWorldPort } from '../src/game-app/game/systems/mission/MissionTypes';
 import { VehicleMissionSystem } from '../src/game-app/game/systems/mission/VehicleMissionSystem';
@@ -294,3 +294,14 @@ function findStopKeyAt(stops: ReturnType<typeof planBusStops>, x: number, y: num
   const stop = stops.find((s) => Math.hypot(s.bayCenterX - x, s.bayCenterY - y) < 1.0);
   return stop ? `${stop.edgeId}:${stop.dir}:${Math.round(stop.zoneCenterS)}` : '';
 }
+
+it('同じワールドでもミッション一覧・イベント・降車済み乗客は管理単位ごとに独立する', () => {
+  const { port } = makeWorldPort();
+  const a = new VehicleMissionSystem(port);
+  const b = new VehicleMissionSystem(port);
+  expect(a.activeMissions).not.toBe(b.activeMissions);
+  expect(a.recentEvents).not.toBe(b.recentEvents);
+  a.alightedTaxiNpcIds.add('left');
+  expect(b.alightedTaxiNpcIds.has('left')).toBe(false);
+  expect(a).not.toBeInstanceOf(BusMissions);
+});

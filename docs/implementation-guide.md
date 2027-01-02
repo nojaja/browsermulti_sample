@@ -16,7 +16,7 @@ npm run docs -- --find tests/mission_marker_frame.test.ts
 
 ```sh
 rg -n -A 16 'function isAtMissionDestination' src/game-app/game/systems/mission/MissionMarkerFrame.ts
-rg -n 'isAtMissionDestination\(' src/game-app/game/systems/mission/{VehicleMissionSystem,BusMissions}.ts
+rg -n 'isAtMissionDestination\(' src/game-app/game/systems/mission/{VehicleMissionSystem,BusMissions,TaxiMissions,AdTruckMission}.ts
 rg -n -C 2 'isAtMissionDestination\(' tests/mission_marker_frame.test.ts
 npm test -- tests/mission_marker_frame.test.ts
 ```
@@ -60,10 +60,10 @@ npm test -- tests/mission_marker_frame.test.ts
 
 ## 宣言と参照位置の取得
 
-以下はファイルを書き換えず、上から順に宣言名と行番号、JSDoc を含む実装、参照元のファイルと行番号を表示する。利用元は呼び出し以外の型・値の参照も含む。名前が重複するときは `systems/mission/VehicleMissionSystem.stepTaxiMission` のようにパスを補う。
+以下はファイルを書き換えず、上から順に宣言名と行番号、JSDoc を含む実装、参照元のファイルと行番号を表示する。利用元は呼び出し以外の型・値の参照も含む。名前が重複するときは `systems/mission/TaxiMissions.stepTaxiMission` のようにパスを補う。
 
 ```sh
 npm run --silent docs -- --outline GameSceneRuntime
-npm run --silent docs -- --symbol VehicleMissionSystem.stepTaxiMission
+npm run --silent docs -- --symbol TaxiMissions.stepTaxiMission
 npm run --silent docs -- --callers isAtMissionDestination
 ```

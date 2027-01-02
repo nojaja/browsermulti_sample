@@ -4,8 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
 import { VEHICLES } from '../src/game-app/game/constants';
 import { computeLeftEdgeOffset, snapToLane } from '../src/game-app/game/npc/traffic/lane/LaneDriving';
+import type { MissionProgress } from '../src/game-app/game/systems/mission/MissionProgress';
 import { stepVehicleLeanAngle } from '../src/game-app/game/systems/vehicle/VehicleLean';
 import { InputAction } from '../src/game-app/input/InputManager';
+import { createPartsView } from './helpers/partsView';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 
@@ -33,7 +35,7 @@ describe('試験型高速二輪車 (proto_bike)', () => {
     const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
     const riders = [0, 1, 2].map((i) => world.spawnVehicle('proto_bike', 100 + i * 10, 140, 0).npcDriver);
     const walkers = [0, 1, 2, 3].map((i) => world.npcManager.pedManager.spawnPedestrian('civilian', 100 + i, 120));
-    const port = (world.vehicleMissions as unknown as { port: { nextPedestrianNumericId(): number } }).port;
+    const { port } = createPartsView<MissionProgress>(world.vehicleMissions, ['progress']);
     const ids = [...riders, ...walkers].map((p) => p?.numericId).concat(port.nextPedestrianNumericId());
     expect(new Set(ids).size).toBe(8);
   });
