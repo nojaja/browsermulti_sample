@@ -23,6 +23,15 @@ export interface MapCollisionQueryOptions {
   getVehicleVelocity?: (vehicleId: string) => { vx: number; vy: number } | undefined;
 }
 
+/** 直前に調べた地点と、地形・路面の高さ（まだ調べていない間は座標が NaN で、どの地点とも一致しない） */
+interface LastElevation {
+  x: number;
+  y: number;
+  /** 高さ指定の問い合わせのアクターの高さ（指定なしの組では使わない） */
+  actorZ: number;
+  value: number;
+}
+
 /** 地表・建物の高さと、タイル単位の静的障害物を照会する。 */
 export class MapSurfaceQuery {
   /** 照会先と高さの計算条件を保持する。
@@ -41,6 +50,10 @@ export class MapSurfaceQuery {
     this.syncBuildingBuckets();
     return this.buildingBuckets;
   }
+  /** 直前の高さ指定なしの結果（地形と路面は試合中に変わらない。壊れる建物の高さは含めない） */
+  private readonly lastStreet: LastElevation = { x: NaN, y: NaN, actorZ: 0, value: 0 };
+  /** 直前の高さ指定ありの結果 */
+  private readonly lastLevel: LastElevation = { x: NaN, y: NaN, actorZ: 0, value: 0 };
   /** タイル単位の静的障害物クリアキャッシュ (0: 未検査, 1: 障害物なし, 2: 要詳細検査) */
   private tileClearCache: Uint8Array | null = null;
   private cachedBoxesRef: BuildingCollisionBox[] | undefined = undefined;
@@ -374,6 +387,26 @@ export class MapSurfaceQuery {
    * @returns 接地高さ
    */
   private getTerrainAndRoadElevation(terrain: TerrainSurface, wx: number, wy: number, actorZ?: number): number {
+    // 1 体の更新の中で、同じ地点を接地・空中判定・坂の判定が続けて調べる
+    const last = actorZ === undefined ? this.lastStreet : this.lastLevel;
+    const z = actorZ ?? 0;
+    if (last.x === wx && last.y === wy && last.actorZ === z) return last.value;
+    last.value = this.computeTerrainAndRoadElevation(terrain, wx, wy, actorZ);
+    last.x = wx;
+    last.y = wy;
+    last.actorZ = z;
+    return last.value;
+  }
+
+  /**
+   * 地形と地上の路面のうち、接地する高さを求める
+   * @param terrain 地形面
+   * @param wx ワールドX座標
+   * @param wy ワールドY座標
+   * @param actorZ アクターの現在Z高度（省略時は地上のみ）
+   * @returns 接地高さ
+   */
+  private computeTerrainAndRoadElevation(terrain: TerrainSurface, wx: number, wy: number, actorZ?: number): number {
     const ground = terrain.meshHeightAt(wx, wy);
     const ws = this.options.walkSurface;
     const paved =

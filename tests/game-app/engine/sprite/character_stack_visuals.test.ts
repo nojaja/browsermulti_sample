@@ -389,8 +389,8 @@ describe('絵への差し替え', () => {
     const mesh = stackOf(s.step());
     expect(s.composed.mock.calls).toEqual([['characters/player', 0, part]]);
     expect(mesh.material.map).toBe(s.composed.mock.results[0].value);
-    // 作った直後から 1 回だけ更新する
-    expect(mesh.material.version).toBe(createSpriteStackMaterial(new THREE.Texture()).version + 1);
+    // 絵を替えるだけなら、シェーダの構成を調べ直さない
+    expect(mesh.material.version).toBe(createSpriteStackMaterial(new THREE.Texture()).version);
     s.step();
     expect(s.composed).toHaveBeenCalledTimes(1);
   });

@@ -345,13 +345,9 @@ export class PedestrianSpatialDodge {
 
     const cosA = Math.cos(baseAngle);
     const sinA = Math.sin(baseAngle);
-    const groundZ =
-      typeof this.world.getGroundElevationAt === 'function' ? this.world.getGroundElevationAt(ped.x, ped.y, ped.z) : 0;
-    const airborne = ped.vz > 0 || ped.z > groundZ + 0.35;
-    const closestVeh = airborne
-      ? null
-      : this.findNearestBlockingVehicle(ped, baseAngle, goalDist, excludeVehicleId, cosA, sinA);
-    if (closestVeh) {
+    const closestVeh = this.findNearestBlockingVehicle(ped, baseAngle, goalDist, excludeVehicleId, cosA, sinA);
+    // 接地高さの検索は重いので、行く手に車両がいるときだけ跳んでいるかを調べる
+    if (closestVeh && !this.isJumping(ped)) {
       return this.computeVehicleDodgeAngle(ped, closestVeh, baseAngle);
     }
 
@@ -364,6 +360,18 @@ export class PedestrianSpatialDodge {
     if (!blockingActorFound) return baseAngle;
 
     return this.resolveActorDodgeAngle(ped, baseAngle, this.bestActorDist, this.bestActorRelAngle);
+  }
+
+  /**
+   * 跳んでいる途中か（車両を避けずに飛び越える）
+   * @param ped 歩行NPC
+   * @returns 足元の床から離れていれば true
+   */
+  private isJumping(ped: NpcPedestrian): boolean {
+    if (ped.vz > 0) return true;
+    const groundZ =
+      typeof this.world.getGroundElevationAt === 'function' ? this.world.getGroundElevationAt(ped.x, ped.y, ped.z) : 0;
+    return ped.z > groundZ + 0.35;
   }
 
   /**

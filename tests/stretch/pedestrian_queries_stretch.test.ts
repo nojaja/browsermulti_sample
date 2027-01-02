@@ -1,9 +1,10 @@
 import { InstancedMesh, Mesh } from 'three';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { getProjectTerrainSurface } from '../../src/domain/road/roadCorridor';
 import { SpriteStackRenderer } from '../../src/game-app/engine/sprite/SpriteStackRenderer';
 import { headingOffRoad } from '../../src/game-app/game/npc/pedestrian/PedestrianRoadRules';
 import { WorldState } from '../../src/game-app/game/WorldState';
-import { PERF_TEST_MAP } from '../helpers/map/testMaps';
+import { PERF_TEST_MAP, readTestMapProject } from '../helpers/map/testMaps';
 import { testMatchConfig } from '../helpers/world/testMatchConfig';
 
 const WARMUP = 40;
@@ -144,4 +145,26 @@ it('移動する車内の非表示人物は接地検索を省き、降車時に�
   renderer.dispose();
   const visibleQueries = actors.length * (WARMUP + TICKS);
   expect(counts).toEqual([visibleQueries, 0, visibleQueries]);
+});
+
+it('歩行者の接地検索は車両が行く手にいるときだけ増え、同じ地点の連続した検索は地形を読み直さない', () => {
+  const { world, player } = setupWorld();
+  for (let i = 0; i < 80; i++) {
+    world.npcManager.spawnPedestrian('civilian', player.x + (i % 10), player.y + Math.floor(i / 10));
+  }
+  for (let i = 0; i < WARMUP; i++) world.step(1 / 60);
+  const terrain = getProjectTerrainSurface(readTestMapProject(PERF_TEST_MAP));
+  const reads = vi.spyOn(Object.getPrototypeOf(terrain), 'meshHeightAt');
+  for (let i = 0; i < 60; i++) world.step(1 / 60);
+  const perPedestrian = reads.mock.calls.length / 60 / world.npcManager.pedestrians.length;
+  console.log({ perPedestrian });
+  expect(perPedestrian).toBeLessThan(4);
+
+  reads.mockClear();
+  const street = world.getGroundElevationAt(player.x, player.y);
+  const level = world.getGroundElevationAt(player.x, player.y, player.z);
+  expect(world.getGroundElevationAt(player.x, player.y)).toBe(street);
+  expect(world.getGroundElevationAt(player.x, player.y, player.z)).toBe(level);
+  expect(reads.mock.calls.length).toBeLessThanOrEqual(2);
+  reads.mockRestore();
 });

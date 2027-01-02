@@ -235,8 +235,9 @@ export class CharacterStackVisuals {
       const composed = this.assets.getComposedCharacterTexture(spriteKey, walkIdx, weaponKey);
       if (composed) {
         const mat = stackMesh.material as THREE.MeshLambertMaterial;
+        // シェーダの構成を調べ直すのは、テクスチャが無い状態から付けるときだけでよい（歩行の絵は毎秒何度も替わる）
+        if (!mat.map) mat.needsUpdate = true;
         mat.map = composed;
-        mat.needsUpdate = true;
       }
       mesh.userData.partKey = partKey;
     }
