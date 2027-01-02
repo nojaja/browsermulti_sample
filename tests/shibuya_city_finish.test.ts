@@ -1,11 +1,11 @@
 ﻿import type { WebGLProgramParametersWithUniforms, WebGLRenderer } from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildRoadNetworkGeometry } from '../src/domain/road/roadNetwork';
-import { shapeFacadeRing } from '../src/map/Facade';
-import { createTreeTextureData, TREE_TEXTURE_CELL, TREE_TEXTURE_CELLS } from '../src/map/ParkTreeMesh';
-import { buildRailTrim, sleeperColors } from '../src/map/RailFinish';
-import { getRoadLineMaterial, getRoadDecalMaterial } from '../src/map/RoadMarkingMaterial';
-import { createRoadLayerMaterials } from '../src/map/RoadSurfaceLayers';
+import { shapeFacadeRing } from '../src/map/buildings/Facade';
+import { createTreeTextureData, TREE_TEXTURE_CELL, TREE_TEXTURE_CELLS } from '../src/map/environment/ParkTreeMesh';
+import { buildRailTrim, sleeperColors } from '../src/map/roads/RailFinish';
+import { getRoadLineMaterial, getRoadDecalMaterial } from '../src/map/surfaces/RoadMarkingMaterial';
+import { createRoadLayerMaterials } from '../src/map/surfaces/RoadSurfaceLayers';
 import { gradeColor } from '../src/shared/PostFxGrade';
 import { readTestMapProject } from './helpers/testMaps';
 

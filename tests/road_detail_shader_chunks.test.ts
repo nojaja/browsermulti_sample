@@ -8,7 +8,7 @@ import {
   ROAD_DETAIL_SIZE,
   type RoadDetailOptions,
   setRoadWetness,
-} from '../src/map/RoadDetailShader';
+} from '../src/map/shaders/RoadDetailShader';
 
 /** 差し込み前の最小のシェーダ */
 const BASE_VERTEX = '#include <common>\n#include <project_vertex>';

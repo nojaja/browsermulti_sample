@@ -7,7 +7,7 @@ import {
   ROAD_DETAIL_SIZE,
   ROAD_PATCH_THRESHOLD,
   ROAD_STAIN_THRESHOLD,
-} from '../src/map/RoadDetailShader';
+} from '../src/map/shaders/RoadDetailShader';
 
 /**
  * チャンネル c の (x, y) の値

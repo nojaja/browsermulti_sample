@@ -1,6 +1,6 @@
 import { gunzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { packV4MapTarGz, unpackV4MapTarGz } from '../../src/map/v4TarGz';
+import { packV4MapTarGz, unpackV4MapTarGz } from '../../src/map/storage/v4TarGz';
 import { createTestMapProject } from '../helpers/testMapProject';
 
 /** 圧縮していない tar */

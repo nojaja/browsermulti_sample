@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { SoundWallPanel } from '../src/domain/road/deckFittings';
-import { buildSoundWallsGroup } from '../src/map/DeckFittingsMesh';
+import { buildSoundWallsGroup } from '../src/map/roads/DeckFittingsMesh';
 
 /** (10, 20) から (13, 24) へ、1m 上る長さ 5m の板 */
 const WALL: SoundWallPanel = { x0: 10, y0: 20, z0: 5, x1: 13, y1: 24, z1: 6 };

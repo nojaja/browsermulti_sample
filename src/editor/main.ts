@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import { getProjectTerrainSurface } from '../domain/road/roadCorridor';
 import { CHUNK_METERS, type MapObjectKind, type MapProject, TERRAIN_CELL_METERS } from '../domain/schema/mapSchema';
-import { mountDayTimeSlider } from '../map/DayTimeSlider';
-import { setV3AviationLightLook } from '../map/RooftopLayer';
+import { setV3AviationLightLook } from '../map/buildings/RooftopLayer';
+import { mountDayTimeSlider } from '../map/preview/DayTimeSlider';
+import {
+  applyWorldLightToGroup,
+  getWorldLightUniforms,
+  updateWorldLightUniforms,
+} from '../map/shaders/WorldLightShader';
 import { updateV3SceneCulling } from '../map/V3SceneBuilder';
-import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../map/WorldLightShader';
 import { setupDaylightScene } from '../shared/DaylightScene';
 import { applyDayLookToScene, applyDayLookToShared, computeDayLook, createDayLook } from '../shared/DayLook';
 import {

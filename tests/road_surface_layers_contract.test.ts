@@ -1,18 +1,18 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { SIDEWALK_BASE_COLOR_HEX } from '../src/domain/road/roadMarkings';
-import { getRoadDetailTexture } from '../src/map/RoadDetailShader';
+import { getRoadDetailTexture } from '../src/map/shaders/RoadDetailShader';
 import {
   getRoadDecalMaterial,
   getRoadLineMaterial,
   ROAD_DECAL_HEX,
   ROAD_LINE_HEX,
-} from '../src/map/RoadMarkingMaterial';
+} from '../src/map/surfaces/RoadMarkingMaterial';
 import {
   createRoadLayerMaterials,
   markSidewalkEdges,
   splitColoredTrianglesByChunk,
-} from '../src/map/RoadSurfaceLayers';
+} from '../src/map/surfaces/RoadSurfaceLayers';
 
 /**
  * 区画線・路面標示マテリアルを最小のシェーダへ適用する

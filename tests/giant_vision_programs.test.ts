@@ -14,7 +14,7 @@ afterEach(() => vi.restoreAllMocks());
 async function record(frames: ReadonlyArray<Partial<GiantVisionFrame>>, hours = 9.5): Promise<string[][]> {
   vi.resetModules();
   const canvas = installRecordingCanvas2d(HTMLCanvasElement.prototype);
-  const { drawGiantVisionFrame } = await import('../src/map/GiantVisionPrograms');
+  const { drawGiantVisionFrame } = await import('../src/map/buildings/GiantVisionPrograms');
   const ctx = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
   return frames.map((frame) => {
     const from = canvas.log.length;
@@ -99,7 +99,7 @@ describe('巨大ビジョンの番組の絵', () => {
 
   it('絵を描けない環境でも止まらない', async () => {
     vi.resetModules();
-    const { drawGiantVisionFrame } = await import('../src/map/GiantVisionPrograms');
+    const { drawGiantVisionFrame } = await import('../src/map/buildings/GiantVisionPrograms');
     const canvas = installRecordingCanvas2d(HTMLCanvasElement.prototype);
     const ctx = document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D;
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);

@@ -7,7 +7,7 @@ import {
   sirenSweepFalloff,
   sirenWashFalloff,
 } from '../../../domain/vfx/nightLights';
-import { createFalloffTexture } from '../../../map/FalloffTexture';
+import { createFalloffTexture } from '../../../map/environment/FalloffTexture';
 import { createFanGlareMesh, getSirenFanGeometry } from '../lighting/FanGlare';
 import {
   computeSirenFlare,

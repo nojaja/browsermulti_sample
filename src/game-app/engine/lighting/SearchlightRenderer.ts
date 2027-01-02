@@ -12,7 +12,7 @@ import {
   SEARCHLIGHT_RADIUS,
   searchlightOffset,
 } from '../../../domain/vfx/nightLights';
-import { createFalloffTexture } from '../../../map/FalloffTexture';
+import { createFalloffTexture } from '../../../map/environment/FalloffTexture';
 
 /** 円板を地面から浮かせる高さ [m] */
 const DISC_LIFT = 0.1;

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { ShadowField } from '../src/domain/placement/projectedShadow';
-import type { RoadSurfaceOptions } from '../src/map/RoadSurfaceLayers';
 import { buildSceneShadowField, createShadowGroundFn, sceneShadows } from '../src/map/scene/SceneShadows';
 import type { V3PreviewSceneCache } from '../src/map/scene/SceneTypes';
+import type { RoadSurfaceOptions } from '../src/map/surfaces/RoadSurfaceLayers';
 import { buildPreviewSceneDescriptor } from '../src/map/V3RuntimeBridge';
 import { populateV3SceneGroup, type V3ChunkRenderEntry } from '../src/map/V3SceneBuilder';
 import { gedge, gnode } from './helpers/roadGraphWorld';

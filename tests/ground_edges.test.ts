@@ -16,8 +16,8 @@ import {
 import { type GroundPatch, paintGroundTriangle } from '../src/domain/placement/structures/GroundPatches';
 import type { BrickCurbDescriptor, ParkPadDescriptor } from '../src/domain/placement/structures/StructureTypes';
 import type { MapProject } from '../src/domain/schema/mapSchema';
-import { compactStaticGeometry } from '../src/map/CompactGeometry';
-import { buildBrickCurbMesh, buildGroundEdgeMesh, buildGroundPatchMesh } from '../src/map/GroundEdgeMesh';
+import { compactStaticGeometry } from '../src/map/geometry/CompactGeometry';
+import { buildBrickCurbMesh, buildGroundEdgeMesh, buildGroundPatchMesh } from '../src/map/roads/GroundEdgeMesh';
 import { createTestMapProject } from './helpers/testMapProject';
 
 /**

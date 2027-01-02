@@ -25,7 +25,7 @@ import {
   updatePigeonFlock,
   wakePigeonFlocks,
 } from '../../../domain/vfx/pigeons';
-import { getLiveSun } from '../../../map/SunShadow';
+import { getLiveSun } from '../../../map/lighting/SunShadow';
 import { RENDER_LAYERS } from '../../../shared/LightingShadowSystem';
 import { type CrowActorSource, disposeBirdMeshes, inEllipse } from './CrowFlockRenderer';
 

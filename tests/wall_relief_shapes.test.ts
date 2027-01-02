@@ -9,7 +9,7 @@ import {
   recessWalls,
   upright,
   type Vec2,
-} from '../src/map/WallRelief';
+} from '../src/map/buildings/WallRelief';
 
 const SOUTH = Math.PI / 2;
 

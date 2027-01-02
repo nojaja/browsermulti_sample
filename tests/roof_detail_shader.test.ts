@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { RoofDetail } from '../src/domain/placement/rooftopMesh';
-import { applyRoofDetails, setRoofDetails } from '../src/map/RoofDetailShader';
+import { applyRoofDetails, setRoofDetails } from '../src/map/shaders/RoofDetailShader';
 import { compileShader } from './helpers/shaderHarness';
 
 type Point = [number, number, number];

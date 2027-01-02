@@ -8,7 +8,7 @@ import { CrowFlockRenderer } from '../src/game-app/engine/world/CrowFlockRendere
 import { PigeonFlockRenderer } from '../src/game-app/engine/world/PigeonFlockRenderer';
 import { nearestPopulationAnchor } from '../src/game-app/game/PopulationAnchors';
 import { WorldState } from '../src/game-app/game/WorldState';
-import { createPreviewSeeThrough } from '../src/map/PreviewSeeThrough';
+import { createPreviewSeeThrough } from '../src/map/preview/PreviewSeeThrough';
 import { PREVIEW_CAMERA_MODE_OPTIONS, PreviewCameraRig } from '../src/shared/PreviewCameraRig';
 import { LANES_TEST_MAP, readTestMapProject } from './helpers/testMaps';
 import { testMatchConfig } from './helpers/testMatchConfig';

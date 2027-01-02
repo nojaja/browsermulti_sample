@@ -18,7 +18,7 @@ import {
   collectNightGlowQuads,
   getNightGlowMaterial,
   setNightGlowStrength,
-} from '../src/map/NightGlowMesh';
+} from '../src/map/lighting/NightGlowMesh';
 import { compileShader } from './helpers/shaderHarness';
 
 /** 配置物の無いマップ */
@@ -248,7 +248,7 @@ describe('少しずつ作る', () => {
 describe('共有マテリアル', () => {
   it('光だまりのテクスチャは中心から縁へ滑らかに消え、最大でも 65%', async () => {
     vi.resetModules();
-    const fresh = await import('../src/map/NightGlowMesh');
+    const fresh = await import('../src/map/lighting/NightGlowMesh');
     const material = fresh.getNightGlowMaterial();
     const image = material.map?.image as { data: Uint8Array; width: number; height: number };
     for (let y = 0; y < 64; y++) {

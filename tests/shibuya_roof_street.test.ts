@@ -4,10 +4,10 @@ import { routeRoofPipe } from '../src/domain/placement/roofPipes';
 import type { RooftopPlan, RooftopItem } from '../src/domain/placement/rooftopPlan';
 import { planTactilePaving } from '../src/domain/placement/tactilePaving';
 import { getProjectRoadSurfaces } from '../src/domain/road/walkSurface';
-import { buildProceduralRoofsMesh } from '../src/map/ProceduralMeshBuilder';
-import { createRoadLayerMaterials, markSidewalkEdges } from '../src/map/RoadSurfaceLayers';
-import { buildAwningAndPoleMesh } from '../src/map/StreetDressingMesh';
-import { buildRooftopShadowMesh, buildFootprintAoMesh } from '../src/map/WorldShadowBuilder';
+import { buildAwningAndPoleMesh } from '../src/map/environment/StreetDressingMesh';
+import { buildProceduralRoofsMesh } from '../src/map/geometry/ProceduralMeshBuilder';
+import { buildRooftopShadowMesh, buildFootprintAoMesh } from '../src/map/lighting/WorldShadowBuilder';
+import { createRoadLayerMaterials, markSidewalkEdges } from '../src/map/surfaces/RoadSurfaceLayers';
 import { readTestMapProject } from './helpers/testMaps';
 
 const tower: RooftopItem = { kind: 'penthouse', x: 5, y: 5, w: 4, d: 4, z: 20, h: 3, ring: 0 };

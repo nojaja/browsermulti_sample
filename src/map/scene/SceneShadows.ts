@@ -15,8 +15,8 @@ import { createStreetGroundFn } from '../../domain/placement/streetFront';
 import { createSunShadowField, elevatedTriangleCasters } from '../../domain/placement/sunShadowField';
 import { createUnderDeckField, viaductPillarShadowCasters } from '../../domain/road/viaductShade';
 import type { MapProject } from '../../domain/schema/mapSchema';
-import { getLiveSun } from '../SunShadow';
-import { type GroundHeightFn, buildShadowCastersMesh, buildShadowTrianglesMesh } from '../WorldShadowBuilder';
+import { getLiveSun } from '../lighting/SunShadow';
+import { type GroundHeightFn, buildShadowCastersMesh, buildShadowTrianglesMesh } from '../lighting/WorldShadowBuilder';
 import { ensureChunkEntry, splitTrianglesByChunk, toChunkIdx, triangleOffsets } from './ChunkMeshes';
 import type { PreviewSceneDescriptor, V3ChunkRenderEntry, V3PreviewRoadCache } from './SceneTypes';
 

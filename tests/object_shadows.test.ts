@@ -9,9 +9,9 @@ import {
   type ShadowSunLike,
 } from '../src/domain/placement/projectedShadow';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
-import { GRASS_VISIBLE_SHAPE, buildGrassClumpGroup } from '../src/map/ProceduralMeshBuilder';
+import { GRASS_VISIBLE_SHAPE, buildGrassClumpGroup } from '../src/map/geometry/ProceduralMeshBuilder';
+import { buildGrassShadowMesh, getWorldShadowMaterial } from '../src/map/lighting/WorldShadowBuilder';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
-import { buildGrassShadowMesh, getWorldShadowMaterial } from '../src/map/WorldShadowBuilder';
 import { createShibuyaTestWorld } from './helpers/testMapProject';
 import { readTestMapProject } from './helpers/testMaps';
 

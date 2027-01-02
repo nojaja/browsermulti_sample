@@ -2,8 +2,8 @@
  * シーン全体で共有するテクスチャの読み込み
  */
 import * as THREE from 'three';
-import type { BuildingAtlasMeta } from '../ProceduralMeshBuilder';
-import { setWindowMaskTexture } from '../WindowGlowShader';
+import type { BuildingAtlasMeta } from '../geometry/ProceduralMeshBuilder';
+import { setWindowMaskTexture } from '../shaders/WindowGlowShader';
 
 const sharedTextureLoader = new THREE.TextureLoader();
 

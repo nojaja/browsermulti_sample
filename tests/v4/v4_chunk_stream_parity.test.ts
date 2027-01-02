@@ -2,20 +2,20 @@ import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ShadowField } from '../../src/domain/placement/projectedShadow';
 import type { MapProject } from '../../src/domain/schema/mapSchema';
+import { setV3AviationLightLook, updateV3AviationLights } from '../../src/map/buildings/RooftopLayer';
 import {
   extractTarGzToOpfs,
   InMemoryMapFsAdapter,
   resetV4MapStorageAdapter,
   setV4MapStorageAdapter,
-} from '../../src/map/opfsMapStorage';
-import { setV3AviationLightLook, updateV3AviationLights } from '../../src/map/RooftopLayer';
+} from '../../src/map/storage/opfsMapStorage';
+import { V4ChunkSceneStreamer } from '../../src/map/storage/v4ChunkStreamer';
+import { packV4MapTarGz } from '../../src/map/storage/v4TarGz';
 import {
   type PopulateV3SceneOptions,
   populateV3SceneGroup,
   type V3ChunkRenderEntry,
 } from '../../src/map/V3SceneBuilder';
-import { V4ChunkSceneStreamer } from '../../src/map/v4ChunkStreamer';
-import { packV4MapTarGz } from '../../src/map/v4TarGz';
 import { gedge, gnode } from '../helpers/roadGraphWorld';
 import { createTestMapProject } from '../helpers/testMapProject';
 

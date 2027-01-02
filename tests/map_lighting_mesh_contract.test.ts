@@ -3,13 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 import type { SignalPole } from '../src/domain/road/signalPoles';
 import { SIGNAL_CYCLE_SEC } from '../src/domain/road/signalTiming';
 import type { GlowQuad } from '../src/domain/vfx/nightLights';
-import { buildNightGlowMesh } from '../src/map/NightGlowMesh';
+import { buildNightGlowMesh } from '../src/map/lighting/NightGlowMesh';
 import {
   buildSignalPoleMesh,
   lampPlacement,
   signalShadowCasters,
   TrafficSignalLights,
-} from '../src/map/TrafficSignalMesh';
+} from '../src/map/roads/TrafficSignalMesh';
 
 const pole: SignalPole = {
   nodeId: 'junction',

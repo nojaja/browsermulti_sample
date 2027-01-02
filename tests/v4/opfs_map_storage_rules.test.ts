@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { V4MapChunkData, V4MapMeta } from '../../src/domain/map/v4ChunkArchive';
-import * as storage from '../../src/map/opfsMapStorage';
-import { packV4PartsTarGz, unpackV4MapTarGz } from '../../src/map/v4TarGz';
+import * as storage from '../../src/map/storage/opfsMapStorage';
+import { packV4PartsTarGz, unpackV4MapTarGz } from '../../src/map/storage/v4TarGz';
 import { createTestMapProject } from '../helpers/testMapProject';
 
 /** ブラウザの保存領域のフォルダ（中身はファイルのバイト列か、下位のフォルダ） */
@@ -90,7 +90,7 @@ async function withBrowserStorage() {
   const getDirectory = vi.fn(async () => folderHandle(root, log));
   vi.stubGlobal('navigator', { storage: { getDirectory } });
   vi.resetModules();
-  const { getV4MapStorageAdapter, deleteOpfsMap } = await import('../../src/map/opfsMapStorage');
+  const { getV4MapStorageAdapter, deleteOpfsMap } = await import('../../src/map/storage/opfsMapStorage');
   return { fs: getV4MapStorageAdapter(), deleteOpfsMap, root, log, getDirectory };
 }
 

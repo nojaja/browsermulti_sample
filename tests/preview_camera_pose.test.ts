@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { VEHICLES } from '../src/game-app/game/constants';
-import { createPreviewSeeThrough, PREVIEW_HEAD_HEIGHT } from '../src/map/PreviewSeeThrough';
+import { createPreviewSeeThrough, PREVIEW_HEAD_HEIGHT } from '../src/map/preview/PreviewSeeThrough';
 import {
   PREVIEW_CAMERA_POSE_OPTIONS,
   PREVIEW_VEHICLE_TOP_SPEED,

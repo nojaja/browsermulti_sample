@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { createFalloffTexture } from '../src/map/FalloffTexture';
-import { createTreeGeometry, getParkTreeMaterial, getTreeTexture } from '../src/map/ParkTreeMesh';
+import { createFalloffTexture } from '../src/map/environment/FalloffTexture';
+import { createTreeGeometry, getParkTreeMaterial, getTreeTexture } from '../src/map/environment/ParkTreeMesh';
 
 describe('植生と光のテクスチャ', () => {
   it('樹冠のアトラスはsRGBの切り抜きで、全チャンクが同じテクスチャを使う', () => {

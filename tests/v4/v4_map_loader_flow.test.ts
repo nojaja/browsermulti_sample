@@ -10,7 +10,7 @@ import {
   resetV4MapStorageAdapter,
   saveProjectToOpfs,
   setV4MapStorageAdapter,
-} from '../../src/map/opfsMapStorage';
+} from '../../src/map/storage/opfsMapStorage';
 import {
   getCachedV3MapProject,
   getV4MapOpfsScope,

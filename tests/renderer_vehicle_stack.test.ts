@@ -3,10 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DOOR_MAX_RAD } from '../src/domain/vfx/vehicleBoardingMotion';
 import { resolveVehicleDoors } from '../src/domain/vfx/vehicleDoors';
 import type { VehicleDentUniforms } from '../src/game-app/engine/vfx/VehicleDentVfx';
-import { StandardVehicle } from '../src/game-app/game/VehicleActor';
 import { VEHICLES } from '../src/game-app/game/constants';
+import { StandardVehicle } from '../src/game-app/game/VehicleActor';
+import { setShadowSun } from '../src/map/lighting/SunShadow';
 import { TileType } from '../src/map/MapData';
-import { setShadowSun } from '../src/map/SunShadow';
 import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 import { makeScene, sedan, sun } from './helpers/rendererStackFixture';
 

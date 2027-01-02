@@ -26,7 +26,7 @@ import {
   type HeadlightVehicle,
   vehicleHeadlightMode,
 } from '../../../domain/vfx/vehicleHeadlights';
-import { createFalloffTexture } from '../../../map/FalloffTexture';
+import { createFalloffTexture } from '../../../map/environment/FalloffTexture';
 
 /** 照射を置く車両（運転者・クラクション・番号で点灯状態を決める） */
 export interface LightPoolVehicle extends HeadlightVehicle {

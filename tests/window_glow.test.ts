@@ -3,13 +3,13 @@ import { PNG } from 'pngjs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { isWindowPixel, WINDOW_LIT_GLSL } from '../src/domain/vfx/nightLights';
-import { buildProceduralBuildingsMesh } from '../src/map/ProceduralMeshBuilder';
+import { buildProceduralBuildingsMesh } from '../src/map/geometry/ProceduralMeshBuilder';
 import {
   applyWindowGlow,
   getWindowGlowUniforms,
   setWindowGlowStrength,
   setWindowMaskTexture,
-} from '../src/map/WindowGlowShader';
+} from '../src/map/shaders/WindowGlowShader';
 
 /**
  * 頂点・フラグメントシェーダの雛形（Lambert の差し込み位置を含む）

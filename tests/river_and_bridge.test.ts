@@ -11,8 +11,8 @@ import { buildTerrainChunkMeshVertices } from '../src/domain/terrain/terrain';
 import { getRiverNetwork, riverWidthOf } from '../src/domain/water/riverNetwork';
 import { getProjectGroundSurface, getRiverLevels } from '../src/domain/water/riverSurface';
 import { TileType } from '../src/map/MapTypes';
+import { buildRiverWaterMeshes } from '../src/map/surfaces/WaterSurfaceBuilder';
 import { compileV3ProjectToCityMap } from '../src/map/V3RuntimeBridge';
-import { buildRiverWaterMeshes } from '../src/map/WaterSurfaceBuilder';
 
 /**
  * 試験用のノード

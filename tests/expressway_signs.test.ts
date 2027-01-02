@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { planExpresswayMarkings, planExpresswaySigns } from '../src/domain/road/expressway';
 import { buildRoadNetworkGeometry } from '../src/domain/road/roadNetwork';
-import { buildExpresswaySignsGroup } from '../src/map/ExpresswaySignMesh';
+import { buildExpresswaySignsGroup } from '../src/map/roads/ExpresswaySignMesh';
 import { populateV3SceneGroup, type V3ChunkRenderEntry } from '../src/map/V3SceneBuilder';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 import { buildParkTileRoles, createTestMapProject } from './helpers/testMapProject';

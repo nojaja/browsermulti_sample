@@ -5,9 +5,9 @@ import { resolveVehicleLightLayout } from '../src/game-app/engine/lighting/Vehic
 import { VehicleDamageVisuals } from '../src/game-app/engine/sprite/VehicleDamageVisuals';
 import { VehicleStackVisuals } from '../src/game-app/engine/sprite/VehicleStackVisuals';
 import type { VehicleDentUniforms } from '../src/game-app/engine/vfx/VehicleDentVfx';
-import { StandardVehicle } from '../src/game-app/game/VehicleActor';
 import { VEHICLES } from '../src/game-app/game/constants';
-import { getLiveSun, setShadowSun } from '../src/map/SunShadow';
+import { StandardVehicle } from '../src/game-app/game/VehicleActor';
+import { getLiveSun, setShadowSun } from '../src/map/lighting/SunShadow';
 import { computeVehicleContactAoTransform, RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 import { makeScene, sedan, sun } from './helpers/rendererStackFixture';
 

@@ -16,7 +16,7 @@ const st = vi.hoisted(() => ({
   updateSeeThroughUniforms: vi.fn(),
   updateV3SceneCulling: vi.fn(),
 }));
-vi.mock('../src/map/SeeThroughShader', async (importOriginal) => ({
+vi.mock('../src/map/shaders/SeeThroughShader', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   detectCameraOcclusion: st.detectCameraOcclusion,
   updateSeeThroughUniforms: st.updateSeeThroughUniforms,
@@ -33,8 +33,8 @@ const { TileType } = await import('../src/map/MapData');
 const { DESTINATION_MARKER_COLORS } = await import('../src/game-app/engine/vfx/DestinationMarkerVfx');
 const { PLAYER_COLORS } = await import('../src/game-app/game/constants');
 const { CLOUD_SHADOW_DEPTH, cloudOffsetAt } = await import('../src/domain/placement/cloudShadow');
-const { getNightGlowMaterial } = await import('../src/map/NightGlowMesh');
-const { getWorldLightUniforms } = await import('../src/map/WorldLightShader');
+const { getNightGlowMaterial } = await import('../src/map/lighting/NightGlowMesh');
+const { getWorldLightUniforms } = await import('../src/map/shaders/WorldLightShader');
 const { getTimeOfDayPalette } = await import('../src/shared/LightingShadowSystem');
 const { MISSION_MARKER_SIZE_METERS } = await import('../src/game-app/game/systems/MissionMarkerFrame');
 afterAll(() => {

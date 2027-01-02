@@ -5,7 +5,7 @@ import {
   composeRoadLayerArrays,
   createRoadLayerMaterials,
   splitColoredTrianglesByChunk,
-} from '../src/map/RoadSurfaceLayers';
+} from '../src/map/surfaces/RoadSurfaceLayers';
 import { sliceProjectToChunks } from './helpers/testMapProject';
 import { readTestMapProject } from './helpers/testMaps';
 

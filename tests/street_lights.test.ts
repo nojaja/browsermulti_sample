@@ -20,7 +20,7 @@ import { ROAD_WIDTH_METERS, SIDEWALK_WIDTH_METERS } from '../src/domain/road/pro
 import { getCachedRoadLayout } from '../src/domain/road/roadLayout';
 import { SIGNAL_POLE_HEIGHT } from '../src/domain/road/signalPoles';
 import type { MapEdge, MapProject } from '../src/domain/schema/mapSchema';
-import { buildAwningAndPoleMesh } from '../src/map/StreetDressingMesh';
+import { buildAwningAndPoleMesh } from '../src/map/environment/StreetDressingMesh';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { sliceProjectToChunks } from './helpers/testMapProject';
 import { readTestMapProject } from './helpers/testMaps';

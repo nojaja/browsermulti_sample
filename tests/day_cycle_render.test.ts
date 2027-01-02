@@ -4,11 +4,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { CLOUD_SHADOW_DEPTH } from '../src/domain/placement/cloudShadow';
 import { DEFAULT_NIGHT_TUNING, nightAmbient, nightFogHex } from '../src/domain/vfx/nightTuning';
 import { FIXED_SUN, sunLightPosition, sunStateAt } from '../src/domain/vfx/sunPath';
-import { getGlassGlareMaterial, setGlassGlareStrength } from '../src/map/GlassGlareMesh';
-import { getNightGlowMaterial, getNightGlowUniforms, setNightGlowGains } from '../src/map/NightGlowMesh';
-import { getLiveSun, setShadowSun } from '../src/map/SunShadow';
-import { getWindowGlowUniforms } from '../src/map/WindowGlowShader';
-import { getWorldLightUniforms, updateWorldLightUniforms } from '../src/map/WorldLightShader';
+import { getGlassGlareMaterial, setGlassGlareStrength } from '../src/map/lighting/GlassGlareMesh';
+import { getNightGlowMaterial, getNightGlowUniforms, setNightGlowGains } from '../src/map/lighting/NightGlowMesh';
+import { getLiveSun, setShadowSun } from '../src/map/lighting/SunShadow';
+import { getWindowGlowUniforms } from '../src/map/shaders/WindowGlowShader';
+import { getWorldLightUniforms, updateWorldLightUniforms } from '../src/map/shaders/WorldLightShader';
 import {
   applyDayLookToScene,
   applyDayLookToShared,

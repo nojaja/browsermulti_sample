@@ -1,7 +1,7 @@
 import QRCode from 'qrcode';
 import { DEFAULT_START_TIME, normalizeStartTime } from '../../../domain/vfx/dayCycle';
 import { loadMapCatalog, MAPS } from '../../../map/MapData';
-import { listOpfsMaps } from '../../../map/opfsMapStorage';
+import { listOpfsMaps } from '../../../map/storage/opfsMapStorage';
 import { PLAYER_COLORS } from '../../game/constants';
 import type { MatchConfig } from '../../game/rules/GameRules';
 import { canAcceptGuestJoin, formatLobbySettingsRows, type LobbyMatchSettings } from '../../net/LobbyState';

@@ -5,17 +5,17 @@ import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createShadowField } from '../src/domain/placement/projectedShadow';
 import type { RetainingWallDescriptor } from '../src/domain/schema/mapSchema';
+import { buildPreviewSceneDescriptor } from '../src/map/runtime/PreviewSceneDescriptor';
+import { addProceduralEnvironment } from '../src/map/scene/ChunkEnvironment';
+import type { V3ChunkRenderEntry } from '../src/map/scene/SceneTypes';
 import {
   extractTarGzToOpfs,
   InMemoryMapFsAdapter,
   resetV4MapStorageAdapter,
   setV4MapStorageAdapter,
-} from '../src/map/opfsMapStorage';
-import { buildPreviewSceneDescriptor } from '../src/map/runtime/PreviewSceneDescriptor';
-import { addProceduralEnvironment } from '../src/map/scene/ChunkEnvironment';
-import type { V3ChunkRenderEntry } from '../src/map/scene/SceneTypes';
-import { V4ChunkSceneStreamer } from '../src/map/v4ChunkStreamer';
-import { packV4MapTarGz } from '../src/map/v4TarGz';
+} from '../src/map/storage/opfsMapStorage';
+import { V4ChunkSceneStreamer } from '../src/map/storage/v4ChunkStreamer';
+import { packV4MapTarGz } from '../src/map/storage/v4TarGz';
 import { createSlopePlateauTestProject, createTestMapProject } from './helpers/testMapProject';
 
 afterEach(() => resetV4MapStorageAdapter());

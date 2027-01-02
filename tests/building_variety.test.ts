@@ -21,7 +21,7 @@ import { pickBuildingDesign } from '../src/domain/placement/structures/buildings
 import type { ProceduralBuildingDescriptor, RoadSegmentRef } from '../src/domain/placement/structures/StructureTypes';
 import { srgbHexToLinear } from '../src/domain/road/roadMarkings';
 import type { Streetscape } from '../src/domain/schema/mapSchema';
-import { buildProceduralBuildingsMesh } from '../src/map/ProceduralMeshBuilder';
+import { buildProceduralBuildingsMesh } from '../src/map/geometry/ProceduralMeshBuilder';
 import { buildBuildingCollisionBoxes } from '../src/map/runtime/BuildingTileRaster';
 import { createTestMapProject } from './helpers/testMapProject';
 

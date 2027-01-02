@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MapProject } from '../src/domain/schema/mapSchema';
-import { createRadialAlphaTexture } from '../src/map/ProceduralTextures';
-import { createBiomeLookup, planChunkRooftops } from '../src/map/RooftopLayer';
+import { createBiomeLookup, planChunkRooftops } from '../src/map/buildings/RooftopLayer';
+import { createRadialAlphaTexture } from '../src/map/surfaces/ProceduralTextures';
 
 describe('createRadialAlphaTexture（放射アルファテクスチャ）', () => {
   it('画素中心の中心からの正規化距離をアルファ関数へ渡し、白の RGBA にする', () => {

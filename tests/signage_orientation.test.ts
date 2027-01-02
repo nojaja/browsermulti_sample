@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { BuildingSignagePlacement } from '../src/domain/placement/buildingSignage';
-import { buildBuildingSignageMesh } from '../src/map/BuildingSignageMesh';
-import { buildGiantVisionGlowMesh, buildGiantVisionMesh } from '../src/map/GiantVisionMesh';
+import { buildBuildingSignageMesh } from '../src/map/buildings/BuildingSignageMesh';
+import { buildGiantVisionGlowMesh, buildGiantVisionMesh } from '../src/map/buildings/GiantVisionMesh';
 
 /** 向き (0.8, 0.6) の壁に付く、幅 10m・高さ 6m の看板 */
 const SIGN = {

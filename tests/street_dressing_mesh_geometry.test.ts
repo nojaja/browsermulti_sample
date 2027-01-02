@@ -12,7 +12,7 @@ import {
   pushFlagPole,
   pushTactile,
   type Sink,
-} from '../src/map/StreetDressingMesh';
+} from '../src/map/environment/StreetDressingMesh';
 
 const flag = { x: 12, y: 9, z: 5, angle: Math.PI / 2, color: -1 };
 

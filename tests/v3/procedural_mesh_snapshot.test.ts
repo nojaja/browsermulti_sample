@@ -15,7 +15,7 @@ import {
   buildWaterPadsMesh,
   buildWaterShoreCurvesMesh,
   type GrassSliceOptions,
-} from '../../src/map/ProceduralMeshBuilder';
+} from '../../src/map/geometry/ProceduralMeshBuilder';
 import { describeVertices } from '../helpers/meshText';
 import { compileShader, VERTEX_SOURCE } from '../helpers/shaderHarness';
 

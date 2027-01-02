@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StationMaterial, StationSign, StationSolid } from '../src/domain/rail/stationStructure';
-import { buildStationGroup, stationShadowCasters } from '../src/map/StationMesh';
+import { buildStationGroup, stationShadowCasters } from '../src/map/buildings/StationMesh';
 import { installRecordingCanvas2d, type RecordingCanvas2d } from './helpers/recordingCanvas2d';
 
 let canvas: RecordingCanvas2d;

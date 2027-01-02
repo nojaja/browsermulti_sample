@@ -1,5 +1,5 @@
 import { loadV4MapProject } from '../../map/MapData';
-import { packOpfsMapAsTarGz } from '../../map/opfsMapStorage';
+import { packOpfsMapAsTarGz } from '../../map/storage/opfsMapStorage';
 import { encodeMapTransferMessages, MapTransferReceiver } from '../net/MapTransferProtocol';
 import type { PeerMessageChannel } from '../net/RoomSignaling';
 import type { HostSessionEntry } from './screens/LobbyScreens';

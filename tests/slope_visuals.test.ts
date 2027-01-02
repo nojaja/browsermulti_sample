@@ -7,11 +7,11 @@ import {
   type LightPoolVehicle,
   VehicleLightPoolRenderer,
 } from '../src/game-app/engine/lighting/VehicleLightPoolRenderer';
-import { buildNightGlowMesh, collectNightGlowQuads } from '../src/map/NightGlowMesh';
-import { detectCameraOcclusion } from '../src/map/SeeThroughShader';
-import { buildAwningAndPoleMesh } from '../src/map/StreetDressingMesh';
+import { buildAwningAndPoleMesh } from '../src/map/environment/StreetDressingMesh';
+import { buildNightGlowMesh, collectNightGlowQuads } from '../src/map/lighting/NightGlowMesh';
+import { buildGrassShadowMesh, buildParkTreeShadowMesh } from '../src/map/lighting/WorldShadowBuilder';
+import { detectCameraOcclusion } from '../src/map/shaders/SeeThroughShader';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
-import { buildGrassShadowMesh, buildParkTreeShadowMesh } from '../src/map/WorldShadowBuilder';
 import { makeSlopeProject } from './helpers/slopeProjects';
 
 describe('急なスロープの描画', () => {

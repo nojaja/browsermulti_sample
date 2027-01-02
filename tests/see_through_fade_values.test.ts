@@ -13,7 +13,7 @@ import {
   type SeeThroughUniforms,
   seeThroughCutout,
   updateSeeThroughUniforms,
-} from '../src/map/SeeThroughShader';
+} from '../src/map/shaders/SeeThroughShader';
 
 type Offset = [number, number, number];
 

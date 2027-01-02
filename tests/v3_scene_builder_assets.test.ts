@@ -7,10 +7,10 @@ import { buildParkTileRoles, createTestMapProject } from './helpers/testMapProje
 const ATLAS_META = { atlasWidth: 128, atlasHeight: 64, modules: {} };
 
 /** 差し替える夜の光のモジュール */
-const NIGHT_GLOW_MODULE = '../src/map/NightGlowMesh';
+const NIGHT_GLOW_MODULE = '../src/map/lighting/NightGlowMesh';
 
 /** 差し替える屋上レイヤーのモジュール */
-const ROOFTOP_MODULE = '../src/map/RooftopLayer';
+const ROOFTOP_MODULE = '../src/map/buildings/RooftopLayer';
 
 type SceneModule = typeof import('../src/map/V3SceneBuilder');
 type ThreeModule = typeof import('three');
@@ -133,7 +133,7 @@ describe('夜の光・航空障害灯の配線', () => {
     const aviation = vi.fn();
     vi.doMock(NIGHT_GLOW_MODULE, () => ({ addNightGlow: glow }));
     vi.doMock(ROOFTOP_MODULE, async (importOriginal) => ({
-      ...(await importOriginal<typeof import('../src/map/RooftopLayer')>()),
+      ...(await importOriginal<typeof import('../src/map/buildings/RooftopLayer')>()),
       addAviationLights: aviation,
     }));
     const THREE = await import('three');

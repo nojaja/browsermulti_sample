@@ -6,9 +6,9 @@ import {
   InMemoryMapFsAdapter,
   resetV4MapStorageAdapter,
   setV4MapStorageAdapter,
-} from '../../src/map/opfsMapStorage';
-import { V4ChunkSceneStreamer } from '../../src/map/v4ChunkStreamer';
-import { packV4MapTarGz } from '../../src/map/v4TarGz';
+} from '../../src/map/storage/opfsMapStorage';
+import { V4ChunkSceneStreamer } from '../../src/map/storage/v4ChunkStreamer';
+import { packV4MapTarGz } from '../../src/map/storage/v4TarGz';
 
 /**
  * ストリーミング検証用の大規模グリッドプロジェクトを生成する

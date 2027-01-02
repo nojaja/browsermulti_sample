@@ -16,10 +16,10 @@ import {
 } from '../src/domain/placement/structures/buildings/downtownDesigns';
 import { standardDesign } from '../src/domain/placement/structures/buildings/standardDesigns';
 import type { Streetscape } from '../src/domain/schema/mapSchema';
-import { balconyFaces, recessBalconies } from '../src/map/BalconyMesh';
-import { facadeStyle, patternStyle, wallStyle } from '../src/map/Facade';
-import { PATTERN_FRAGMENT, PATTERN_KIND } from '../src/map/FacadePatterns';
-import { buildProceduralBuildingsMesh } from '../src/map/ProceduralMeshBuilder';
+import { balconyFaces, recessBalconies } from '../src/map/buildings/BalconyMesh';
+import { facadeStyle, patternStyle, wallStyle } from '../src/map/buildings/Facade';
+import { PATTERN_FRAGMENT, PATTERN_KIND } from '../src/map/buildings/FacadePatterns';
+import { buildProceduralBuildingsMesh } from '../src/map/geometry/ProceduralMeshBuilder';
 import { createTestMapProject } from './helpers/testMapProject';
 
 /**

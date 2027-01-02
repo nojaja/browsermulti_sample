@@ -11,7 +11,7 @@ import {
   getNightGlowUniforms,
   setNightGlowGains,
   setNightGlowStrength,
-} from '../src/map/NightGlowMesh';
+} from '../src/map/lighting/NightGlowMesh';
 import { readTestMapProject } from './helpers/testMaps';
 
 describe('ネオン看板・街灯の光（visual_update_daytime_tokyo_spec §10.3）', () => {

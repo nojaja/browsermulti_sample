@@ -2,17 +2,17 @@ import * as THREE from 'three';
 import { getProjectTerrainSurface } from '../../domain/road/roadCorridor';
 import { CHUNK_METERS, type MapProject } from '../../domain/schema/mapSchema';
 import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
-import { updateGiantVisions } from '../../map/GiantVisionMesh';
-import { addPreviewLights } from '../../map/PreviewLights';
-import { createPreviewSeeThrough } from '../../map/PreviewSeeThrough';
-import { loadEditorDraftFromIndexedDb, RegionStreamManager, receiveEditorPreviewSync } from '../../map/V3RuntimeBridge';
-import { type PopulateV3SceneOptions, populateV3SceneGroup, releaseGpuGeometry } from '../../map/V3SceneBuilder';
+import { updateGiantVisions } from '../../map/buildings/GiantVisionMesh';
+import { addPreviewLights } from '../../map/preview/PreviewLights';
+import { createPreviewSeeThrough } from '../../map/preview/PreviewSeeThrough';
 import {
   applyWorldLightToGroup,
   getWorldLightUniforms,
   updateWorldLightUniforms,
   type WorldLightOptions,
-} from '../../map/WorldLightShader';
+} from '../../map/shaders/WorldLightShader';
+import { loadEditorDraftFromIndexedDb, RegionStreamManager, receiveEditorPreviewSync } from '../../map/V3RuntimeBridge';
+import { type PopulateV3SceneOptions, populateV3SceneGroup, releaseGpuGeometry } from '../../map/V3SceneBuilder';
 import { BackgroundFrames } from './BackgroundFrames';
 
 /**

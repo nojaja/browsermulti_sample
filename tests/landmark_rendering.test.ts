@@ -15,10 +15,10 @@ import { roofTopRings } from '../src/domain/placement/roofRings';
 import { aviationLightPositions, buildRooftopTriangles } from '../src/domain/placement/rooftopMesh';
 import { planRooftop } from '../src/domain/placement/rooftopPlan';
 import type { MapProject, ZoningArea } from '../src/domain/schema/mapSchema';
-import { buildLatticeTowerHullMesh, buildLatticeTowerMesh } from '../src/map/LatticeTowerMesh';
+import { buildLatticeTowerHullMesh, buildLatticeTowerMesh } from '../src/map/buildings/LatticeTowerMesh';
 import { TileType } from '../src/map/MapTypes';
 import { applyBlockCollisions } from '../src/map/runtime/BuildingTileRaster';
-import { detectCameraOcclusion } from '../src/map/SeeThroughShader';
+import { detectCameraOcclusion } from '../src/map/shaders/SeeThroughShader';
 import { createBlankCityMap, createTestMapProject } from './helpers/testMapProject';
 
 /**

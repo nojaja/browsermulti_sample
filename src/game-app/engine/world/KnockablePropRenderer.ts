@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { STAND_SIGN_COLORS } from '../../../domain/placement/streetDressing';
 import { KNOCKABLE_SHAPES, type KnockableKind, type KnockableProp } from '../../../domain/props/knockableProps';
-import { createKnockableGeometry, getKnockableMaterial } from '../../../map/ConstructionSiteMesh';
+import { createKnockableGeometry, getKnockableMaterial } from '../../../map/roads/ConstructionSiteMesh';
 
 const KINDS: readonly KnockableKind[] = ['cone', 'barricade', 'standSign'];
 const WHITE = new THREE.Color(1, 1, 1);

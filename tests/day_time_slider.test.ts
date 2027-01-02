@@ -1,7 +1,7 @@
 ﻿// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatDayClock } from '../src/domain/vfx/dayCycle';
-import { mountDayTimeSlider } from '../src/map/DayTimeSlider';
+import { mountDayTimeSlider } from '../src/map/preview/DayTimeSlider';
 
 afterEach(() => {
   document.body.innerHTML = '';

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getLiveSun } from '../../../map/SunShadow';
+import { getLiveSun } from '../../../map/lighting/SunShadow';
 import { computeDropShadowOffset, RENDER_LAYERS } from '../../../shared/LightingShadowSystem';
 import { computePaletteUnit } from '../../game/ActorLook';
 import { type BoardingState, isBeingDraggedOut } from '../../game/BoardingState';

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
-import { attachShellWindShader } from '../src/map/ProceduralMeshBuilder';
+import { attachShellWindShader } from '../src/map/geometry/ProceduralMeshBuilder';
 
 it('風揺れを後から加えても既存の頂点処理とプログラムキーを維持する', () => {
   const mat = new THREE.MeshLambertMaterial();

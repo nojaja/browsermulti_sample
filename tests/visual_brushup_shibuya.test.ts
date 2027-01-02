@@ -10,9 +10,9 @@ import {
   WINDOW_LIT_RATIO,
   WINDOW_SPILL_GAIN,
 } from '../src/domain/vfx/nightLights';
-import { AVIATION_GLARE_SCALE } from '../src/map/AviationLights';
-import { applyRoadDetail, getRoadWetness, setRoadWetness } from '../src/map/RoadDetailShader';
-import { applyWindowGlow } from '../src/map/WindowGlowShader';
+import { AVIATION_GLARE_SCALE } from '../src/map/lighting/AviationLights';
+import { applyRoadDetail, getRoadWetness, setRoadWetness } from '../src/map/shaders/RoadDetailShader';
+import { applyWindowGlow } from '../src/map/shaders/WindowGlowShader';
 import { getTimeOfDayPalette } from '../src/shared/LightingShadowSystem';
 import { gradeColor } from '../src/shared/PostFxGrade';
 

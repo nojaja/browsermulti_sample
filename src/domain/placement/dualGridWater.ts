@@ -70,7 +70,7 @@ function twoCornerSdf(a: CellPoint, b: CellPoint, u: number, v: number): number 
 /**
  * セル内の点の水際からの符号付き距離（負 = 水、半セル = 1、[-1, 1] にクランプ）
  * 外角は隅を中心とする半径 1 の四分円、直線辺は中線、サドルは四分円 2 つ、内角は陸の隅の四分円の外側。
- * 隣接セルの共有辺上で値が一致する（C0 連続）。GLSL 版は src/map/WaterSurfaceBuilder.ts の DUAL_GRID_SDF_GLSL。
+ * 隣接セルの共有辺上で値が一致する（C0 連続）。GLSL 版は src/map/surfaces/WaterSurfaceBuilder.ts の DUAL_GRID_SDF_GLSL。
  * @param mask マスク (0..15)
  * @param u セル内 X (-1..1)
  * @param v セル内 Y (-1..1、+ が南)

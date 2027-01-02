@@ -2,8 +2,8 @@
  * カメラからの距離によるチャンク・草・細部の表示切り替え
  */
 import * as THREE from 'three';
-import { updateGiantVisions } from '../GiantVisionMesh';
-import { updateV3AviationLights } from '../RooftopLayer';
+import { updateGiantVisions } from '../buildings/GiantVisionMesh';
+import { updateV3AviationLights } from '../buildings/RooftopLayer';
 import type { GrassSubCellEntry, V3ChunkRenderEntry } from './SceneTypes';
 
 /** チャンク中心と注視点のチェビシェフ距離による描画上限 [m] */

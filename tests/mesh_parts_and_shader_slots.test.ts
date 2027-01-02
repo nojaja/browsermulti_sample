@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { latticeTowerDecks, latticeTowerHull, latticeTowerMembers } from '../src/domain/placement/latticeTower';
 import type { LatticeTowerDescriptor } from '../src/domain/placement/structures/StructureTypes';
 import type { WallGuardrail } from '../src/domain/road/network/WallGuardrails';
-import { buildLatticeTowerHullMesh, buildLatticeTowerMesh } from '../src/map/LatticeTowerMesh';
+import { buildLatticeTowerHullMesh, buildLatticeTowerMesh } from '../src/map/buildings/LatticeTowerMesh';
 import { installRecordingCanvas2d } from './helpers/recordingCanvas2d';
 
 /** 原点の近くに立つ高さ 100m の塔 */
@@ -140,7 +140,7 @@ describe('鉄塔のメッシュ', () => {
 describe('擁壁のガードレールの部品', () => {
   it('支柱と反射板の、部品ごとの位置と大きさ', async () => {
     vi.resetModules();
-    const { buildWallGuardrailMeshes } = await import('../src/map/WallGuardrailMesh');
+    const { buildWallGuardrailMeshes } = await import('../src/map/roads/WallGuardrailMesh');
     const line = [0, 4].map((x) => ({ x, y: 0, z: 0, nx: 1, ny: 0 }));
     const [, posts, reflectors] = buildWallGuardrailMeshes([
       { line, posts: line, isEnd: [true, true] } as unknown as WallGuardrail,
@@ -255,7 +255,7 @@ describe('擁壁のガードレールの部品', () => {
 
 describe('シェーダの差し込み先', () => {
   it('境界の地面は、元のチャンクを残したまま宣言を足し、頂点と色の処理を差し替える', async () => {
-    const { buildGroundEdgeMesh } = await import('../src/map/GroundEdgeMesh');
+    const { buildGroundEdgeMesh } = await import('../src/map/roads/GroundEdgeMesh');
     const pad = { x: 0, y: 0, w: 4, d: 4, z: 0, cellX: 0, cellY: 0, parkMask: 1, waterMask: 0 };
     const mesh = buildGroundEdgeMesh([{ ...pad, parkColorHex: 0, plazaColorHex: 0 }] as never, null) as THREE.Mesh;
     const { vertexShader, fragmentShader } = inject(mesh.material as THREE.Material);
@@ -275,7 +275,7 @@ describe('シェーダの差し込み先', () => {
   });
 
   it('擁壁のブロックは、差し込み済みの印を自分の名前で付ける', async () => {
-    const { applyWallTileRepeat } = await import('../src/map/RetainingWallShader');
+    const { applyWallTileRepeat } = await import('../src/map/shaders/RetainingWallShader');
     const material = new THREE.MeshLambertMaterial();
     applyWallTileRepeat(material, { u0: 0, v0: 0, u1: 1, v1: 1 });
     expect(material.userData).toEqual({ wallTileRepeat: true });
@@ -285,7 +285,7 @@ describe('シェーダの差し込み先', () => {
   it('巨大ビジョンの画面と照り返し', async () => {
     vi.resetModules();
     installRecordingCanvas2d(HTMLCanvasElement.prototype);
-    const { getGiantVisionMaterial, getGiantVisionGlowMaterial } = await import('../src/map/GiantVisionMesh');
+    const { getGiantVisionMaterial, getGiantVisionGlowMaterial } = await import('../src/map/buildings/GiantVisionMesh');
     const [screen, glow] = [getGiantVisionMaterial(), getGiantVisionGlowMaterial()];
     expect([screen.userData, glow.userData]).toEqual([{ giantVision: true }, { giantVisionGlow: true }]);
     expect([screen, glow].map((m) => m.customProgramCacheKey().split('|').at(-1))).toEqual([

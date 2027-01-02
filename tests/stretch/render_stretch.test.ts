@@ -5,7 +5,7 @@ import type { MapProject } from '../../src/domain/schema/mapSchema';
 import { SpriteStackRenderer } from '../../src/game-app/engine/sprite/SpriteStackRenderer';
 import { CombatVfxPool } from '../../src/game-app/engine/vfx/CombatVfxPool';
 import { WorldState } from '../../src/game-app/game/WorldState';
-import { buildGrassClumpGroup } from '../../src/map/ProceduralMeshBuilder';
+import { buildGrassClumpGroup } from '../../src/map/geometry/ProceduralMeshBuilder';
 import { populateV3SceneGroup, updateV3SceneCulling, type V3ChunkRenderEntry } from '../../src/map/V3SceneBuilder';
 import { PERF_TEST_MAP } from '../helpers/testMaps';
 import { testMatchConfig } from '../helpers/testMatchConfig';

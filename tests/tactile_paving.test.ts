@@ -9,7 +9,7 @@ import {
 } from '../src/domain/placement/tactilePaving';
 import { getProjectTerrainSurface } from '../src/domain/road/roadCorridor';
 import { getProjectRoadSurfaces, getProjectWalkSurface } from '../src/domain/road/walkSurface';
-import { buildAwningAndPoleMesh, TACTILE_COLOR } from '../src/map/StreetDressingMesh';
+import { buildAwningAndPoleMesh, TACTILE_COLOR } from '../src/map/environment/StreetDressingMesh';
 import { readTestMapProject } from './helpers/testMaps';
 
 describe('点字ブロック（Phase 7 フィードバック）', () => {

@@ -10,7 +10,7 @@ import {
 } from '../src/game-app/engine/camera/CameraController';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
 import { WorldState } from '../src/game-app/game/WorldState';
-import { detectCameraOcclusion } from '../src/map/SeeThroughShader';
+import { detectCameraOcclusion } from '../src/map/shaders/SeeThroughShader';
 import { buildPreviewSceneDescriptor } from '../src/map/V3RuntimeBridge';
 import { createSlopePlateauTestProject } from './helpers/testMapProject';
 import { testMatchConfig } from './helpers/testMatchConfig';
@@ -22,10 +22,7 @@ const project = createSlopePlateauTestProject();
  * @returns ワールド
  */
 function makeWorld(): WorldState {
-  return new WorldState(
-    testMatchConfig({ targetValue: 0, timeLimitSec: 0 }),
-    { project },
-  );
+  return new WorldState(testMatchConfig({ targetValue: 0, timeLimitSec: 0 }), { project });
 }
 
 const world = makeWorld();

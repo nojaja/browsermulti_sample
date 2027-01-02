@@ -3,12 +3,16 @@ import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { canopySliceRadius, PARK_TREE_CANOPY_BASE, type ParkTreePlacement } from '../src/domain/placement/parkTrees';
 import { IN_SHADOW_BRIGHTNESS, type ShadowField } from '../src/domain/placement/projectedShadow';
-import { mountDayTimeSlider } from '../src/map/DayTimeSlider';
-import { createFalloffTexture } from '../src/map/FalloffTexture';
-import { buildParkTreeMesh, createTreeGeometry, createTreeTextureData } from '../src/map/ParkTreeMesh';
-import { createPreviewSeeThrough } from '../src/map/PreviewSeeThrough';
-import { attachSeeThroughShader, createSeeThroughUniforms, detectCameraOcclusion } from '../src/map/SeeThroughShader';
-import { chainShaderInjection } from '../src/map/ShaderChain';
+import { createFalloffTexture } from '../src/map/environment/FalloffTexture';
+import { buildParkTreeMesh, createTreeGeometry, createTreeTextureData } from '../src/map/environment/ParkTreeMesh';
+import { mountDayTimeSlider } from '../src/map/preview/DayTimeSlider';
+import { createPreviewSeeThrough } from '../src/map/preview/PreviewSeeThrough';
+import {
+  attachSeeThroughShader,
+  createSeeThroughUniforms,
+  detectCameraOcclusion,
+} from '../src/map/shaders/SeeThroughShader';
+import { chainShaderInjection } from '../src/map/shaders/ShaderChain';
 import { compileShader, FRAGMENT_SOURCE, VERTEX_SOURCE } from './helpers/shaderHarness';
 
 const DITHER = '#include <dithering_fragment>';

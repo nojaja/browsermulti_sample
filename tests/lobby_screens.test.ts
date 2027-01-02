@@ -54,8 +54,8 @@ vi.mock('../src/map/MapData', async (importOriginal) => {
 });
 
 const mockListOpfsMaps = vi.fn().mockResolvedValue([]);
-vi.mock('../src/map/opfsMapStorage', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../src/map/opfsMapStorage')>();
+vi.mock('../src/map/storage/opfsMapStorage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/map/storage/opfsMapStorage')>();
   return {
     ...actual,
     /**

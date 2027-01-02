@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { KnockableKind } from '../src/domain/props/knockableProps';
-import { createKnockableGeometry } from '../src/map/ConstructionSiteMesh';
+import { createKnockableGeometry } from '../src/map/roads/ConstructionSiteMesh';
 
 type Point = [number, number, number];
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { applyWallTileRepeat } from '../src/map/RetainingWallShader';
+import { applyWallTileRepeat } from '../src/map/shaders/RetainingWallShader';
 
 const SOURCE = 'uv_pars\n#include <map_pars_fragment>\nvoid main() {\n#include <map_fragment>\n}';
 

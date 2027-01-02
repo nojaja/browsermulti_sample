@@ -13,10 +13,10 @@ import {
 } from '../src/domain/placement/structures/buildings/downtownDesigns';
 import { pickBuildingDesign } from '../src/domain/placement/structures/buildings/streetscapes';
 import type { WallPattern } from '../src/domain/placement/structures/StructureTypes';
-import { facadeStyle, wallStyle } from '../src/map/Facade';
-import { PATTERN_KIND } from '../src/map/FacadePatterns';
-import { buildProceduralBuildingsMesh } from '../src/map/ProceduralMeshBuilder';
-import { planWallRelief, type WallRelief } from '../src/map/WallPanels';
+import { facadeStyle, wallStyle } from '../src/map/buildings/Facade';
+import { PATTERN_KIND } from '../src/map/buildings/FacadePatterns';
+import { planWallRelief, type WallRelief } from '../src/map/buildings/WallPanels';
+import { buildProceduralBuildingsMesh } from '../src/map/geometry/ProceduralMeshBuilder';
 
 const [LEFT, RIGHT, FRONT, BACK] = [94, 106, 105, 95];
 

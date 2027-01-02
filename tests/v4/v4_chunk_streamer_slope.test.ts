@@ -6,9 +6,9 @@ import {
   InMemoryMapFsAdapter,
   resetV4MapStorageAdapter,
   setV4MapStorageAdapter,
-} from '../../src/map/opfsMapStorage';
-import { V4ChunkSceneStreamer } from '../../src/map/v4ChunkStreamer';
-import { packV4MapTarGz } from '../../src/map/v4TarGz';
+} from '../../src/map/storage/opfsMapStorage';
+import { V4ChunkSceneStreamer } from '../../src/map/storage/v4ChunkStreamer';
+import { packV4MapTarGz } from '../../src/map/storage/v4TarGz';
 import { readTestMapProject, SLOPE_STREAM_TEST_MAP } from '../helpers/testMaps';
 
 /** 描いた路面と接地面の高さの許容差 [m]（タイヤ痕の浮かせ量 0.18m より小さくする） */

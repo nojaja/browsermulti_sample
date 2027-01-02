@@ -16,8 +16,8 @@ import type { MapEdge, MapProject, RailStationForm } from '../src/domain/schema/
 import { TrainRailController } from '../src/game-app/game/systems/vehicle/TrainRailController';
 import { RailVehicle } from '../src/game-app/game/VehicleActor';
 import type { IWorldState } from '../src/game-app/game/WorldTypes';
+import { buildStationGroup, stationShadowCasters } from '../src/map/buildings/StationMesh';
 import { buildRailEdgePaths, buildRailEdgeTracks } from '../src/map/runtime/RailNetworkRestore';
-import { buildStationGroup, stationShadowCasters } from '../src/map/StationMesh';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 import { createTestMapProject } from './helpers/testMapProject';
 

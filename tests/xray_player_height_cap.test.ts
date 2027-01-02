@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildProceduralEnvironment } from '../src/domain/index';
 import type { MapProject } from '../src/domain/schema/mapSchema';
-import * as ProceduralMeshBuilder from '../src/map/ProceduralMeshBuilder';
+import * as ProceduralMeshBuilder from '../src/map/geometry/ProceduralMeshBuilder';
 
 describe('ビル X-Ray 透過時のプレイヤー高さ断面キャップ', () => {
   it('柱式橋脚と同様の noSeeThrough 断面キャップがプレイヤー高さ付近に生成される', () => {

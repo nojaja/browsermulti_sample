@@ -16,7 +16,7 @@ import {
   signalShadowCasters,
   TrafficSignalLights,
   VEHICLE_LAMP_SPACING,
-} from '../src/map/TrafficSignalMesh';
+} from '../src/map/roads/TrafficSignalMesh';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { sliceProjectToChunks } from './helpers/testMapProject';
 import { readTestMapProject } from './helpers/testMaps';

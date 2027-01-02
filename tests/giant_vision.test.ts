@@ -35,7 +35,7 @@ const VISION = {
 async function loadVision() {
   vi.resetModules();
   const canvas = installRecordingCanvas2d(HTMLCanvasElement.prototype);
-  return { canvas, ...(await import('../src/map/GiantVisionMesh')) };
+  return { canvas, ...(await import('../src/map/buildings/GiantVisionMesh')) };
 }
 
 /**
@@ -125,7 +125,7 @@ describe('巨大ビジョンのメッシュ', () => {
 
     vi.resetModules();
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
-    const plain = (await import('../src/map/GiantVisionMesh')).getGiantVisionMaterial();
+    const plain = (await import('../src/map/buildings/GiantVisionMesh')).getGiantVisionMaterial();
     expect(plain).toMatchObject({ map: null, vertexColors: true });
     expect(plain.userData.giantVision).toBeUndefined();
   });

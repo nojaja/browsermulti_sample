@@ -9,8 +9,8 @@ import {
   buildGrassClumpGroup,
   buildProceduralBuildingsMesh,
   buildRetainingWallsMesh,
-} from '../src/map/ProceduralMeshBuilder';
-import { getWorldShadowMaterial } from '../src/map/WorldShadowBuilder';
+} from '../src/map/geometry/ProceduralMeshBuilder';
+import { getWorldShadowMaterial } from '../src/map/lighting/WorldShadowBuilder';
 import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 import { testMapPath } from './helpers/testMaps';
 import { testMatchConfig } from './helpers/testMatchConfig';
@@ -137,15 +137,21 @@ describe('Three.js ランタイム最適化ユニットテスト', () => {
     expect(renderer.combatVfxSync.oilHazardInstanced.visible).toBe(false);
     expect(renderer.combatVfxSync.oilHazardInstanced.count).toBe(0);
     expect(renderer.combatVfxSync.oilHazardInstanced.renderOrder).toBe(RENDER_LAYERS.DECAL.renderOrder);
-    expect((renderer.combatVfxSync.oilHazardInstanced.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0x09090b);
+    expect((renderer.combatVfxSync.oilHazardInstanced.material as THREE.MeshBasicMaterial).color.getHex()).toBe(
+      0x09090b,
+    );
 
     expect(renderer.combatVfxSync.mineHazardInstanced.frustumCulled).toBe(false);
     expect(renderer.combatVfxSync.mineHazardInstanced.visible).toBe(false);
-    expect((renderer.combatVfxSync.mineHazardInstanced.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xef4444);
+    expect((renderer.combatVfxSync.mineHazardInstanced.material as THREE.MeshBasicMaterial).color.getHex()).toBe(
+      0xef4444,
+    );
 
     expect(renderer.combatVfxSync.projectileSphereInstanced.frustumCulled).toBe(false);
     expect(renderer.combatVfxSync.projectileSphereInstanced.visible).toBe(false);
-    expect((renderer.combatVfxSync.projectileSphereInstanced.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0xffffff);
+    expect((renderer.combatVfxSync.projectileSphereInstanced.material as THREE.MeshBasicMaterial).color.getHex()).toBe(
+      0xffffff,
+    );
     expect(renderer.combatVfxSync.projectileSphereInstanced.parent).toBeNull();
 
     // オイル1・地雷1・弾丸2発 (grenade + electro_gun) を同期

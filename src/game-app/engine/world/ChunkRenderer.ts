@@ -14,7 +14,7 @@ import {
   type SeeThroughState,
   type SeeThroughUniforms,
   updateSeeThroughUniforms,
-} from '../../../map/SeeThroughShader';
+} from '../../../map/shaders/SeeThroughShader';
 import {
   computeBuildingLidShading,
   getTimeOfDayPalette,

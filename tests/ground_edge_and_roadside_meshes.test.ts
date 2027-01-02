@@ -7,7 +7,7 @@ import { buildSurfaceKindGrid } from '../src/domain/placement/proceduralStructur
 import { paintGroundTriangle } from '../src/domain/placement/structures/GroundPatches';
 import type { BrickCurbDescriptor, GroundEdgePadDescriptor } from '../src/domain/placement/structures/StructureTypes';
 import type { WallGuardrail } from '../src/domain/road/network/WallGuardrails';
-import { buildBrickCurbMesh, buildGroundEdgeMesh, buildGroundPatchMesh } from '../src/map/GroundEdgeMesh';
+import { buildBrickCurbMesh, buildGroundEdgeMesh, buildGroundPatchMesh } from '../src/map/roads/GroundEdgeMesh';
 import { addRoadside } from '../src/map/scene/RoadsideLayer';
 import { addChunkBuildingLights, planChunkBuildingLights } from '../src/map/scene/SceneLights';
 import type { V3ChunkRenderEntry } from '../src/map/scene/SceneTypes';

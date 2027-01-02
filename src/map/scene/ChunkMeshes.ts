@@ -2,10 +2,10 @@
  * 三角形・色・標高をチャンクへ分け、チャンクごとのメッシュとして加える
  */
 import * as THREE from 'three';
-import { sleeperColors } from '../RailFinish';
-import { markSidewalkEdges, splitColoredTrianglesByChunk } from '../RoadSurfaceLayers';
-import type { SeeThroughKind } from '../SeeThroughShader';
-import type { GroundHeightFn } from '../WorldShadowBuilder';
+import type { GroundHeightFn } from '../lighting/WorldShadowBuilder';
+import { sleeperColors } from '../roads/RailFinish';
+import type { SeeThroughKind } from '../shaders/SeeThroughShader';
+import { markSidewalkEdges, splitColoredTrianglesByChunk } from '../surfaces/RoadSurfaceLayers';
 import type { PopulateV3SceneOptions, V3ChunkRenderEntry } from './SceneTypes';
 
 /**

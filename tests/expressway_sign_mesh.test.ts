@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ExpresswaySign, ExpresswaySignKind } from '../src/domain/road/expressway';
-import { buildExpresswaySignsGroup } from '../src/map/ExpresswaySignMesh';
+import { buildExpresswaySignsGroup } from '../src/map/roads/ExpresswaySignMesh';
 
 /** 箱 1 つの頂点数（側面 4 枚と上面を三角形 2 つずつ） */
 const BOX_VERTICES = 30;

@@ -8,15 +8,15 @@ import {
 } from '../../domain/placement/projectedShadow';
 import { buildViaductCatenaryVertices } from '../../domain/road/viaductCatenary';
 import { viaductPillarShadowCasters } from '../../domain/road/viaductShade';
-import { sleeperMaterial, viaductFinish } from '../RailFinish';
-import { getRoadDecalMaterial, getRoadLineMaterial } from '../RoadMarkingMaterial';
+import { type GroundHeightFn, buildShadowCastersMesh, buildShadowTrianglesMesh } from '../lighting/WorldShadowBuilder';
+import { sleeperMaterial, viaductFinish } from '../roads/RailFinish';
+import { getRoadDecalMaterial, getRoadLineMaterial } from '../surfaces/RoadMarkingMaterial';
 import {
   type RoadSurfaceOptions,
   composeRoadLayerArrays,
   createRoadLayerMaterials,
   splitColoredTrianglesByChunk,
-} from '../RoadSurfaceLayers';
-import { type GroundHeightFn, buildShadowCastersMesh, buildShadowTrianglesMesh } from '../WorldShadowBuilder';
+} from '../surfaces/RoadSurfaceLayers';
 import {
   EMPTY_VERTICES,
   addChunkedTintMesh,

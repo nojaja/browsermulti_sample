@@ -54,10 +54,10 @@ vi.mock('../src/map/V3RuntimeBridge', async () => ({
   loadEditorDraftFromIndexedDb: mocks.loadDraft,
   receiveEditorPreviewSync: mocks.receiveSync,
 }));
-vi.mock('../src/map/PreviewLights', () => ({ addPreviewLights: mocks.previewLights }));
-vi.mock('../src/map/GiantVisionMesh', () => ({ updateGiantVisions: mocks.giantVisions }));
-vi.mock('../src/map/PreviewSeeThrough', () => ({ createPreviewSeeThrough: vi.fn(() => mocks.seeThrough) }));
-vi.mock('../src/map/WorldLightShader', () => ({
+vi.mock('../src/map/preview/PreviewLights', () => ({ addPreviewLights: mocks.previewLights }));
+vi.mock('../src/map/buildings/GiantVisionMesh', () => ({ updateGiantVisions: mocks.giantVisions }));
+vi.mock('../src/map/preview/PreviewSeeThrough', () => ({ createPreviewSeeThrough: vi.fn(() => mocks.seeThrough) }));
+vi.mock('../src/map/shaders/WorldLightShader', () => ({
   applyWorldLightToGroup: mocks.applyLight,
   getWorldLightUniforms: vi.fn(() => 'uniforms'),
   updateWorldLightUniforms: mocks.updateLight,

@@ -5,7 +5,7 @@ import {
   loadFullProjectFromOpfs,
   type OpfsMapSummary,
   saveProjectToOpfs,
-} from '../map/opfsMapStorage';
+} from '../map/storage/opfsMapStorage';
 import { invalidateV3MapProjectCache } from '../map/V3RuntimeBridge';
 
 /**

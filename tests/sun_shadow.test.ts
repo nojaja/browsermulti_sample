@@ -10,8 +10,8 @@ import {
 import { createSunShadowField } from '../src/domain/placement/sunShadowField';
 import { crowShadowOffset } from '../src/domain/vfx/crows';
 import { FIXED_SUN, MAX_SHADOW_LENGTH_PER_METER, type SunState, sunStateAt } from '../src/domain/vfx/sunPath';
-import { GRASS_VISIBLE_SHAPE } from '../src/map/ProceduralMeshBuilder';
-import { getLiveSun, getSunShadowUniforms, setShadowSun } from '../src/map/SunShadow';
+import { GRASS_VISIBLE_SHAPE } from '../src/map/geometry/ProceduralMeshBuilder';
+import { getLiveSun, getSunShadowUniforms, setShadowSun } from '../src/map/lighting/SunShadow';
 import {
   buildGrassShadowMesh,
   buildShadowCastersMesh,
@@ -20,7 +20,7 @@ import {
   getWorldShadowMaterial,
   VEGETATION_SHADOW_ALPHA_TEST,
   WORLD_SHADOW_OPACITY,
-} from '../src/map/WorldShadowBuilder';
+} from '../src/map/lighting/WorldShadowBuilder';
 import { computeDropShadowOffset } from '../src/shared/LightingShadowSystem';
 
 const square: Array<[number, number]> = [

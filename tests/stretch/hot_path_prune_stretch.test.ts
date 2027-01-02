@@ -4,7 +4,7 @@ import { buildProceduralEnvironment, isWorldPointBlockedByGraph } from '../../sr
 import { packCellKey } from '../../src/domain/math/cellGrid';
 import type { MapNode } from '../../src/domain/schema/mapSchema';
 import { WorldState } from '../../src/game-app/game/WorldState';
-import { detectCameraOcclusion } from '../../src/map/SeeThroughShader';
+import { detectCameraOcclusion } from '../../src/map/shaders/SeeThroughShader';
 import { populateV3SceneGroup, updateV3SceneCulling } from '../../src/map/V3SceneBuilder';
 import { PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
 import { testMatchConfig } from '../helpers/testMatchConfig';

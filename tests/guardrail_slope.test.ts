@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { planGuardrails } from '../src/domain/placement/streetFurniture';
 import type { StreetLightPlacement } from '../src/domain/placement/streetLights';
-import { buildGuardrailMesh } from '../src/map/StreetDressingMesh';
+import { buildGuardrailMesh } from '../src/map/environment/StreetDressingMesh';
 
 /** 東を向く街灯（防護柵は南北に並ぶ） */
 const LIGHT = { x: 100, y: 50, angle: 0 } as StreetLightPlacement;

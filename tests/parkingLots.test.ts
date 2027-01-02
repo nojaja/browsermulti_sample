@@ -14,7 +14,7 @@ import {
 import { buildProceduralEnvironment } from '../src/domain/placement/proceduralStructures';
 import { getProjectParkingLots } from '../src/domain/placement/streetFront';
 import { WorldState } from '../src/game-app/game/WorldState';
-import { buildParkingLotsMesh } from '../src/map/ParkingLotMesh';
+import { buildParkingLotsMesh } from '../src/map/roads/ParkingLotMesh';
 import { readTestMapProject } from './helpers/testMaps';
 
 describe('parkingLots', () => {

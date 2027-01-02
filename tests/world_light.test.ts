@@ -20,10 +20,10 @@ import {
   GLARE_RENDER_ORDER,
   getGlassGlareMaterial,
   setGlassGlareTimeOfDay,
-} from '../src/map/GlassGlareMesh';
-import { attachSeeThroughShader, createSeeThroughUniforms } from '../src/map/SeeThroughShader';
-import { getSunShadowUniforms, setShadowSun } from '../src/map/SunShadow';
-import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
+} from '../src/map/lighting/GlassGlareMesh';
+import { getSunShadowUniforms, setShadowSun } from '../src/map/lighting/SunShadow';
+import { getVegetationShadowMaterial, getWorldShadowMaterial } from '../src/map/lighting/WorldShadowBuilder';
+import { attachSeeThroughShader, createSeeThroughUniforms } from '../src/map/shaders/SeeThroughShader';
 import {
   applyWorldLightToGroup,
   attachCloudShadowShader,
@@ -33,8 +33,8 @@ import {
   getWorldLightNoiseTexture,
   getWorldLightUniforms,
   updateWorldLightUniforms,
-} from '../src/map/WorldLightShader';
-import { getVegetationShadowMaterial, getWorldShadowMaterial } from '../src/map/WorldShadowBuilder';
+} from '../src/map/shaders/WorldLightShader';
+import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 
 /**
  * マテリアルの onBeforeCompile を、ShaderLib の素のシェーダで実行する

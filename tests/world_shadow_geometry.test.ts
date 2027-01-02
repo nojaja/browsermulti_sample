@@ -13,9 +13,9 @@ import {
 } from '../src/domain/placement/projectedShadow';
 import type { RooftopShadow } from '../src/domain/placement/rooftopMesh';
 import { FIXED_SUN, MAX_SHADOW_LENGTH_PER_METER } from '../src/domain/vfx/sunPath';
-import { buildGlassGlareMesh } from '../src/map/GlassGlareMesh';
-import { GRASS_VISIBLE_SHAPE } from '../src/map/ProceduralMeshBuilder';
-import { setShadowSun } from '../src/map/SunShadow';
+import { GRASS_VISIBLE_SHAPE } from '../src/map/geometry/ProceduralMeshBuilder';
+import { buildGlassGlareMesh } from '../src/map/lighting/GlassGlareMesh';
+import { setShadowSun } from '../src/map/lighting/SunShadow';
 import {
   buildFootprintAoMesh,
   buildGrassShadowMesh,
@@ -28,7 +28,7 @@ import {
   getRooftopShadowMaterial,
   getVegetationShadowMaterial,
   getWorldShadowMaterial,
-} from '../src/map/WorldShadowBuilder';
+} from '../src/map/lighting/WorldShadowBuilder';
 
 const TRIANGLE: Array<[number, number]> = [
   [0, 0],

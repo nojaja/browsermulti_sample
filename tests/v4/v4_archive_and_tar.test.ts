@@ -9,7 +9,7 @@ import {
   v4PartsToTarEntries,
 } from '../../src/domain/map/v4ChunkArchive';
 import type { MapProject } from '../../src/domain/schema/mapSchema';
-import { packV4MapTarGz, unpackV4MapTarGz } from '../../src/map/v4TarGz';
+import { packV4MapTarGz, unpackV4MapTarGz } from '../../src/map/storage/v4TarGz';
 
 /**
  * テスト用サンプルマッププロジェクトを生成する

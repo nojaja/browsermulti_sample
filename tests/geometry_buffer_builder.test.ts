@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { GeometryBufferBuilder } from '../src/map/GeometryBufferBuilder';
+import { GeometryBufferBuilder } from '../src/map/geometry/GeometryBufferBuilder';
 
 it('空の間は形状を作らず、四角形を対角線で分割して対応するUVと色を保つ', () => {
   const builder = new GeometryBufferBuilder();

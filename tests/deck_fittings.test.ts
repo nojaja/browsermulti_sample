@@ -18,7 +18,7 @@ import { roadHalfWidth } from '../src/domain/road/profiles';
 import { buildRoadNetworkGeometry } from '../src/domain/road/roadNetwork';
 import { VIADUCT_BARRIER_HEIGHT, type ViaductDeckOutline } from '../src/domain/road/viaductStructure';
 import type { MapEdge, MapNode } from '../src/domain/schema/mapSchema';
-import { buildDeckLightsMesh, buildSoundWallsGroup } from '../src/map/DeckFittingsMesh';
+import { buildDeckLightsMesh, buildSoundWallsGroup } from '../src/map/roads/DeckFittingsMesh';
 import { populateV3SceneGroup, type V3ChunkRenderEntry } from '../src/map/V3SceneBuilder';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 import { buildParkTileRoles, createTestMapProject } from './helpers/testMapProject';
@@ -113,7 +113,10 @@ describe('防音壁と照明柱の配置', () => {
       };
       const fitted = { edge, pts, centerZs: [10, 10], own: new Set<ViaductDeckOutline>() };
       const { walls, lights } = planDeckFittings([fitted], [], [deck]) as DeckFittings;
-      return [walls.filter((w) => w.x1 > 131 && w.x0 < 169).length, lights.filter((l) => l.x > 130 && l.x < 170).length];
+      return [
+        walls.filter((w) => w.x1 > 131 && w.x0 < 169).length,
+        lights.filter((l) => l.x > 130 && l.x < 170).length,
+      ];
     };
     expect(covered(10)).toEqual([0, 0]);
     // 防音壁の上は空いているが、照明柱は届く

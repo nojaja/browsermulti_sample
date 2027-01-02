@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { GrassClumpPlacement, ProceduralBuildingDescriptor } from '../../src/domain/index';
-import { buildParkPadsMesh, buildPlazaPadsMesh, buildWaterPadsMesh } from '../../src/map/GroundPadMesh';
+import { buildParkPadsMesh, buildPlazaPadsMesh, buildWaterPadsMesh } from '../../src/map/geometry/GroundPadMesh';
 import {
   type BuildingAtlasMeta,
   buildGrassClumpGroup,
@@ -10,7 +10,7 @@ import {
   buildProceduralRoofsMesh,
   buildRetainingWallsMesh,
   buildWaterShoreCurvesMesh,
-} from '../../src/map/ProceduralMeshBuilder';
+} from '../../src/map/geometry/ProceduralMeshBuilder';
 
 /**
  * @param overrides 検証する建物情報

@@ -4,9 +4,9 @@ import { projectElevatedTrianglesToGround } from '../src/domain/placement/projec
 import type { StreetDressingPlan } from '../src/domain/placement/streetDressing';
 import type { StreetLightPlacement } from '../src/domain/placement/streetLights';
 import type { TactileTile } from '../src/domain/placement/tactilePaving';
-import { sleeperColors } from '../src/map/RailFinish';
-import { createRoadLayerMaterials } from '../src/map/RoadSurfaceLayers';
+import { sleeperColors } from '../src/map/roads/RailFinish';
 import { addSingleChunkMesh } from '../src/map/scene/ChunkMeshes';
+import { createRoadLayerMaterials } from '../src/map/surfaces/RoadSurfaceLayers';
 import type { buildPreviewSceneDescriptor } from '../src/map/V3RuntimeBridge';
 import {
   addChunkedTintMesh,

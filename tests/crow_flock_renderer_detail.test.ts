@@ -18,7 +18,7 @@ import {
   getCrowTexture,
   inEllipse,
 } from '../src/game-app/engine/world/CrowFlockRenderer';
-import { getLiveSun } from '../src/map/SunShadow';
+import { getLiveSun } from '../src/map/lighting/SunShadow';
 
 /** 止まり場 2 か所（屋上と街路） */
 const ROOSTS: CrowRoost[] = [

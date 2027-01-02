@@ -23,7 +23,7 @@ import {
   planEdgeBusStopSlots,
 } from '../src/domain/road/busStops';
 import type { MapProject } from '../src/domain/schema/mapSchema';
-import { buildBusStopPolesGroup, busStopShadowCasters } from '../src/map/BusStopMesh';
+import { buildBusStopPolesGroup, busStopShadowCasters } from '../src/map/roads/BusStopMesh';
 
 /**
  * テスト用の直線エッジを持つ最小プロジェクトを生成する

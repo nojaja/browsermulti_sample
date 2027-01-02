@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { ViaductDeckOutline } from '../src/domain/road/viaductStructure';
-import { buildRailTrim, sleeperColors, sleeperMaterial, viaductFinish } from '../src/map/RailFinish';
+import { buildRailTrim, sleeperColors, sleeperMaterial, viaductFinish } from '../src/map/roads/RailFinish';
 
 /** 鋼板 1 枚（6 頂点）の範囲 */
 interface PlateBox {

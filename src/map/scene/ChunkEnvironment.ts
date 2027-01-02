@@ -33,21 +33,25 @@ import { getCachedRoadLayout } from '../../domain/road/roadLayout';
 import { getProjectRoadSurfaces } from '../../domain/road/walkSurface';
 import type { MapProject } from '../../domain/schema/mapSchema';
 import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
-import { buildBuildingSignageMesh } from '../BuildingSignageMesh';
-import { buildBusStopPolesGroup, busStopShadowCasters } from '../BusStopMesh';
-import { compactStaticGeometry } from '../CompactGeometry';
-import { buildGiantVisionGlowMesh, buildGiantVisionMesh } from '../GiantVisionMesh';
-import { buildGlassGlareMesh } from '../GlassGlareMesh';
+import { buildBuildingSignageMesh } from '../buildings/BuildingSignageMesh';
+import { buildGiantVisionGlowMesh, buildGiantVisionMesh } from '../buildings/GiantVisionMesh';
+import { buildLatticeTowerHullMesh, buildLatticeTowerMesh } from '../buildings/LatticeTowerMesh';
+import { createBiomeLookup, planChunkRooftops } from '../buildings/RooftopLayer';
+import { buildStationGroup, stationShadowCasters } from '../buildings/StationMesh';
+import { buildParkTreeMesh } from '../environment/ParkTreeMesh';
+import {
+  buildAwningAndPoleMesh,
+  buildFlagClothMesh,
+  buildGuardrailMesh,
+  flagShadowCasters,
+} from '../environment/StreetDressingMesh';
+import { compactStaticGeometry } from '../geometry/CompactGeometry';
 import {
   GRASS_MAX_INSTANCES_PER_CHUNK,
   GRASS_SHELL_LAYERS,
   buildGrassClumpGroup,
   selectGrassInstancesForBudget,
-} from '../GrassShellMesh';
-import { buildBrickCurbMesh, buildGroundEdgeMesh } from '../GroundEdgeMesh';
-import { buildLatticeTowerHullMesh, buildLatticeTowerMesh } from '../LatticeTowerMesh';
-import { buildParkingLotsMesh } from '../ParkingLotMesh';
-import { buildParkTreeMesh } from '../ParkTreeMesh';
+} from '../geometry/GrassShellMesh';
 import {
   buildParkPadsMesh,
   buildPlazaPadsMesh,
@@ -56,16 +60,8 @@ import {
   buildProceduralRoofsMesh,
   buildRetainingWallsMesh,
   buildWaterShoreCurvesMesh,
-} from '../ProceduralMeshBuilder';
-import { createBiomeLookup, planChunkRooftops } from '../RooftopLayer';
-import { buildStationGroup, stationShadowCasters } from '../StationMesh';
-import {
-  buildAwningAndPoleMesh,
-  buildFlagClothMesh,
-  buildGuardrailMesh,
-  flagShadowCasters,
-} from '../StreetDressingMesh';
-import { buildDualGridWaterMeshes, buildRiverWaterMeshes } from '../WaterSurfaceBuilder';
+} from '../geometry/ProceduralMeshBuilder';
+import { buildGlassGlareMesh } from '../lighting/GlassGlareMesh';
 import {
   type GroundHeightFn,
   buildFootprintAoMesh,
@@ -73,7 +69,11 @@ import {
   buildParkTreeShadowMesh,
   buildRooftopShadowMesh,
   buildShadowCastersMesh,
-} from '../WorldShadowBuilder';
+} from '../lighting/WorldShadowBuilder';
+import { buildBusStopPolesGroup, busStopShadowCasters } from '../roads/BusStopMesh';
+import { buildBrickCurbMesh, buildGroundEdgeMesh } from '../roads/GroundEdgeMesh';
+import { buildParkingLotsMesh } from '../roads/ParkingLotMesh';
+import { buildDualGridWaterMeshes, buildRiverWaterMeshes } from '../surfaces/WaterSurfaceBuilder';
 import { DETAIL_CULL_NAMES, GRASS_SUB_CELL_METERS } from './ChunkCulling';
 import {
   ensureChunkEntry,

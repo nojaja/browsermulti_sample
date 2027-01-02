@@ -8,7 +8,7 @@ import {
   createSeeThroughUniforms,
   type SeeThroughKind,
   updateSeeThroughUniforms,
-} from '../src/map/SeeThroughShader';
+} from '../src/map/shaders/SeeThroughShader';
 import { compileShader } from './helpers/shaderHarness';
 
 /** 自機の頭（原点に立つ） */

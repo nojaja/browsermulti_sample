@@ -8,7 +8,7 @@ import {
   ROAD_DECAL_HEX,
   ROAD_LINE_HEX,
   setRoadMarkingBrightness,
-} from '../src/map/RoadMarkingMaterial';
+} from '../src/map/surfaces/RoadMarkingMaterial';
 import { applyDayLookToShared, computeDayLook, createDayLook } from '../src/shared/DayLook';
 
 describe('夜の路面標示の明るさ（visual_update_daytime_tokyo_spec §10.9）', () => {

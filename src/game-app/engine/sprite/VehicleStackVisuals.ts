@@ -11,10 +11,10 @@ import {
 } from '../../../domain/rail/trainTracks';
 import { computeDoorLayout, doorSwingAngle, stepDoorSwing } from '../../../domain/vfx/vehicleBoardingMotion';
 import { resolveVehicleDoors } from '../../../domain/vfx/vehicleDoors';
+import { getLiveSun } from '../../../map/lighting/SunShadow';
+import { getWorldShadowMaterial } from '../../../map/lighting/WorldShadowBuilder';
 import { TileType } from '../../../map/MapData';
-import { createRadialAlphaTexture } from '../../../map/ProceduralTextures';
-import { getLiveSun } from '../../../map/SunShadow';
-import { getWorldShadowMaterial } from '../../../map/WorldShadowBuilder';
+import { createRadialAlphaTexture } from '../../../map/surfaces/ProceduralTextures';
 import {
   CONTACT_AO_OPACITY,
   computeVehicleContactAoTransform,

@@ -6,7 +6,11 @@ import {
   loadEditorOpfsMap,
   saveEditorOpfsMap,
 } from '../../src/editor/EditorOpfsController';
-import { InMemoryMapFsAdapter, resetV4MapStorageAdapter, setV4MapStorageAdapter } from '../../src/map/opfsMapStorage';
+import {
+  InMemoryMapFsAdapter,
+  resetV4MapStorageAdapter,
+  setV4MapStorageAdapter,
+} from '../../src/map/storage/opfsMapStorage';
 
 /**
  * テスト用プロジェクトを生成する

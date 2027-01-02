@@ -8,8 +8,8 @@ import { EditorLayerController } from '../../src/editor/EditorLayerController';
 import { MapEditorStore } from '../../src/editor/MapEditorStore';
 import { decidePedestrianRoadWalk } from '../../src/game-app/game/npc/PedestrianRoadRules';
 import { MapCollisionQuery } from '../../src/game-app/game/systems/MapCollisionQuery';
+import { buildProceduralBuildingsMesh } from '../../src/map/geometry/ProceduralMeshBuilder';
 import { generateCityMap, TileType } from '../../src/map/MapData';
-import { buildProceduralBuildingsMesh } from '../../src/map/ProceduralMeshBuilder';
 import { seededRandom } from '../helpers/seededRandom';
 
 /**

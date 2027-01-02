@@ -26,7 +26,7 @@ import {
   updateCrowFlock,
   wakeCrowFlocks,
 } from '../../../domain/vfx/crows';
-import { getLiveSun } from '../../../map/SunShadow';
+import { getLiveSun } from '../../../map/lighting/SunShadow';
 
 /** 群れの数（止まり場の数） */
 export const CROW_FLOCK_COUNT = 16;

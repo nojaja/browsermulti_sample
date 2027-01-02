@@ -18,10 +18,10 @@ import { planGuardrails } from '../src/domain/placement/streetFurniture';
 import type { StreetLightPlacement } from '../src/domain/placement/streetLights';
 import { buildViaductCatenaryVertices } from '../src/domain/road/viaductCatenary';
 import { UNDER_VIADUCT_BRIGHTNESS } from '../src/domain/road/viaductShade';
-import { buildBuildingSignageMesh } from '../src/map/BuildingSignageMesh';
-import { buildProceduralBuildingsMesh, buildProceduralRoofsMesh } from '../src/map/ProceduralMeshBuilder';
-import { applyRoadDetail } from '../src/map/RoadDetailShader';
-import { WORLD_SHADOW_OPACITY } from '../src/map/WorldShadowBuilder';
+import { buildBuildingSignageMesh } from '../src/map/buildings/BuildingSignageMesh';
+import { buildProceduralBuildingsMesh, buildProceduralRoofsMesh } from '../src/map/geometry/ProceduralMeshBuilder';
+import { WORLD_SHADOW_OPACITY } from '../src/map/lighting/WorldShadowBuilder';
+import { applyRoadDetail } from '../src/map/shaders/RoadDetailShader';
 
 /**
  * テスト用の商業ビル記述子を生成する

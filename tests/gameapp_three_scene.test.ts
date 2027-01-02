@@ -202,7 +202,7 @@ vi.mock('../src/map/V3RuntimeBridge', async (importOriginal) => ({
    */
   getV4MapOpfsScope: () => 'cache',
 }));
-vi.mock('../src/map/opfsMapStorage', async (importOriginal) => ({
+vi.mock('../src/map/storage/opfsMapStorage', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   /**
    * OPFS にマップがあるか
@@ -219,7 +219,7 @@ vi.mock('../src/map/V3SceneBuilder', async (importOriginal) => ({
    */
   populateV3SceneGroup: (...args: unknown[]) => fakes.populate?.(...args) ?? Promise.resolve(),
 }));
-vi.mock('../src/map/v4ChunkStreamer', () => {
+vi.mock('../src/map/storage/v4ChunkStreamer', () => {
   /** チャンク逐次読込の代役 */
   class V4ChunkSceneStreamer {
     args: unknown[];
@@ -240,7 +240,7 @@ vi.mock('../src/map/v4ChunkStreamer', () => {
   }
   return { V4ChunkSceneStreamer };
 });
-vi.mock('../src/map/WorldLightShader', async (importOriginal) => ({
+vi.mock('../src/map/shaders/WorldLightShader', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   /**
    * 呼び出しを記録する
@@ -251,7 +251,7 @@ vi.mock('../src/map/WorldLightShader', async (importOriginal) => ({
     fakes.attachOrder.push('worldLight');
   },
 }));
-vi.mock('../src/map/SeeThroughShader', async (importOriginal) => ({
+vi.mock('../src/map/shaders/SeeThroughShader', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   /**
    * 呼び出しを記録する
@@ -566,21 +566,24 @@ describe('GameApp.initThreeScene（v3 マップ）', () => {
     ['high', ''],
     ['low', ''],
     ['high', '?gfx=heightHaze:off,bloom:off,footprintAo:off,streetDressing:off'],
-  ])('品質 %s・指定「%s」の描画機能を、空と光・ポストエフェクト・車両と人物・シーン構築へ渡す', async (quality, search) => {
-    fakes.cachedProject = { spec: { seed: 1 } };
-    saveSettings({ quality });
-    window.history.replaceState(null, '', `/${search}`);
-    const populate = vi.fn((..._args: unknown[]) => Promise.resolve());
-    fakes.populate = populate;
-    const app = createApp();
-    app.initThreeScene(createMinimalTestWorld({ chunksX: 1, chunksY: 1 }));
-    await app.v3SceneReadyPromise;
-    const f = features.resolveGraphicsFeatures(quality, features.parseGfxOverrides(search));
-    expect(fakes.daylightArgs).toEqual([['noon', f.heightHaze]]);
-    expect(fakes.postFxArgs).toEqual([[features.toPostFxOptions(f), 'noon']]);
-    expect(fakes.sprites[0]!.args[2]).toEqual(features.toSpriteRendererOptions(f));
-    expect(populate.mock.calls[0]![2]).toMatchObject(features.toSceneFeatureOptions(f, quality));
-  });
+  ])(
+    '品質 %s・指定「%s」の描画機能を、空と光・ポストエフェクト・車両と人物・シーン構築へ渡す',
+    async (quality, search) => {
+      fakes.cachedProject = { spec: { seed: 1 } };
+      saveSettings({ quality });
+      window.history.replaceState(null, '', `/${search}`);
+      const populate = vi.fn((..._args: unknown[]) => Promise.resolve());
+      fakes.populate = populate;
+      const app = createApp();
+      app.initThreeScene(createMinimalTestWorld({ chunksX: 1, chunksY: 1 }));
+      await app.v3SceneReadyPromise;
+      const f = features.resolveGraphicsFeatures(quality, features.parseGfxOverrides(search));
+      expect(fakes.daylightArgs).toEqual([['noon', f.heightHaze]]);
+      expect(fakes.postFxArgs).toEqual([[features.toPostFxOptions(f), 'noon']]);
+      expect(fakes.sprites[0]!.args[2]).toEqual(features.toSpriteRendererOptions(f));
+      expect(populate.mock.calls[0]![2]).toMatchObject(features.toSceneFeatureOptions(f, quality));
+    },
+  );
 
   it('一括構築にはピックアップの目印を含めず、影・信号が無ければ null を渡す', async () => {
     fakes.cachedProject = { spec: { seed: 1 } };

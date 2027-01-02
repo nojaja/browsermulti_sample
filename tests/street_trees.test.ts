@@ -22,8 +22,8 @@ import {
 import { planTactilePaving } from '../src/domain/placement/tactilePaving';
 import { getProjectRoadSurfaces } from '../src/domain/road/walkSurface';
 import type { MapEdge, MapProject, RoadProfileId } from '../src/domain/schema/mapSchema';
+import { buildAwningAndPoleMesh } from '../src/map/environment/StreetDressingMesh';
 import type { V3StreamSceneCache } from '../src/map/scene/SceneTypes';
-import { buildAwningAndPoleMesh } from '../src/map/StreetDressingMesh';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 import { createTestMapProject } from './helpers/testMapProject';

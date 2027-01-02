@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SubwayEntrance } from '../src/domain/placement/subwayEntrances';
-import { buildSubwayEntrancesGroup } from '../src/map/SubwayEntranceMesh';
+import { buildSubwayEntrancesGroup } from '../src/map/buildings/SubwayEntranceMesh';
 
 /** 箱 1 つの頂点数（側面 4 枚と上面を三角形 2 つずつ） */
 const BOX_VERTICES = 30;

@@ -9,9 +9,9 @@ import {
 import { buildProceduralEnvironment } from '../src/domain/placement/proceduralStructures';
 import { IN_SHADOW_BRIGHTNESS, type ShadowField } from '../src/domain/placement/projectedShadow';
 import type { MapProject } from '../src/domain/schema/mapSchema';
-import { buildParkTreeMesh, createTreeGeometry, TREE_CANOPY_LAYERS } from '../src/map/ParkTreeMesh';
+import { buildParkTreeMesh, createTreeGeometry, TREE_CANOPY_LAYERS } from '../src/map/environment/ParkTreeMesh';
 import { splitEnvByChunk } from '../src/map/scene/ChunkEnvironment';
-import { detectCameraOcclusion } from '../src/map/SeeThroughShader';
+import { detectCameraOcclusion } from '../src/map/shaders/SeeThroughShader';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 import { buildParkTileRoles, createTestMapProject } from './helpers/testMapProject';
 

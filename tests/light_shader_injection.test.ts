@@ -4,10 +4,11 @@ import { GLARE_FULL_FACING, GLARE_MIN_FACING } from '../src/domain/placement/gla
 import { SHADOW_DIR, SHADOW_LENGTH_PER_METER } from '../src/domain/placement/projectedShadow';
 import { WINDOW_GLOW_INTENSITY } from '../src/domain/vfx/nightLights';
 import { FIXED_SUN } from '../src/domain/vfx/sunPath';
-import { createAviationLightsMesh } from '../src/map/AviationLights';
-import { buildGlassGlareMesh, setGlassGlareTimeOfDay } from '../src/map/GlassGlareMesh';
-import { applySunShadow, getSunShadowUniforms, registerSunStrength, setShadowSun } from '../src/map/SunShadow';
-import { applyWindowGlow, getWindowGlowUniforms } from '../src/map/WindowGlowShader';
+import { createAviationLightsMesh } from '../src/map/lighting/AviationLights';
+import { buildGlassGlareMesh, setGlassGlareTimeOfDay } from '../src/map/lighting/GlassGlareMesh';
+import { applySunShadow, getSunShadowUniforms, registerSunStrength, setShadowSun } from '../src/map/lighting/SunShadow';
+import { getRooftopShadowMaterial } from '../src/map/lighting/WorldShadowBuilder';
+import { applyWindowGlow, getWindowGlowUniforms } from '../src/map/shaders/WindowGlowShader';
 import {
   attachCloudShadowShader,
   attachDappledLightShader,
@@ -15,8 +16,7 @@ import {
   DAPPLE_FRAGMENT,
   getWorldLightNoiseTexture,
   getWorldLightUniforms,
-} from '../src/map/WorldLightShader';
-import { getRooftopShadowMaterial } from '../src/map/WorldShadowBuilder';
+} from '../src/map/shaders/WorldLightShader';
 import { compileShader, FRAGMENT_SOURCE, VERTEX_SOURCE } from './helpers/shaderHarness';
 
 const BEGIN = '#include <begin_vertex>';
@@ -237,8 +237,8 @@ ${name} = (modelMatrix * ${name}World).xz;
   it('木漏れ日を切った設定では、植物の影のマテリアルへ差し込まない', async () => {
     // 植物の影のマテリアルは全テストで使い回されるので、読み直して差し込み前の状態から確かめる
     vi.resetModules();
-    const light = await import('../src/map/WorldLightShader');
-    const vegetation = (await import('../src/map/WorldShadowBuilder')).getVegetationShadowMaterial();
+    const light = await import('../src/map/shaders/WorldLightShader');
+    const vegetation = (await import('../src/map/lighting/WorldShadowBuilder')).getVegetationShadowMaterial();
     expect(vegetation.userData.dappledLightAttached).toBeUndefined();
     light.applyWorldLightToGroup(new THREE.Group(), uniforms, { cloudShadows: false, dappledLight: false });
     expect(vegetation.userData.dappledLightAttached).toBeUndefined();
@@ -251,7 +251,7 @@ describe('窓ガラスの照り返し', () => {
   it('加算合成で路面より手前に描き、強さ 0.001 以下では描かない', async () => {
     // 共有マテリアルは最初に 1 度だけ作られるので、読み直して作る所から確かめる
     vi.resetModules();
-    const fresh = await import('../src/map/GlassGlareMesh');
+    const fresh = await import('../src/map/lighting/GlassGlareMesh');
     const material = fresh.getGlassGlareMaterial();
     expect(fresh.getGlassGlareMaterial()).toBe(material);
     expect(material.color.getHex()).toBe(0xffe8c2);
@@ -273,8 +273,8 @@ describe('窓ガラスの照り返し', () => {
 
   it('今の太陽の uniform を参照し、壁の向きに応じた濃さを不透明度へ掛ける', async () => {
     vi.resetModules();
-    const fresh = await import('../src/map/GlassGlareMesh');
-    const { getSunShadowUniforms: freshUniforms } = await import('../src/map/SunShadow');
+    const fresh = await import('../src/map/lighting/GlassGlareMesh');
+    const { getSunShadowUniforms: freshUniforms } = await import('../src/map/lighting/SunShadow');
     const material = fresh.getGlassGlareMaterial();
     expect(material.userData.glareSunAttached).toBe(true);
     expect(material.customProgramCacheKey()).toMatch(/\|glareSun$/);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { StreetTreePlacement } from '../src/domain/placement/streetTrees';
-import { buildAwningAndPoleMesh, buildGuardrailMesh } from '../src/map/StreetDressingMesh';
+import { buildAwningAndPoleMesh, buildGuardrailMesh } from '../src/map/environment/StreetDressingMesh';
 
 /** 箱 1 つの頂点数（側面 4 枚と上面を三角形 2 つずつ） */
 const BOX_VERTICES = 30;

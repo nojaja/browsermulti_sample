@@ -25,7 +25,7 @@ vi.mock('../src/map/V3SceneBuilder', () => ({
   CHUNK_CULL_RADIUS_METERS: 380,
   populateV3SceneGroup: mocks.populate,
 }));
-vi.mock('../src/map/NightGlowMesh', () => ({ buildNightGlowMeshInSlices: mocks.glow }));
+vi.mock('../src/map/lighting/NightGlowMesh', () => ({ buildNightGlowMeshInSlices: mocks.glow }));
 
 // 同じワーカーのほかのテストと、差し替えたモジュール・本物のモジュールを混ぜない
 vi.resetModules();

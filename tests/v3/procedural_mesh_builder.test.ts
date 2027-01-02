@@ -13,7 +13,7 @@ import {
   buildRetainingWallsMesh,
   buildWaterPadsMesh,
   buildWaterShoreCurvesMesh,
-} from '../../src/map/ProceduralMeshBuilder';
+} from '../../src/map/geometry/ProceduralMeshBuilder';
 
 /**
  * テスト用のダミー建物アトラスメタデータを生成する

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { WallGuardrail } from '../src/domain/road/network/WallGuardrails';
-import { buildWallGuardrailMeshes } from '../src/map/WallGuardrailMesh';
+import { buildWallGuardrailMeshes } from '../src/map/roads/WallGuardrailMesh';
 
 /** 列の長さ [m] */
 const LENGTH = 4;

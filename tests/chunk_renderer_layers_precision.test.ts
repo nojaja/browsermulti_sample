@@ -7,7 +7,7 @@ import {
   type SeeThroughState,
   type SeeThroughUniforms,
   updateSeeThroughUniforms,
-} from '../src/map/SeeThroughShader';
+} from '../src/map/shaders/SeeThroughShader';
 import { computeBuildingLidShading, getTimeOfDayPalette } from '../src/shared/LightingShadowSystem';
 import { colorAt, decompose, expectRgb, gridMap, hexRgb, render, TS } from './helpers/chunkGrid';
 

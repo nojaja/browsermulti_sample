@@ -9,9 +9,9 @@ import {
 } from '../src/domain/road/network/WallGuardrails';
 import type { MapProject } from '../src/domain/schema/mapSchema';
 import { EditorPreviewScene } from '../src/editor/EditorPreviewScene';
+import { buildWallGuardrailMeshes } from '../src/map/roads/WallGuardrailMesh';
 import { settlePlants } from '../src/map/V3RuntimeBridge';
 import type { V3ChunkRenderEntry } from '../src/map/V3SceneBuilder';
-import { buildWallGuardrailMeshes } from '../src/map/WallGuardrailMesh';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 import { buildParkTileRoles, createTestMapProject } from './helpers/testMapProject';
 

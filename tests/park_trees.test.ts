@@ -24,15 +24,15 @@ import {
   TREE_CANOPY_LAYERS,
   TREE_TEXTURE_CELL,
   TREE_TEXTURE_CELLS,
-} from '../src/map/ParkTreeMesh';
-import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
+} from '../src/map/environment/ParkTreeMesh';
 import {
   buildParkTreeShadowMesh,
   getVegetationShadowMaterial,
   getWorldShadowMaterial,
   VEGETATION_SHADOW_ALPHA_TEST,
   WORLD_SHADOW_OPACITY,
-} from '../src/map/WorldShadowBuilder';
+} from '../src/map/lighting/WorldShadowBuilder';
+import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { GRAPHICS_FEATURE_DEFAULTS, toSceneFeatureOptions } from '../src/shared/GraphicsFeatures';
 import { buildParkTileRoles, createTestMapProject } from './helpers/testMapProject';
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { DualWaterCellDescriptor } from '../../src/domain/placement/proceduralStructures';
-import { buildDualGridWaterMeshes, DUAL_GRID_SDF_GLSL } from '../../src/map/WaterSurfaceBuilder';
+import { buildDualGridWaterMeshes, DUAL_GRID_SDF_GLSL } from '../../src/map/surfaces/WaterSurfaceBuilder';
 
 /**
  * 試験用の表示格子セル
@@ -184,4 +184,3 @@ describe('Dual-Grid 水域のマテリアル', () => {
     expect(fs.endsWith('#include <emissivemap_fragment>\ntotalEmissiveRadiance += waterGlint;')).toBe(true);
   });
 });
-

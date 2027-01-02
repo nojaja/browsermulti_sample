@@ -11,8 +11,8 @@ import { SkidMarkSystem } from '../../src/game-app/engine/vfx/SkidMarkSystem';
 import { NpcPedestrianActor, PlayerActor } from '../../src/game-app/game/CharacterActor';
 import { RailVehicle, StandardVehicle } from '../../src/game-app/game/VehicleActor';
 import type { WorldState } from '../../src/game-app/game/WorldState';
+import { getLiveSun } from '../../src/map/lighting/SunShadow';
 import { TileType } from '../../src/map/MapData';
-import { getLiveSun } from '../../src/map/SunShadow';
 
 export const sun = { ...getLiveSun() };
 

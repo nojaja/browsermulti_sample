@@ -2,13 +2,13 @@
 import { buildProceduralEnvironment } from '../src/domain/placement/proceduralStructures';
 import { routeRoofPipe } from '../src/domain/placement/roofPipes';
 import { planRooftop, AC_AISLE } from '../src/domain/placement/rooftopPlan';
-import { FACADE_FRAGMENT } from '../src/map/Facade';
+import { FACADE_FRAGMENT } from '../src/map/buildings/Facade';
 import {
   createTreeTextureData,
   TREE_TEXTURE_CELL,
   TREE_TEXTURE_CELLS,
   TREE_CANOPY_LAYERS,
-} from '../src/map/ParkTreeMesh';
+} from '../src/map/environment/ParkTreeMesh';
 import { readTestMapProject } from './helpers/testMaps';
 
 const stations = buildProceduralEnvironment(readTestMapProject('shibuya')).buildings.filter(

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shapeFacadeRing } from '../src/map/Facade';
+import { shapeFacadeRing } from '../src/map/buildings/Facade';
 
 type Corner = [number, number];
 

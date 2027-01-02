@@ -7,7 +7,7 @@ import {
   FOOTPRINT_AO_MID_RATIO,
   FOOTPRINT_AO_WIDTH,
 } from '../src/domain/placement/footprintAo';
-import { buildFootprintAoMesh } from '../src/map/WorldShadowBuilder';
+import { buildFootprintAoMesh } from '../src/map/lighting/WorldShadowBuilder';
 import { sliceProjectToChunks } from './helpers/testMapProject';
 import { readTestMapProject } from './helpers/testMaps';
 

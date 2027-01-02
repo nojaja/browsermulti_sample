@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { type GlowQuad, poolQuad } from '../src/domain/vfx/nightLights';
-import { buildNightGlowMesh } from '../src/map/NightGlowMesh';
+import { buildNightGlowMesh } from '../src/map/lighting/NightGlowMesh';
 
 /**
  * 細かい起伏のある地面（光だまりを最も細かく分割させる）

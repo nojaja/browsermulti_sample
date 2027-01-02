@@ -6,8 +6,8 @@ import * as THREE from 'three';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { generateGrassShellTexture } from '../scripts/building_atlas.mjs';
 import { SHADOW_DIR, SHADOW_LENGTH_PER_METER } from '../src/domain/placement/projectedShadow';
-import { GRASS_SHELL_LAYERS, GRASS_VISIBLE_SHAPE } from '../src/map/ProceduralMeshBuilder';
-import { buildGrassShadowMesh, getVegetationShadowMaterial } from '../src/map/WorldShadowBuilder';
+import { GRASS_SHELL_LAYERS, GRASS_VISIBLE_SHAPE } from '../src/map/geometry/ProceduralMeshBuilder';
+import { buildGrassShadowMesh, getVegetationShadowMaterial } from '../src/map/lighting/WorldShadowBuilder';
 import { compileShader, FRAGMENT_SOURCE, VERTEX_SOURCE } from './helpers/shaderHarness';
 
 /** 草の断面の 1 辺 [px] */

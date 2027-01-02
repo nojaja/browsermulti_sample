@@ -4,7 +4,7 @@ import { buildProceduralEnvironment } from '../../src/domain/placement/procedura
 import type { MapProject } from '../../src/domain/schema/mapSchema';
 import { SpriteStackRenderer } from '../../src/game-app/engine/sprite/SpriteStackRenderer';
 import { WorldState } from '../../src/game-app/game/WorldState';
-import { buildProceduralBuildingsMesh, buildProceduralRoofsMesh } from '../../src/map/ProceduralMeshBuilder';
+import { buildProceduralBuildingsMesh, buildProceduralRoofsMesh } from '../../src/map/geometry/ProceduralMeshBuilder';
 import { PERF_TEST_MAP } from '../helpers/testMaps';
 import { testMatchConfig } from '../helpers/testMatchConfig';
 

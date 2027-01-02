@@ -32,7 +32,7 @@ import {
   flagShadowCasters,
   getFlagClothMaterial,
   pushAwning,
-} from '../src/map/StreetDressingMesh';
+} from '../src/map/environment/StreetDressingMesh';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { readTestMapProject } from './helpers/testMaps';
 

@@ -6,10 +6,10 @@ import {
   InMemoryMapFsAdapter,
   resetV4MapStorageAdapter,
   setV4MapStorageAdapter,
-} from '../../src/map/opfsMapStorage';
+} from '../../src/map/storage/opfsMapStorage';
+import { V4ChunkSceneStreamer, type V4ChunkStreamerOptions } from '../../src/map/storage/v4ChunkStreamer';
+import { packV4MapTarGz } from '../../src/map/storage/v4TarGz';
 import type { V3ChunkRenderEntry } from '../../src/map/V3SceneBuilder';
-import { V4ChunkSceneStreamer, type V4ChunkStreamerOptions } from '../../src/map/v4ChunkStreamer';
-import { packV4MapTarGz } from '../../src/map/v4TarGz';
 import { buildPlazaTileRoles, createTestMapProject } from '../helpers/testMapProject';
 
 const MAP_ID = 'stream_order_test';

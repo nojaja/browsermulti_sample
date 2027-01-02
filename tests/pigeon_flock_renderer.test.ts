@@ -11,7 +11,7 @@ import {
   PigeonFlockRenderer,
   pigeonPixel,
 } from '../src/game-app/engine/world/PigeonFlockRenderer';
-import { getLiveSun } from '../src/map/SunShadow';
+import { getLiveSun } from '../src/map/lighting/SunShadow';
 import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 
 /** 画素の色（sRGB）→ 記号（. は透明） */

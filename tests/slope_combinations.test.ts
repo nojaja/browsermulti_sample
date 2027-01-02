@@ -8,10 +8,10 @@ import {
   VehicleLightPoolRenderer,
 } from '../src/game-app/engine/lighting/VehicleLightPoolRenderer';
 import { computeVehicleGroundPose } from '../src/game-app/engine/sprite/VehicleGroundPose';
-import { WorldState } from '../src/game-app/game/WorldState';
 import { VEHICLES } from '../src/game-app/game/constants';
-import { buildNightGlowMesh, collectNightGlowQuads } from '../src/map/NightGlowMesh';
-import { buildParkTreeShadowMesh } from '../src/map/WorldShadowBuilder';
+import { WorldState } from '../src/game-app/game/WorldState';
+import { buildNightGlowMesh, collectNightGlowQuads } from '../src/map/lighting/NightGlowMesh';
+import { buildParkTreeShadowMesh } from '../src/map/lighting/WorldShadowBuilder';
 import { makeSlopeProject } from './helpers/slopeProjects';
 import { testMatchConfig } from './helpers/testMatchConfig';
 
@@ -318,10 +318,7 @@ describe('スロープの組み合わせパターン', () => {
 
   it.each(SLOPE_PATTERN_CASES)('17. スロープ通過時の車両埋没・ジャンプ破綻なし ($label)', ({ kind, diff }) => {
     const project = makePatternProject(kind, diff);
-    const world = new WorldState(
-      testMatchConfig({ targetValue: 10000 }),
-      { project },
-    );
+    const world = new WorldState(testMatchConfig({ targetValue: 10000 }), { project });
     const p1 = world.addPlayer('p1', 'Driver', false);
     const car = world.spawnVehicle('taxi', 20, 75, 0, false);
     car.z = world.getGroundElevationAt(car.x, car.y);

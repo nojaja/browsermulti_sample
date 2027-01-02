@@ -16,7 +16,7 @@ import {
 } from '../src/domain/road/constructionSites';
 import { getProjectLaneNetwork, lanePointAt, projectOnLane } from '../src/domain/road/laneNetwork';
 import { getPlayableWorldBounds } from '../src/domain/schema/mapSchema';
-import { BARRICADE_BOARD_TOP, CONE_HEIGHT, createKnockableGeometry } from '../src/map/ConstructionSiteMesh';
+import { BARRICADE_BOARD_TOP, CONE_HEIGHT, createKnockableGeometry } from '../src/map/roads/ConstructionSiteMesh';
 import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { sliceProjectToChunks } from './helpers/testMapProject';
 import { readTestMapProject } from './helpers/testMaps';

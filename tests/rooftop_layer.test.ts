@@ -10,6 +10,12 @@ import {
 import { planRooftop, type RooftopPlan, roofFinishOf } from '../src/domain/placement/rooftopPlan';
 import { srgbHexToLinear } from '../src/domain/road/roadMarkings';
 import { FIXED_SUN } from '../src/domain/vfx/sunPath';
+import { createBiomeLookup, type RooftopOptions } from '../src/map/buildings/RooftopLayer';
+import {
+  buildProceduralBuildingsMesh,
+  buildProceduralRoofsMesh,
+  ROOFTOP_WHITE_UV,
+} from '../src/map/geometry/ProceduralMeshBuilder';
 import {
   AVIATION_BLINK_ON_SEC,
   AVIATION_BLINK_PERIOD_SEC,
@@ -18,19 +24,13 @@ import {
   createAviationLightsMesh,
   setAviationLightLook,
   setAviationLightTime,
-} from '../src/map/AviationLights';
-import {
-  buildProceduralBuildingsMesh,
-  buildProceduralRoofsMesh,
-  ROOFTOP_WHITE_UV,
-} from '../src/map/ProceduralMeshBuilder';
-import { createBiomeLookup, type RooftopOptions } from '../src/map/RooftopLayer';
-import { getSunShadowUniforms, setShadowSun } from '../src/map/SunShadow';
+} from '../src/map/lighting/AviationLights';
+import { getSunShadowUniforms, setShadowSun } from '../src/map/lighting/SunShadow';
 import {
   BUILDING_SHADOW_STENCIL_BIT,
   buildRooftopShadowMesh,
   getRooftopShadowMaterial,
-} from '../src/map/WorldShadowBuilder';
+} from '../src/map/lighting/WorldShadowBuilder';
 import { getTimeOfDayPalette } from '../src/shared/LightingShadowSystem';
 import { sliceProjectToChunks } from './helpers/testMapProject';
 import { readTestMapProject } from './helpers/testMaps';

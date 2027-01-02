@@ -7,7 +7,7 @@ import {
   buildFlagClothMesh,
   buildGuardrailMesh,
   flagShadowCasters,
-} from '../src/map/StreetDressingMesh';
+} from '../src/map/environment/StreetDressingMesh';
 import { describeVertices } from './helpers/meshText';
 import { compileShader } from './helpers/shaderHarness';
 
@@ -107,7 +107,7 @@ describe('斜めの通りに面する設備の形', () => {
 
   it('布は両面を描き、旗専用の揺れを差し込む', async () => {
     vi.resetModules();
-    const { getAwningMaterial, getFlagClothMaterial } = await import('../src/map/StreetDressingMesh');
+    const { getAwningMaterial, getFlagClothMaterial } = await import('../src/map/environment/StreetDressingMesh');
     const cloth = getFlagClothMaterial({ value: 0 });
     expect(cloth.side).toBe(THREE.DoubleSide);
     expect(cloth.customProgramCacheKey()).toContain('nobori-flag-cloth');

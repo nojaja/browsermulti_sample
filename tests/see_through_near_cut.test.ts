@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { createPreviewSeeThrough } from '../src/map/PreviewSeeThrough';
+import { createPreviewSeeThrough } from '../src/map/preview/PreviewSeeThrough';
 import {
   computeNearCutFade,
   computeSeeThroughReach,
   computeSeeThroughView,
   createSeeThroughUniforms,
   updateSeeThroughUniforms,
-} from '../src/map/SeeThroughShader';
+} from '../src/map/shaders/SeeThroughShader';
 
 /**
  * 自機を見下ろすカメラ

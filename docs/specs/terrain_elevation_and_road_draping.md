@@ -198,7 +198,7 @@ function getProjectTerrainSurface(project: MapProject): TerrainSurface; // 同�
 
 ### 6.6 擁壁の上の白いガードレール
 
-段差が 0.65m 以上の擁壁の上に、歩道の車道側に並ぶ柵（`planGuardrails`）とは別の、白いガードレールを立てる（`WallGuardrails.ts`・`src/map/WallGuardrailMesh.ts`）。
+段差が 0.65m 以上の擁壁の上に、歩道の車道側に並ぶ柵（`planGuardrails`）とは別の、白いガードレールを立てる（`WallGuardrails.ts`・`src/map/roads/WallGuardrailMesh.ts`）。
 
 | 項目 | 値 |
 |---|---|

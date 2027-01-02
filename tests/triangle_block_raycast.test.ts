@@ -3,7 +3,7 @@
  */
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { meshHitsRay } from '../src/map/TriangleBlockRaycast';
+import { meshHitsRay } from '../src/map/geometry/TriangleBlockRaycast';
 
 /**
  * 10m 間隔で並ぶ、上向きの 1m 四方の板 n 枚を 1 つに統合したメッシュを作る

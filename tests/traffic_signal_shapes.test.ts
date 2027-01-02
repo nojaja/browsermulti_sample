@@ -20,7 +20,7 @@ import {
   lampPlacement,
   signalShadowCasters,
   TrafficSignalLights,
-} from '../src/map/TrafficSignalMesh';
+} from '../src/map/roads/TrafficSignalMesh';
 import { describeVertices } from './helpers/meshText';
 
 /**

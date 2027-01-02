@@ -10,19 +10,24 @@ import type { DeckFittings } from '../../domain/road/deckFittings';
 import type { ExpresswaySign } from '../../domain/road/expressway';
 import { type SignalPole, planSignalPoles } from '../../domain/road/signalPoles';
 import type { MapProject } from '../../domain/schema/mapSchema';
-import { buildDeckLightsMesh, buildSoundWallsGroup } from '../DeckFittingsMesh';
-import { buildExpresswaySignsGroup } from '../ExpresswaySignMesh';
-import { addNightGlow, buildNightGlowMesh, buildNightGlowMeshInSlices, collectNightGlowQuads } from '../NightGlowMesh';
 import {
   type RooftopOptions,
   addAviationLights,
   buildAviationLights,
   createBiomeLookup,
   shareAviationLightUniforms,
-} from '../RooftopLayer';
-import { buildSubwayEntrancesGroup } from '../SubwayEntranceMesh';
-import { TrafficSignalLights, buildSignalPoleMesh, signalShadowCasters } from '../TrafficSignalMesh';
-import { type GroundHeightFn, buildShadowCastersMesh } from '../WorldShadowBuilder';
+} from '../buildings/RooftopLayer';
+import { buildSubwayEntrancesGroup } from '../buildings/SubwayEntranceMesh';
+import {
+  addNightGlow,
+  buildNightGlowMesh,
+  buildNightGlowMeshInSlices,
+  collectNightGlowQuads,
+} from '../lighting/NightGlowMesh';
+import { type GroundHeightFn, buildShadowCastersMesh } from '../lighting/WorldShadowBuilder';
+import { buildDeckLightsMesh, buildSoundWallsGroup } from '../roads/DeckFittingsMesh';
+import { buildExpresswaySignsGroup } from '../roads/ExpresswaySignMesh';
+import { TrafficSignalLights, buildSignalPoleMesh, signalShadowCasters } from '../roads/TrafficSignalMesh';
 import { ensureChunkEntry, markNoOcclusion, pushByChunk, reusableChunkFilter, toChunkIdx } from './ChunkMeshes';
 import type {
   ChunkBuildingLights,

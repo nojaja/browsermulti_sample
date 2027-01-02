@@ -11,8 +11,8 @@ import {
   buildProceduralBuildingsMesh,
   buildProceduralBuildingsXrayCapsMesh,
   buildProceduralRoofsMesh,
-} from '../src/map/ProceduralMeshBuilder';
-import * as RoadDetail from '../src/map/RoadDetailShader';
+} from '../src/map/geometry/ProceduralMeshBuilder';
+import * as RoadDetail from '../src/map/shaders/RoadDetailShader';
 
 /** 建物の層 */
 type Layer = ProceduralBuildingDescriptor['layers'][number];

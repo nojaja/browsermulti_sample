@@ -8,7 +8,7 @@ import {
   resetV4MapStorageAdapter,
   saveProjectToOpfs,
   setV4MapStorageAdapter,
-} from '../../src/map/opfsMapStorage';
+} from '../../src/map/storage/opfsMapStorage';
 import { invalidateV3MapProjectCache, loadV4MapProject, MapNotFoundError } from '../../src/map/V3RuntimeBridge';
 
 /** テスト用の無操作関数 */

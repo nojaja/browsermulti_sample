@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { compactStaticGeometry } from '../src/map/CompactGeometry';
+import { compactStaticGeometry } from '../src/map/geometry/CompactGeometry';
 
 /** 四角形 1 枚の 6 頂点（角 0・1・2・0・2・3） */
 const QUAD = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0];

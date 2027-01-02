@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameApp } from '../src/game-app/app/GameApp';
-import { createSeeThroughUniforms, type SeeThroughState } from '../src/map/SeeThroughShader';
+import { createSeeThroughUniforms, type SeeThroughState } from '../src/map/shaders/SeeThroughShader';
 import { createDayLook } from '../src/shared/DayLook';
 import { gameAppParts } from './helpers/gameAppParts';
 import { createMinimalTestWorld } from './helpers/testMapProject';

@@ -7,8 +7,12 @@ import { bindEditorMapFiles } from '../src/editor/EditorMapFiles';
 import { listEditorOpfsMaps, saveEditorOpfsMap } from '../src/editor/EditorOpfsController';
 import { createInitialSampleProject } from '../src/editor/EditorSampleProject';
 import { MapEditorStore } from '../src/editor/MapEditorStore';
-import { InMemoryMapFsAdapter, resetV4MapStorageAdapter, setV4MapStorageAdapter } from '../src/map/opfsMapStorage';
-import { packV4MapTarGz } from '../src/map/v4TarGz';
+import {
+  InMemoryMapFsAdapter,
+  resetV4MapStorageAdapter,
+  setV4MapStorageAdapter,
+} from '../src/map/storage/opfsMapStorage';
+import { packV4MapTarGz } from '../src/map/storage/v4TarGz';
 import { bindDuringTest } from './helpers/documentListeners';
 import { createTestMapProject } from './helpers/testMapProject';
 

@@ -11,6 +11,7 @@ import { type BusStopPlacement, planBusStops } from '../domain/road/busStops';
 import { getProjectRoadSurfaces } from '../domain/road/walkSurface';
 import { type MapProject, projectPlayableBounds } from '../domain/schema/mapSchema';
 import type { CrowRoost } from '../domain/vfx/crows';
+import type { GroundHeightFn } from './lighting/WorldShadowBuilder';
 import {
   addProceduralEnvironment,
   buildChunkEnvGroup,
@@ -47,7 +48,6 @@ import type {
 } from './scene/SceneTypes';
 import { addWorldBorderWalls } from './scene/WorldBorder';
 import { buildPreviewSceneDescriptor, buildPreviewSceneDescriptorInSlices, settlePlants } from './V3RuntimeBridge';
-import type { GroundHeightFn } from './WorldShadowBuilder';
 
 export {
   type GrassSubCellEntry,

@@ -1,8 +1,8 @@
 ﻿import { Texture } from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildProceduralEnvironment } from '../src/domain/placement/proceduralStructures';
-import { facadeStyle } from '../src/map/Facade';
-import { buildProceduralBuildingsMesh } from '../src/map/ProceduralMeshBuilder';
+import { facadeStyle } from '../src/map/buildings/Facade';
+import { buildProceduralBuildingsMesh } from '../src/map/geometry/ProceduralMeshBuilder';
 import { readTestMapProject } from './helpers/testMaps';
 
 describe('渋谷の外装と柱間', () => {

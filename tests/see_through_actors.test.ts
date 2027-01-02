@@ -2,16 +2,16 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { SkidMarkSystem } from '../src/game-app/engine/vfx/SkidMarkSystem';
 import vehicles from '../src/game-app/game/data/vehicles.json';
-import { applySeeThroughToActors } from '../src/map/ActorSeeThrough';
-import { createPreviewSeeThrough } from '../src/map/PreviewSeeThrough';
+import { createPreviewSeeThrough } from '../src/map/preview/PreviewSeeThrough';
+import { applySeeThroughToActors } from '../src/map/scene/ActorSeeThrough';
 import {
   createSeeThroughUniforms,
   LEVEL_CLEARANCE,
   SEE_THROUGH_FRAGMENT_HEADER,
   SEE_THROUGH_VERTEX_HEADER,
   seeThroughCutout,
-} from '../src/map/SeeThroughShader';
-import { chainShaderInjection } from '../src/map/ShaderChain';
+} from '../src/map/shaders/SeeThroughShader';
+import { chainShaderInjection } from '../src/map/shaders/ShaderChain';
 
 /**
  * マテリアルの差し込みを通したシェーダ

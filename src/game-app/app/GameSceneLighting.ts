@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import type { CrowPerchFn, CrowRoost } from '../../domain/vfx/crows';
 import { advanceDayClock } from '../../domain/vfx/dayCycle';
 import { type NightTuning } from '../../domain/vfx/nightTuning';
-import { applySeeThroughToActors } from '../../map/ActorSeeThrough';
-import { setV3AviationLightLook } from '../../map/RooftopLayer';
-import { type SeeThroughUniforms } from '../../map/SeeThroughShader';
-import { setShadowSun } from '../../map/SunShadow';
-import type { TrafficSignalLights } from '../../map/TrafficSignalMesh';
+import { setV3AviationLightLook } from '../../map/buildings/RooftopLayer';
+import { setShadowSun } from '../../map/lighting/SunShadow';
+import type { TrafficSignalLights } from '../../map/roads/TrafficSignalMesh';
+import { applySeeThroughToActors } from '../../map/scene/ActorSeeThrough';
+import { type SeeThroughUniforms } from '../../map/shaders/SeeThroughShader';
 import {
   applyDayLookSunLight,
   applyDayLookToScene,

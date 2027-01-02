@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => ({
   applyRadarPositions: vi.fn(),
 }));
 
-vi.mock('../src/map/opfsMapStorage', async (importOriginal) => ({
+vi.mock('../src/map/storage/opfsMapStorage', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   packOpfsMapAsTarGz: mocks.packOpfsMapAsTarGz,
 }));

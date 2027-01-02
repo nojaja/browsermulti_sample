@@ -6,7 +6,7 @@ import {
   GRASS_MAX_INSTANCES_PER_CHUNK,
   GRASS_SHELL_LAYERS,
   selectGrassInstancesForBudget,
-} from '../../src/map/GrassShellMesh';
+} from '../../src/map/geometry/GrassShellMesh';
 import { GRASS_CULL_RADIUS_METERS } from '../../src/map/V3SceneBuilder';
 
 /**

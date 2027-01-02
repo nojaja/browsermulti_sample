@@ -12,14 +12,14 @@ import {
 } from '../src/domain/placement/projectedShadow';
 import type { MapProject } from '../src/domain/schema/mapSchema';
 import { FIXED_SUN } from '../src/domain/vfx/sunPath';
-import { setShadowSun } from '../src/map/SunShadow';
-import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
+import { setShadowSun } from '../src/map/lighting/SunShadow';
 import {
   buildGrassShadowMesh,
   buildShadowCastersMesh,
   computeModelShadowCaster,
   getWorldShadowMaterial,
-} from '../src/map/WorldShadowBuilder';
+} from '../src/map/lighting/WorldShadowBuilder';
+import { populateV3SceneGroup } from '../src/map/V3SceneBuilder';
 import { computeDropShadowOffset } from '../src/shared/LightingShadowSystem';
 import { testMatchConfig } from './helpers/testMatchConfig';
 
@@ -260,10 +260,7 @@ describe('v3 シーンに建物・高架・草の影を組み込む', () => {
     expect(z).not.toBeNull();
     expect(z ?? 0).toBeCloseTo(surf.meshHeightAt(255, 235) + 0.12, 3);
 
-    const world = new WorldState(
-      testMatchConfig({ targetValue: 0, timeLimitSec: 0 }),
-      { project: parkProj },
-    );
+    const world = new WorldState(testMatchConfig({ targetValue: 0, timeLimitSec: 0 }), { project: parkProj });
     expect(world.getGroundElevationAt(255, 235)).toBeCloseTo(surf.meshHeightAt(255, 235) + 0.12, 3);
   });
 });

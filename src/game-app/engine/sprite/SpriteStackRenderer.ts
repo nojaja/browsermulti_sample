@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ShadowField } from '../../../domain/placement/projectedShadow';
 import type { UnderDeckField } from '../../../domain/road/viaductShade';
-import { getWorldShadowMaterial } from '../../../map/WorldShadowBuilder';
+import { getWorldShadowMaterial } from '../../../map/lighting/WorldShadowBuilder';
 import { RENDER_LAYERS, type TimeOfDay } from '../../../shared/LightingShadowSystem';
 import type { WorldState } from '../../game/WorldState';
 import { DynamicLightPool } from '../lighting/DynamicLightPool';

@@ -92,8 +92,8 @@ vi.mock('../src/editor/EditorPreviewScene', async () => {
   };
 });
 vi.mock('../src/map/V3SceneBuilder', () => ({ updateV3SceneCulling: mocks.culling }));
-vi.mock('../src/map/RooftopLayer', () => ({ setV3AviationLightLook: mocks.aviation }));
-vi.mock('../src/map/WorldLightShader', () => ({
+vi.mock('../src/map/buildings/RooftopLayer', () => ({ setV3AviationLightLook: mocks.aviation }));
+vi.mock('../src/map/shaders/WorldLightShader', () => ({
   applyWorldLightToGroup: mocks.applyLight,
   getWorldLightUniforms: vi.fn(() => 'uniforms'),
   updateWorldLightUniforms: mocks.updateLight,
@@ -956,7 +956,7 @@ describe('3D 簡易プレビュー', () => {
     expect(document.querySelector<HTMLInputElement>('.day-time-slider input')!.value).toBe('1290');
     expect(mocks.scene.setNightLighting.mock.calls).toEqual([[true]]);
     expect(mocks.postFx.setDayBlend).toHaveBeenCalled();
-    const { getNightGlowMaterial } = await import('../src/map/NightGlowMesh');
+    const { getNightGlowMaterial } = await import('../src/map/lighting/NightGlowMesh');
     expect(getNightGlowMaterial().visible).toBe(true);
     expect(query().time).toBe('21.5');
     mocks.scene.setNightLighting.mockClear();

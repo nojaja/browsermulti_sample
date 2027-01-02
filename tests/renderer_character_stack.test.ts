@@ -6,7 +6,7 @@ import { isBeingDraggedOut } from '../src/game-app/game/BoardingState';
 import { NpcPedestrianActor } from '../src/game-app/game/CharacterActor';
 import { VEHICLES } from '../src/game-app/game/constants';
 import { beginEjected, stepBoarding } from '../src/game-app/game/systems/vehicle/VehicleBoarding';
-import { setShadowSun } from '../src/map/SunShadow';
+import { setShadowSun } from '../src/map/lighting/SunShadow';
 import { RENDER_LAYERS } from '../src/shared/LightingShadowSystem';
 import { base, makeScene, sun } from './helpers/rendererStackFixture';
 

@@ -11,8 +11,8 @@ import {
   resetV4MapStorageAdapter,
   saveProjectToOpfs,
   setV4MapStorageAdapter,
-} from '../../src/map/opfsMapStorage';
-import { packV4MapTarGz } from '../../src/map/v4TarGz';
+} from '../../src/map/storage/opfsMapStorage';
+import { packV4MapTarGz } from '../../src/map/storage/v4TarGz';
 
 /**
  * 指定チャンク数のグリッドプロジェクトを生成する

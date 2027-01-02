@@ -17,8 +17,12 @@ import {
 import { buildEditorUrlSearch, type EditorUrlState, parseEditorUrlState } from '../src/editor/EditorUrlState';
 import { collectLinterIssues, edgeHandleShape, edgeHandles } from '../src/editor/GraphEditOps';
 import { type EditorCommand, MapEditorStore } from '../src/editor/MapEditorStore';
-import * as storage from '../src/map/opfsMapStorage';
-import { InMemoryMapFsAdapter, resetV4MapStorageAdapter, setV4MapStorageAdapter } from '../src/map/opfsMapStorage';
+import * as storage from '../src/map/storage/opfsMapStorage';
+import {
+  InMemoryMapFsAdapter,
+  resetV4MapStorageAdapter,
+  setV4MapStorageAdapter,
+} from '../src/map/storage/opfsMapStorage';
 import * as bridge from '../src/map/V3RuntimeBridge';
 import { gedge, gnode } from './helpers/roadGraphWorld';
 import { createTestMapProject } from './helpers/testMapProject';

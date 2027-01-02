@@ -17,14 +17,14 @@ import {
   nightTuneWeight,
 } from '../domain/vfx/nightTuning';
 import { FIXED_SUN, type SunState, sunLightPosition, sunStateAt } from '../domain/vfx/sunPath';
-import { setBuildingSignageNightStrength } from '../map/BuildingSignageMesh';
-import { setGiantVisionDayTime } from '../map/GiantVisionMesh';
-import { setGlassGlareStrength } from '../map/GlassGlareMesh';
-import { setNightGlowGains, setNightGlowStrength } from '../map/NightGlowMesh';
-import { setRoadWetness } from '../map/RoadDetailShader';
-import { setRoadMarkingBrightness } from '../map/RoadMarkingMaterial';
-import { setShadowSun } from '../map/SunShadow';
-import { setWindowGlowStrength } from '../map/WindowGlowShader';
+import { setBuildingSignageNightStrength } from '../map/buildings/BuildingSignageMesh';
+import { setGiantVisionDayTime } from '../map/buildings/GiantVisionMesh';
+import { setGlassGlareStrength } from '../map/lighting/GlassGlareMesh';
+import { setNightGlowGains, setNightGlowStrength } from '../map/lighting/NightGlowMesh';
+import { setShadowSun } from '../map/lighting/SunShadow';
+import { setRoadWetness } from '../map/shaders/RoadDetailShader';
+import { setWindowGlowStrength } from '../map/shaders/WindowGlowShader';
+import { setRoadMarkingBrightness } from '../map/surfaces/RoadMarkingMaterial';
 import { getTimeOfDayPalette, lerpTimeOfDayPalette, type TimeOfDayPalette } from './LightingShadowSystem';
 
 /**

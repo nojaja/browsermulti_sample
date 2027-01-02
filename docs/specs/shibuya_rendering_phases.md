@@ -35,7 +35,7 @@ AMD Radeon 890M（Chrome、ANGLE D3D11）で中央値の低下はない。約 60
 
 ## Phase 1　建物の外装
 
-既存の [4 面アトラスと結合メッシュ](procedural_architecture_and_env.md) を維持する。`src/map/Facade.ts` が既存の建物種別と階層から壁の表現を選ぶ。座標固有の条件は設けず、同じ建物種別の他マップにも適用する。アトラスを再生成する必要はない。
+既存の [4 面アトラスと結合メッシュ](procedural_architecture_and_env.md) を維持する。`src/map/buildings/Facade.ts` が既存の建物種別と階層から壁の表現を選ぶ。座標固有の条件は設けず、同じ建物種別の他マップにも適用する。アトラスを再生成する必要はない。
 
 | 対象面 | 柱間の目安 | 表現 |
 | --- | ---: | --- |
@@ -218,8 +218,8 @@ await (async ({cameraRig3d:rig,render3DCamera:draw},laps=5)=>{
 ## 2026-12-21　渋谷雰囲気ブラッシュアップ（外壁・窓・突き出し袖看板・屋上広告・形状連動）
 
 - **比較条件**: `editor.html?view=3d&map=shibuya&x=470.8&y=265.3&cam=free&h=145.7&quality=high&yaw=-52.2&tilt=65.3`（1600×768、DPR 1、エディタ既定昼固定、`EditorScreenshot` で canvas 保存）。UI・天気・道路網・NPC・Mob・乱数列・当たり判定は対象外として維持。
-- **外壁・窓パレット（`src/map/Facade.ts`）**: 一様な青グリッドから脱却し、棟ごとの `tint` でベージュ・オフホワイト・赤茶タイル・ウォームグレー・ダークチャコールを振り分け。タイル目地、窓ごとのブラインド、低層商業階（`vWinPos.y < 14.0` 基準で高層への折り返し混入を防止）の控えめな窓貼りシート、引き締まった横連窓スパンドレル帯と 1F 店舗コントラストを追加。
-- **突き出し袖看板と多層帯看板（`src/domain/placement/buildingSignage.ts`, `src/map/BuildingSignageMesh.ts`）**: 従来の壁面平行な縦看板を、壁に直交して突き出す両面多段スタックボックス（2〜5 段、`projecting: true`、`width: 0.42 m`、`depth: 0.95〜1.8 m`）へ刷新。512×512 アトラスの下半分を 8 列（赤・青・黄・ティール・黒・オレンジ・白・ピンク）に拡充し、テクスチャ枚数・サイズを増やさずにバリエーションを強化。昼間の白飛びを抑えるためシェーダ乗数を `mix(0.68, 0.94, uSignageNight)` へ調整し、`facade_banner` を商業ビル 1〜3F へ複数段配置。
-- **屋上広告看板（`src/domain/placement/rooftopMesh.ts`, `src/map/RoofDetailShader.ts`）**: `RoofDetail` に `kind: 15` を追加し、板の長辺方向（`spanZ > spanX`）を自動スワップしつつ高さを UV の Y に割り当てるよう `writeDetailVertex` を修正。無地だった屋上広告板に濃いフレーム・多色グラフィック・文字バーを描画（三角形・テクスチャ増ゼロ）。
-- **ビル形状の輪郭連動（`src/map/Facade.ts`, `src/map/ProceduralMeshBuilder.ts`）**: 中層だけでなく最上層（`crown`）にも `shapeFacadeRing` を適用し、面取り・曲面幅を強調（凸性・外周内側制約は維持）。
+- **外壁・窓パレット（`src/map/buildings/Facade.ts`）**: 一様な青グリッドから脱却し、棟ごとの `tint` でベージュ・オフホワイト・赤茶タイル・ウォームグレー・ダークチャコールを振り分け。タイル目地、窓ごとのブラインド、低層商業階（`vWinPos.y < 14.0` 基準で高層への折り返し混入を防止）の控えめな窓貼りシート、引き締まった横連窓スパンドレル帯と 1F 店舗コントラストを追加。
+- **突き出し袖看板と多層帯看板（`src/domain/placement/buildingSignage.ts`, `src/map/buildings/BuildingSignageMesh.ts`）**: 従来の壁面平行な縦看板を、壁に直交して突き出す両面多段スタックボックス（2〜5 段、`projecting: true`、`width: 0.42 m`、`depth: 0.95〜1.8 m`）へ刷新。512×512 アトラスの下半分を 8 列（赤・青・黄・ティール・黒・オレンジ・白・ピンク）に拡充し、テクスチャ枚数・サイズを増やさずにバリエーションを強化。昼間の白飛びを抑えるためシェーダ乗数を `mix(0.68, 0.94, uSignageNight)` へ調整し、`facade_banner` を商業ビル 1〜3F へ複数段配置。
+- **屋上広告看板（`src/domain/placement/rooftopMesh.ts`, `src/map/shaders/RoofDetailShader.ts`）**: `RoofDetail` に `kind: 15` を追加し、板の長辺方向（`spanZ > spanX`）を自動スワップしつつ高さを UV の Y に割り当てるよう `writeDetailVertex` を修正。無地だった屋上広告板に濃いフレーム・多色グラフィック・文字バーを描画（三角形・テクスチャ増ゼロ）。
+- **ビル形状の輪郭連動（`src/map/buildings/Facade.ts`, `src/map/geometry/ProceduralMeshBuilder.ts`）**: 中層だけでなく最上層（`crown`）にも `shapeFacadeRing` を適用し、面取り・曲面幅を強調（凸性・外周内側制約は維持）。
 - **残課題**: 既存の建物フットプリント・屋上設備配置・当たり判定を維持しているため、斜線制限風の斜めカットや大幅な上層セットバック（段差）は未適用。今後導入する場合は屋上設備計画（`rooftopPlan.ts`）と連動させた層構造拡張として設計する。

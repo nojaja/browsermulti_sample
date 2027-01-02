@@ -53,9 +53,9 @@ const LOT = {
 async function loadMeshes() {
   vi.resetModules();
   const [bus, signage, parking] = await Promise.all([
-    import('../src/map/BusStopMesh'),
-    import('../src/map/BuildingSignageMesh'),
-    import('../src/map/ParkingLotMesh'),
+    import('../src/map/roads/BusStopMesh'),
+    import('../src/map/buildings/BuildingSignageMesh'),
+    import('../src/map/roads/ParkingLotMesh'),
   ]);
   return { ...bus, ...signage, ...parking };
 }

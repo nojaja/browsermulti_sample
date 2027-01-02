@@ -8,10 +8,11 @@ import { elevatedTriangleCasters } from '../src/domain/placement/sunShadowField'
 import { viaductPillarShadowCasters } from '../src/domain/road/viaductShade';
 import { getProjectRoadSurfaces } from '../src/domain/road/walkSurface';
 import { type MapProject, projectPlayableBounds } from '../src/domain/schema/mapSchema';
-import { compactStaticGeometry } from '../src/map/CompactGeometry';
-import { buildProceduralBuildingsMesh } from '../src/map/ProceduralMeshBuilder';
-import { getRoadDecalMaterial, getRoadLineMaterial } from '../src/map/RoadMarkingMaterial';
-import { applySeeThroughToGroup, createSeeThroughUniforms } from '../src/map/SeeThroughShader';
+import { compactStaticGeometry } from '../src/map/geometry/CompactGeometry';
+import { buildProceduralBuildingsMesh } from '../src/map/geometry/ProceduralMeshBuilder';
+import { buildShadowCastersMesh } from '../src/map/lighting/WorldShadowBuilder';
+import { applySeeThroughToGroup, createSeeThroughUniforms } from '../src/map/shaders/SeeThroughShader';
+import { getRoadDecalMaterial, getRoadLineMaterial } from '../src/map/surfaces/RoadMarkingMaterial';
 import { buildPreviewSceneDescriptor } from '../src/map/V3RuntimeBridge';
 import {
   addElevatedShadows,
@@ -29,7 +30,6 @@ import {
   type V3ChunkRenderEntry,
   type V3StreamSceneCache,
 } from '../src/map/V3SceneBuilder';
-import { buildShadowCastersMesh } from '../src/map/WorldShadowBuilder';
 import { crossRoads, gedge, gnode } from './helpers/roadGraphWorld';
 import { buildParkTileRoles, buildPlazaTileRoles, createTestMapProject } from './helpers/testMapProject';
 

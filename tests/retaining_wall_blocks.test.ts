@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { RetainingWallDescriptor } from '../src/domain/index';
-import { buildRetainingWallsMesh, type BuildingAtlasMeta } from '../src/map/ProceduralMeshBuilder';
+import { buildRetainingWallsMesh, type BuildingAtlasMeta } from '../src/map/geometry/ProceduralMeshBuilder';
 import { compileShader } from './helpers/shaderHarness';
 
 /** ブロックの絵柄 1 枚の大きさ [m]（横 2 個 × 縦 4 段） */

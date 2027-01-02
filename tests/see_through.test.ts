@@ -6,7 +6,7 @@ import {
   createSeeThroughUniforms,
   detectCameraOcclusion,
   updateSeeThroughUniforms,
-} from '../src/map/SeeThroughShader';
+} from '../src/map/shaders/SeeThroughShader';
 import { compileShader } from './helpers/shaderHarness';
 
 /**

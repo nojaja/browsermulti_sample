@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { attachSeeThroughShader, createSeeThroughUniforms } from '../src/map/SeeThroughShader';
+import { attachSeeThroughShader, createSeeThroughUniforms } from '../src/map/shaders/SeeThroughShader';
 
 /**
  * テスト用の偽シェーダ

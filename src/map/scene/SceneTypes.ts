@@ -14,13 +14,13 @@ import type { GroundFootprint } from '../../domain/road/groundFootprint';
 import type { SignalPole } from '../../domain/road/signalPoles';
 import type { MapProject } from '../../domain/schema/mapSchema';
 import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
-import type { AviationLightUniforms } from '../AviationLights';
-import { collectNightGlowQuads } from '../NightGlowMesh';
-import { type RoadSurfaceOptions, createRoadLayerMaterials } from '../RoadSurfaceLayers';
-import type { BiomeLookup, RooftopOptions } from '../RooftopLayer';
-import type { WindUniform } from '../ShellWindShader';
+import type { BiomeLookup, RooftopOptions } from '../buildings/RooftopLayer';
+import type { WindUniform } from '../geometry/ShellWindShader';
+import type { AviationLightUniforms } from '../lighting/AviationLights';
+import { collectNightGlowQuads } from '../lighting/NightGlowMesh';
+import type { GroundHeightFn } from '../lighting/WorldShadowBuilder';
+import { type RoadSurfaceOptions, createRoadLayerMaterials } from '../surfaces/RoadSurfaceLayers';
 import { type PreviewDescriptorCache, buildPreviewSceneDescriptor } from '../V3RuntimeBridge';
-import type { GroundHeightFn } from '../WorldShadowBuilder';
 import { loadBuildingAtlas } from './SceneTextures';
 
 export interface PopulateV3SceneOptions {

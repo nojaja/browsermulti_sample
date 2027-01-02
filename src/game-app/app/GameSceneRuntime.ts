@@ -7,7 +7,7 @@ import { isBirdActive } from '../../domain/vfx/birdSchedule';
 import { normalizeStartTime, startClockHours } from '../../domain/vfx/dayCycle';
 import { DEFAULT_NIGHT_TUNING } from '../../domain/vfx/nightTuning';
 import { TileType, getV4MapOpfsScope } from '../../map/MapData';
-import { hasOpfsMap } from '../../map/opfsMapStorage';
+import type { TrafficSignalLights } from '../../map/roads/TrafficSignalMesh';
 import {
   type CeilingSamples,
   type SeeThroughState,
@@ -17,12 +17,16 @@ import {
   createSeeThroughUniforms,
   detectCameraOcclusion,
   updateSeeThroughUniforms,
-} from '../../map/SeeThroughShader';
-import type { TrafficSignalLights } from '../../map/TrafficSignalMesh';
+} from '../../map/shaders/SeeThroughShader';
+import {
+  applyWorldLightToGroup,
+  getWorldLightUniforms,
+  updateWorldLightUniforms,
+} from '../../map/shaders/WorldLightShader';
+import { hasOpfsMap } from '../../map/storage/opfsMapStorage';
+import { type ExtraLoadArea, V4ChunkSceneStreamer } from '../../map/storage/v4ChunkStreamer';
 import { getCachedV3MapProject } from '../../map/V3RuntimeBridge';
 import { populateV3SceneGroup, updateV3SceneCulling } from '../../map/V3SceneBuilder';
-import { type ExtraLoadArea, V4ChunkSceneStreamer } from '../../map/v4ChunkStreamer';
-import { applyWorldLightToGroup, getWorldLightUniforms, updateWorldLightUniforms } from '../../map/WorldLightShader';
 import { SPAWN_ZOOM_DURATION_SEC } from '../../shared/BaseCameraController';
 import { configureGameToneMapping, setupDaylightScene } from '../../shared/DaylightScene';
 import { computeDayLook } from '../../shared/DayLook';

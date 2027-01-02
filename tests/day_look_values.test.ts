@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FIXED_SUN, sunStateAt } from '../src/domain/vfx/sunPath';
-import { getBuildingSignageNightStrength } from '../src/map/BuildingSignageMesh';
-import { getGiantVisionGlowMaterial } from '../src/map/GiantVisionMesh';
-import { getGlassGlareMaterial } from '../src/map/GlassGlareMesh';
-import { getNightGlowMaterial } from '../src/map/NightGlowMesh';
-import { getRoadWetness } from '../src/map/RoadDetailShader';
-import { getRoadLineMaterial } from '../src/map/RoadMarkingMaterial';
-import { getWindowGlowUniforms } from '../src/map/WindowGlowShader';
+import { getBuildingSignageNightStrength } from '../src/map/buildings/BuildingSignageMesh';
+import { getGiantVisionGlowMaterial } from '../src/map/buildings/GiantVisionMesh';
+import { getGlassGlareMaterial } from '../src/map/lighting/GlassGlareMesh';
+import { getNightGlowMaterial } from '../src/map/lighting/NightGlowMesh';
+import { getRoadWetness } from '../src/map/shaders/RoadDetailShader';
+import { getWindowGlowUniforms } from '../src/map/shaders/WindowGlowShader';
+import { getRoadLineMaterial } from '../src/map/surfaces/RoadMarkingMaterial';
 import {
   applyDayLookSunLight,
   applyDayLookToScene,
