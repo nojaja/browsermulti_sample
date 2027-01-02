@@ -121,6 +121,11 @@ jobs:
       - name: Audit startup
         run: npm run audit:startup
 
+      # 起動確認が不合格でも、資源の結果を知らせる
+      - name: Audit resources
+        if: ${{ !cancelled() }}
+        run: npm run audit:resources
+
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4

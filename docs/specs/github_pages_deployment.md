@@ -27,7 +27,7 @@
 10. **Upload build artifact (`actions/upload-artifact@v4`)**: `dist/` の内容をワークフローアーティファクト（`github-pages-dist`）としてアップロードします。
 
 #### `audit` ジョブ (`ubuntu-latest`)
-- `build` ジョブの成果物を実ブラウザ（ランナーに入っている Chrome）で開き、起動を監査します（[performance_audit.md](./performance_audit.md)）。
+- `build` ジョブの成果物を実ブラウザ（ランナーに入っている Chrome）で開き、起動と、連戦での資源の増減を監査します（[performance_audit.md](./performance_audit.md)）。
 - 画面の写しをアーティファクト（`audit-screenshots`）に残します。
 - PR では、不合格ならチェックを失敗にして知らせます。
 - `main` への push では配信を止めません。`deploy` の条件に含めず、不合格でもワークフロー全体は成功とします（Cloudflare への配信が全体の成功を条件に動くため）。
