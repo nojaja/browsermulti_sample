@@ -81,6 +81,7 @@ scripts/                        # 【変換・ビルド・検証 CLI 群】
 ├── build_v3_maps.mjs           # 本番ビルド用 v3 マップ生成
 ├── build_v4_maps.mjs           # 配信用 v4 マップ (public/maps/v4) 生成。dev / build / qa / テスト開始時に実行
 ├── audit_dist.mjs              # 監査: ビルド成果物の大きさ・画像寸法・未参照ファイル (npm run audit:dist)
+├── audit_startup.mjs           # 監査: 実ブラウザでの起動確認 (npm run audit:startup)
 └── qa_runner.mjs               # 一括品質ゲート (npm run qa)
 ```
 

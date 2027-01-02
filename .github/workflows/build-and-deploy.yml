@@ -87,6 +87,49 @@ jobs:
           name: github-pages-dist
           path: dist
 
+  # 実ブラウザでの監査（docs/specs/performance_audit.md）。結果を知らせるだけで、deploy の条件にはしない
+  audit:
+    name: Performance Audit
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Cloudflare への配信（deploy-cloudflare.yml）はこのワークフロー全体の成功を条件に動く。
+    # main への push では、監査の不合格で配信を止めないよう、ワークフローを失敗にしない
+    continue-on-error: ${{ github.event_name == 'push' }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: github-pages-dist
+          path: dist
+
+      # ブラウザはランナーに入っている Chrome を使い、ダウンロードしない
+      - name: Audit startup
+        run: npm run audit:startup
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-screenshots
+          path: .cache/audit
+          include-hidden-files: true
+          if-no-files-found: ignore
+
   deploy:
     name: Deploy to GitHub Pages
     needs: build
