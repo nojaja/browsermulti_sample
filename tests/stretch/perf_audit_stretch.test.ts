@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { buildProceduralEnvironment } from '../../src/domain/index';
 import { BotPathfinder } from '../../src/game-app/game/systems/bot/BotPathfinder';
 import { WorldState } from '../../src/game-app/game/WorldState';
-import { PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
-import { testMatchConfig } from '../helpers/testMatchConfig';
+import { PERF_TEST_MAP, readTestMapProject } from '../helpers/map/testMaps';
+import { testMatchConfig } from '../helpers/world/testMatchConfig';
 
 /**
  * 指定台数の車両を格子状に配置したワールドを生成する。

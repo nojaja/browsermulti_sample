@@ -5,8 +5,8 @@ import { BotPathfinder } from '../../src/game-app/game/systems/bot/BotPathfinder
 import { WorldState } from '../../src/game-app/game/WorldState';
 import { detectCameraOcclusion } from '../../src/map/shaders/SeeThroughShader';
 import { populateV3SceneGroup, updateV3SceneCulling, type V3ChunkRenderEntry } from '../../src/map/V3SceneBuilder';
-import { PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
-import { testMatchConfig } from '../helpers/testMatchConfig';
+import { PERF_TEST_MAP, readTestMapProject } from '../helpers/map/testMaps';
+import { testMatchConfig } from '../helpers/world/testMatchConfig';
 
 /**
  * オブジェクトが親を含めてすべて可視かどうかを判定する。

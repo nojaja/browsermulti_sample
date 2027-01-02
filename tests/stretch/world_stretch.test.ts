@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { WorldState } from '../../src/game-app/game/WorldState';
-import { findOpenFlatArea } from '../helpers/openArea';
-import { PERF_TEST_MAP } from '../helpers/testMaps';
-import { testMatchConfig } from '../helpers/testMatchConfig';
+import { findOpenFlatArea } from '../helpers/world/openArea';
+import { PERF_TEST_MAP } from '../helpers/map/testMaps';
+import { testMatchConfig } from '../helpers/world/testMatchConfig';
 
 /**
  * 高負荷な検証用ワールドを生成する。

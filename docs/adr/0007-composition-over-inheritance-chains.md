@@ -19,7 +19,7 @@
 3. 部品のメンバーは、他の部品が使うものだけを公開し、残りは `private` とする。
 4. 複数の部品が読み書きする試合の状態は、どの部品にも依存しない `GameSession` に置く。
 5. ワールドは `IWorldState` を丸ごと受け取らず、使う項目だけの型（`〇〇World`）を宣言して受け取る。
-6. テストから内部を参照するときは、`tests/helpers/partsView.ts` の窓口を通す。
+6. テストから内部を参照するときは、`tests/helpers/app/partsView.ts` の窓口を通す。
 
 `WorldActor` を基底とするアクターの階層（[ADR 0004](./0004-actor-vehicle-pool-and-dependency-boundaries.md)）は、種別の違いを表す継承なので対象外とする。
 

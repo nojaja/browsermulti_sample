@@ -34,7 +34,7 @@
    - `WorldState` と各サブシステム・NPC マネージャー間の循環依存を解消するため、エンティティ型および `IWorldState` / `INpcVehicleManager` インターフェースを [WorldTypes.ts](../../src/game-app/game/WorldTypes.ts) へ抽出した。
 
 3. **Lint 抑制・型エラー隠蔽の排除**
-   - `tests/asset_pipeline.test.ts` に存在していた `@ts-expect-error` を [pngjs.d.ts](../../tests/pngjs.d.ts) の型宣言追加によって解消し、抑制コメント 0 件を維持している。
+   - `tests/scripts/asset_pipeline.test.ts` に存在していた `@ts-expect-error` を [pngjs.d.ts](../../tests/pngjs.d.ts) の型宣言追加によって解消し、抑制コメント 0 件を維持している。
    - 重複コード（jscpd）・複雑度超過（`sonarjs/cognitive-complexity` ≤ 10）・ネスト条件（`sonarjs/no-nested-conditional`）はヘルパー関数抽出・早期リターン化により根本解消した。
 
 ---
@@ -68,8 +68,8 @@
 
 1. **v3 移行で旧仕様化したテストの扱い**: [map_architecture_migration_issues.md](./archive/map_architecture_migration_issues.md) の破壊的変更方針に従い、テストを v3 の実態へ合わせた。
    - マップ寸法は v3 のチャンク（200m）単位の値（例: 96→100、320×560→350×600）へ更新した。
-   - ゲームプレイ系テストは固定座標をやめ、実マップ上で条件を満たす地点を探す [openArea.ts](../../tests/helpers/openArea.ts) を使う。
-   - 段差・坂のテストは、v3 の判定源である 25m 地形セルを造成する [v3Terrain.ts](../../tests/helpers/v3Terrain.ts) で組み立てる。タイル単位の `baseElevations` / `slopeTiles` は v3 ランタイムでは使われないため。
+   - ゲームプレイ系テストは固定座標をやめ、実マップ上で条件を満たす地点を探す [openArea.ts](../../tests/helpers/world/openArea.ts) を使う。
+   - 段差・坂のテストは、v3 の判定源である 25m 地形セルを造成する [v3Terrain.ts](../../tests/helpers/map/v3Terrain.ts) で組み立てる。タイル単位の `baseElevations` / `slopeTiles` は v3 ランタイムでは使われないため。
 2. **高架網の復元（実装修正）**: [V3RuntimeBridge.ts](../../src/map/V3RuntimeBridge.ts) は全 `_wp_` 経由点を 1 本の外周環状鉄道に連結しており、中央線・首都高が地上の線路として道路を分断していた（山手線全域で道路の 73% が孤立）。経由点を路線ごとに復元し、rail は鉄道、road は首都高（elevatedType 1）、`*_loop` の鉄道は外周環状線として扱うよう修正した。
 3. **シンセラジオ wav の廃止**: v3 テストの仕様（ラジオ BGM から wav を廃止）に合わせ、[generate_audio_assets.mjs](../../scripts/generate_audio_assets.mjs) から旧シンセラジオ 4 曲の生成を削除した。
 4. **マップデータ**: c7de85d で v3 形式に上書きされていた `assets/map/shibuya.json` は v2 版へ戻した（上書き分は破棄。v2 マップ `assets/map/*.json` と変換コマンドは、使われていないため後に廃止した）。v3 shibuya の未接続エッジ `e_mx3m5od6` はデータを維持し、連結性テストでは shibuya の孤立道路を許容する。
@@ -123,6 +123,6 @@
 - 同じ入力からの再生成で索引の内容が変わらないこと。`npm run docs -- --check-index` は書き込まず、差分や参照切れがある場合に失敗すること。
 - ソースとテストのディレクトリ移動を一意なファイル名から解決できること。宣言の削除、同名の曖昧な参照、代表テストの消失、未知の機能タグを検出すること。
 - `npm run docs -- --find 検索語` は書き込まず、すべての検索語に一致する行の総数と先頭5件までの入口・影響先・代表テストを表示すること。
-- [索引生成テスト](../../tests/implementation_index.test.ts) で非公開メソッド、JSDoc からの登録、直接 import に基づく候補抽出と別ページへの分割を検証する。
+- [索引生成テスト](../../tests/scripts/implementation_index.test.ts) で非公開メソッド、JSDoc からの登録、直接 import に基づく候補抽出と別ページへの分割を検証する。
 - 100行以上の関数・メソッドを行数順に別ページへ出力する。掲載のみで大規模ソースの機能登録漏れを見逃さないこと。
 - 索引対象ソースの移動後、フォルダ別の直下の件数と関連機能を再計算する。同名フォルダはパスで区別し、生成結果の差分を `--check-index` で検出すること。

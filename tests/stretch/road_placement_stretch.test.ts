@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { buildProceduralEnvironment, isWorldPointBlockedByGraph } from '../../src/domain/index';
-import { PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
+import { PERF_TEST_MAP, readTestMapProject } from '../helpers/map/testMaps';
 
 const SAMPLE_COUNT = 6000;
 const BATCH_SIZE = 25;

@@ -9,7 +9,7 @@
 ```sh
 npm run docs -- --find isAtMissionDestination
 npm run docs -- --find vehicle-mission 到着判定
-npm run docs -- --find tests/mission_marker_frame.test.ts
+npm run docs -- --find tests/game-app/game/systems/mission/mission_marker_frame.test.ts
 ```
 
 目的地への到着判定を変更するときは、[車両ミッション](implementation/vehicle-mission.md) の「到着判定・マーカー」から関数名を拾う。リポジトリ直下で、定義の前後、呼び出し箇所、テストの期待値を順に確認できる。
@@ -17,8 +17,8 @@ npm run docs -- --find tests/mission_marker_frame.test.ts
 ```sh
 rg -n -A 16 'function isAtMissionDestination' src/game-app/game/systems/mission/MissionMarkerFrame.ts
 rg -n 'isAtMissionDestination\(' src/game-app/game/systems/mission/{VehicleMissionSystem,BusMissions,TaxiMissions,AdTruckMission}.ts
-rg -n -C 2 'isAtMissionDestination\(' tests/mission_marker_frame.test.ts
-npm test -- tests/mission_marker_frame.test.ts
+rg -n -C 2 'isAtMissionDestination\(' tests/game-app/game/systems/mission/mission_marker_frame.test.ts
+npm test -- tests/game-app/game/systems/mission/mission_marker_frame.test.ts
 ```
 
 タクシーだけの半径調整なら `TAXI_ARRIVAL_RADIUS_METERS` の参照先を確認する。共通の判定式を変える場合は、配送・バス・広告車の呼び出しとBotの停止位置にも範囲を広げる。
@@ -79,3 +79,5 @@ npm run --silent docs -- --callers isAtMissionDestination
 `npm run docs -- --test-outline lobby_screens` で行番号付きの見出しを一覧し、`npm run docs -- --test-case lobby_screens 接続状態 ホスト` で親見出しを含む全語一致のケースを最大5件、本文付きで読む。表形式は宣言ごとに1件と数える。
 
 [テスト用部品の利用元](implementation/test-helpers.md) から影響件数を確認し、`npm run docs -- --test-callers testMatchConfig` でファイル一覧を得る。通常テストと tests/helpers 内の相対 import・再公開をファイル単位で追い、直接利用もあるテストは直接にだけ数える。実行時に組み立てるパスや個々の関数の実行有無は判定対象外。
+
+通常テストは対象の責務で `tests/domain`、`tests/map`、`tests/shared`、`tests/editor`、`tests/game-app`、`tests/scripts` に配置する。複数層の境界は `tests/integration`、共通部品は `tests/helpers` の責務別フォルダを使う。地形・道路のパターン検査は専用フィクスチャと同じフォルダに置く。スナップショットはテストと一緒に移動し、CI の選択パスも更新する。

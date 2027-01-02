@@ -166,7 +166,7 @@ $$\vec{p}_{\text{shadow}} = \vec{p}_{xy} + \vec{L}_{xy} \cdot (k_0 + k_1 \cdot \
 * 地上の車道・歩道は透かしの対象にしない（`noSeeThrough`）。高架の車道・歩道とはマテリアルを分ける（共有すると、高架への差し込みが地上の面にも効いて坂道が消える）。
 * 遮蔽度が $0.01$ 以下のときは抜かない（補間は 0 へ近づくだけなので、下限が無いと点が残る）。
 * `computeSeeThroughFade` はシェーダと同じ式の参照実装で、テストはこれで範囲を確かめる。
-* 受け入れ条件: `tests/see_through_double_cone.test.ts`。
+* 受け入れ条件: `tests/map/shaders/see_through_double_cone.test.ts`。
 
 #### 超高層の建物と鉄塔（`src/map/shaders/SeeThroughShader.ts`・`src/map/buildings/LatticeTowerMesh.ts`）
 
@@ -178,14 +178,14 @@ $$\vec{p}_{\text{shadow}} = \vec{p}_{xy} + \vec{L}_{xy} \cdot (k_0 + k_1 \cdot \
 * **鉄塔**: 骨組みは細く、カメラと自機を結ぶ 1 本の線では当たらないことが多い。塔の外形を表す見えない面（`buildLatticeTowerHullMesh`）を遮蔽の判定だけに使い、骨組みは判定から外す。
 * 自由俯瞰のカメラでは、近接カットも透かしも使わない。
 * **影の長さ**: 投影する影は、高さ $120\text{m}$ の建物の長さで打ち切る（`MAX_SHADOW_CASTER_HEIGHT`）。超高層の影が街を覆い、影の範囲と処理が増えるのを防ぐ。
-* 受け入れ条件: `tests/see_through_near_cut.test.ts`・`tests/landmark_rendering.test.ts`。
+* 受け入れ条件: `tests/map/preview/see_through_near_cut.test.ts`・`tests/domain/placement/landmark_rendering.test.ts`。
 
 #### 高架の上の車・タイヤ痕（`src/map/scene/ActorSeeThrough.ts`）
 
 * 透かし窓と近接カットは、道路や建物だけでなく、動く物（車・人物・アイテム・タイヤ痕・血痕・煙や爆発などのエフェクト・ヘッドライトの照射・鳥）にも掛ける。床版だけを抜くと、その上を走る車やタイヤ痕が宙に残って自機を隠すため。
 * 種類は `actor` とし、自機の頭より $4 \text{〜} 5\text{m}$ 以上高い画素だけを抜く（`LEVEL_CLEARANCE`）。自機・隣の車の屋根（最大 $4.1\text{m}$）は残し、高架（$10\text{m}$）の上の物を抜く。
 * 車やエフェクトのマテリアルは試合中にも増えるため、描画の直前に毎回、まだの物へ差し込む。名前・目的地の目印・サーチライトには掛けない。
-* 受け入れ条件: `tests/see_through_actors.test.ts`。
+* 受け入れ条件: `tests/map/shaders/see_through_actors.test.ts`。
 
 #### 進行方向と左右の天井の先読み（`src/game-app/app/CeilingLookahead.ts`）
 
@@ -195,7 +195,7 @@ $$\vec{p}_{\text{shadow}} = \vec{p}_{xy} + \vec{L}_{xy} \cdot (k_0 + k_1 \cdot \
 * 天井とみなすのは `overhead` の面だけ。森の樹冠を含めると、前・左・右の帯が十字に抜ける。森では自機が隠れたときに周りを丸く抜くだけにする。
 * 抜くのは `overhead` と `actor` だけで、その地点に立ったときの頭の高さから $4 \text{〜} 5\text{m}$ より上に限る。路面の高さは手前の点と同じ段を追うので、上り坂の路面や、走っている高架の床版は消えない。
 * 幅は向きの線から片側 $6\text{m}$ で、$9\text{m}$ までにぼかす。地点ごとの開き具合は遮蔽度と同じ速さで補間する。
-* 受け入れ条件: `tests/ceiling_lookahead.test.ts`・`tests/see_through_double_cone.test.ts`。
+* 受け入れ条件: `tests/game-app/app/ceiling_lookahead.test.ts`・`tests/map/shaders/see_through_double_cone.test.ts`。
 
 #### Bayer ディザ・カットアウト シェーダ実装例（GLSL 抜粋）
 

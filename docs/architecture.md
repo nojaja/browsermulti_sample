@@ -103,7 +103,7 @@ scripts/                        # 【変換・ビルド・検証 CLI 群】
 | システムが受け取る `IWorldState`・`INpcVehicleManager`、エンティティ型・イベント型 | [WorldTypes.ts](../src/game-app/game/WorldTypes.ts) |
 | 車両 `VehicleActor` と列車 `RailVehicle` | [VehicleActor.ts](../src/game-app/game/VehicleActor.ts) |
 
-インターフェースは宣言名で参照する。具象クラスだけを調べる場合は `rg -w WorldState src/game-app`、ワールドの項目を変えたときの影響を調べる場合は `rg "'項目名'" src/game-app/game` を使う。既存の再エクスポートは互換性のため残している。参照経路は [回帰テスト](../tests/world_imports.test.ts) で確認する。
+インターフェースは宣言名で参照する。具象クラスだけを調べる場合は `rg -w WorldState src/game-app`、ワールドの項目を変えたときの影響を調べる場合は `rg "'項目名'" src/game-app/game` を使う。既存の再エクスポートは互換性のため残している。参照経路は [回帰テスト](../tests/integration/world_imports.test.ts) で確認する。
 
 ---
 

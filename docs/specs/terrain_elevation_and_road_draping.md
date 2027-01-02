@@ -164,7 +164,7 @@ function getProjectTerrainSurface(project: MapProject): TerrainSurface; // 同�
 5. 線路の道床はこれまでどおり、横断面で最も高い地形に合わせ、地形メッシュより上になるまで持ち上げる（`TerrainClearance.ts`）。§6.5 の斜面と §6.6 のガードレールの対象にしない。
 6. 層オフセットは車道 +0.05m、歩道 +0.12m（広場・公園タイルと同高度）、区画線 +0.15m とする。
 
-受け入れ条件: `tests/road_centerline_profile.test.ts`、`tests/road_edge_elevation.test.ts`、`tests/road_slope_clearance.test.ts`（描画する地形が路面の上に出ない。継ぎ目の段差が 0.02m 未満）。線路の持ち上げ方は `tests/road_terrain_lift.test.ts`。
+受け入れ条件: `tests/domain/road/road_centerline_profile.test.ts`、`tests/domain/road/road_edge_elevation.test.ts`、`tests/domain/road/road_slope_clearance.test.ts`（描画する地形が路面の上に出ない。継ぎ目の段差が 0.02m 未満）。線路の持ち上げ方は `tests/domain/road/road_terrain_lift.test.ts`。
 
 ### 6.3 平面形状への影響
 
@@ -194,7 +194,7 @@ function getProjectTerrainSurface(project: MapProject): TerrainSurface; // 同�
 4. 描画する地形は、道路・歩道・斜面の範囲で面の 3cm 下より高ければ、面の 0.1m 下まで下げる（`src/domain/road/groundFootprint.ts`）。穴にしないのは、車道の縁と歩道の段差のすき間から空が見えないようにするためである。広場・公園のパッドと、その境目の縁は、道路と重なる所を切り取る。平らな所は切り分けず、三角形も増えない。
 5. 斜面に掛かる草と木は、斜面の高さに置き直す。
 
-受け入れ条件: `tests/roadside_slopes.test.ts`、`tests/roadside_scene.test.ts`、`tests/ground_edges.test.ts`（塗り分け）、`tests/slope_patterns/slope_patterns.test.ts`。
+受け入れ条件: `tests/domain/road/roadside_slopes.test.ts`、`tests/domain/road/roadside_scene.test.ts`、`tests/domain/placement/ground_edges.test.ts`（塗り分け）、`tests/slope_patterns/slope_patterns.test.ts`。
 
 ### 6.6 擁壁の上の白いガードレール
 
@@ -211,7 +211,7 @@ function getProjectTerrainSurface(project: MapProject): TerrainSurface; // 同�
 * 坂では足元の高さに沿って傾ける。
 * 当たり判定は長さ 2m 以下・高さ 0.75m の壁で、高架の壁高欄と同じ仕組み（`viaductBarriers`）を使う。同じ高さにいる人と車を止め、上を跳び越えた人は止めない。
 
-受け入れ条件: `tests/roadside_slopes.test.ts`、`tests/roadside_scene.test.ts`、`tests/v3/terrain_surface_consumers.test.ts`。
+受け入れ条件: `tests/domain/road/roadside_slopes.test.ts`、`tests/domain/road/roadside_scene.test.ts`、`tests/domain/terrain/terrain_surface_consumers.test.ts`。
 
 ## 7. 路面標示（横断歩道・停止線・スクランブル表示）
 
@@ -238,10 +238,10 @@ function getProjectTerrainSurface(project: MapProject): TerrainSurface; // 同�
    * 地上の車道・歩道・道路脇の斜面（§6.5）の範囲: その面の高さ。地形や広場のパッドの方が高くても、描画では下げているので使わない。
    * それ以外: 地形メッシュ・広場と公園のパッド・地面に近い床版のうち、最も高いもの。
    * 車道の足元は歩道より 0.07m 低い。弾の当たり判定では、床から 0.1m までは跳躍とみなさない。
-   * 受け入れ条件: `tests/roadside_slopes.test.ts`。
+   * 受け入れ条件: `tests/domain/road/roadside_slopes.test.ts`。
 2. **地上の道路・交差点の路面は、地形からどれだけ離れていても接地面にする**。急斜面では横断面を水平にするため、低い側の路面が地形から数 m 離れる。高さだけで高架とみなすと、車両が路面の下に置かれ、透かしで道路に穴が開く。生成時に三角形ごとの印（`layer1RoadOnGround` / `layer1SidewalkOnGround`）を付け、接地・透かし・高架の影のすべてで使う。
    * 印の無い三角形（高架・取付道路・高さ指定の道路と、川に架かる橋）は、3 頂点とも地形メッシュから 5.0m 以内のものだけを接地面とする（`WALK_SURFACE_MAX_LIFT`）。それより高い床版の下は歩ける。描画では、地面から 2m 以上のものを高架（透かしと影の対象）とする。
-   * 受け入れ条件: `tests/steep_road_grounding.test.ts`。
+   * 受け入れ条件: `tests/domain/road/steep_road_grounding.test.ts`。
 3. 三角形は描画と同じ `buildRoadNetworkGeometry` の `layer1RoadVertices` / `layer1SidewalkVertices` を使い、プロジェクトごとに 1 回だけ 8m 格子へ登録する（地形表面と同じく、地形セル・ノード・エッジが変わったら作り直す）。区画線・路面標示（+0.15m / +0.17m）は塗装なので接地面にしない。
 4. タイヤ痕・焦げ跡・血痕のデカールは接地面 + `DECAL.yOffset`（0.04m）に描く。車道の上では車道面より上、区画線（+0.35m）より下になる。
 
@@ -253,10 +253,10 @@ function getProjectTerrainSurface(project: MapProject): TerrainSurface; // 同�
      * 影の場とカラスの止まり場は、マップ全域の建物から求める（`getProjectStructures`）。
      * 建物の夜の光と航空障害灯は、頂点データが大きいため建物と同じチャンクに作り、離れたら捨てる（`addChunkBuildingLights`）。灯の大きさと点滅は全チャンクで共有する。
      * 森の木の縁（幹と影を描く木）は、隣のチャンクの有無で変わらないよう、チャンクの中の木だけで決める。
-     * 受け入れ条件: `tests/v4/v4_chunk_stream_parity.test.ts`。
+     * 受け入れ条件: `tests/map/streaming/v4_chunk_stream_parity.test.ts`。
 2. **高架**: 高架の上と下を取り違えないよう、接地面の高さを求めるときは対象の現在の高さ（`refZ`）を渡す。
 3. **傾き**: タイヤ痕は左右の端ごとに路面の高さを取る。焦げ跡・血痕のデカール、オイル・地雷、目的地マーカーの枠は、路面の勾配に合わせて傾ける（`src/game-app/engine/vfx/groundSlope.ts`）。勾配が 0.6 を超える箇所は崖とみなし、傾けない。
-4. 受け入れ条件: `tests/v4/v4_chunk_streamer_slope.test.ts`（テストマップ `slope_stream_test`）、`tests/ground_slope_vfx.test.ts`、`tests/skid_mark_system_precision.test.ts`。
+4. 受け入れ条件: `tests/map/streaming/v4_chunk_streamer_slope.test.ts`（テストマップ `slope_stream_test`）、`tests/game-app/engine/vfx/ground_slope_vfx.test.ts`、`tests/game-app/engine/vfx/skid_mark_system_precision.test.ts`。
 
 * `TerrainSurface` は道路グラフに依存するため、生成順は「道路レイアウト → 地形表面 → 地形メッシュ・道路メッシュ・配置」とする。
 * プロジェクトの地形または道路グラフが変わったら作り直す。

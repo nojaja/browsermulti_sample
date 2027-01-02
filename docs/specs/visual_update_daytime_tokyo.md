@@ -328,7 +328,7 @@
 * 森の中では、樹冠に隠れる草を生やさず、地面を暗い色にする。影は縁の木だけが落とす。縁は、周りの 8 タイルに木のない所がある木とする（同じチャンクの中の木だけで決め、チャンクの境目の木は縁とする。読み込み方で描く物を変えないため）。内側の木は幹が見えないので、幹のない形で別の `InstancedMesh` にする（縁と内側の両方があるチャンクはドローコールが 1 つ増える）。樹冠は透かし窓の遮蔽判定の対象
 * **道路沿い**: 道路に掛かるタイルは、ほかのマップでは広場の舗装になる。`forestParks` のマップでは、公園・緑地なら道路際まで緑にする
 * 木は当たり判定を持たない
-* 受け入れ条件: `tests/forest_canopy.test.ts`
+* 受け入れ条件: `tests/domain/placement/forest_canopy.test.ts`
 
 ### 7.3 窓ガラスの照り返し（D6）
 
@@ -800,34 +800,34 @@
 ### Phase 7 のテスト項目
 
 * `resolveGraphicsFeatures` / `toSceneFeatureOptions`: `crows` / `streetDressing` / `crowdWave` の品質ごとの既定値（§12）、`?gfx=` での切り替え、シーン構築へ渡す指定
-* カラス（`tests/crows.test.ts`）: 止まり場の選び方（間隔・決定論）、群れの大きさと散らばり、12m 以内で飛び立ち 12m 外では止まったまま、逃げる向き・上昇・去った後の再出現（周囲に誰もいない別の場所）、羽ばたきのコマ（止まっている間はたたむ）、影のずれ。テクスチャのコマの広さ、板の向き、2 メッシュだけで描き止まっている間は影が無い、シェーダの式がドメインと一致。屋上・歩道の止まり場候補（プレイ可能範囲の内側だけ）、近くの車両・人物の探し方（爆発済み・死亡を除く）
-* 歩道沿いの標本（`tests/sidewalk_frontage.test.ts`）: 左右の歩道の中心・向き・間隔
-* 日除け・のぼり旗（`tests/street_dressing.test.ts`）: 1 階の壁と外向きの法線、壁から外へ進んで歩道に当たるか、商業ビルだけ・決定論・数・寸法・色、旗が車道に立たない、影の形。描画のメッシュ（縞・前垂れ・竿・布のインスタンス）、風の uniform の共有、シーンで指定により有無が切り替わる（テスト用の渋谷マップ）
-* 工事現場（`tests/construction_sites.test.ts`）: 2 車線以上の 0 番車線だけ・上限・端の余白・プレイ可能範囲の内側だけ、路肩側の向き、コーン・バリケードの数と位置（仮囲いは無い）、塞がれた区間、配置物の形、シーンに静的メッシュを置かない
-* NPC 車両（`tests/lane_traffic.test.ts`）: 工事区間の手前で右車線へ移り横では戻らず通り過ぎたら戻る、右車線が使えなくても工事区間に入らない
-* フィードバック対応（§9.4）: 信号の周期（`tests/signal_timing.test.ts`）、日本の信号機（`tests/japanese_signals.test.ts`）、点字ブロック（`tests/tactile_paving.test.ts`）、歩道のカラスが点字ブロックに重ならない・1 羽ずつ足元の面に止まる（`tests/crows.test.ts`）、入口と看板の配置・ワールドと描画で同じ配置（`tests/street_front.test.ts`）、入口からの歩行者（`tests/entrance_spawn.test.ts`）、吹き飛ばせる配置物の物理・当たり・元へ戻す・人の当たりと同期に入らない・描画（`tests/knockable_props.test.ts`・`tests/knockable_system.test.ts`）、画面端の矢印と周回矢印からの移動（`tests/screen_pointer.test.ts`・`tests/ui_world_hud.test.ts`）、X-Ray シルエットを置かない（`tests/camera_elevation.test.ts`）
-* 群衆の波（`tests/scramble_crowd.test.ts`）: 対角線・角・待機位置（歩道の上・上限）、補充の数、横断の終わり。ゲーム（テスト用の渋谷マップ）で、全車両赤の前に人だまりができ歩行者用の青で一斉に渡り通常の歩行者に戻る、プレイヤーが交差点にいても見える所に湧かない、待つ人と渡っている人の 2 組分を取り置いて次の青までにまた人だまりを作れる、渡り終えた人は見えなければ消える、無効なら作らない
+* カラス（`tests/domain/placement/crows.test.ts`）: 止まり場の選び方（間隔・決定論）、群れの大きさと散らばり、12m 以内で飛び立ち 12m 外では止まったまま、逃げる向き・上昇・去った後の再出現（周囲に誰もいない別の場所）、羽ばたきのコマ（止まっている間はたたむ）、影のずれ。テクスチャのコマの広さ、板の向き、2 メッシュだけで描き止まっている間は影が無い、シェーダの式がドメインと一致。屋上・歩道の止まり場候補（プレイ可能範囲の内側だけ）、近くの車両・人物の探し方（爆発済み・死亡を除く）
+* 歩道沿いの標本（`tests/domain/placement/sidewalk_frontage.test.ts`）: 左右の歩道の中心・向き・間隔
+* 日除け・のぼり旗（`tests/map/scene/street_dressing.test.ts`）: 1 階の壁と外向きの法線、壁から外へ進んで歩道に当たるか、商業ビルだけ・決定論・数・寸法・色、旗が車道に立たない、影の形。描画のメッシュ（縞・前垂れ・竿・布のインスタンス）、風の uniform の共有、シーンで指定により有無が切り替わる（テスト用の渋谷マップ）
+* 工事現場（`tests/domain/road/construction_sites.test.ts`）: 2 車線以上の 0 番車線だけ・上限・端の余白・プレイ可能範囲の内側だけ、路肩側の向き、コーン・バリケードの数と位置（仮囲いは無い）、塞がれた区間、配置物の形、シーンに静的メッシュを置かない
+* NPC 車両（`tests/domain/road/lane_traffic.test.ts`）: 工事区間の手前で右車線へ移り横では戻らず通り過ぎたら戻る、右車線が使えなくても工事区間に入らない
+* フィードバック対応（§9.4）: 信号の周期（`tests/domain/road/signal_timing.test.ts`）、日本の信号機（`tests/domain/road/japanese_signals.test.ts`）、点字ブロック（`tests/domain/road/tactile_paving.test.ts`）、歩道のカラスが点字ブロックに重ならない・1 羽ずつ足元の面に止まる（`tests/domain/placement/crows.test.ts`）、入口と看板の配置・ワールドと描画で同じ配置（`tests/domain/placement/street_front.test.ts`）、入口からの歩行者（`tests/domain/placement/entrance_spawn.test.ts`）、吹き飛ばせる配置物の物理・当たり・元へ戻す・人の当たりと同期に入らない・描画（`tests/domain/props/knockable_props.test.ts`・`tests/game-app/game/knockable_system.test.ts`）、画面端の矢印と周回矢印からの移動（`tests/game-app/ui/screen_pointer.test.ts`・`tests/game-app/ui/ui_world_hud.test.ts`）、X-Ray シルエットを置かない（`tests/domain/road/camera_elevation.test.ts`）
+* 群衆の波（`tests/game-app/game/npc/pedestrian/scramble_crowd.test.ts`）: 対角線・角・待機位置（歩道の上・上限）、補充の数、横断の終わり。ゲーム（テスト用の渋谷マップ）で、全車両赤の前に人だまりができ歩行者用の青で一斉に渡り通常の歩行者に戻る、プレイヤーが交差点にいても見える所に湧かない、待つ人と渡っている人の 2 組分を取り置いて次の青までにまた人だまりを作れる、渡り終えた人は見えなければ消える、無効なら作らない
 
 ### Phase 8 のテスト項目
 
-* 時間帯のリアルタイム変化（`tests/day_cycle.test.ts`）: 5 分で半日・24 時で戻る、開始時間（朝・昼・夜・なし、既定なし、不正値は既定）、一日の中で 昼 → 夕方 → 夜 → 明け方 → 昼 と連続してつながる、時間帯ごとの重みの補間
-* 描画への反映（`tests/day_cycle_render.test.ts`・`tests/post_fx_pipeline.test.ts`）: パレットの補間（端は元の値・途中は混ぜる・書き込み先を使い回す）、雲の影・照り返しの強さ、LUT を混ぜて中身だけ書き換え・同じ割合なら書き換えない、毎フレームの配線、`computeDayLook`（なし = 昼固定・固定の太陽、時刻の補間・太陽・強さ）と `applyDayLookToScene`（空・霧・光の色・太陽光の位置）
-* 開始時間の置き場所（`tests/ui_host_lobby.test.ts`・`tests/lobby_state.test.ts`）: マッチ設定・ホストロビー設定に「開始時間」（朝・昼・夜・なし、既定なし）があり、試合の設定（`MatchConfig.startTime`）でシーンの時計を決める、ゲストの「現在のゲーム設定」に開始時間が出る、ゲーム中の設定画面に「開始時間」「時間帯ライティング」が無い
-* 太陽と影（`tests/sun_path.test.ts`・`tests/sun_shadow.test.ts`）: 太陽の向き（朝は影が西・正午は北・夕方は東）、仰角と影の長さ（正午が最短・上限 2.5）、濃さ（日の出・日の入り・夜は 0）、固定の太陽、太陽光の位置、影の場（今の太陽の向き・長さで判定が変わる・濃さ 0 では影の外・高架の板）、影のメッシュ（固定の太陽で従来と同じ位置・`shadowH` で今の太陽へずれる・柱の掃引の形・境界球）、植物の影の `shadowH`、不透明度と非表示、車両の投影影が今の太陽を使う
-* 時刻スライダー（`tests/day_time_slider.test.ts`）: 0〜1439 分・時刻の表示、動かすと時刻で反映・昼固定ボタンで固定に戻る、エディタの 3D 簡易プレビューに置く
-* 灯り（`tests/night_lights.test.ts`）: 灯りの強さ、窓の点灯のハッシュ（区画の中は同じ・点灯の割合・GLSL と同じ式）、窓マスクの画素の判定、街灯・袖看板・広告塔の光る板の位置、路面照射の板の位置、サーチライトの出る条件とさまよう範囲
-* 描画（`tests/window_glow.test.ts`・`tests/night_glow_mesh.test.ts`・`tests/vehicle_light_pools.test.ts`・`tests/searchlight.test.ts`）: 窓の発光の差し込み（共有 uniform・昼は分岐・1 回だけ・建物のマテリアル）と生成済みの窓マスクがアトラスの窓の画素だけ、ネオン・街灯は 1 メッシュ・加算・霧なし・昼は描かない、路面照射は 2 インスタンス描画・近くの走れる車両だけ・上限、サーチライトは 2 枚・手配度と時間帯の条件・位置
-* 巨大ビジョン（`tests/giant_vision.test.ts`・`tests/building_signage_rules.test.ts`）: 番組の進行と切り替え、映っている系統だけの描き直し、全番組が描ける、筐体と画面の寸法・面の向き、シェーダの差し込み、夜の路面の照り返し、画面に重なる看板を置かない
+* 時間帯のリアルタイム変化（`tests/domain/vfx/day_cycle.test.ts`）: 5 分で半日・24 時で戻る、開始時間（朝・昼・夜・なし、既定なし、不正値は既定）、一日の中で 昼 → 夕方 → 夜 → 明け方 → 昼 と連続してつながる、時間帯ごとの重みの補間
+* 描画への反映（`tests/map/lighting/day_cycle_render.test.ts`・`tests/shared/post_fx_pipeline.test.ts`）: パレットの補間（端は元の値・途中は混ぜる・書き込み先を使い回す）、雲の影・照り返しの強さ、LUT を混ぜて中身だけ書き換え・同じ割合なら書き換えない、毎フレームの配線、`computeDayLook`（なし = 昼固定・固定の太陽、時刻の補間・太陽・強さ）と `applyDayLookToScene`（空・霧・光の色・太陽光の位置）
+* 開始時間の置き場所（`tests/game-app/app/screens/ui_host_lobby.test.ts`・`tests/game-app/net/lobby_state.test.ts`）: マッチ設定・ホストロビー設定に「開始時間」（朝・昼・夜・なし、既定なし）があり、試合の設定（`MatchConfig.startTime`）でシーンの時計を決める、ゲストの「現在のゲーム設定」に開始時間が出る、ゲーム中の設定画面に「開始時間」「時間帯ライティング」が無い
+* 太陽と影（`tests/domain/placement/sun_path.test.ts`・`tests/domain/placement/sun_shadow.test.ts`）: 太陽の向き（朝は影が西・正午は北・夕方は東）、仰角と影の長さ（正午が最短・上限 2.5）、濃さ（日の出・日の入り・夜は 0）、固定の太陽、太陽光の位置、影の場（今の太陽の向き・長さで判定が変わる・濃さ 0 では影の外・高架の板）、影のメッシュ（固定の太陽で従来と同じ位置・`shadowH` で今の太陽へずれる・柱の掃引の形・境界球）、植物の影の `shadowH`、不透明度と非表示、車両の投影影が今の太陽を使う
+* 時刻スライダー（`tests/domain/vfx/day_time_slider.test.ts`）: 0〜1439 分・時刻の表示、動かすと時刻で反映・昼固定ボタンで固定に戻る、エディタの 3D 簡易プレビューに置く
+* 灯り（`tests/map/scene/night_lights.test.ts`）: 灯りの強さ、窓の点灯のハッシュ（区画の中は同じ・点灯の割合・GLSL と同じ式）、窓マスクの画素の判定、街灯・袖看板・広告塔の光る板の位置、路面照射の板の位置、サーチライトの出る条件とさまよう範囲
+* 描画（`tests/domain/vfx/window_glow.test.ts`・`tests/map/scene/night_glow_mesh.test.ts`・`tests/domain/vfx/vehicle_light_pools.test.ts`・`tests/domain/vfx/searchlight.test.ts`）: 窓の発光の差し込み（共有 uniform・昼は分岐・1 回だけ・建物のマテリアル）と生成済みの窓マスクがアトラスの窓の画素だけ、ネオン・街灯は 1 メッシュ・加算・霧なし・昼は描かない、路面照射は 2 インスタンス描画・近くの走れる車両だけ・上限、サーチライトは 2 枚・手配度と時間帯の条件・位置
+* 巨大ビジョン（`tests/map/buildings/giant_vision.test.ts`・`tests/domain/placement/building_signage_rules.test.ts`）: 番組の進行と切り替え、映っている系統だけの描き直し、全番組が描ける、筐体と画面の寸法・面の向き、シェーダの差し込み、夜の路面の照り返し、画面に重なる看板を置かない
 * Phase 8 レビュー 2 回目の対応
-  * 鳥の時間帯（`tests/bird_schedule.test.ts`）: カラスは 5〜12 時、ハトは 12〜18 時、なし（昼固定）はハト、範囲外で止まっている群れが飛び去り再出現しない、範囲に入ると現れる
-  * ハト（`tests/pigeons.test.ts`）: 止まり場（地上だけ・間隔）、群れの大きさと散らばり、歩く速さと範囲、近づいたときに飛ぶ割合（多数の試行で約 20%）と 3 秒ごとの引き直し、短い飛行の距離・高さ・着地、車両の矩形の中で轢かれる（遅い車両・飛んでいる鳥・人物では轢かれない）、羽根が舞い落ちて消える、全羽が死ぬと再出現、描画（2 メッシュ・4 コマ・羽根も同じメッシュ）
-  * 路面照射（`tests/night_lights.test.ts`・`tests/vehicle_light_pools.test.ts`）: 参考デモの式（円錐の内側・外側、距離の減衰、車体の下は 0、テールは後ろだけ）、光の原点と板の大きさ、色と強さが灯りの強さに比例
-  * 屋上の影（`tests/rooftop_mesh.test.ts`・`tests/sun_shadow.test.ts`）: 影は柱の掃引（下端 + 上端 + 側面・高さ）、屋上の矩形（最長辺の向き・パラペットの厚さだけ内側）、`clampToRoofClip` で矩形に収まる（固定の太陽で北西へ・夕方は東へ、はみ出さない）、屋根の三角形に影が入らない、チャンクの屋上の影メッシュ（属性・マテリアルの不透明度 0.5・太陽の濃さ）
-  * 照り返し（`tests/glass_glare.test.ts`）: 全ての壁の帯、固定の太陽で従来と同じ位置、時刻で鏡映の向きが変わる、太陽側の壁だけ光る係数、メッシュの属性とシェーダの差し込み
-  * 街灯（`tests/street_lights.test.ts`）: 歩道の縁の位置・間隔・互い違い・端の空き、柱の高さ（道路の幅）、車道側を向く、配置物の街灯の近くに置かない、歩道の無い・狭い道路に置かない、決定論、柱と灯具の形・影を落とす物体、夜の光だまりの位置と半径
-  * 路面標示（`tests/road_marking_material.test.ts`）: 明るさの係数（昼 1・夕方 0.55・夜 0.22）、白の共有マテリアルの色に掛かる、時刻の反映で切り替わる
-  * 窓明かりのこぼれ光（`tests/night_lights.test.ts`）: 足元の外へ 3m の帯、壁際の強さ（商業ビルは強い）、外側で 0
-  * 機能フラグ（`tests/graphics_features.test.ts`）: `pigeons`・`streetLights` の既定値
+  * 鳥の時間帯（`tests/domain/vfx/bird_schedule.test.ts`）: カラスは 5〜12 時、ハトは 12〜18 時、なし（昼固定）はハト、範囲外で止まっている群れが飛び去り再出現しない、範囲に入ると現れる
+  * ハト（`tests/domain/vfx/pigeons.test.ts`）: 止まり場（地上だけ・間隔）、群れの大きさと散らばり、歩く速さと範囲、近づいたときに飛ぶ割合（多数の試行で約 20%）と 3 秒ごとの引き直し、短い飛行の距離・高さ・着地、車両の矩形の中で轢かれる（遅い車両・飛んでいる鳥・人物では轢かれない）、羽根が舞い落ちて消える、全羽が死ぬと再出現、描画（2 メッシュ・4 コマ・羽根も同じメッシュ）
+  * 路面照射（`tests/map/scene/night_lights.test.ts`・`tests/domain/vfx/vehicle_light_pools.test.ts`）: 参考デモの式（円錐の内側・外側、距離の減衰、車体の下は 0、テールは後ろだけ）、光の原点と板の大きさ、色と強さが灯りの強さに比例
+  * 屋上の影（`tests/map/scene/rooftop_mesh.test.ts`・`tests/domain/placement/sun_shadow.test.ts`）: 影は柱の掃引（下端 + 上端 + 側面・高さ）、屋上の矩形（最長辺の向き・パラペットの厚さだけ内側）、`clampToRoofClip` で矩形に収まる（固定の太陽で北西へ・夕方は東へ、はみ出さない）、屋根の三角形に影が入らない、チャンクの屋上の影メッシュ（属性・マテリアルの不透明度 0.5・太陽の濃さ）
+  * 照り返し（`tests/domain/placement/glass_glare.test.ts`）: 全ての壁の帯、固定の太陽で従来と同じ位置、時刻で鏡映の向きが変わる、太陽側の壁だけ光る係数、メッシュの属性とシェーダの差し込み
+  * 街灯（`tests/domain/road/street_lights.test.ts`）: 歩道の縁の位置・間隔・互い違い・端の空き、柱の高さ（道路の幅）、車道側を向く、配置物の街灯の近くに置かない、歩道の無い・狭い道路に置かない、決定論、柱と灯具の形・影を落とす物体、夜の光だまりの位置と半径
+  * 路面標示（`tests/domain/vfx/road_marking_material.test.ts`）: 明るさの係数（昼 1・夕方 0.55・夜 0.22）、白の共有マテリアルの色に掛かる、時刻の反映で切り替わる
+  * 窓明かりのこぼれ光（`tests/map/scene/night_lights.test.ts`）: 足元の外へ 3m の帯、壁際の強さ（商業ビルは強い）、外側で 0
+  * 機能フラグ（`tests/shared/graphics_features.test.ts`）: `pigeons`・`streetLights` の既定値
 
 ---
 

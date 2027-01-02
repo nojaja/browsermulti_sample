@@ -4,8 +4,8 @@ import { getProjectRoadSurfaces, getProjectWalkSurface } from '../../src/domain/
 import type { MapProject } from '../../src/domain/schema/mapSchema';
 import { WorldState } from '../../src/game-app/game/WorldState';
 import type { MapId } from '../../src/map/MapSpecs';
-import { PERF_TEST_MAP, readTestMapProject, TERRAIN_TEST_MAP } from '../helpers/testMaps';
-import { testMatchConfig } from '../helpers/testMatchConfig';
+import { PERF_TEST_MAP, readTestMapProject, TERRAIN_TEST_MAP } from '../helpers/map/testMaps';
+import { testMatchConfig } from '../helpers/world/testMatchConfig';
 
 /**
  * 接地高さ・遮蔽判定クエリ（地面標高・路面・擁壁・高架・建物）の単価計測と等価性検証。

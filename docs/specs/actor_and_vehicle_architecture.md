@@ -41,5 +41,5 @@
 
 - `VehicleEntity` および `TrainState` の型・生成コードが完全に削除され、`WorldActor` / `VehicleActor`（5 サブクラス）/ `VehiclePool` へ一括移行されていること。
 - `WorldActor`・`VehicleActor`・5 サブクラス・`VehiclePool`・`RailVehicle` 統合・`PeerSync` プール同期に関する先行 TDD テストおよび既存テストがすべてパスすること。
-- 乗員の本人の維持と乗車可能人数は `tests/vehicle_occupants.test.ts` がパスすること。
+- 乗員の本人の維持と乗車可能人数は `tests/game-app/game/vehicle_occupants.test.ts` がパスすること。
 - `npm run qa`（`type-check`, `check:biome`, `lint`, `depcruise`, `cpd`, `test:dedup`, `test:ci`, `audit:deps`, `build`, `docs`）が設定変更・除外なしで通過すること。

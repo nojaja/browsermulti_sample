@@ -136,7 +136,7 @@ npm run preview
 
 ## 7. トラブルシューティング
 
-### 1. CI で `tests/asset_pipeline.test.ts` が失敗する / ゲーム起動時にアセットが 404 になる
+### 1. CI で `tests/scripts/asset_pipeline.test.ts` が失敗する / ゲーム起動時にアセットが 404 になる
 - **原因**: `public/assets/` は `.gitignore` で管理対象外となっているため、`npm run assets:build` を実行しないとアセットが存在しません。
 - **対処**: ワークフロー内の `Generate assets` ステップ（`npm run assets:build`）がテストおよび `npm run build` より前に実行されていることを確認してください。
 

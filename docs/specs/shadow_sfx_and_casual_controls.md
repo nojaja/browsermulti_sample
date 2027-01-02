@@ -33,7 +33,7 @@
 * 草パッチの影のずらし量は **見える草の高さ × 0.55** とする。
 * 影の円の中心・直径は、草の画像で実際に描かれている範囲（板の大きさに対する比率 `GRASS_VISIBLE_SHAPE`）に合わせる。板の幅から決めると、草より大きな影になる。
 * 影が重なった所は濃くしない（影の円の和集合を 1 枚の影として見せる）。円の縁の画素も中と同じ濃さで描き、同じ画素を 2 回塗らない。
-* 受け入れ条件: `tests/grass_shadow_fit.test.ts`。
+* 受け入れ条件: `tests/domain/placement/grass_shadow_fit.test.ts`。
 
 ### 1.4 建物の影の反映（影の場 `ShadowField`）
 
@@ -78,10 +78,10 @@
 * 駅の接近チャイム・発車メロディの音量は $0.28 \cdot (1 - d / 75)^2$ とし、75m 以上では聞こえない（`computeTrainChimeGain`）。
   * **再生中も毎フレーム、距離に合わせて音量を変える**（`TrainChimePlayback.setDistance`）。音の位置は鳴り始めたときの列車の位置（駅）で、列車が走り去っても動かさない。
   * 鳴り始めに聞こえなくても、250m 以内なら再生を始める（途中で近づけば、続きから聞こえる）。
-  * 受け入れ条件: `tests/train_chime_synth.test.ts`・`tests/match_audio_vehicles_and_signals.test.ts`。
+  * 受け入れ条件: `tests/game-app/engine/audio/train_chime_synth.test.ts`・`tests/game-app/engine/audio/match_audio_vehicles_and_signals.test.ts`。
 * 他の車両のエンジン音は車種ごとの `engineSound`（`kei` / `sedan` / `sports` / `supercar` / `emergency` / `truck` / `bike` / `ev`）の事前生成 WAV を使い、速度・ギアに合わせて高さを変える。無人の駐車車両・爆発した車両・牽引中のトレーラー・`engineSound: "silent"` の車両・`engineSound: "e231_500"`（電車走行音へ共通ディスパッチ）は鳴らさない。
 * 同時に鳴らすのは大きく聞こえる順に 24 台まで。重なった音量（二乗和の平方根）は 0.42 を上限とし、渋滞でも音割れさせない。
-* 受け入れ条件: `tests/vehicle_engine_mix.test.ts`。
+* 受け入れ条件: `tests/game-app/engine/audio/vehicle_engine_mix.test.ts`。
 
 #### 周囲を通る車両のロードノイズ
 
@@ -101,7 +101,7 @@
 * 25m 間隔の継ぎ目を右側の各車輪が通過したとき、3km/h を超えていれば 1 回ずつ打音を鳴らす。加減速中も各車輪の通過距離に合わせる。一般車は前後 2 輪を基本に、装甲車は 4 輪、戦車は転輪 5 輪、トレーラーは 3 輪で判定する。一般車のタイヤで踏む音量は鉄輪の 0.45 倍にする。線路を離れたら後続の打音を取り消す。
 * 列車は描画と共通の 4 両編成（先頭・中間 2 両・最後尾、車両中心間 20.4m）を使う。各車の右側に前後 2 輪ずつ（台車内 2.1m、台車中心間 13.8m）、編成全体で 16 輪。路線上の位置から継ぎ目を判定し、聞き手に近い車輪の音を強くする。
 * 線路を走る列車は、車両の音源設定にかかわらず最寄りの 1 編成を対象にする。車両音と同じ編成なら §2.3 の距離減衰・定位・反響を共有する。列車は専用の転動音を使い、タイヤ音を重ねない。線路外の車両に `e231_500` を指定しても継ぎ目音は鳴らない。
-* 受け入れ条件は `tests/road_noise.test.ts`、`tests/match_audio_nearest_train.test.ts`、`tests/train_run_synth_rules.test.ts`。
+* 受け入れ条件は `tests/game-app/engine/audio/road_noise.test.ts`、`tests/game-app/app/match_audio_nearest_train.test.ts`、`tests/game-app/engine/audio/train_run_synth_rules.test.ts`。
 
 ### 2.3 電車の走行音・加速音・ブレーキ音と、エア排気音
 
@@ -135,7 +135,7 @@
   * 鳴り終わった音（発車メロディの音符・通り過ぎた車両のロードノイズ・継ぎ目の打音）は、すぐに出力から切り離す。
 * **バス・トラックのエア排気音**: 車両の spec に `airBrake: true` がある車両（バス・トラック・宣伝トラック・消防車。自分の運転中も含む）に使う。電車と同じ音を、止まったときと、3m/s 以上減速した後にブレーキを緩めたときに鳴らす。0.2 秒未満の踏み直しは 1 回のブレーキとして扱う。音量は $0.7 \cdot (1 - d / 45)^2$。
 * 電車の速度とブレーキの操作は通信で送らないため、マルチプレイのゲスト側では鳴らない。
-* 受け入れ条件: `tests/train_run_audio.test.ts`・`tests/match_audio_vehicles_and_signals.test.ts`。
+* 受け入れ条件: `tests/game-app/engine/audio/train_run_audio.test.ts`・`tests/game-app/engine/audio/match_audio_vehicles_and_signals.test.ts`。
 
 ---
 
@@ -146,7 +146,7 @@
 * 試合中と実ゲームプレビューでは、画面の更新が 100ms 以上止まったら、Worker のタイマー（制限されない）の合図で代わりに進める（`BackgroundFrames`）。描画は省き、**ゲームの進行・通信・音は続ける**。ポーズの扱いは画面が見えているときと同じ。
 * 操作の対象から外れたとき（`blur`）は、押したままのキー・マウス・タッチの操作を離した状態にする。
 * 電話・画面の切り替えなどでブラウザや OS が AudioContext を止めたときは、画面に戻ったときに再開する。スマートフォンの OS がページごと止めている間は鳴らない。
-* 受け入れ条件: `tests/background_frames.test.ts`・`tests/gameapp_frame_update.test.ts`。
+* 受け入れ条件: `tests/game-app/app/background_frames.test.ts`・`tests/game-app/app/gameapp_frame_update.test.ts`。
 
 ### 2.5 ドップラー効果・ビルの反響と、他の車両のスキッド音
 
@@ -160,7 +160,7 @@
 
 * NPC の車両と、ギアが通信で届かないゲスト側の車両は、変速を計算していない。1 速のままにすると低速での発進・減速のたびに音の高さが大きく動き、ドップラー効果が強すぎるように聞こえるため、音だけは速さから求めたギアで鳴らす。
 * 全開加速の変速（回転比 0.91）と違い、0.36 でシフトアップ、0.26 を下回るとシフトダウンする。回転は時定数 0.35 秒で遅れて追従する（ドップラー効果は遅らせない）。
-* プレイヤー・Bot の車両は、計算済みのギアで鳴らす。受け入れ条件: `tests/vehicle_engine_mix.test.ts`。
+* プレイヤー・Bot の車両は、計算済みのギアで鳴らす。受け入れ条件: `tests/game-app/engine/audio/vehicle_engine_mix.test.ts`。
 
 **他の車両のスキッド音**（`OtherVehicleSkids.ts`・`TireSkidVoice.ts`）
 
@@ -175,7 +175,7 @@
 * ラジオ・BGM・環境音・画面操作の音・取得音・駅の音・歩行者信号・電車の走行音には足さない（駅・信号・電車は専用の響きを持つ）。
 * 残響は 1 つだけ作って共有し、反響しない場所では切り離して計算を止める。
 
-受け入れ条件: `tests/doppler_and_building_echo.test.ts`。
+受け入れ条件: `tests/game-app/engine/audio/doppler_and_building_echo.test.ts`。
 
 ---
 

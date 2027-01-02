@@ -5,8 +5,8 @@ import type { MapProject } from '../../src/domain/schema/mapSchema';
 import { SpriteStackRenderer } from '../../src/game-app/engine/sprite/SpriteStackRenderer';
 import { WorldState } from '../../src/game-app/game/WorldState';
 import { buildProceduralBuildingsMesh, buildProceduralRoofsMesh } from '../../src/map/geometry/ProceduralMeshBuilder';
-import { PERF_TEST_MAP } from '../helpers/testMaps';
-import { testMatchConfig } from '../helpers/testMatchConfig';
+import { PERF_TEST_MAP } from '../helpers/map/testMaps';
+import { testMatchConfig } from '../helpers/world/testMatchConfig';
 
 /**
  * 複数チャンクの V3 マッププロジェクトを生成する（プロシージャル環境＋多数モデル配置）

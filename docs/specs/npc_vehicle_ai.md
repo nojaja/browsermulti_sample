@@ -157,7 +157,7 @@ v3 マップでは `spec.biomes` の車種別台数を非負整数に丸め、`c
   * セーフエリア内の終点では、相手の線路へ移って 3 秒停車し、折り返す。
   * セーフエリア外の終点では、始点も外なら同じ線路を始点から走り直し、始点が中なら相手の線路を外側から走り始める。
 * **駅**: 区画は線路の点の順に入口 → 停車 → 出口と並ぶ。逆向きに走る列車には入口と出口を入れ替えて使うため、上り・下り・往復のどの列車も停車する。区画の横幅は、いちばん外側の線路まで届く広さ（最低 12m）とする。駅の線（`station`）があれば、その線を通る列車だけが線の中央で停まる（[rail_station.md](./rail_station.md) §5）。
-* 受け入れ条件: `tests/train_rail_controller.test.ts`、`tests/train_stations.test.ts`。
+* 受け入れ条件: `tests/domain/rail/train_rail_controller.test.ts`、`tests/domain/rail/train_stations.test.ts`。
 
 ---
 

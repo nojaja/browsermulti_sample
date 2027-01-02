@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WorldState } from '../../src/game-app/game/WorldState';
-import { PERF_TEST_MAP } from '../helpers/testMaps';
-import { testMatchConfig } from '../helpers/testMatchConfig';
+import { PERF_TEST_MAP } from '../helpers/map/testMaps';
+import { testMatchConfig } from '../helpers/world/testMatchConfig';
 
 /** 計測対象（test:mutation:game:npc:traffic の範囲 = src/game/npc/traffic/**）のサブシステム名 */
 type TrafficPart = 'avoidance' | 'driving' | 'spawner';

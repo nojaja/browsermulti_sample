@@ -6,9 +6,9 @@ import { TrainRunSynth } from '../../src/game-app/engine/audio/TrainRunAudio';
 import { computeE231Vvvf, type TrainRunPlayback } from '../../src/game-app/engine/audio/TrainRunModel';
 import { VvvfPwmCore } from '../../src/game-app/engine/audio/VvvfPwmCore';
 import { WorldState } from '../../src/game-app/game/WorldState';
-import { createRecordingAudioContext, type RecordedNode, type RecordingAudio } from '../helpers/recordingAudioGraph';
-import { PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
-import { testMatchConfig } from '../helpers/testMatchConfig';
+import { createRecordingAudioContext, type RecordedNode, type RecordingAudio } from '../helpers/audio/recordingAudioGraph';
+import { PERF_TEST_MAP, readTestMapProject } from '../helpers/map/testMaps';
+import { testMatchConfig } from '../helpers/world/testMatchConfig';
 
 /** 60fps の 1 フレームの長さ [ms] */
 const FRAME_BUDGET_MS = 1000 / 60;

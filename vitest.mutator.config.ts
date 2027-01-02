@@ -17,7 +17,7 @@ export default mergeConfig(
       // （mergeConfig は配列を連結するので、vitest.config.ts の exclude に追加される）
       exclude: listTestsNotReachingSrc(process.cwd()),
       // 子プロセス（ffmpeg）を起動するテストを mutator 実行時だけ skip するための目印
-      // （mutator は子プロセス内の変異を観測できず、警告と起動コストだけが残る。tests/new_sfx.test.ts 参照）
+      // （mutator は子プロセス内の変異を観測できず、警告と起動コストだけが残る。tests/scripts/new_sfx.test.ts 参照）
       env: { MUTATOR_RUN: '1' },
     },
   }),

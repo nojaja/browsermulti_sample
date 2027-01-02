@@ -5,8 +5,8 @@ import {
   isVehicleObbWithinDist,
 } from '../../src/game-app/game/systems/vehicle/VehiclePhysicsSystem';
 import { WorldState } from '../../src/game-app/game/WorldState';
-import { PERF_TEST_MAP } from '../helpers/testMaps';
-import { testMatchConfig } from '../helpers/testMatchConfig';
+import { PERF_TEST_MAP } from '../helpers/map/testMaps';
+import { testMatchConfig } from '../helpers/world/testMatchConfig';
 
 /**
  * 高負荷な検証用ワールドを生成する。

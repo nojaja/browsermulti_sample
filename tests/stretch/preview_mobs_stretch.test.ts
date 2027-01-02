@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createCrowActorSource } from '../../src/game-app/app/CrowActorSource';
 import { CombatVfxPool, type ParticleSlot } from '../../src/game-app/engine/vfx/CombatVfxPool';
 import { WorldState } from '../../src/game-app/game/WorldState';
-import { buildParkTileRoles, createTestMapProject } from '../helpers/testMapProject';
-import { testMatchConfig } from '../helpers/testMatchConfig';
+import { buildParkTileRoles, createTestMapProject } from '../helpers/world/testMapProject';
+import { testMatchConfig } from '../helpers/world/testMatchConfig';
 
 /** X 座標の読み取り回数を数える点 */
 interface CountedPoint {

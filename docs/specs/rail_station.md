@@ -101,6 +101,6 @@
 
 ## 7. 受け入れ条件
 
-* 自動テスト: `tests/rail_station.test.ts`、`tests/area_import.test.ts`、`tests/editor_2d_renderer.test.ts`、`tests/editor_layer_edits.test.ts`。
+* 自動テスト: `tests/domain/rail/rail_station.test.ts`、`tests/scripts/area_import.test.ts`、`tests/editor/editor_2d_renderer.test.ts`、`tests/editor/editor_layer_edits.test.ts`。
 * 駅の線が無いマップの生成結果が変わらない。
 * 実ゲームプレビューで、`akihabara` の秋葉原駅が二重高架とそれを囲む駅ビル、御茶ノ水駅が両端の駅舎と中央の上屋に見える。

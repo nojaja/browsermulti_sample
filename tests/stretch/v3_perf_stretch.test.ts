@@ -14,8 +14,8 @@ import { RocketTrailVfx } from '../../src/game-app/engine/vfx/RocketTrailVfx';
 import { WorldState } from '../../src/game-app/game/WorldState';
 import { buildPreviewSceneDescriptor } from '../../src/map/V3RuntimeBridge';
 import { populateV3SceneGroup, updateV3SceneCulling } from '../../src/map/V3SceneBuilder';
-import { PERF_CULLING_TEST_MAP, PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
-import { testMatchConfig } from '../helpers/testMatchConfig';
+import { PERF_CULLING_TEST_MAP, PERF_TEST_MAP, readTestMapProject } from '../helpers/map/testMaps';
+import { testMatchConfig } from '../helpers/world/testMatchConfig';
 
 describe('V3 Render & Map Precompile Stretch Profile (tests/stretch)', () => {
   it('buildPreviewSceneDescriptor (shibuya / shinjuku) のフェーズ別時間と事前処理余地を計測する', () => {

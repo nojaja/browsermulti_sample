@@ -6,8 +6,8 @@ import type { MapNode } from '../../src/domain/schema/mapSchema';
 import { WorldState } from '../../src/game-app/game/WorldState';
 import { detectCameraOcclusion } from '../../src/map/shaders/SeeThroughShader';
 import { populateV3SceneGroup, updateV3SceneCulling } from '../../src/map/V3SceneBuilder';
-import { PERF_TEST_MAP, readTestMapProject } from '../helpers/testMaps';
-import { testMatchConfig } from '../helpers/testMatchConfig';
+import { PERF_TEST_MAP, readTestMapProject } from '../helpers/map/testMaps';
+import { testMatchConfig } from '../helpers/world/testMatchConfig';
 
 /** 配列のうち重い側 1% の値と最大値を含む要約を作る */
 interface TickSummary {
