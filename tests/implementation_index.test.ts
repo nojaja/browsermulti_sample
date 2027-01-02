@@ -161,3 +161,23 @@ it('ディレクトリの入口、別名再公開、全件再公開と動的impo
   expect(page).toContain('dynamic.test.ts');
   expect(page).not.toContain('stop.test.ts');
 });
+
+it('短くても利用元が20件以上または関連テストが30件以上なら共通部品の一覧に載る', () => {
+  const shared = {
+    ...sources,
+    'src/shared.ts': 'export const a=1;',
+    'src/helper.ts': 'export const b=2;',
+    'src/rare.ts': 'export const c=3;',
+  };
+  const users = Object.fromEntries(
+    Array.from({ length: 20 }, (_, i) => ['src/u' + i + '.ts', "import {a} from './shared'; a;"]),
+  );
+  const suites = Object.fromEntries(
+    Array.from({ length: 30 }, (_, i) => ['tests/t' + i + '.test.ts', "import {b} from '../src/helper'; b;"]),
+  );
+  const pages = renderIndex([feature], { ...shared, ...users }, { ...tests, ...suites });
+  expect(pages['INDEX.md']).toContain('shared-sources.md');
+  expect(pages['shared-sources.md']).toContain('src/shared.ts');
+  expect(pages['shared-sources.md']).toContain('src/helper.ts');
+  expect(pages['shared-sources.md']).not.toContain('rare.ts');
+});

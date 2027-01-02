@@ -214,6 +214,7 @@ export function renderIndex(features, sources, tests, onRow, program = sourcePro
       !/^[a-z][a-z0-9-]*$/.test(id) ||
       pages[id + '.md'] ||
       id === 'additional-tests' ||
+      id === 'shared-sources' ||
       !(rows.length || tagged.get(id).length)
     )
       throw new Error('機能IDまたは行が不正です ' + id);
@@ -254,6 +255,21 @@ export function renderIndex(features, sources, tests, onRow, program = sourcePro
   ];
   for (const [group, rows] of groups)
     index.push('', '## ' + group, '', '| 機能 | 探す内容 |', '| --- | --- |', ...rows);
+  const common = sharedSources(program, sources, context.refs);
+  if (common.length) {
+    index.push('', '[参照の多い共通部品](shared-sources.md)');
+    pages['shared-sources.md'] = [
+      header,
+      '# 参照の多い共通部品',
+      '',
+      '[機能別索引](INDEX.md) ｜ 型・再公開を含む直接の利用元が20件以上、または関連テスト候補が30件以上のファイル。',
+      '',
+      '| ソース | 利用元 | テスト候補 |',
+      '| --- | ---: | ---: |',
+      ...common,
+      '',
+    ].join('\n');
+  }
   pages['INDEX.md'] = [...index, '', '[検索例と更新方法](../implementation-guide.md)', ''].join('\n');
   return pages;
 }
@@ -266,15 +282,31 @@ function compactLinks(text) {
   );
 }
 
-/** ソース間の相対 import を逆引きし、利用元のファイルを集める。 */
-function importersOf(sources, target) {
-  return Object.keys(sources)
-    .sort()
-    .filter((file) =>
-      [...sources[file].matchAll(/(?:from|import)\s*\(?\s*'(\.[^']+)'/g)].some(
-        ([, spec]) => path.join(path.dirname(file), spec.replace(/\.[jt]s$/, '')) + '.ts' === target,
-      ),
-    );
+/** 宣言の import、再公開、動的 import から利用元を重複なく逆引きする。 */
+function importersBySource(program, sources) {
+  const users = new Map();
+  for (const tree of program.getSourceFiles()) {
+    for (const spec of tree.imports ?? []) {
+      const target = sourcePath(sources, tree.fileName, spec.text);
+      if (!target) continue;
+      if (!users.has(target)) users.set(target, new Set());
+      users.get(target).add(tree.fileName);
+    }
+  }
+  return users;
+}
+
+/** ファイルサイズに関係なく影響範囲の大きい共通部品を別ページにまとめる。 */
+function sharedSources(program, sources, refs) {
+  const users = importersBySource(program, sources);
+  const rows = [];
+  for (const file of Object.keys(sources).sort()) {
+    const count = users.get(file)?.size ?? 0;
+    const suites = refs.get(file)?.size ?? 0;
+    if (count >= 20 || suites >= 30)
+      rows.push('| [' + file + '](../../' + file + ') | ' + count + ' | ' + suites + ' |');
+  }
+  return rows;
 }
 
 /** 一覧の先頭だけを示し、残りは件数にまとめる。 */
@@ -305,8 +337,9 @@ function searchDeclarations(sources, tests, words, program) {
   const exact = ({ file }) => words.includes(path.basename(file, '.ts').toLowerCase());
   found.sort((a, b) => Number(exact(b)) - Number(exact(a)));
   const refs = testReferences(tests, sources, program);
+  const importers = importersBySource(program, sources);
   const blocks = found.slice(0, 5).map(({ file, names }) => {
-    const users = importersOf(sources, file);
+    const users = [...(importers.get(file) ?? [])].sort();
     const suites = [...(refs.get(file)?.keys() ?? [])];
     return [
       file,
