@@ -212,24 +212,47 @@ export class BotVehicleDecisions {
     skipIds?: ReadonlySet<string>,
   ): VehicleActor | null {
     const bounds = this.sense.getBotBounds();
+    /**
+     * 搭乗候補として有効か
+     * @param v 車両
+     * @returns 有効なら true
+     */
+    const isAvailable = (v: VehicleActor): boolean =>
+      !skipIds?.has(v.id) && this.isVehicleAvailableForBot(v, bounds, allowNpcOccupied);
+    // 電動キックボードは、他の車両が 1 台も無いときだけ選ぶ
+    return (
+      this.findNearestOfKind(px, py, maxDist, false, isAvailable) ??
+      this.findNearestOfKind(px, py, maxDist, true, isAvailable)
+    );
+  }
+
+  /**
+   * 電動キックボードか、それ以外の車両から、条件に合う最寄りの 1 台を返す
+   * 条件の判定は接地高さの検索を伴うので、いまの候補より近い車両だけ調べる。
+   * @param px 基準X座標
+   * @param py 基準Y座標
+   * @param maxDist 探索最大距離
+   * @param kickboard 電動キックボードを探すなら true、それ以外を探すなら false
+   * @param isAvailable 搭乗候補として有効かを返す関数
+   * @returns 最寄りの車両（無ければ null）
+   */
+  private findNearestOfKind(
+    px: number,
+    py: number,
+    maxDist: number,
+    kickboard: boolean,
+    isAvailable: (v: VehicleActor) => boolean,
+  ): VehicleActor | null {
     let best: VehicleActor | null = null;
     let bestDist = maxDist;
-    let bestKickboard: VehicleActor | null = null;
-    let bestKickboardDist = maxDist;
     for (const v of this.world.vehicles.values()) {
-      if (skipIds?.has(v.id) || !this.isVehicleAvailableForBot(v, bounds, allowNpcOccupied)) continue;
+      if ((v.category === 'kickboard') !== kickboard) continue;
       const d = Math.hypot(v.x - px, v.y - py);
-      if (v.category === 'kickboard') {
-        if (d < bestKickboardDist) {
-          bestKickboardDist = d;
-          bestKickboard = v;
-        }
-      } else if (d < bestDist) {
-        bestDist = d;
-        best = v;
-      }
+      if (d >= bestDist || !isAvailable(v)) continue;
+      bestDist = d;
+      best = v;
     }
-    return best ?? bestKickboard;
+    return best;
   }
 
   /**
@@ -276,9 +299,10 @@ export class BotVehicleDecisions {
   private isVehicleAvailableForBot(v: VehicleActor, bounds: LaneBounds | null, allowNpcOccupied: boolean): boolean {
     if (v.exploded || v.category === 'train' || this.sense.isVehicleDangerous(v)) return false;
     if ((this.driving.botStuckVehicleBlacklist.get(v.id) ?? 0) > 0) return false;
-    // 高架の上の車へは、下の道を走る Bot からはたどり着けない
-    if (isAboveStreet(this.world, v)) return false;
-    return this.sense.isInsideOptionalBounds(v.x, v.y, bounds) && this.sense.isVehicleClaimable(v, allowNpcOccupied);
+    if (!this.sense.isInsideOptionalBounds(v.x, v.y, bounds)) return false;
+    if (!this.sense.isVehicleClaimable(v, allowNpcOccupied)) return false;
+    // 高架の上の車へは、下の道を走る Bot からはたどり着けない（接地高さの検索を伴うので最後に調べる）
+    return !isAboveStreet(this.world, v);
   }
 
   /**
