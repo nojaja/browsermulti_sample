@@ -99,3 +99,18 @@ describe('mutation_group', () => {
     expect(() => parseGroupArgs(['--dry-run'])).toThrow();
   });
 });
+
+it('マップ・ゲームシステム・NPCの機能フォルダは同名のコマンドで配下全体を実行できる', () => {
+  const scripts = loadPackageScripts();
+  for (const [folder, prefix] of [
+    ['src/map', 'map'],
+    ['src/game-app/game/systems', 'game:systems'],
+    ['src/game-app/game/npc', 'game:npc'],
+  ]) {
+    for (const dir of globSync(folder + '/*', { withFileTypes: true }).filter((entry) => entry.isDirectory())) {
+      expect(scripts['test:mutation:' + prefix + ':' + dir.name]).toContain(
+        '--include "' + folder + '/' + dir.name + '/**/*.ts"',
+      );
+    }
+  }
+});
