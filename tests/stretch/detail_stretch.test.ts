@@ -193,13 +193,13 @@ describe('Detail Profile / サブフェーズ・近距離描画プロファイ�
     };
 
     const rAny = renderer as unknown as Record<string, unknown>;
-    rWrap(rAny as object, 'syncVehicles' as never, 'r:syncVehicles');
-    rWrap(rAny as object, 'syncPedestrians' as never, 'r:syncPedestrians');
-    rWrap(rAny as object, 'syncPlayers' as never, 'r:syncPlayers');
+    rWrap(renderer.vehicleVisuals, 'syncVehicles', 'r:syncVehicles');
+    rWrap(renderer.characterVisuals, 'syncPedestrians', 'r:syncPedestrians');
+    rWrap(renderer.characterVisuals, 'syncPlayers', 'r:syncPlayers');
     rWrap(rAny as object, 'syncPickups' as never, 'r:syncPickups');
     rWrap(rAny.vfxPool as object, 'update' as never, 'r:vfxPool');
     rWrap(rAny.lightPool as object, 'update' as never, 'r:lightPool');
-    rWrap(rAny as object, 'syncDynamicPointLights' as never, 'r:dynLights');
+    rWrap(renderer.combatVfxSync, 'syncDynamicPointLights', 'r:dynLights');
     rWrap(rAny.skidMarks as object, 'flushToGPU' as never, 'r:skidMarks');
 
     const t0 = performance.now();

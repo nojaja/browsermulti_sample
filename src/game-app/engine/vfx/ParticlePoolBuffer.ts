@@ -132,6 +132,8 @@ export class ParticlePoolBuffer {
   private liveCount = 0;
   private activeCount = 0;
   private gpuTime = 0;
+  /** GPU に渡した開始時刻と寿命から求めた表示終了時刻の上限。 */
+  private gpuEndTime = 0;
   private readonly timeUniform = { value: 0 };
   private dummy = new THREE.Object3D();
   private color = new THREE.Color();
@@ -182,6 +184,7 @@ export class ParticlePoolBuffer {
     this.mesh.renderOrder = RENDER_LAYERS.VFX.renderOrder;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
 
     this.slots = new Array<ParticleSlot>(maxInstances);
     this.liveSlots = new Int32Array(maxInstances);
@@ -281,6 +284,9 @@ export class ParticlePoolBuffer {
     tArr[base + 1] = Math.max(0.001, s.ttl);
     tArr[base + 2] = s.startScale;
     tArr[base + 3] = s.endScale;
+    // update より後の発生にも対応し、遅延粒子を含めて描画を再開する。
+    this.mesh.visible = true;
+    this.gpuEndTime = Math.max(this.gpuEndTime, tArr[base] + tArr[base + 1]);
     this.timingAttr.needsUpdate = true;
 
     const exArr = this.gpuExtraAttr.array as Float32Array;
@@ -331,6 +337,8 @@ export class ParticlePoolBuffer {
     }
     this.liveCount = kept;
     this.activeCount = count;
+    // CPU の寿命が先に尽きても、単精度のシェーダー時刻で表示中なら描画を続ける。
+    if (kept === 0 && Math.fround(this.gpuTime) >= this.gpuEndTime) this.mesh.visible = false;
   }
 
   /**

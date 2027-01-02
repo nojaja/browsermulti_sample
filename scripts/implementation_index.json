@@ -148,7 +148,7 @@
       ["救急車・消防車", "@EmergencyServiceManager.tryDispatchAmbulance、@EmergencyServiceManager.tryDispatchFiretruck", "現場へ向かう走行は @EmergencyDriving.updateRespondingEmergencyVehicle", "npc_service_managers traffic_driving_emergency"],
       ["NPC管理の窓口", "@NpcVehicleManager", "各システムへ公開する範囲は @WorldTypes.INpcVehicleManager、車両は @NpcTrafficManager、歩行者は @NpcPedestrianManager", "npc_vehicle_manager_facade"],
       ["歩行者の回避・車両への接近", "@PedestrianSpatialDodge", "呼び出し元は @NpcPedestrianManager と @PedestrianCombatAi", "pedestrian_spatial_dodge"],
-      ["歩行者の巡回・横断・車両窃盗", "@PedestrianWalkAndCarTheft", "信号と歩道の判定は @PedestrianRoadRules、回避は @PedestrianSpatialDodge", "pedestrian_walk pedestrian_car_theft"]
+      ["歩行者の巡回・横断・車両窃盗", "@PedestrianWalkAndCarTheft", "信号と歩道の判定は @PedestrianRoadRules、回避は @PedestrianSpatialDodge。負荷は [歩行者の検索回数](../../tests/stretch/pedestrian_queries_stretch.test.ts) を参照", "pedestrian_walk pedestrian_car_theft"]
     ],
     "note": "信号の設置と道路形状は [道路](road.md)、警察の派遣は [警察](police.md)、対戦相手は [Bot](bot.md) を参照。"
   },
@@ -221,7 +221,7 @@
       ["描画開始の失敗・コンテキスト喪失からの復旧", "@GameApp.openMatchScene、@GameSceneRuntime.watchContextLoss", "画面は @RenderFailureScreen.renderRenderFailureScreen、試合中の喪失は @GameApp.handleContextLost、片付けは @GameMenus.stopGameLoop", "render_failure gameapp_three_scene"],
       ["試合開始前のシェーダの準備", "@shaderPrograms.waitForShaderPrograms、@GameSceneRuntime.warmUpSceneShaders", "開始前の先描きは @GameSceneRuntime.prewarmFirstView、GPU の完了待ちは @gpuFence.waitForGpu", "shader_programs gpu_fence gameapp_warmup_and_aim"],
       ["描画順・リソース", "@GameSceneRuntime.initThreeScene、@GameSceneRuntime.updateWorldHudAndRender", "描画を省く場合は @GameSceneRuntime.updateWithoutRendering、再戦時の解放は @GameSceneRuntime.disposeThreeScene", "gameapp_three_scene gameapp_frame_render"],
-      ["スプライトの積層", "@SpriteStackRenderer.sync、@SpriteStackAssets.loadAll", "車体は @VehicleStackVisuals.syncVehicles、人物は @CharacterStackVisuals、積層の形状は @SpriteStackMesh", "sprite_stack_assets sprite_stack_geometry renderer_character_stack renderer_vehicle_stack"],
+      ["スプライトの積層", "@SpriteStackRenderer.sync、@SpriteStackAssets.loadAll", "車体は @VehicleStackVisuals.syncVehicles、人物は @CharacterStackVisuals、積層の形状は @SpriteStackMesh。負荷は [歩行者の検索回数](../../tests/stretch/pedestrian_queries_stretch.test.ts) を参照", "sprite_stack_assets sprite_stack_geometry renderer_character_stack renderer_vehicle_stack"],
       ["カメラ・遮蔽", "@GameSceneRuntime.updateCameraAndSeeThrough", "距離と追跡は @BaseCameraController、建物の透過は @SeeThroughShader.computeSeeThroughFade、人物は @ActorSeeThrough", "base_camera_controller see_through see_through_actors"],
       ["昼夜・影", "@GameSceneLighting.updateDayCycle、@DaylightScene.setupDaylightScene", "太陽は @sunPath、影は @SceneShadows.buildSceneShadowField、夜の光は @NightGlowMesh", "day_cycle_render sun_shadow_field night_glow_mesh"],
       ["車両灯火", "@VehicleStackVisuals.placeVehicleLights、@VehicleLights", "前照灯は @vehicleHeadlights、光源の再利用は @VehicleLightPoolRenderer、緊急灯は @SirenVfx", "vehicle_headlights vehicle_light_pools siren_vfx"],
@@ -243,7 +243,7 @@
       ["車両炎上と延焼エリアの炎・黒煙", "@FireParticles.emitVehicleFire、@FireParticles.emitFireZoneFlame", "呼び出し元は @CombatVfxPool.spawnVehicleFire と @CombatVfxPool.spawnFireZoneFlame", "combat_vfx_pool_spawn renderer_vehicle_stack renderer_vehicle_stack_sync"],
       ["ドリフト・急制動のタイヤ白煙", "@VehicleStackVisuals.emitVehicleTireSmoke、@TireSmokePool.spawnTireSmoke", "寿命とシェーダーの時刻更新は @TireSmokePool.updateTireSmokes", "tire_smoke_pool renderer_vehicle_stack renderer_vehicle_stack_sync chase_vfx_render"],
       ["発砲・マズル", "@CombatEventVfxSync.syncShotMuzzleEvents", "発射側の `recentShots` は @WeaponAndPickupSystem、@PedestrianCombatAi、@VehicleDriveAndWeapons。光は @MuzzleVfx", "combat_event_vfx_sync muzzle_vfx"],
-      ["弾・炎・爆発", "@CombatEventVfxSync.syncProjectiles、@CombatEventVfxSync.syncExplosionEvents", "軌跡は @RocketTrailVfx、着弾・延焼は @MolotovVfx、爆発本体は @ExplosionVfx", "rocket_trail_vfx molotov_vfx explosion_vfx"],
+      ["弾・炎・爆発", "@CombatEventVfxSync.syncProjectiles、@CombatEventVfxSync.syncExplosionEvents", "軌跡は @RocketTrailVfx、着弾・延焼は @MolotovVfx、爆発本体は @ExplosionVfx。停止中の処理は [VFX負荷テスト](../../tests/stretch/vfx_activity_stretch.test.ts) を参照", "rocket_trail_vfx molotov_vfx explosion_vfx"],
       ["粒子の割り当て・寿命", "@ParticlePoolBuffer.allocate、@ParticlePoolBuffer.update", "生成側は @CombatVfxPool、GPU 属性への書き込みは @ParticlePoolBuffer.writeGpuSpawnAttributes", "combat_vfx_pool_buffer combat_vfx_pool_spawn"],
       ["粒子の合成・シェーダー", "@ParticleMaterial.createParticleMaterial", "時刻は @ParticlePoolBuffer.update、煙の陰影は @SmokeShading、アトラスは @ParticlePoolBuffer.setTexture", "particle_material combat_vfx_pool_buffer"],
       ["粒子・路面の高さ", "@ParticlePoolBuffer.resolveVfxBaseHeight", "デカールは @DecalParticlePool、傾きは @groundSlope、発生階は @CombatEventVfxSync.emitAtLevel", "combat_vfx_pool_spawn ground_slope_vfx"],
@@ -266,7 +266,7 @@
       ["発砲・爆発", "@MatchAudioDirector.processHostAudioEvents", "ゲスト側の再生は @GuestCombatAudio.playGuestCombatAudio、音色は @AudioPlayback.playShot と @AudioPlayback.playExplosion", "match_audio_director audio_engine_effects"],
       ["目的地の成功音", "@MatchNetBridge.deliverMissionCompleteSfx", "所有者宛の `MISSION_COMPLETE_SFX` と @AudioEngine.playMissionComplete。チュートリアルからの呼び出しは @GameApp.updateTutorialPresentation", "match_net_bridge match_net_broadcast audio_engine_playback"],
       ["自車のエンジン音・変速・発進", "@EngineSoundDynamics.step、@AudioEngine.updateEngine", "目標回転数は @SoundModel.computeEngineTargetRpm、再生速度は @SoundModel.computeEnginePitchAndCutoff、停止時は @EngineSoundDynamics.reset", "engine_sound_dynamics audio_engine_dynamics audio_engine_effects"],
-      ["他車のエンジン音・路面", "@VehicleEngineMix.mixOtherVehicleEngines", "車輪位置と音源選択は @MatchAudioDirector、路面別の音量は @RoadNoiseMix", "vehicle_engine_mix road_noise"],
+      ["他車のエンジン音・路面", "@VehicleEngineMix.mixOtherVehicleEngines", "車輪位置と音源選択は @MatchAudioDirector、路面音の選択は @RoadNoiseMix.mixRoadNoise、再生倍率は @SoundModel.computeEnginePlaybackRate。[車両音の負荷テスト](../../tests/stretch/vehicle_sfx_stretch.test.ts)", "vehicle_engine_mix road_noise"],
       ["列車・駅", "@MatchAudioDirector.updateStationChimes、@MatchAudioDirector.findNearestTrain", "走行音は @TrainRunAudio、駅の音は @TrainChimeAudio", "match_audio_nearest_train train_run_audio train_chime_synth"],
       ["空間音響", "@MatchAudioDirector.updateSpatialAmbienceForPlayer", "相対速度は @Doppler、反響は @BuildingEcho", "doppler_and_building_echo"],
       ["車載ラジオ", "@CarRadio.selectStation、@CarRadio.update", "操作の入口は @AudioPlayback.selectRadioStation", "audio_engine_radio_state radio_stations"],

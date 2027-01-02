@@ -119,7 +119,8 @@ function searchOffRoadAtRadius(surfaces: RoadSurfaceQuery, x: number, y: number,
     const px = x + cosA * r;
     const py = y + sinA * r;
     if (surfaces.isSidewalk(px, py)) return a;
-    if (offRoad === null && !surfaces.isRoad(px, py)) offRoad = a;
+    // 直前に歩道外と確認済みなので、車道の三角形だけで判定できる。
+    if (offRoad === null && !(surfaces.isRoadLayerAt?.(px, py) ?? surfaces.isRoad(px, py))) offRoad = a;
   }
   return offRoad;
 }

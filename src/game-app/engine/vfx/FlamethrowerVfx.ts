@@ -141,11 +141,12 @@ export class FlamethrowerVfx {
   private readonly material: THREE.ShaderMaterial;
 
   private cursor = 0;
+  /** 最古の生存ノードから書き込み位置の直前までの枠数。途中の寿命切れも含む。 */
+  private span = 0;
   private nextStreamId = 1;
   private nextSeq = 1;
   private activeCount = 0;
   private elapsedTime = 0;
-  private wasIdle = true;
 
   /** 炎の初速 (m/s) */
   speed = 19.0;
@@ -291,6 +292,7 @@ export class FlamethrowerVfx {
   private spawnNode(origin: THREE.Vector3, dirX: number, dirZ: number, streamId: number, subAge: number): void {
     const node = this.nodes[this.cursor];
     this.cursor = (this.cursor + 1) % this.maxNodes;
+    if (this.span < this.maxNodes) this.span++;
 
     const jitterAngle = (Math.random() - 0.5) * this.spread;
     const cos = Math.cos(jitterAngle);
@@ -326,8 +328,12 @@ export class FlamethrowerVfx {
     let avgY = 0;
     let avgZ = 0;
 
-    for (let i = 0; i < this.maxNodes; i++) {
-      const node = this.nodes[i];
+    // 折り返した場合も添字の小さい区間から処理し、壁判定と重心の加算順を保つ。
+    const first = Math.max(0, this.cursor - this.span);
+    const gap = this.maxNodes - this.span;
+    for (let offset = 0; offset < this.span; offset++) {
+      const i = first + offset;
+      const node = this.nodes[i < this.cursor ? i : i + gap];
       if (!node.active) continue;
 
       node.age += dt;
@@ -343,17 +349,32 @@ export class FlamethrowerVfx {
       count++;
     }
 
+    this.syncRibbon(count);
     this.activeCount = count;
-    if (count === 0) {
-      if (!this.wasIdle) {
-        this.mesh.geometry.setDrawRange(0, 0);
-        this.wasIdle = true;
-      }
-    } else {
-      this.wasIdle = false;
-      this.rebuildRibbonGeometry();
-    }
     this.updateLight(count, avgX, avgY, avgZ);
+  }
+
+  /**
+   * 炎が消えたフレームだけ描画範囲を空にする。
+   * @param count 今回の生存数
+   */
+  private syncRibbon(count: number): void {
+    if (count === 0) {
+      this.span = 0;
+      if (this.activeCount > 0) this.mesh.geometry.setDrawRange(0, 0);
+      return;
+    }
+    this.trimExpiredNodes();
+    this.rebuildRibbonGeometry();
+  }
+
+  /** 先頭から連続する寿命切れの枠だけを次回以降の走査対象から外す。 */
+  private trimExpiredNodes(): void {
+    while (this.span > 0) {
+      const oldest = (this.cursor + this.maxNodes - this.span) % this.maxNodes;
+      if (this.nodes[oldest].active) break;
+      this.span--;
+    }
   }
 
   /**
@@ -433,7 +454,7 @@ export class FlamethrowerVfx {
     let prevNode: FlameRibbonNode | null = null;
 
     // 古いノードから新しいノードへ時系列順に走査する
-    for (let step = 0; step < this.maxNodes; step++) {
+    for (let step = this.maxNodes - this.span; step < this.maxNodes; step++) {
       const node = this.nodes[(this.cursor + step) % this.maxNodes];
       if (!node.active) {
         prevNode = null;

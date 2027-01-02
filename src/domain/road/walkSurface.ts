@@ -626,6 +626,8 @@ export interface RoadSurfaceQuery {
   wheelSurfaceAt?(x: number, y: number, z: number): WheelSurface | null;
   /** 車道（歩道に重ならない車道・交差点舗装）か */
   isRoad(x: number, y: number): boolean;
+  /** 歩道との重なりを除く前の車道・交差点舗装か。歩道外と確認済みの地点で使う。 */
+  isRoadLayerAt?(x: number, y: number): boolean;
   /** 歩道か */
   isSidewalk(x: number, y: number): boolean;
   /**
@@ -773,6 +775,8 @@ function projectSurfaces(project: WalkProject): CacheEntry {
      * @returns 車道なら true
      */
     isRoad: (x, y) => roadOnly.contains(x, y) && !sidewalk.contains(x, y),
+    /** 車道の三角形だけを調べ、歩道の再検索を省く。 */
+    isRoadLayerAt: roadOnly.contains,
     /**
      * 指定座標が歩道かどうかを判定する
      * @param x X 座標

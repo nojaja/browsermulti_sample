@@ -606,7 +606,9 @@ export class MatchAudioDirector {
    */
   private playBlownPlayerScreams(world: WorldState, local: AudioListenerPosition): void {
     for (const p of world.players.values()) {
-      const blown = isPlayerBlownAirborne(p, world.getGroundElevationAt(p.x, p.y, p.z));
+      // 爆発による撃破待ちは高さによらず、通常の立ち姿では悲鳴を鳴らさない。
+      const ground = p.downed && !p.pendingExplosionKill ? world.getGroundElevationAt(p.x, p.y, p.z) : 0;
+      const blown = isPlayerBlownAirborne(p, ground);
       if (blown && !this.blownPlayerIds.has(p.id)) {
         this.audio.playPlayerBlownScream(Math.hypot(p.x - local.x, p.y - local.y));
       }
@@ -684,6 +686,7 @@ export class MatchAudioDirector {
    * @param state 最短音響状態を保持する集約オブジェクト
    */
   private accumulateVehicleAudio(v: VehicleActor, local: AudioListenerPosition, state: NearbyVehicleAudioState): void {
+    if (!v.sirenActive && !v.honking && !VEHICLES[v.category]?.music) return;
     const dx = v.x - local.x;
     const dy = v.y - local.y;
     const d = Math.hypot(dx, dy);

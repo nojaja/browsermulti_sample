@@ -374,6 +374,9 @@ export class MolotovVfxManager {
   private readonly trailPoints: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly trailParticles: TrailParticle[] = [];
   private trailCursor = 0;
+  /** 使用中のトレイルの添字。描画属性は元のリング位置のままにする。 */
+  private readonly liveTrails = new Uint8Array(MAX_TRAIL_PARTICLES);
+  private trailCount = 0;
   private totalTime = 0;
 
   /**
@@ -636,6 +639,8 @@ export class MolotovVfxManager {
   private emitBottleTrail(x: number, y: number, z: number): void {
     for (let k = 0; k < 2; k++) {
       const p = this.trailParticles[this.trailCursor];
+      // 一周して生存中の粒を上書きするときは二重に登録しない。
+      if (p.life >= p.maxLife) this.liveTrails[this.trailCount++] = this.trailCursor;
       this.trailCursor = (this.trailCursor + 1) % MAX_TRAIL_PARTICLES;
       p.x = x + (Math.random() - 0.5) * 0.22;
       p.y = y + (Math.random() - 0.5) * 0.12;
@@ -654,16 +659,18 @@ export class MolotovVfxManager {
    * @param dt 経過時間（秒）
    */
   private updateTrailParticles(dt: number): void {
+    if (this.trailCount === 0) return;
     const posAttr = this.trailPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
     const sizeAttr = this.trailPoints.geometry.getAttribute('aSize') as THREE.BufferAttribute;
     const alphaAttr = this.trailPoints.geometry.getAttribute('aAlpha') as THREE.BufferAttribute;
-    let anyAlive = false;
+    let kept = 0;
 
-    for (let i = 0; i < MAX_TRAIL_PARTICLES; i++) {
+    for (let slot = 0; slot < this.trailCount; slot++) {
+      const i = this.liveTrails[slot];
       const p = this.trailParticles[i];
       p.life += dt;
       if (p.life < p.maxLife) {
-        anyAlive = true;
+        this.liveTrails[kept++] = i;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.z += p.vz * dt;
@@ -678,7 +685,8 @@ export class MolotovVfxManager {
     posAttr.needsUpdate = true;
     sizeAttr.needsUpdate = true;
     alphaAttr.needsUpdate = true;
-    this.trailPoints.visible = anyAlive;
+    this.trailCount = kept;
+    this.trailPoints.visible = kept > 0;
   }
 
   /**
@@ -909,7 +917,8 @@ export class MolotovVfxManager {
         ? 1.0
         : Math.max(ex.zoneLifeRatio, Math.min(ex.elapsed / ex.lingerDuration, 1.0));
     this.updateExplosionPatches(ex, lingerRatio, dt);
-    this.updateExplosionSparks(ex, dt);
+    // 火花は爆発ごとに一度だけ発生し、全粒が消えた後は再発生しない。
+    if (ex.sparksPoints.visible) this.updateExplosionSparks(ex, dt);
 
     const fadeStart = ex.lingerDuration > 0 ? ex.lingerDuration : ex.fireDuration;
     const scorchFade = 1.0 - THREE.MathUtils.smoothstep(ex.elapsed, fadeStart, ex.scorchDuration);

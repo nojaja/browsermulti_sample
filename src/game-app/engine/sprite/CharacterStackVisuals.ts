@@ -332,11 +332,15 @@ export class CharacterStackVisuals {
       return;
     }
     const { isAliveOnFoot, isStunnedOrDowned, isDowned, isVisible } = this.resolveVisibility(actor, isDownedDead);
-    mesh.visible = isVisible;
+    // 車内などで人物も影も描かない間は、移動しても接地高度を調べない。
+    if (!isVisible) {
+      this.hidePlayerVisual(mesh, shadow);
+      return;
+    }
+    mesh.visible = true;
     const groundZ = this.resolveActorGroundZ(actor, mesh, world);
-    const showShadow = (isAliveOnFoot && !isStunnedOrDowned) || (isVisible && actor.z > groundZ + 0.05);
+    const showShadow = (isAliveOnFoot && !isStunnedOrDowned) || actor.z > groundZ + 0.05;
     if (shadow) shadow.visible = showShadow;
-    if (!isVisible) return;
 
     this.applyCharacterShade(mesh, this.shadeTracker.stepSinglePointShade(actor.id, actor.x, actor.y, actor.z, dt));
     const recoilOffset = this.stepCharacterRecoil(mesh, isDowned, dt);
