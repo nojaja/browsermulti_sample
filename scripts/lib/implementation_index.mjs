@@ -557,3 +557,47 @@ export function inspectSource(sources, mode, query, tests = {}) {
   const declaration = ts.isVariableDeclaration(node) ? node.parent.parent : node;
   return head + '\n' + tree.text.slice(declaration.getStart(tree, true), declaration.end);
 }
+
+/** 相対パスか一意の末尾名からテストファイルを解決する。 */
+export function suiteFile(files, query) {
+  if (!query) throw new Error('テストファイル名を指定してください');
+  const key = query.replaceAll('\\', '/').replace(/^(?:\.\/)?tests\//, '').replace(/\.test\.ts$/, '');
+  return resolveFile(files, key, '.test.ts');
+}
+
+/** 修飾子・表データを取り除き、テスト宣言の種類を調べる。 */
+function suiteKind(expression) {
+  let node = expression;
+  while (ts.isPropertyAccessExpression(node) || ts.isCallExpression(node) || ts.isTaggedTemplateExpression(node)) {
+    node = ts.isTaggedTemplateExpression(node) ? node.tag : node.expression;
+  }
+  return ts.isIdentifier(node) && ['describe', 'suite', 'it', 'test'].includes(node.text) ? node.text : undefined;
+}
+
+/** 見出しと行番号を列挙し、検索時には一致したテスト本文だけを抜粋する。 */
+export function inspectTests(tests, query, terms = []) {
+  const file = suiteFile(Object.keys(tests), query);
+  const tree = ts.createSourceFile(file, tests[file], ts.ScriptTarget.Latest);
+  const rows = [];
+  /** テストの入れ子を保ち、表データの呼び出しを二重に数えない。 */
+  function visit(node, parents) {
+    const kind = ts.isCallExpression(node) && suiteKind(node.expression);
+    if (!kind || !node.arguments.length) {
+      ts.forEachChild(node, (child) => visit(child, parents));
+      return;
+    }
+    const title = node.arguments[0];
+    const label = ts.isStringLiteralLike(title) ? title.text : title.getText(tree).replace(/\s+/g, ' ').slice(0, 100);
+    const names = [...parents, label];
+    const scope = kind === 'describe' || kind === 'suite';
+    const line = tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1;
+    const name = names.join(' > ');
+    if (!terms.length) rows.push(line + '  ' + '  '.repeat(parents.length) + kind + ' ' + label);
+    else if (!scope && terms.every((term) => name.toLowerCase().includes(term.toLowerCase()))) {
+      rows.push(file + ':' + line + ' ' + name + '\n' + node.getText(tree));
+    }
+    if (scope) for (const arg of node.arguments) visit(arg, names);
+  }
+  visit(tree, []);
+  return [file + ' ' + rows.length + '件', ...(terms.length ? rows.slice(0, 5) : rows)].join('\n');
+}

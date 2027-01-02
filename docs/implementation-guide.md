@@ -75,3 +75,5 @@ npm run --silent docs -- --callers isAtMissionDestination
 [ソースのフォルダ構成](implementation/source-tree.md) は、索引対象の TypeScript ファイルとその親フォルダを集計する。テスト、型宣言ファイル、生成 JSON のみのフォルダは含まない。「—」は直下のファイルに対する入口・影響先の指定がないことを示す。移動後は `npm run docs` で再生成し、責務が変わった場合は [設計資料](architecture.md) も更新する。
 
 [通常テストの逆引き](implementation/tests.md) は通常対象の全ファイルを掲載し、機能ごとに代表・候補を表示する。どの行にも登録されないファイルは未分類となる。未分類でも `--find` でテストのパスを検索できる。
+
+`npm run docs -- --test-outline lobby_screens` で行番号付きの見出しを一覧し、`npm run docs -- --test-case lobby_screens 接続状態 ホスト` で親見出しを含む全語一致のケースを最大5件、本文付きで読む。表形式は宣言ごとに1件と数える。

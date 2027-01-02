@@ -38,3 +38,6 @@ export function inspectSource(
   query: string,
   tests?: Record<string, string>,
 ): string;
+
+/** テスト宣言の見出しまたは検索したケースの本文を取得する。 */
+export function inspectTests(tests: Record<string, string>, query: string, terms?: string[]): string;

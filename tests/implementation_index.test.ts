@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inspectSource, findUnlistedSources, renderIndex, searchIndex } from '../scripts/lib/implementation_index.mjs';
+import { inspectTests, inspectSource, findUnlistedSources, renderIndex, searchIndex } from '../scripts/lib/implementation_index.mjs';
 
 const feature = {
   id: 'drive',
@@ -265,4 +265,16 @@ it('影響先だけを呼ぶテストも理由付きで逆引きできる', () =
   const pages = renderIndex([feature], sources, suites);
   expect(pages['drive.md']).toMatch(/影響先.*brake.test.ts/);
   expect(searchIndex([feature], sources, suites, ['brake.test.ts'])).toContain('影響先 tests/brake.test.ts');
+});
+
+it('テスト見出しとケース本文を入れ子・表形式でも区別する', () => {
+  const input = { 'tests/ui/demo.test.ts': "describe('画面', () => {\n it.each([1])('表示 %i', () => { expect(true).toBe(true); });\n test('非対象', () => {});\n});" };
+  const outline = inspectTests(input, 'demo');
+  expect(outline).toContain('画面');
+  expect(outline).toContain('表示 %i');
+  expect(outline).not.toContain('expect(true)');
+  const result = inspectTests(input, 'ui/demo', ['画面', '表示']);
+  expect(result).toContain('demo.test.ts:2');
+  expect(result).toContain('expect(true)');
+  expect(result).not.toContain('非対象');
 });

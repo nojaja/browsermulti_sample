@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { generateDocumentation } from 'tsdoc-markdown';
-import { inspectSource, findUnlistedSources, renderIndex, searchIndex } from './lib/implementation_index.mjs';
+import { inspectTests, suiteFile, inspectSource, findUnlistedSources, renderIndex, searchIndex } from './lib/implementation_index.mjs';
 
 const SRC_DIR = path.resolve('src');
 const OUT_DIR = path.resolve('docs', 'tsdoc-md');
@@ -105,6 +105,13 @@ function generateIndex(inputFiles, checkOnly, terms) {
 function main() {
   const inputFiles = collectSourceFiles(SRC_DIR);
   const args = process.argv.slice(2);
+  if (['--test-case', '--test-outline'].includes(args[0])) {
+    const file = suiteFile(testFiles(), args[1]);
+    const terms = args.slice(2);
+    if ((args[0] === '--test-case') !== Boolean(terms.length)) throw new Error('ケース検索時のみ検索語を指定してください');
+    console.log(inspectTests(readFiles([file]), file, terms));
+    return;
+  }
   if (['--outline', '--symbol', '--callers'].includes(args[0])) {
     if (args.length !== 2) throw new Error('検索対象を1つ指定してください');
     console.log(
