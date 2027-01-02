@@ -27,7 +27,7 @@
 | [src/game-app/game/CharacterActor.ts](../../src/game-app/game/CharacterActor.ts) | 20 | 27 |
 | [src/game-app/game/GameTypes.ts](../../src/game-app/game/GameTypes.ts) | 61 | 36 |
 | [src/game-app/game/VehicleActor.ts](../../src/game-app/game/VehicleActor.ts) | 76 | 80 |
-| [src/game-app/game/WorldState.ts](../../src/game-app/game/WorldState.ts) | 25 | 116 |
+| [src/game-app/game/WorldState.ts](../../src/game-app/game/WorldState.ts) | 25 | 117 |
 | [src/game-app/game/WorldTypes.ts](../../src/game-app/game/WorldTypes.ts) | 82 | 69 |
 | [src/game-app/game/config/gameConfig.ts](../../src/game-app/game/config/gameConfig.ts) | 2 | 113 |
 | [src/game-app/game/constants.ts](../../src/game-app/game/constants.ts) | 68 | 115 |

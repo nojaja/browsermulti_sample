@@ -319,6 +319,8 @@ interface SceneAccess {
   applyAviationLightLook: (palette: unknown) => void;
   bindMouseInput: (canvas: HTMLCanvasElement) => void;
   initThreeScene: (world: WorldState) => void;
+  contextLost: boolean;
+  onContextLost: (() => void) | null;
   buildV3InitialScene: (
     group: THREE.Group,
     world: WorldState,
@@ -491,6 +493,28 @@ describe('GameApp.initThreeScene（旧タイル描画）', () => {
     expect(fakes.sprites[0]!.args[0]).toBe('night');
     expect(app.dominantTod).toBe('night');
     expect(postFx.setDayBlend).toHaveBeenCalledTimes(1);
+  });
+
+  it('使用中のキャンバスのコンテキスト喪失だけを知らせ、作り直すと喪失の記録を消す', () => {
+    const app = createApp();
+    const world = createMinimalTestWorld({ chunksX: 1, chunksY: 1 });
+    const onLost = vi.fn();
+    app.onContextLost = onLost;
+    app.initThreeScene(world);
+    const old = app.renderer!.domElement;
+    old.dispatchEvent(new Event('webglcontextlost'));
+    expect(onLost).toHaveBeenCalledTimes(1);
+    expect(app.contextLost).toBe(true);
+
+    app.initThreeScene(world);
+    expect(app.contextLost).toBe(false);
+    // 前の試合のキャンバスと、片付けた後のキャンバスの喪失は自分で手放したもの
+    old.dispatchEvent(new Event('webglcontextlost'));
+    const current = app.renderer!.domElement;
+    app.disposeThreeScene();
+    current.dispatchEvent(new Event('webglcontextlost'));
+    expect(onLost).toHaveBeenCalledTimes(1);
+    expect(app.contextLost).toBe(false);
   });
 
   it('作り直すと前の目的地マーカーを捨てる', () => {

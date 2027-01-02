@@ -26,7 +26,7 @@
 | [src/editor/layers](../../src/editor/layers/) | 9 | [チュートリアル・グリフ](tutorial.md) ／ [マップエディタ・プレビュー](editor.md) |
 | [src/game-app](../../src/game-app/) | 1 | — |
 | [src/game-app/app](../../src/game-app/app/) | 29 | [試合進行・得点・プレイヤー](rules.md) ／ [操作・HUD](input-hud.md) ／ [車両ミッション](vehicle-mission.md) ／ [チュートリアル・グリフ](tutorial.md) ／ [通信・状態同期](multiplayer.md) ／ [リプレイ・観戦](replay.md) ／ [描画・カメラ・ライティング](rendering.md) ／ [戦闘VFX・車体損傷](combat-vfx.md) ／ [音声・効果音](audio.md) ／ [マップ生成・配信・ストリーミング](map-generation.md) ／ [鉄道・駅](rail.md) ／ [マップエディタ・プレビュー](editor.md) |
-| [src/game-app/app/screens](../../src/game-app/app/screens/) | 6 | [試合進行・得点・プレイヤー](rules.md) ／ [通信・状態同期](multiplayer.md) |
+| [src/game-app/app/screens](../../src/game-app/app/screens/) | 7 | [試合進行・得点・プレイヤー](rules.md) ／ [通信・状態同期](multiplayer.md) ／ [描画・カメラ・ライティング](rendering.md) |
 | [src/game-app/engine](../../src/game-app/engine/) | 1 | — |
 | [src/game-app/engine/audio](../../src/game-app/engine/audio/) | 29 | [音声・効果音](audio.md) |
 | [src/game-app/engine/camera](../../src/game-app/engine/camera/) | 2 | [リプレイ・観戦](replay.md) |

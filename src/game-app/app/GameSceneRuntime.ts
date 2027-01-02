@@ -127,6 +127,12 @@ export class GameSceneRuntime {
 
   private v3SceneReadyPromise: Promise<void> = Promise.resolve();
 
+  /** 使用中の描画コンテキストを失ったか（試合終了時に自分で手放したときは含めない） */
+  contextLost = false;
+
+  /** 使用中の描画コンテキストを失ったときの処理 */
+  onContextLost: (() => void) | null = null;
+
   /**
    * @param session 試合の状態
    * @param viewport 画面の枠
@@ -318,6 +324,7 @@ export class GameSceneRuntime {
     );
     this.lighting.worldLightTime = 0;
     this.viewport.container.appendChild(this.viewport.renderer.domElement);
+    this.watchContextLoss(this.viewport.renderer.domElement);
     this.lighting.bindMouseInput(this.viewport.renderer.domElement);
 
     this.lighting.scene = new THREE.Scene();
@@ -414,6 +421,20 @@ export class GameSceneRuntime {
       this.viewport.cameraCtrl.setBaseZoom(settings.mobileBaseZoom ?? MOBILE_BASE_ZOOM.standard);
     }
     this.lighting.applyDayBlend(true);
+  }
+
+  /**
+   * 描画コンテキストの喪失（メモリ不足・バックグラウンドでの回収など）を見張る
+   * 試合終了時は、描画器の参照を外してから自分でコンテキストを手放すため、参照中のキャンバスかどうかで見分ける。
+   * @param canvas 描画キャンバス
+   */
+  private watchContextLoss(canvas: HTMLCanvasElement): void {
+    this.contextLost = false;
+    canvas.addEventListener('webglcontextlost', () => {
+      if (this.viewport.renderer?.domElement !== canvas) return;
+      this.contextLost = true;
+      this.onContextLost?.();
+    });
   }
 
   /**

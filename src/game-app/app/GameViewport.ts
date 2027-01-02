@@ -63,6 +63,9 @@ export class GameViewport {
 
   overlayLayer: HTMLDivElement | null = null;
 
+  /** 描画エラー画面を表示しているか（試合中のショートカットで別の画面に置き換えないため） */
+  renderFailed = false;
+
   private globalFullscreenBtn: HTMLButtonElement | null = null;
 
   private isPortraitRotated = false;

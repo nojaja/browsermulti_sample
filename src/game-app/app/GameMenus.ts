@@ -526,7 +526,7 @@ export class GameMenus {
    * @returns キーを消費した場合は true
    */
   private handleMatchShortcutKey(e: KeyboardEvent): boolean {
-    if (!this.session.matchInProgress) return false;
+    if (!this.session.matchInProgress || this.viewport.renderFailed) return false;
     if (e.code === 'Escape') {
       e.preventDefault();
       this.togglePauseMenu();
@@ -944,6 +944,7 @@ export class GameMenus {
     this.viewport.minimap = null;
     this.viewport.touchOverlay.reset();
     this.viewport.touchOverlay.root.remove();
+    this.viewport.renderFailed = false;
     this.viewport.updateFullscreenButtons();
   }
 

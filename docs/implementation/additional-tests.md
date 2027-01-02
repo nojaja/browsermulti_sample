@@ -21,6 +21,7 @@
 - [gameapp_viewport_lifecycle](../../tests/gameapp_viewport_lifecycle.test.ts)
 - [gameapp_warmup_and_aim](../../tests/gameapp_warmup_and_aim.test.ts)
 - [guest_leave_match](../../tests/guest_leave_match.test.ts)
+- [render_failure](../../tests/render_failure.test.ts)
 - [touch_control_modes](../../tests/touch_control_modes.test.ts)
 - [touch_control_plan_f](../../tests/touch_control_plan_f.test.ts)
 - [ui_portrait_rotation](../../tests/ui_portrait_rotation.test.ts)
@@ -203,6 +204,7 @@ HUDの項目追加
 - [gameapp_screens_and_hud](../../tests/gameapp_screens_and_hud.test.ts)
 - [gameapp_ui_wiring](../../tests/gameapp_ui_wiring.test.ts)
 - [gameapp_viewport_lifecycle](../../tests/gameapp_viewport_lifecycle.test.ts)
+- [render_failure](../../tests/render_failure.test.ts)
 
 ## tests-input-hud-scorehudcontroller-settargetscore
 

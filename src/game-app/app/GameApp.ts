@@ -38,7 +38,11 @@ import { GameSceneRuntime } from './GameSceneRuntime';
 import { GameSession } from './GameSession';
 import { GameViewport } from './GameViewport';
 import { MapWaitLobbyError } from './MatchNetBridge';
+import { type RenderFailureReason, renderRenderFailureScreen } from './screens/RenderFailureScreen';
 import { renderResultScreen } from './screens/SettingsAndResultScreens';
+
+/** 3D シーンを作っている間のロード画面の文言 */
+const SCENE_LOADING_MESSAGE = '3D シーンとアセットを読み込んでいます...';
 
 /**
  * ゲーム本体の組み立て役。各部品を生成してつなぎ、試合の開始・ゲームループ・終了を進める。
@@ -53,6 +57,9 @@ export class GameApp implements MatchFlow {
   private readonly replay: GameReplayControls;
   private readonly menus: GameMenus;
 
+  /** 試合開始からのシミュレーションのティック数（描画の復旧でループを作り直しても続きから数える） */
+  private tickCounter = 0;
+
   /**
    * 各部品を、依存する部品だけを渡して組み立てる。
    * @param container ゲーム画面を描画するルートHTML要素
@@ -65,6 +72,10 @@ export class GameApp implements MatchFlow {
     this.runtime = new GameSceneRuntime(this.session, this.viewport, this.lighting, this.chunks, this.markers);
     this.replay = new GameReplayControls(this.session, this.viewport, this.lighting);
     this.menus = new GameMenus(this.session, this.viewport, this.lighting, this.runtime, this.replay, this);
+    /** 試合中の描画コンテキストの喪失を受け取る */
+    this.runtime.onContextLost = () => {
+      this.handleContextLost();
+    };
   }
 
   /** アプリケーションを開始する（画面の用意と、招待URLからの参加判定）。 */
@@ -101,6 +112,7 @@ export class GameApp implements MatchFlow {
     this.replay.paused = false;
     this.session.isSpectator = isSpectator;
     this.menus.matchEndedSent = false;
+    this.tickCounter = 0;
     // リプレイ再生は相手のいない試合なので、ポーズ（Esc）などの試合中ショートカットを使えるようにする
     if (this.session.isReplay) this.session.matchInProgress = true;
     this.replay.guestInterpolator = new SnapshotInterpolator(80);
@@ -112,18 +124,14 @@ export class GameApp implements MatchFlow {
     const firstPlayer = Array.from(this.session.world.players.values())[0];
     this.session.spectateTargetId = isSpectator ? (firstPlayer?.id ?? 'p1') : null;
     const lp = isSpectator ? firstPlayer : (this.session.world.players.get(this.session.localPlayerId) ?? firstPlayer);
-    loadingUi.update('3D シーンとアセットを読み込んでいます...', 80);
-    this.runtime.initThreeScene(this.session.world);
-    await this.runtime.waitForSpriteAssetsReady(loadingUi.update);
-    if (lp) {
-      lp.loading = false;
-      this.focusSpawnCamera(lp);
-    }
-    if (this.menus.guestEventChannel?.readyState === 'open') {
-      this.menus.guestEventChannel.send(JSON.stringify({ type: 'player_ready', peerId: this.session.localPlayerId }));
-    }
-    this.mountHud();
-    this.startGameLoop();
+    loadingUi.update(SCENE_LOADING_MESSAGE, 80);
+    await this.openMatchScene(this.session.world, loadingUi.update, () => {
+      if (lp) lp.loading = false;
+      if (this.menus.guestEventChannel?.readyState === 'open') {
+        this.menus.guestEventChannel.send(JSON.stringify({ type: 'player_ready', peerId: this.session.localPlayerId }));
+      }
+      this.enterMatch(lp);
+    });
   }
 
   /**
@@ -171,6 +179,7 @@ export class GameApp implements MatchFlow {
     this.session.matchInProgress = true;
     this.menus.activeMatchConfig = config;
     this.menus.matchEndedSent = false;
+    this.tickCounter = 0;
     loadingUi.update('ワールドと物理空間を構築しています...', 65);
     await new Promise<void>((r) => setTimeout(r, 0));
     this.session.world = this.menus.createMatchWorld(config);
@@ -232,17 +241,89 @@ export class GameApp implements MatchFlow {
 
     const focusTarget = localPlayer ?? Array.from(this.session.world.players.values())[0];
     this.session.spectateTargetId = hostSpectator ? (focusTarget?.id ?? null) : null;
-    loadingUi.update('3D シーンとアセットを読み込んでいます...', 80);
-    this.runtime.initThreeScene(this.session.world);
-    await this.runtime.waitForSpriteAssetsReady(loadingUi.update);
-    if (localPlayer) {
-      localPlayer.loading = false;
+    loadingUi.update(SCENE_LOADING_MESSAGE, 80);
+    await this.openMatchScene(this.session.world, loadingUi.update, () => {
+      if (localPlayer) localPlayer.loading = false;
+      this.enterMatch(focusTarget);
+    });
+  }
+
+  /**
+   * 処理名: 試合の 3D シーンの準備
+   * 処理概要: シーンを作ってアセットを待ち、表示できたら後続の処理を行う。準備できなければエラー画面を出す。
+   * 実装理由: WebGL を使えない端末・メモリ不足の端末で、ロード画面のまま止まるのを防ぐため。
+   * @param world 表示するワールド
+   * @param update ロード画面の進捗更新
+   * @param onReady 表示できる状態になった後の処理
+   */
+  private async openMatchScene(
+    world: WorldState,
+    update: (text: string, percent?: number) => void,
+    onReady: () => void,
+  ): Promise<void> {
+    try {
+      this.runtime.initThreeScene(world);
+      await this.runtime.waitForSpriteAssetsReady(update);
+      if (this.runtime.contextLost) throw new Error('WebGL context lost while loading');
+    } catch (err) {
+      console.error(err);
+      this.showRenderFailure('start', world, onReady);
+      return;
     }
-    if (focusTarget) {
-      this.focusSpawnCamera(focusTarget);
-    }
+    onReady();
+  }
+
+  /**
+   * 準備のできたシーンで、試合の画面とゲームループを始める
+   * @param target カメラを向けるプレイヤー
+   */
+  private enterMatch(target: PlayerEntity | undefined): void {
+    if (target) this.focusSpawnCamera(target);
     this.mountHud();
     this.startGameLoop();
+  }
+
+  /**
+   * 試合中に描画コンテキストを失ったら、試合を止めて再開を選べる画面を出す（ロード中の喪失は openMatchScene が扱う）
+   */
+  private handleContextLost(): void {
+    const { world } = this.session;
+    if (!world || this.replay.rafId === null) return;
+    this.showRenderFailure('lost', world, () => {
+      this.enterMatch(this.runtime.resolveFocusPlayer());
+      // 試合の途中なので、開始の拍手は鳴らさない
+      this.menus.startApplausePending = false;
+    });
+  }
+
+  /**
+   * 壊れたシーンを片付けてエラー画面を出し、選ばれたらワールドを残したままシーンだけを作り直す
+   * @param reason 描画できなくなった理由
+   * @param world 表示するワールド
+   * @param onReady 表示できる状態になった後の処理
+   */
+  private showRenderFailure(reason: RenderFailureReason, world: WorldState, onReady: () => void): void {
+    this.menus.stopGameLoop();
+    this.viewport.renderFailed = true;
+    renderRenderFailureScreen({
+      reason,
+      /**
+       * オーバーレイを生成する
+       * @param html 表示 HTML
+       * @returns オーバーレイ要素
+       */
+      createOverlay: (html) => this.viewport.createOverlay(html),
+      /** シーンを作り直す */
+      onRetry: () => {
+        this.viewport.renderFailed = false;
+        const { update } = this.runtime.showLoadingOverlay(SCENE_LOADING_MESSAGE, 80);
+        void this.openMatchScene(world, update, onReady);
+      },
+      /** 試合をやめる */
+      onLeave: () => {
+        this.menus.leaveAndReturnToTitle();
+      },
+    });
   }
 
   /**
@@ -382,7 +463,6 @@ export class GameApp implements MatchFlow {
     let lastTime = performance.now();
     let acc = 0;
     const fixedDt = 1 / 60;
-    let tickCounter = 0;
     let lastSampledInput: PlayerInputState | null = null;
 
     /**
@@ -415,8 +495,8 @@ export class GameApp implements MatchFlow {
       if (!shouldFreeze) {
         acc += rawDt;
         while (acc >= fixedDt) {
-          tickCounter++;
-          lastSampledInput = this.stepSimulationTick(fixedDt, tickCounter);
+          this.tickCounter++;
+          lastSampledInput = this.stepSimulationTick(fixedDt, this.tickCounter);
           acc -= fixedDt;
         }
       }
