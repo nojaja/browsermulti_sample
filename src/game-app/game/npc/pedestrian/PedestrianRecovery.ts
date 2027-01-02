@@ -1,10 +1,10 @@
-import { TileType } from '../../../map/MapData';
-import { PED_DESPAWN_DISTANCE, POLICE_DESPAWN_DISTANCE } from '../config/npcConfig';
-import { distanceToPopulationAnchor } from '../PopulationAnchors';
-import type { IWorldState, NpcPedestrian } from '../WorldTypes';
-import { POLICE_PED_ROLES } from './NpcTypes';
+import { TileType } from '../../../../map/MapData';
+import { PED_DESPAWN_DISTANCE, POLICE_DESPAWN_DISTANCE } from '../../config/npcConfig';
+import { distanceToPopulationAnchor } from '../../PopulationAnchors';
+import type { IWorldState, NpcPedestrian } from '../../WorldTypes';
+import { POLICE_PED_ROLES } from '../NpcTypes';
+import { isOutsidePlayableAndInvisible, type RoadNavigationWorld } from '../RoadNavigation';
 import { type PedStuckState, startStuckWatch, watchNoProgress, watchStandstill } from './PedestrianProgress';
-import { isOutsidePlayableAndInvisible, type RoadNavigationWorld } from './RoadNavigation';
 
 /** {@link PedestrianRecovery} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
 export type PedestrianRecoveryWorld = Pick<

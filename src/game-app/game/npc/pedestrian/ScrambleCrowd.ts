@@ -9,7 +9,7 @@
  * 有効かどうかは WorldState.crowdWaveEnabled（グラフィック機能 crowdWave。A/B 用）で決まる。
  */
 
-import type { LaneNetwork } from '../../../domain/road/laneNetwork';
+import type { LaneNetwork } from '../../../../domain/road/laneNetwork';
 import {
   CROWD_MAX_PER_CORNER,
   CROWD_MAX_PER_JUNCTION,
@@ -20,13 +20,13 @@ import {
   type ScrambleCorner,
   scrambleDiagonals,
   stepCrowdCrossing,
-} from '../../../domain/road/scrambleCrowd';
-import { pedestrianLampAt } from '../../../domain/road/signalTiming';
-import type { RoadSurfaceQuery } from '../../../domain/road/walkSurface';
-import type { TrafficLightZone } from '../../../map/MapData';
-import { MAX_AMBIENT_PEDS, PED_DESPAWN_DISTANCE } from '../config/npcConfig';
-import { distanceToPopulationAnchor } from '../PopulationAnchors';
-import type { IWorldState, NpcPedestrian } from '../WorldTypes';
+} from '../../../../domain/road/scrambleCrowd';
+import { pedestrianLampAt } from '../../../../domain/road/signalTiming';
+import type { RoadSurfaceQuery } from '../../../../domain/road/walkSurface';
+import type { TrafficLightZone } from '../../../../map/MapData';
+import { MAX_AMBIENT_PEDS, PED_DESPAWN_DISTANCE } from '../../config/npcConfig';
+import { distanceToPopulationAnchor } from '../../PopulationAnchors';
+import type { IWorldState, NpcPedestrian } from '../../WorldTypes';
 
 /** {@link ScrambleCrowdSystem} がワールドに求めるもの（直接使う項目） */
 export type ScrambleCrowdWorld = Pick<

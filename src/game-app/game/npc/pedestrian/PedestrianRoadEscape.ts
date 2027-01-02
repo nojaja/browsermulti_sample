@@ -2,7 +2,7 @@ import { vectorLength } from '../../../../domain/math/scalar';
 import { TileType } from '../../../../map/MapData';
 import { PED_WALK_SPEED } from '../../config/npcConfig';
 import type { IWorldState, NpcPedestrian } from '../../WorldTypes';
-import { headingOffRoad } from '../PedestrianRoadRules';
+import { headingOffRoad } from './PedestrianRoadRules';
 
 /** {@link PedestrianRoadEscape} がワールドに求めるもの（直接使う項目） */
 export type PedestrianRoadEscapeWorld = Pick<IWorldState, 'getGroundElevationAt' | 'map' | 'roadSurfaces'>;

@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
-import type { INpcVehicleManager, NpcPedestrian } from '../../src/game-app/game/WorldTypes';
-import { NpcPedestrianManager } from '../../src/game-app/game/npc/NpcPedestrianManager';
 import type { NpcPedRole } from '../../src/game-app/game/npc/NpcTypes';
+import { NpcPedestrianManager } from '../../src/game-app/game/npc/pedestrian/NpcPedestrianManager';
+import type { INpcVehicleManager, NpcPedestrian } from '../../src/game-app/game/WorldTypes';
 import { internals, TrafficStubWorld } from './trafficStubWorld';
 
 export const HALF_PI = Math.PI / 2;

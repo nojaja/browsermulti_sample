@@ -1,7 +1,7 @@
-import { VEHICLES } from '../../constants';
-import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
-import { isVehicleObbWithinDist } from '../../systems/vehicle/VehiclePhysicsSystem';
-import type { VehicleActor } from '../../VehicleActor';
+import { VEHICLES } from '../../../constants';
+import { isOtherLevel } from '../../../systems/vehicle/VehicleLevels';
+import { isVehicleObbWithinDist } from '../../../systems/vehicle/VehiclePhysicsSystem';
+import type { VehicleActor } from '../../../VehicleActor';
 /**
  * 指定座標が車両前方コリドー内（0.5〜maxForward m、左右1.5m以内）にあるか判定する
  * 概要: 車両基準の前方射影距離と横ずれ距離から衝突リスク範囲内かを返す

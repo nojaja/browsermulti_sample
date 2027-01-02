@@ -7,7 +7,7 @@ import {
   PARAMEDIC_REVIVE_INTERVAL_SEC,
 } from '../src/game-app/game/config/npcConfig';
 import { VEHICLES, type VehicleCategory } from '../src/game-app/game/constants';
-import type { TrafficFrameCaches } from '../src/game-app/game/npc/traffic/TrafficSteering';
+import type { TrafficFrameCaches } from '../src/game-app/game/npc/traffic/driving/TrafficSteering';
 import type { VehicleActor, WorldState } from '../src/game-app/game/WorldState';
 import { doorExitPoint, runBoarding } from './helpers/boarding';
 import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld } from './helpers/roadGraphWorld';

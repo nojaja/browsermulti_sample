@@ -1,5 +1,5 @@
-import { vectorLength } from '../../../domain/math/scalar';
-import type { NpcPedestrian } from '../WorldTypes';
+import { vectorLength } from '../../../../domain/math/scalar';
+import type { NpcPedestrian } from '../../WorldTypes';
 /** 平常歩行の停滞判定距離 [m] */
 const PED_STUCK_RADIUS_METERS = 0.5;
 

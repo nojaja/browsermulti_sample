@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { VEHICLES } from '../src/game-app/game/constants';
-import { getEffectiveMaxSpeed, isStaticRoadBlockedAt } from '../src/game-app/game/npc/traffic/TrafficSteering';
+import { getEffectiveMaxSpeed, isStaticRoadBlockedAt } from '../src/game-app/game/npc/traffic/driving/TrafficSteering';
 import { TileType } from '../src/map/MapData';
 import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld, runWorld } from './helpers/roadGraphWorld';
 

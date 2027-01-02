@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LaneNetwork, LanePath } from '../src/domain/road/laneNetwork';
-import { distancesToScene } from '../src/game-app/game/npc/SceneRoute';
+import { distancesToScene } from '../src/game-app/game/npc/traffic/lane/SceneRoute';
 
 /** 現場（どの経路も X 軸に平行か斜めの直線で、現場は原点から見て x=50） */
 const SCENE = { x: 50, y: 0 };

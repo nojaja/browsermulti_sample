@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SPAWN_MAX_DIST } from '../src/game-app/game/config/npcConfig';
 import { VEHICLES, type VehicleCategory } from '../src/game-app/game/constants';
-import { pickRandomTileAroundAnchor } from '../src/game-app/game/npc/traffic/TrafficSteering';
+import { pickRandomTileAroundAnchor } from '../src/game-app/game/npc/traffic/driving/TrafficSteering';
 import type { VehicleActor } from '../src/game-app/game/VehicleActor';
 import type { MapZone } from '../src/map/MapData';
 import { TileType } from '../src/map/MapTypes';

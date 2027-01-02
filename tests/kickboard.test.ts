@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { isVehicleEngineRunning } from '../src/game-app/engine/audio/VehicleEngineMix';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
 import { VEHICLES } from '../src/game-app/game/constants';
-import { computeLeftEdgeOffset, offsetPointToLeftEdge, snapToLane } from '../src/game-app/game/npc/LaneDriving';
+import {
+  computeLeftEdgeOffset,
+  offsetPointToLeftEdge,
+  snapToLane,
+} from '../src/game-app/game/npc/traffic/lane/LaneDriving';
 import { beginEnter, beginExit, stepBoarding } from '../src/game-app/game/systems/vehicle/VehicleBoarding';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';
 import { createMinimalTestWorld } from './helpers/testMapProject';

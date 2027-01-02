@@ -13,7 +13,7 @@ import {
 } from '../src/domain/road/scrambleCrowd';
 import { PED_BLINK_SEC, pedestrianLampAt } from '../src/domain/road/signalTiming';
 import { getProjectRoadSurfaces } from '../src/domain/road/walkSurface';
-import { CROWD_RESERVE_PER_JUNCTION } from '../src/game-app/game/npc/ScrambleCrowd';
+import { CROWD_RESERVE_PER_JUNCTION } from '../src/game-app/game/npc/pedestrian/ScrambleCrowd';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { readTestMapProject } from './helpers/testMaps';
 import { testMatchConfig } from './helpers/testMatchConfig';

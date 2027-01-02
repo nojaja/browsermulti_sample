@@ -9,7 +9,7 @@ import {
   isPedestrianGreen,
   startCivilianFlee,
   turnAlongSidewalk,
-} from '../src/game-app/game/npc/PedestrianRoadRules';
+} from '../src/game-app/game/npc/pedestrian/PedestrianRoadRules';
 import {
   chooseNextDirectionAngle,
   findTrafficLightAt,

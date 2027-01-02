@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LaneNetwork, LanePath } from '../src/domain/road/laneNetwork';
 import { VEHICLES } from '../src/game-app/game/constants';
-import { hasPriorityOncomingVehicle, rightTurnYieldSpeed } from '../src/game-app/game/npc/RightTurnYield';
+import { hasPriorityOncomingVehicle, rightTurnYieldSpeed } from '../src/game-app/game/npc/traffic/lane/RightTurnYield';
 import type { VehicleActor } from '../src/game-app/game/WorldTypes';
 
 /**

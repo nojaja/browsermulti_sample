@@ -7,7 +7,7 @@ import {
   computePoliceRelativeMetrics,
   evaluatePoliceTacticalStep,
   type TacticalPursuitStep,
-} from '../src/game-app/game/npc/PolicePursuitTactics';
+} from '../src/game-app/game/npc/police/PolicePursuitTactics';
 import { StandardVehicle } from '../src/game-app/game/VehicleActor';
 import { TileType } from '../src/map/MapData';
 import { NORTH as north, patrol, pursuitWorld, trackingDriver } from './helpers/policePursuitFixture';

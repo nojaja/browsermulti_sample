@@ -6,7 +6,7 @@ import { computeVehicleObbContact } from '../../systems/vehicle/VehiclePhysicsSy
 import type { VehicleActor } from '../../VehicleActor';
 import type { IWorldState, NpcPedestrian, PlayerEntity } from '../../WorldTypes';
 import { POLICE_PED_ROLES } from '../NpcTypes';
-import { hasLineOfSightInMap } from '../PoliceDispatchSystem';
+import { hasLineOfSightInMap } from '../police/PoliceDispatchSystem';
 import type { PedestrianSpatialDodge } from './PedestrianSpatialDodge';
 
 /** {@link PedestrianCombatAi} がワールドに求めるもの（直接使う項目） */

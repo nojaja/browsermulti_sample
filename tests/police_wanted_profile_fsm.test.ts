@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { VEHICLES } from '../src/game-app/game/constants';
 import type { NpcDriverAI } from '../src/game-app/game/npc/NpcTypes';
-import { assignPolicePursuitRoles } from '../src/game-app/game/npc/PolicePursuitTactics';
-import { getPoliceWantedProfile } from '../src/game-app/game/npc/PoliceWantedProfile';
+import { assignPolicePursuitRoles } from '../src/game-app/game/npc/police/PolicePursuitTactics';
+import { getPoliceWantedProfile } from '../src/game-app/game/npc/police/PoliceWantedProfile';
 import { TileType } from '../src/map/MapData';
 import { NORTH, patrol, pursuitWorld, stepCop, trackingDriver } from './helpers/policePursuitFixture';
 

@@ -1,4 +1,4 @@
-import type { NpcDriverAI } from './NpcTypes';
+import type { NpcDriverAI } from '../NpcTypes';
 
 /**
  * 通常巡回する一般ドライバーの AI 状態を初期値で作る

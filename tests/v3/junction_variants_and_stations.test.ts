@@ -8,7 +8,7 @@ import { buildWalkSurfaceIndex } from '../../src/domain/road/walkSurface';
 import { getPlayableWorldBounds, type MapProject } from '../../src/domain/schema/mapSchema';
 import { EditorLayerController } from '../../src/editor/EditorLayerController';
 import { MapEditorStore } from '../../src/editor/MapEditorStore';
-import { decidePedestrianRoadWalk } from '../../src/game-app/game/npc/PedestrianRoadRules';
+import { decidePedestrianRoadWalk } from '../../src/game-app/game/npc/pedestrian/PedestrianRoadRules';
 import { getTrafficLightState, isScramblePedestrianPhase } from '../../src/game-app/game/npc/RoadNavigation';
 import { WorldState } from '../../src/game-app/game/WorldState';
 import { InputAction } from '../../src/game-app/input/InputManager';
@@ -373,10 +373,7 @@ describe('駅タイル・初期タイル広場化・チャンク+2拡張・ワ�
     const bounds = getPlayableWorldBounds(4, 4, true);
     expect(bounds).toEqual({ minX: 200, maxX: 600, minY: 200, maxY: 600, hasBorder: true });
 
-    const world = new WorldState(
-      testMatchConfig({ targetValue: 1000, timeLimitSec: 60 }),
-      { project: expanded },
-    );
+    const world = new WorldState(testMatchConfig({ targetValue: 1000, timeLimitSec: 60 }), { project: expanded });
     const p1 = world.addPlayer('p1', 'Tester', false);
     p1.x = 202;
     p1.y = 300;

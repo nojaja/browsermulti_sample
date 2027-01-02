@@ -2,17 +2,17 @@ import { describe, expect, it, vi } from 'vitest';
 import type { EntrancePlacement } from '../src/domain/placement/streetDressing';
 import type { ScrambleCorner } from '../src/domain/road/scrambleCrowd';
 import {
-  ENTRANCE_SPAWN_CHANCE,
-  ENTRANCE_SPAWN_MAX_DIST,
-  ENTRANCE_SPAWN_MIN_DIST,
-  EntranceSpawner,
-} from '../src/game-app/game/npc/EntranceSpawner';
-import {
   CROWD_APPROACH_MIN,
   type CrowdJunction,
   type CrowdSpawner,
   ScrambleCrowdSystem,
-} from '../src/game-app/game/npc/ScrambleCrowd';
+} from '../src/game-app/game/npc/pedestrian/ScrambleCrowd';
+import {
+  ENTRANCE_SPAWN_CHANCE,
+  ENTRANCE_SPAWN_MAX_DIST,
+  ENTRANCE_SPAWN_MIN_DIST,
+  EntranceSpawner,
+} from '../src/game-app/game/npc/traffic/spawning/EntranceSpawner';
 import type { NpcPedestrian } from '../src/game-app/game/WorldTypes';
 import { createStubNpcManager, TrafficStubWorld } from './helpers/trafficStubWorld';
 

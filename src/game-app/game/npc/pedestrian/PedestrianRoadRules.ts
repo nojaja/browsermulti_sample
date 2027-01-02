@@ -1,10 +1,10 @@
-import { insertIntoCells, packCellKey } from '../../../domain/math/cellGrid';
-import { type CrosswalkArea, isInCrosswalk, type LaneNetwork } from '../../../domain/road/laneNetwork';
-import { pedestrianLampAt } from '../../../domain/road/signalTiming';
-import type { RoadSurfaceQuery } from '../../../domain/road/walkSurface';
-import type { CityMapData } from '../../../map/MapData';
-import type { NpcPedestrian } from '../WorldTypes';
-import { findTrafficLightAt } from './RoadNavigation';
+import { insertIntoCells, packCellKey } from '../../../../domain/math/cellGrid';
+import { type CrosswalkArea, isInCrosswalk, type LaneNetwork } from '../../../../domain/road/laneNetwork';
+import { pedestrianLampAt } from '../../../../domain/road/signalTiming';
+import type { RoadSurfaceQuery } from '../../../../domain/road/walkSurface';
+import type { CityMapData } from '../../../../map/MapData';
+import type { NpcPedestrian } from '../../WorldTypes';
+import { findTrafficLightAt } from '../RoadNavigation';
 
 /**
  * 歩行者の道路の歩き方と市民の逃走（npc_vehicle_ai.md §7.6）

@@ -5,7 +5,7 @@ import {
   LaneDriver,
   offsetPointToLeftEdge,
   snapToLane,
-} from '../src/game-app/game/npc/LaneDriving';
+} from '../src/game-app/game/npc/traffic/lane/LaneDriving';
 import type { VehicleActor } from '../src/game-app/game/WorldState';
 import {
   carAt,

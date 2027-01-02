@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { NpcDriverAI } from '../src/game-app/game/npc/NpcTypes';
-import { getEffectiveMaxSpeed } from '../src/game-app/game/npc/traffic/TrafficSteering';
+import { getEffectiveMaxSpeed } from '../src/game-app/game/npc/traffic/driving/TrafficSteering';
 import type { VehicleActor } from '../src/game-app/game/VehicleActor';
 import { addNpcVehicle, addPed, createDrivingHarness, type DrivingHarness } from './helpers/trafficStubWorld';
 

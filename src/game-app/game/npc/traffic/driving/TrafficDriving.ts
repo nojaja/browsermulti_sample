@@ -1,11 +1,9 @@
-import { isVehicleBurningOut } from '../../../../domain/vfx/vehicleDamageVfx';
-import type { WeaponId } from '../../constants';
-import { steerNpcByFrontWheel } from '../../systems/vehicle/FrontWheelSteering';
-import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
-import type { VehicleActor } from '../../VehicleActor';
-import type { INpcVehicleManager, IWorldState } from '../../WorldTypes';
-import { expresswaySpeed, isOnExpressway } from '../ExpresswayDriving';
-import type { LaneDriver } from '../LaneDriving';
+import { isVehicleBurningOut } from '../../../../../domain/vfx/vehicleDamageVfx';
+import type { WeaponId } from '../../../constants';
+import { steerNpcByFrontWheel } from '../../../systems/vehicle/FrontWheelSteering';
+import { isOtherLevel } from '../../../systems/vehicle/VehicleLevels';
+import type { VehicleActor } from '../../../VehicleActor';
+import type { INpcVehicleManager, IWorldState } from '../../../WorldTypes';
 import {
   angleDiff,
   chooseNextDirectionAngle,
@@ -14,8 +12,10 @@ import {
   isTunnelBlockedForVehicle,
   shouldAvoidSidewalk,
   shouldStopAtSignalOrStopLine,
-} from '../RoadNavigation';
-import { EmergencyDriving, type EmergencyDrivingWorld } from './EmergencyDriving';
+} from '../../RoadNavigation';
+import { EmergencyDriving, type EmergencyDrivingWorld } from '../emergency/EmergencyDriving';
+import { expresswaySpeed, isOnExpressway } from '../lane/ExpresswayDriving';
+import type { LaneDriver } from '../lane/LaneDriving';
 import type { TrafficAvoidance } from './TrafficAvoidance';
 import { applyBrakingStop, getEffectiveMaxSpeed, steerTowards, type TrafficFrameCaches } from './TrafficSteering';
 import { type AiDrivenVehicle, TransitService, type TransitServiceWorld } from './TransitService';

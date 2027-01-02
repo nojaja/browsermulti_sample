@@ -8,8 +8,8 @@ import {
 } from '../src/game-app/game/config/npcConfig';
 import type { VehicleCategory } from '../src/game-app/game/constants';
 import type { NpcDriverAI } from '../src/game-app/game/npc/NpcTypes';
-import { EmergencyDriving } from '../src/game-app/game/npc/traffic/EmergencyDriving';
-import { getEffectiveMaxSpeed, steerTowards } from '../src/game-app/game/npc/traffic/TrafficSteering';
+import { getEffectiveMaxSpeed, steerTowards } from '../src/game-app/game/npc/traffic/driving/TrafficSteering';
+import { EmergencyDriving } from '../src/game-app/game/npc/traffic/emergency/EmergencyDriving';
 import { createVehicleActor, type VehicleActor } from '../src/game-app/game/VehicleActor';
 import { doorExitPoint, runBoarding } from './helpers/boarding';
 import {

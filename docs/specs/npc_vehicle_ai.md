@@ -203,7 +203,7 @@ v3 マップでは `spec.biomes` の車種別台数を非負整数に丸め、`c
 
 ## 7. v3 道路グラフでの交通・歩行者（左側通行）
 
-v3 マップ（ベクター道路グラフ）では、§2.1 のタイル矢印の代わりに、道路グラフから作る**車線ネットワーク**に沿って通常交通を走らせる。舞台は東京のため**左側通行**とする（`src/domain/road/roadLanes.ts`・`src/domain/road/laneNetwork.ts`・`src/game-app/game/npc/LaneDriving.ts`）。車線ネットワークの無いマップには通常交通を出さない（§7.5）。
+v3 マップ（ベクター道路グラフ）では、§2.1 のタイル矢印の代わりに、道路グラフから作る**車線ネットワーク**に沿って通常交通を走らせる。舞台は東京のため**左側通行**とする（`src/domain/road/roadLanes.ts`・`src/domain/road/laneNetwork.ts`・`src/game-app/game/npc/traffic/lane/LaneDriving.ts`）。車線ネットワークの無いマップには通常交通を出さない（§7.5）。
 
 座標系はワールド X = 東、Y = 南（画面下）。進行方向 $\mathbf{d}$ の左は $(d_y, -d_x)$ とする。
 
@@ -287,7 +287,7 @@ v3 マップ（ベクター道路グラフ）では、§2.1 のタイル矢印�
 
 ### 7.7 高速道路の交通（高架・取付道路）
 
-高速道路（`roadClass: 'expressway'` の高架と取付道路）にも一般車を走らせる。車線網は `src/domain/road/expresswayLanes.ts`、走り方は `src/game-app/game/npc/ExpresswayDriving.ts`、出現は `src/game-app/game/npc/traffic/ExpresswaySpawner.ts`、段の違いの判定は `src/game-app/game/systems/vehicle/VehicleLevels.ts` に置く。高速道路の無いマップの交通は変わらない。
+高速道路（`roadClass: 'expressway'` の高架と取付道路）にも一般車を走らせる。車線網は `src/domain/road/expresswayLanes.ts`、走り方は `src/game-app/game/npc/traffic/lane/ExpresswayDriving.ts`、出現は `src/game-app/game/npc/traffic/spawning/ExpresswaySpawner.ts`、段の違いの判定は `src/game-app/game/systems/vehicle/VehicleLevels.ts` に置く。高速道路の無いマップの交通は変わらない。
 
 * **車線網を分ける**: 一般道の車線網（§7.2）は、歩行者・ミッション・Bot が地上の道として使うので変えない。高速道路の車線は別の車線網に持ち、一般車の走行だけが、両方を出入口でつないだ車線網を使う。
 * **車線**: 一方通行の高速道路は、両側の 2 車線を同じ向きに使う。

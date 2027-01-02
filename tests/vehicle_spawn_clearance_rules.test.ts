@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../src/domain/math/prng';
 import { VEHICLES, type VehicleCategory } from '../src/game-app/game/constants';
-import { hasClearVehicleSpawnSpace } from '../src/game-app/game/npc/traffic/VehicleSpawnClearance';
+import { hasClearVehicleSpawnSpace } from '../src/game-app/game/npc/traffic/spawning/VehicleSpawnClearance';
 import type { IWorldState } from '../src/game-app/game/WorldTypes';
 
 type Point = [number, number];

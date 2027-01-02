@@ -1,8 +1,9 @@
-import { TileType } from '../../../map/MapData';
-import { VEHICLES } from '../constants';
-import type { VehicleActor } from '../VehicleActor';
-import type { PlayerEntity } from '../WorldTypes';
-import type { NpcDriverAI, PoliceTacticalRole, PoliceTacticalState } from './NpcTypes';
+import { TileType } from '../../../../map/MapData';
+import { VEHICLES } from '../../constants';
+import type { VehicleActor } from '../../VehicleActor';
+import type { PlayerEntity } from '../../WorldTypes';
+import type { NpcDriverAI, PoliceTacticalRole, PoliceTacticalState } from '../NpcTypes';
+import { angleDiff, tileIndexAtWorld } from '../RoadNavigation';
 import {
   shouldEnterSideSwipe,
   stepDismountSurround,
@@ -24,7 +25,6 @@ import {
   transitionTacticalState,
 } from './PoliceTacticalCore';
 import { getPoliceWantedProfile } from './PoliceWantedProfile';
-import { angleDiff, tileIndexAtWorld } from './RoadNavigation';
 
 export type { PoliceRelativeMetrics, TacticalPursuitStep } from './PoliceTacticalCore';
 export { computePlayerBasis, computePoliceRelativeMetrics } from './PoliceTacticalCore';

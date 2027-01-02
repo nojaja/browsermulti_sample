@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LanePath } from '../src/domain/road/laneNetwork';
-import { hasPriorityOncomingVehicle, rightTurnYieldSpeed } from '../src/game-app/game/npc/RightTurnYield';
+import { hasPriorityOncomingVehicle, rightTurnYieldSpeed } from '../src/game-app/game/npc/traffic/lane/RightTurnYield';
 import type { VehicleActor, WorldState } from '../src/game-app/game/WorldState';
 import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld, runWorld } from './helpers/roadGraphWorld';
 
@@ -119,9 +119,9 @@ describe('右折時の対向直進車両優先（npc_vehicle_ai.md §7.4）', ()
     const sorted = [...world.vehicles.values()].sort((a, b) => a.x - b.x);
     expect(hasPriorityOncomingVehicle(rightTurn, net, conn, world.vehicles.values(), null)).toBe(true);
     expect(hasPriorityOncomingVehicle(rightTurn, net, conn, world.vehicles.values(), sorted)).toBe(true);
-    expect(rightTurnYieldSpeed(rightTurn, net, conn, conn.length * 0.35 - 1.5, 1 / 60, world.vehicles.values(), sorted)).toBe(
-      0,
-    );
+    expect(
+      rightTurnYieldSpeed(rightTurn, net, conn, conn.length * 0.35 - 1.5, 1 / 60, world.vehicles.values(), sorted),
+    ).toBe(0);
   });
 
   it('対向車が遠方で停止している場合や、既に待機位置を越えて曲がり始めている場合は停止しない', () => {

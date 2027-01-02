@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { resolveVehicleDoors } from '../src/domain/vfx/vehicleDoors';
 import { VEHICLES } from '../src/game-app/game/constants';
-import { NpcPedestrianManager } from '../src/game-app/game/npc/NpcPedestrianManager';
 import type { NpcDriverRole, NpcPedRole } from '../src/game-app/game/npc/NpcTypes';
-import { PedestrianRecovery } from '../src/game-app/game/npc/PedestrianRecovery';
+import { NpcPedestrianManager } from '../src/game-app/game/npc/pedestrian/NpcPedestrianManager';
+import { PedestrianRecovery } from '../src/game-app/game/npc/pedestrian/PedestrianRecovery';
 import type { INpcVehicleManager, NpcPedestrian, VehicleActor } from '../src/game-app/game/WorldTypes';
 import { TileType } from '../src/map/MapData';
 import { addNpcVehicle, internals, STUB_TILE, TrafficStubWorld } from './helpers/trafficStubWorld';

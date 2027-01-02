@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CROWD_CROSS_TIMEOUT, CROWD_MAX_PER_JUNCTION } from '../src/domain/road/scrambleCrowd';
 import { MAX_AMBIENT_PEDS } from '../src/game-app/game/config/npcConfig';
-import { CROWD_KEEP_RADIUS } from '../src/game-app/game/npc/ScrambleCrowd';
+import { CROWD_KEEP_RADIUS } from '../src/game-app/game/npc/pedestrian/ScrambleCrowd';
 import type { WorldState } from '../src/game-app/game/WorldState';
 import { createShibuyaTestWorld } from './helpers/testMapProject';
 

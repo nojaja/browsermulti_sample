@@ -7,7 +7,7 @@ import {
   isStaticRoadBlockedAt,
   pickRandomTileAroundAnchor,
   steerTowards,
-} from '../src/game-app/game/npc/traffic/TrafficSteering';
+} from '../src/game-app/game/npc/traffic/driving/TrafficSteering';
 import { TileType } from '../src/map/MapData';
 import { createMinimalTestWorld } from './helpers/testMapProject';
 

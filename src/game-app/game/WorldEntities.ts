@@ -23,9 +23,9 @@ import {
   type WeaponId,
 } from './constants';
 import { DEFAULT_WORLD_SEED, GameRandom } from './GameRandom';
-import { createCivilianDriverAi } from './npc/civilianDriverAi';
 import { KickboardParking } from './npc/KickboardParking';
 import { NpcVehicleManager } from './npc/NpcVehicleManager';
+import { createCivilianDriverAi } from './npc/traffic/civilianDriverAi';
 import { type WorldObserver } from './PopulationAnchors';
 import { KillCause, type MatchConfig, MatchRulesEngine } from './rules/GameRules';
 import { BotAiController } from './systems/bot/BotAiController';

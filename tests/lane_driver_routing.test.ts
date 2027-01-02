@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { findLowerBoundX } from '../src/domain/math/sortedSearch';
 import { type LaneNetwork, type LanePath, lanePointAt, projectOnLane } from '../src/domain/road/laneNetwork';
 import { VEHICLES } from '../src/game-app/game/constants';
-import { decidePreferRightLane, LaneDriver, snapToLane } from '../src/game-app/game/npc/LaneDriving';
+import { decidePreferRightLane, LaneDriver, snapToLane } from '../src/game-app/game/npc/traffic/lane/LaneDriving';
 import type { VehicleActor, WorldState } from '../src/game-app/game/WorldState';
 import { carAt, type LaneDriverInternals, laneDriverOf, pathById, setupCrossLanes } from './helpers/laneDriverFixture';
 import { CROSS_CENTER as C, gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SpriteStackRenderer } from '../src/game-app/engine/sprite/SpriteStackRenderer';
 import { VEHICLES } from '../src/game-app/game/constants';
-import { computeLeftEdgeOffset, snapToLane } from '../src/game-app/game/npc/LaneDriving';
+import { computeLeftEdgeOffset, snapToLane } from '../src/game-app/game/npc/traffic/lane/LaneDriving';
 import { stepVehicleLeanAngle } from '../src/game-app/game/systems/vehicle/VehicleLean';
 import { InputAction } from '../src/game-app/input/InputManager';
 import { gedge, gnode, makeRoadGraphWorld } from './helpers/roadGraphWorld';

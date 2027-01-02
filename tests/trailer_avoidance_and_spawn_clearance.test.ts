@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { VEHICLES } from '../src/game-app/game/constants';
-import { TrafficAvoidance } from '../src/game-app/game/npc/traffic/TrafficAvoidance';
-import { hasClearVehicleSpawnSpace } from '../src/game-app/game/npc/traffic/VehicleSpawnClearance';
+import { TrafficAvoidance } from '../src/game-app/game/npc/traffic/driving/TrafficAvoidance';
+import { hasClearVehicleSpawnSpace } from '../src/game-app/game/npc/traffic/spawning/VehicleSpawnClearance';
 import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld, runWorld } from './helpers/roadGraphWorld';
 
 const LANE0 = 4.7;

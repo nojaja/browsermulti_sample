@@ -1,14 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { TransitService } from '../src/game-app/game/npc/traffic/TransitService';
+import { TransitService } from '../src/game-app/game/npc/traffic/driving/TransitService';
 import type { TransitVehicle, VehicleActor } from '../src/game-app/game/VehicleActor';
 import type { NpcPedestrian } from '../src/game-app/game/WorldTypes';
 import { seatPassengers } from './helpers/occupants';
-import {
-  addNpcVehicle,
-  addPed,
-  createDrivingHarness,
-  type DrivingHarness,
-} from './helpers/trafficStubWorld';
+import { addNpcVehicle, addPed, createDrivingHarness, type DrivingHarness } from './helpers/trafficStubWorld';
 
 /** テストで使う乗降停車の入口 */
 interface TransitInternals {

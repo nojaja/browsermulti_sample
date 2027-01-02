@@ -8,7 +8,7 @@ import type { INpcVehicleManager, IWorldState, NpcPedestrian, VehicleActor } fro
 import { TileType } from '../src/map/MapData';
 import type { TrafficLightZone } from '../src/map/MapTypes';
 
-vi.mock('../src/game-app/game/npc/PedestrianRoadRules', () => ({
+vi.mock('../src/game-app/game/npc/pedestrian/PedestrianRoadRules', () => ({
   canStartCrossing: vi.fn(() => false),
   decidePedestrianRoadWalk: vi.fn(() => 'continue'),
   turnAlongSidewalk: vi.fn(),
@@ -19,7 +19,7 @@ vi.mock('../src/game-app/game/npc/PedestrianRoadRules', () => ({
 // モジュールキャッシュを捨ててから読み込み、必ずモック版の道路ルールに結びつける。
 vi.resetModules();
 const { canStartCrossing, decidePedestrianRoadWalk, turnAlongSidewalk } =
-  await import('../src/game-app/game/npc/PedestrianRoadRules');
+  await import('../src/game-app/game/npc/pedestrian/PedestrianRoadRules');
 const { PedestrianWalkAndCarTheft } = await import('../src/game-app/game/npc/pedestrian/PedestrianWalkAndCarTheft');
 // このファイルで読み込んだモック版モジュールを共有キャッシュに残さず、後続ファイルへ漏らさない
 afterAll(() => {

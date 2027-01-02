@@ -6,7 +6,7 @@ import {
   computePoliceRelativeMetrics,
   evaluatePoliceTacticalStep,
   type TacticalPursuitStep,
-} from '../../src/game-app/game/npc/PolicePursuitTactics';
+} from '../../src/game-app/game/npc/police/PolicePursuitTactics';
 import { StandardVehicle, type VehicleActor } from '../../src/game-app/game/VehicleActor';
 import type { IWorldState } from '../../src/game-app/game/WorldTypes';
 import { TileType } from '../../src/map/MapData';

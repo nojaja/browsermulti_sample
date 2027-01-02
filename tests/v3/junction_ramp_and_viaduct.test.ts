@@ -6,7 +6,7 @@ import { buildWalkSurfaceIndex, getProjectRoadSurfaces } from '../../src/domain/
 import type { MapProject } from '../../src/domain/schema/mapSchema';
 import { EditorLayerController } from '../../src/editor/EditorLayerController';
 import { MapEditorStore } from '../../src/editor/MapEditorStore';
-import { decidePedestrianRoadWalk } from '../../src/game-app/game/npc/PedestrianRoadRules';
+import { decidePedestrianRoadWalk } from '../../src/game-app/game/npc/pedestrian/PedestrianRoadRules';
 import { MapCollisionQuery } from '../../src/game-app/game/systems/collision/MapCollisionQuery';
 import { buildProceduralBuildingsMesh } from '../../src/map/geometry/ProceduralMeshBuilder';
 import { generateCityMap, TileType } from '../../src/map/MapData';

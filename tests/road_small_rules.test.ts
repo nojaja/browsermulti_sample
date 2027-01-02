@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isRailEdge, networkKind } from '../src/domain/rail/railEdge';
 import { groupEdgesByNode } from '../src/domain/road/edgeIncidence';
 import type { MapEdge } from '../src/domain/schema/mapSchema';
-import { createCivilianDriverAi } from '../src/game-app/game/npc/civilianDriverAi';
+import { createCivilianDriverAi } from '../src/game-app/game/npc/traffic/civilianDriverAi';
 
 /**
  * 点を結ぶ線を作る

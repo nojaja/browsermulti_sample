@@ -1,19 +1,15 @@
-import { CoherentXSorter } from '../../../domain/math/coherentSort';
-import type { MapZone } from '../../../map/MapData';
-import type { VehicleCategory } from '../constants';
-import { isAboveStreet } from '../systems/vehicle/VehicleLevels';
-import type { VehicleActor } from '../VehicleActor';
-import { createOccupant, pedRoleOfDriver, placeOutside, seatNpcDriver, takePassengers } from '../VehicleOccupants';
-import type { INpcVehicleManager, IWorldState, NpcPedestrian } from '../WorldTypes';
+import { CoherentXSorter } from '../../../../domain/math/coherentSort';
+import type { MapZone } from '../../../../map/MapData';
+import type { VehicleCategory } from '../../constants';
+import { isAboveStreet } from '../../systems/vehicle/VehicleLevels';
+import type { VehicleActor } from '../../VehicleActor';
+import { createOccupant, pedRoleOfDriver, placeOutside, seatNpcDriver, takePassengers } from '../../VehicleOccupants';
+import type { INpcVehicleManager, IWorldState, NpcPedestrian } from '../../WorldTypes';
+import type { NpcDriverAI, NpcDriverRole, ThreatReactionMode, ThreatSearchMode } from '../NpcTypes';
+import { letPassengerOut } from '../OccupantExit';
 import { createCivilianDriverAi } from './civilianDriverAi';
-import { expresswaySpeed, isOnExpressway } from './ExpresswayDriving';
-import { LaneDriver, type LaneDrivingWorld, snapToLane } from './LaneDriving';
-import type { NpcDriverAI, NpcDriverRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
-import { letPassengerOut } from './OccupantExit';
-import type { ExpresswaySpawnPoint } from './traffic/ExpresswaySpawner';
-import { TrafficAvoidance, type TrafficAvoidanceWorld } from './traffic/TrafficAvoidance';
-import { TrafficDriving, type TrafficDrivingWorld } from './traffic/TrafficDriving';
-import { TrafficSpawner, type TrafficSpawnerWorld } from './traffic/TrafficSpawner';
+import { TrafficAvoidance, type TrafficAvoidanceWorld } from './driving/TrafficAvoidance';
+import { TrafficDriving, type TrafficDrivingWorld } from './driving/TrafficDriving';
 import {
   canCarThiefUseSidewalk as canCarThiefUseSidewalkHelper,
   CATEGORY_DEFAULT_DRIVER_ROLE,
@@ -23,7 +19,11 @@ import {
   POLICE_VEHICLE_CATEGORIES,
   steerTowards,
   type TrafficFrameCaches,
-} from './traffic/TrafficSteering';
+} from './driving/TrafficSteering';
+import { expresswaySpeed, isOnExpressway } from './lane/ExpresswayDriving';
+import { LaneDriver, type LaneDrivingWorld, snapToLane } from './lane/LaneDriving';
+import type { ExpresswaySpawnPoint } from './spawning/ExpresswaySpawner';
+import { TrafficSpawner, type TrafficSpawnerWorld } from './spawning/TrafficSpawner';
 
 /** {@link NpcTrafficManager} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
 export type NpcTrafficManagerWorld = Pick<

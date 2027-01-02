@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { NpcDriverAI } from '../src/game-app/game/npc/NpcTypes';
 import { chooseNextDirectionAngle, getTrafficLightState } from '../src/game-app/game/npc/RoadNavigation';
-import { getEffectiveMaxSpeed, steerTowards } from '../src/game-app/game/npc/traffic/TrafficSteering';
+import { getEffectiveMaxSpeed, steerTowards } from '../src/game-app/game/npc/traffic/driving/TrafficSteering';
 import { createVehicleActor, type VehicleActor } from '../src/game-app/game/VehicleActor';
 import { ROAD_ARROW_DOWN, ROAD_ARROW_LEFT, ROAD_ARROW_RIGHT, TileType } from '../src/map/MapTypes';
 import {

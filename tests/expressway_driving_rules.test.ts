@@ -6,7 +6,7 @@ import {
   isOnExpressway,
   mergeYieldSpeed,
   nearestDrivingLane,
-} from '../src/game-app/game/npc/ExpresswayDriving';
+} from '../src/game-app/game/npc/traffic/lane/ExpresswayDriving';
 import type { VehicleActor } from '../src/game-app/game/WorldTypes';
 import { addNpcVehicle, TrafficStubWorld } from './helpers/trafficStubWorld';
 

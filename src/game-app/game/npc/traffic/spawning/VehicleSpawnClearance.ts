@@ -1,7 +1,7 @@
-import { type VehicleCategory, VEHICLES } from '../../constants';
-import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
-import type { VehicleActor } from '../../VehicleActor';
-import type { IWorldState } from '../../WorldTypes';
+import { type VehicleCategory, VEHICLES } from '../../../constants';
+import { isOtherLevel } from '../../../systems/vehicle/VehicleLevels';
+import type { VehicleActor } from '../../../VehicleActor';
+import type { IWorldState } from '../../../WorldTypes';
 
 /** このファイルの処理がワールドに求めるもの（直接使う項目） */
 export type VehicleSpawnClearanceWorld = Pick<IWorldState, 'vehicles'>;

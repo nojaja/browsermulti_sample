@@ -5,7 +5,7 @@
  * 同じ入口から続けて出さない。選ぶ処理は割り当て無し（2 回走査して k 番目を選ぶ）。
  */
 
-import type { EntrancePlacement } from '../../../domain/placement/streetDressing';
+import type { EntrancePlacement } from '../../../../../domain/placement/streetDressing';
 
 /** 入口を選ぶ、プレイヤーからの距離の範囲 [m] */
 export const ENTRANCE_SPAWN_MIN_DIST = 8;

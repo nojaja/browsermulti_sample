@@ -2,7 +2,7 @@ import { vi } from 'vitest';
 import { NpcPedestrianActor, PlayerActor } from '../../src/game-app/game/CharacterActor';
 import type { VehicleCategory } from '../../src/game-app/game/constants';
 import type { NpcDriverAI } from '../../src/game-app/game/npc/NpcTypes';
-import { PoliceDispatchSystem } from '../../src/game-app/game/npc/PoliceDispatchSystem';
+import { PoliceDispatchSystem } from '../../src/game-app/game/npc/police/PoliceDispatchSystem';
 import { StandardVehicle, type VehicleActor } from '../../src/game-app/game/VehicleActor';
 import type { INpcVehicleManager, IWorldState } from '../../src/game-app/game/WorldTypes';
 import { type CityMapData, ROAD_ARROW_RIGHT, ROAD_ARROW_UP, TileType } from '../../src/map/MapData';

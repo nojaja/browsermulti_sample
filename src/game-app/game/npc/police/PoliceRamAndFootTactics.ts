@@ -1,4 +1,5 @@
-import type { IWorldState } from '../WorldTypes';
+import type { IWorldState } from '../../WorldTypes';
+import { isDrivableRoadTile } from '../RoadNavigation';
 import {
   clamp,
   makeTacticalStep,
@@ -8,7 +9,6 @@ import {
   transitionTacticalState,
 } from './PoliceTacticalCore';
 import { computeRamMassMult, computeRamSteerBoost } from './PoliceWantedProfile';
-import { isDrivableRoadTile } from './RoadNavigation';
 
 /** このファイルの処理がワールドに求めるもの（直接使う項目） */
 export type PoliceRamAndFootTacticsWorld = Pick<IWorldState, 'map'>;

@@ -3,13 +3,16 @@ import { PEDESTRIAN_CORPSE_DURATION_SEC } from '../config/npcConfig';
 import type { VehicleCategory, WeaponId } from '../constants';
 import type { VehicleActor } from '../VehicleActor';
 import type { NpcPedestrian } from '../WorldTypes';
-import { EmergencyServiceManager, type EmergencyServiceManagerWorld } from './EmergencyServiceManager';
 import { HansyaSystem, type HansyaSystemWorld } from './HansyaSystem';
-import { NpcPedestrianManager, type NpcPedestrianManagerWorld } from './NpcPedestrianManager';
-import { NpcTrafficManager, type NpcTrafficManagerWorld } from './NpcTrafficManager';
 import type { NpcDriverRole, NpcPedRole, ThreatReactionMode, ThreatSearchMode } from './NpcTypes';
-import { PoliceDispatchSystem, type PoliceDispatchSystemWorld } from './PoliceDispatchSystem';
-import { ScrambleCrowdSystem, type ScrambleCrowdWorld } from './ScrambleCrowd';
+import { NpcPedestrianManager, type NpcPedestrianManagerWorld } from './pedestrian/NpcPedestrianManager';
+import { ScrambleCrowdSystem, type ScrambleCrowdWorld } from './pedestrian/ScrambleCrowd';
+import { PoliceDispatchSystem, type PoliceDispatchSystemWorld } from './police/PoliceDispatchSystem';
+import {
+  EmergencyServiceManager,
+  type EmergencyServiceManagerWorld,
+} from './traffic/emergency/EmergencyServiceManager';
+import { NpcTrafficManager, type NpcTrafficManagerWorld } from './traffic/NpcTrafficManager';
 
 /** {@link NpcVehicleManager} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
 export type NpcVehicleManagerWorld = EmergencyServiceManagerWorld &

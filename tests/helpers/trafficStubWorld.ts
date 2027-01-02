@@ -1,12 +1,12 @@
 import { vi } from 'vitest';
 import { NpcPedestrianActor, PlayerActor } from '../../src/game-app/game/CharacterActor';
 import type { VehicleCategory } from '../../src/game-app/game/constants';
-import type { LaneDriver } from '../../src/game-app/game/npc/LaneDriving';
 import type { NpcDriverAI, NpcPedRole } from '../../src/game-app/game/npc/NpcTypes';
-import { TrafficAvoidance } from '../../src/game-app/game/npc/traffic/TrafficAvoidance';
-import { TrafficDriving } from '../../src/game-app/game/npc/traffic/TrafficDriving';
-import { TrafficSpawner } from '../../src/game-app/game/npc/traffic/TrafficSpawner';
-import type { TrafficFrameCaches } from '../../src/game-app/game/npc/traffic/TrafficSteering';
+import { TrafficAvoidance } from '../../src/game-app/game/npc/traffic/driving/TrafficAvoidance';
+import { TrafficDriving } from '../../src/game-app/game/npc/traffic/driving/TrafficDriving';
+import type { TrafficFrameCaches } from '../../src/game-app/game/npc/traffic/driving/TrafficSteering';
+import type { LaneDriver } from '../../src/game-app/game/npc/traffic/lane/LaneDriving';
+import { TrafficSpawner } from '../../src/game-app/game/npc/traffic/spawning/TrafficSpawner';
 import { createVehicleActor, type VehicleActor } from '../../src/game-app/game/VehicleActor';
 import type { INpcVehicleManager, IWorldState } from '../../src/game-app/game/WorldTypes';
 import type { MapZone } from '../../src/map/MapData';

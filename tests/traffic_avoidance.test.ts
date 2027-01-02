@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { VEHICLES } from '../src/game-app/game/constants';
 import { angleDiff } from '../src/game-app/game/npc/RoadNavigation';
-import type { TrafficAvoidance } from '../src/game-app/game/npc/traffic/TrafficAvoidance';
+import type { TrafficAvoidance } from '../src/game-app/game/npc/traffic/driving/TrafficAvoidance';
 import {
   isStaticRoadBlockedAt,
   steerTowards,
   type TrafficFrameCaches,
-} from '../src/game-app/game/npc/traffic/TrafficSteering';
+} from '../src/game-app/game/npc/traffic/driving/TrafficSteering';
 import { createVehicleActor, type VehicleActor } from '../src/game-app/game/VehicleActor';
 import { ROAD_ARROW_DOWN, ROAD_ARROW_RIGHT, ROAD_ARROW_UP, TileType } from '../src/map/MapTypes';
 import {

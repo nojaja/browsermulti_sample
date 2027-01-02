@@ -1,6 +1,6 @@
-import type { VehicleActor } from '../VehicleActor';
-import type { IWorldState, PlayerEntity } from '../WorldTypes';
-import type { NpcDriverAI, PoliceTacticalState } from './NpcTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState, PlayerEntity } from '../../WorldTypes';
+import type { NpcDriverAI, PoliceTacticalState } from '../NpcTypes';
 import type { PoliceWantedProfile } from './PoliceWantedProfile';
 
 /** 警察の戦術判断がワールドに求めるもの（戦術の各部品が共有する） */

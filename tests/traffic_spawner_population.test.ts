@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PED_SPAWN_MAX_DIST } from '../src/game-app/game/config/npcConfig';
 import type { NpcPedRole } from '../src/game-app/game/npc/NpcTypes';
-import { pickRandomTileAroundAnchor } from '../src/game-app/game/npc/traffic/TrafficSteering';
+import { pickRandomTileAroundAnchor } from '../src/game-app/game/npc/traffic/driving/TrafficSteering';
 import { ROAD_ARROW_DOWN, TileType } from '../src/map/MapTypes';
 import {
   addNpcVehicle,

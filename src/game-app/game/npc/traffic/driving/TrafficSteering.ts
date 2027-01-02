@@ -1,12 +1,12 @@
-import { TileType } from '../../../../map/MapData';
-import { SPAWN_MIN_DIST } from '../../config/npcConfig';
-import { type VehicleCategory, VEHICLES } from '../../constants';
-import { steerNpcByFrontWheel } from '../../systems/vehicle/FrontWheelSteering';
-import type { VehicleActor } from '../../VehicleActor';
-import type { INpcVehicleManager, IWorldState } from '../../WorldTypes';
-import type { NpcDriverRole } from '../NpcTypes';
-import { isRestrictedRoadArea } from '../PoliceDispatchSystem';
-import { angleDiff, isTunnelBlockedForVehicle } from '../RoadNavigation';
+import { TileType } from '../../../../../map/MapData';
+import { SPAWN_MIN_DIST } from '../../../config/npcConfig';
+import { type VehicleCategory, VEHICLES } from '../../../constants';
+import { steerNpcByFrontWheel } from '../../../systems/vehicle/FrontWheelSteering';
+import type { VehicleActor } from '../../../VehicleActor';
+import type { INpcVehicleManager, IWorldState } from '../../../WorldTypes';
+import type { NpcDriverRole } from '../../NpcTypes';
+import { isRestrictedRoadArea } from '../../police/PoliceDispatchSystem';
+import { angleDiff, isTunnelBlockedForVehicle } from '../../RoadNavigation';
 
 /** このファイルの処理がワールドに求めるもの（直接使う項目） */
 export type TrafficSteeringWorld = Pick<IWorldState, 'getTileAtWorld' | 'isPointBlocked' | 'map'>;

@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LanePath } from '../src/domain/road/laneNetwork';
 import type { VehicleCategory } from '../src/game-app/game/constants';
-import { EmergencyServiceManager } from '../src/game-app/game/npc/EmergencyServiceManager';
-import { NpcTrafficManager } from '../src/game-app/game/npc/NpcTrafficManager';
 import type { NpcDriverRole } from '../src/game-app/game/npc/NpcTypes';
-import type { TrafficFrameCaches } from '../src/game-app/game/npc/traffic/TrafficSteering';
+import type { TrafficFrameCaches } from '../src/game-app/game/npc/traffic/driving/TrafficSteering';
+import { EmergencyServiceManager } from '../src/game-app/game/npc/traffic/emergency/EmergencyServiceManager';
+import { NpcTrafficManager } from '../src/game-app/game/npc/traffic/NpcTrafficManager';
 import { createVehicleActor, TransitVehicle, type VehicleActor } from '../src/game-app/game/VehicleActor';
 import type { INpcVehicleManager } from '../src/game-app/game/WorldTypes';
 import { TileType } from '../src/map/MapTypes';

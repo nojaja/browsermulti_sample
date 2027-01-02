@@ -1,14 +1,14 @@
-import { type LanePath, lanePointAt } from '../../../domain/road/laneNetwork';
-import { TileType } from '../../../map/MapData';
+import { type LanePath, lanePointAt } from '../../../../../domain/road/laneNetwork';
+import { TileType } from '../../../../../map/MapData';
 import {
   AMBULANCE_DUPLICATE_SUPPRESS_RADIUS,
   AMBULANCE_SPAWN_DIST,
   EMERGENCY_SPAWN_DIST_DEFAULT,
   EMERGENCY_SPAWN_DIST_NEAR_FACILITY,
-} from '../config/npcConfig';
-import type { VehicleActor } from '../VehicleActor';
-import type { INpcVehicleManager, IWorldState, NpcPedestrian } from '../WorldTypes';
-import { tileIndexAtWorld } from './RoadNavigation';
+} from '../../../config/npcConfig';
+import type { VehicleActor } from '../../../VehicleActor';
+import type { INpcVehicleManager, IWorldState, NpcPedestrian } from '../../../WorldTypes';
+import { tileIndexAtWorld } from '../../RoadNavigation';
 
 /** {@link EmergencyServiceManager} がワールドに求めるもの（直接使う項目） */
 export type EmergencyServiceManagerWorld = Pick<

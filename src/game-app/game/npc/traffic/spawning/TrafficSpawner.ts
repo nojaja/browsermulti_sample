@@ -4,7 +4,7 @@ import {
   type BiomeSpawnConfig,
   type MapZone,
   TileType,
-} from '../../../../map/MapData';
+} from '../../../../../map/MapData';
 import {
   DESPAWN_DISTANCE,
   MAX_AMBIENT_PEDS,
@@ -12,18 +12,22 @@ import {
   PED_SPAWN_MAX_DIST,
   POLICE_DESPAWN_DISTANCE,
   SPAWN_MAX_DIST,
-} from '../../config/npcConfig';
-import { type VehicleCategory, VEHICLES, type WeaponId } from '../../constants';
-import { distanceToPopulationAnchor, type WorldObserver } from '../../PopulationAnchors';
-import type { VehicleActor } from '../../VehicleActor';
-import type { INpcVehicleManager, IWorldState } from '../../WorldTypes';
-import { EntranceSpawner } from '../EntranceSpawner';
-import { isDrivingExpressway } from '../ExpresswayDriving';
-import { snapToLane } from '../LaneDriving';
-import type { NpcDriverRole, NpcPedRole } from '../NpcTypes';
-import { chooseNextDirectionAngle, isOutsidePlayableAndInvisible, type RoadNavigationWorld } from '../RoadNavigation';
+} from '../../../config/npcConfig';
+import { type VehicleCategory, VEHICLES, type WeaponId } from '../../../constants';
+import { distanceToPopulationAnchor, type WorldObserver } from '../../../PopulationAnchors';
+import type { VehicleActor } from '../../../VehicleActor';
+import type { INpcVehicleManager, IWorldState } from '../../../WorldTypes';
+import type { NpcDriverRole, NpcPedRole } from '../../NpcTypes';
+import {
+  chooseNextDirectionAngle,
+  isOutsidePlayableAndInvisible,
+  type RoadNavigationWorld,
+} from '../../RoadNavigation';
+import { pickRandomTileAroundAnchor, POLICE_DRIVER_ROLES, type TrafficSteeringWorld } from '../driving/TrafficSteering';
+import { isDrivingExpressway } from '../lane/ExpresswayDriving';
+import { snapToLane } from '../lane/LaneDriving';
+import { EntranceSpawner } from './EntranceSpawner';
 import { ExpresswaySpawner, type ExpresswaySpawnerWorld, type ExpresswaySpawnPoint } from './ExpresswaySpawner';
-import { pickRandomTileAroundAnchor, POLICE_DRIVER_ROLES, type TrafficSteeringWorld } from './TrafficSteering';
 import { hasClearVehicleSpawnSpace, type VehicleSpawnClearanceWorld } from './VehicleSpawnClearance';
 
 /** {@link TrafficSpawner} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */

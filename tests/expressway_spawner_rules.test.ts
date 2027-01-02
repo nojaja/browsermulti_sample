@@ -2,8 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { LanePath } from '../src/domain/road/laneNetwork';
 import { DESPAWN_DISTANCE, MAX_EXPRESSWAY_NPCS, SPAWN_MIN_DIST } from '../src/game-app/game/config/npcConfig';
 import { VEHICLES, type VehicleCategory } from '../src/game-app/game/constants';
-import { canUseExpressway } from '../src/game-app/game/npc/ExpresswayDriving';
-import { type ExpresswaySpawnPoint, ExpresswaySpawner } from '../src/game-app/game/npc/traffic/ExpresswaySpawner';
+import { canUseExpressway } from '../src/game-app/game/npc/traffic/lane/ExpresswayDriving';
+import {
+  type ExpresswaySpawnPoint,
+  ExpresswaySpawner,
+} from '../src/game-app/game/npc/traffic/spawning/ExpresswaySpawner';
 import type { VehicleActor } from '../src/game-app/game/WorldTypes';
 import { addNpcVehicle, TrafficStubWorld } from './helpers/trafficStubWorld';
 

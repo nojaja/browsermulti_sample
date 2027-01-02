@@ -4,16 +4,16 @@ import {
   EMERGENCY_OFFSCREEN_DESPAWN_DIST,
   FIREFIGHTER_SCENE_STAY_SEC,
   PARAMEDIC_REVIVE_INTERVAL_SEC,
-} from '../../config/npcConfig';
-import { nearestPopulationAnchor, type WorldObserver } from '../../PopulationAnchors';
-import { beginExit } from '../../systems/vehicle/VehicleBoarding';
-import type { VehicleActor } from '../../VehicleActor';
-import type { INpcVehicleManager, IWorldState } from '../../WorldTypes';
-import type { LaneDriver } from '../LaneDriving';
-import { deployCrewMember } from '../OccupantExit';
-import type { TrafficAvoidance } from './TrafficAvoidance';
-import { applyBrakingStop, getEffectiveMaxSpeed, steerTowards } from './TrafficSteering';
-import type { AiDrivenVehicle } from './TransitService';
+} from '../../../config/npcConfig';
+import { nearestPopulationAnchor, type WorldObserver } from '../../../PopulationAnchors';
+import { beginExit } from '../../../systems/vehicle/VehicleBoarding';
+import type { VehicleActor } from '../../../VehicleActor';
+import type { INpcVehicleManager, IWorldState } from '../../../WorldTypes';
+import { deployCrewMember } from '../../OccupantExit';
+import type { TrafficAvoidance } from '../driving/TrafficAvoidance';
+import { applyBrakingStop, getEffectiveMaxSpeed, steerTowards } from '../driving/TrafficSteering';
+import type { AiDrivenVehicle } from '../driving/TransitService';
+import type { LaneDriver } from '../lane/LaneDriving';
 
 /** {@link EmergencyDriving} がワールドに求めるもの（直接使う項目） */
 export type EmergencyDrivingWorld = Pick<

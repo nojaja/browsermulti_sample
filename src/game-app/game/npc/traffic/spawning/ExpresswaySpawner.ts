@@ -1,11 +1,11 @@
-import { vectorLength } from '../../../../domain/math/scalar';
-import { type LanePath, lanePointAt } from '../../../../domain/road/laneNetwork';
-import { DESPAWN_DISTANCE, MAX_EXPRESSWAY_NPCS, SPAWN_MIN_DIST } from '../../config/npcConfig';
-import { type VehicleCategory, VEHICLES } from '../../constants';
-import type { VehicleActor } from '../../VehicleActor';
-import type { IWorldState } from '../../WorldTypes';
-import { canUseExpressway, isDrivingExpressway } from '../ExpresswayDriving';
-import { isOutsidePlayableAndInvisible, type RoadNavigationWorld } from '../RoadNavigation';
+import { vectorLength } from '../../../../../domain/math/scalar';
+import { type LanePath, lanePointAt } from '../../../../../domain/road/laneNetwork';
+import { DESPAWN_DISTANCE, MAX_EXPRESSWAY_NPCS, SPAWN_MIN_DIST } from '../../../config/npcConfig';
+import { type VehicleCategory, VEHICLES } from '../../../constants';
+import type { VehicleActor } from '../../../VehicleActor';
+import type { IWorldState } from '../../../WorldTypes';
+import { isOutsidePlayableAndInvisible, type RoadNavigationWorld } from '../../RoadNavigation';
+import { canUseExpressway, isDrivingExpressway } from '../lane/ExpresswayDriving';
 import { hasClearVehicleSpawnSpace, type VehicleSpawnClearanceWorld } from './VehicleSpawnClearance';
 
 /** {@link ExpresswaySpawner} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */

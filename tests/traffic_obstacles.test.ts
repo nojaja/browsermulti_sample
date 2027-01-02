@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest';
-import { isBlockingCandidate, isPointInVehicleCorridor } from '../src/game-app/game/npc/traffic/TrafficObstacles';
+import {
+  isBlockingCandidate,
+  isPointInVehicleCorridor,
+} from '../src/game-app/game/npc/traffic/driving/TrafficObstacles';
 import { createVehicleActor } from '../src/game-app/game/VehicleActor';
 
 it('北向きの車両の前方判定は車体軸に合わせ、横幅と前端の境界を含めない', () => {

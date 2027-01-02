@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { turnAlongSidewalk } from '../src/game-app/game/npc/PedestrianRoadRules';
-import { TrafficSpawner } from '../src/game-app/game/npc/traffic/TrafficSpawner';
+import { turnAlongSidewalk } from '../src/game-app/game/npc/pedestrian/PedestrianRoadRules';
+import { TrafficSpawner } from '../src/game-app/game/npc/traffic/spawning/TrafficSpawner';
 import { TileType } from '../src/map/MapData';
 import { CROSS_CENTER as C, crossRoads, makeRoadGraphWorld, runWorld } from './helpers/roadGraphWorld';
 

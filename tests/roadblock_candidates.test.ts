@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { isRoadblockPedTile, resolveRoadblockPlacement } from '../src/game-app/game/npc/RoadblockPlacement';
+import { isRoadblockPedTile, resolveRoadblockPlacement } from '../src/game-app/game/npc/police/RoadblockPlacement';
 import { ROAD_ARROW_RIGHT } from '../src/map/MapData';
 import { gridMap } from './helpers/chunkGrid';
 
@@ -41,7 +41,11 @@ it('偶数車線では中央の車両を両端の中点に置き、圧縮前の�
   const world = placementWorld(map);
   expect(resolveRoadblockPlacement(world, player, 0)).toEqual({
     rbAngle: Math.PI / 2,
-    vehiclePositions: [{ x: 14, y: 6 }, { x: 14, y: 12 }, { x: 14, y: 18 }],
+    vehiclePositions: [
+      { x: 14, y: 6 },
+      { x: 14, y: 12 },
+      { x: 14, y: 18 },
+    ],
   });
   world.visibleY = 14;
   expect(resolveRoadblockPlacement(world, player, 0)).toBeNull();
@@ -51,6 +55,12 @@ it('検問の警官は道路と歩道に配置でき、中央分離帯・遮断�
   const map = gridMap(['R.R.B'], { medianTiles: [0, 0, 1, 0, 0] });
   map.tunnelBlockers = new Uint8Array([0, 0, 0, 1, 0]);
   expect([-1, 0, 1, 2, 3, 4, 5].map((x) => isRoadblockPedTile(map, x, 0))).toEqual([
-    false, true, true, false, false, false, false,
+    false,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
   ]);
 });

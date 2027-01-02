@@ -6,10 +6,10 @@ import { isOtherLevel } from '../../systems/vehicle/VehicleLevels';
 import type { VehicleActor } from '../../VehicleActor';
 import { removePedestrian, seatNpcDriver } from '../../VehicleOccupants';
 import type { INpcVehicleManager, IWorldState, NpcPedestrian } from '../../WorldTypes';
-import { canStartCrossing, decidePedestrianRoadWalk, turnAlongSidewalk } from '../PedestrianRoadRules';
-import { hasLineOfSightInMap } from '../PoliceDispatchSystem';
+import { hasLineOfSightInMap } from '../police/PoliceDispatchSystem';
 import { angleDiff, findTrafficLightAt, getTrafficLightState } from '../RoadNavigation';
 import { PedestrianRoadEscape, type PedestrianRoadEscapeWorld } from './PedestrianRoadEscape';
+import { canStartCrossing, decidePedestrianRoadWalk, turnAlongSidewalk } from './PedestrianRoadRules';
 import type { PedestrianSpatialDodge } from './PedestrianSpatialDodge';
 
 /** {@link PedestrianWalkAndCarTheft} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */

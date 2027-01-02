@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { assignPolicePursuitRoles, evaluatePoliceTacticalStep } from '../src/game-app/game/npc/PolicePursuitTactics';
+import {
+  assignPolicePursuitRoles,
+  evaluatePoliceTacticalStep,
+} from '../src/game-app/game/npc/police/PolicePursuitTactics';
 import { makeTestWorld } from './helpers/minimalRoadProject';
 
 describe('警察車両の側方体当たり・幅寄せ制御（手配度別・時間毎再判定）', () => {

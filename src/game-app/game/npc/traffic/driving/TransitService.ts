@@ -1,16 +1,16 @@
-import { vectorLength } from '../../../../domain/math/scalar';
-import type { NpcPedestrianActor as NpcPedestrian } from '../../CharacterActor';
-import { beginEnter } from '../../systems/vehicle/VehicleBoarding';
-import { TransitVehicle, type VehicleActor } from '../../VehicleActor';
+import { vectorLength } from '../../../../../domain/math/scalar';
+import type { NpcPedestrianActor as NpcPedestrian } from '../../../CharacterActor';
+import { beginEnter } from '../../../systems/vehicle/VehicleBoarding';
+import { TransitVehicle, type VehicleActor } from '../../../VehicleActor';
 import {
   createOccupant,
   passengerRoomOf,
   removePedestrian,
   seatPassenger,
   takePassengers,
-} from '../../VehicleOccupants';
-import type { INpcVehicleManager, IWorldState } from '../../WorldTypes';
-import { letPassengerOut } from '../OccupantExit';
+} from '../../../VehicleOccupants';
+import type { INpcVehicleManager, IWorldState } from '../../../WorldTypes';
+import { letPassengerOut } from '../../OccupantExit';
 import { applyBrakingStop } from './TrafficSteering';
 
 /** {@link TransitService} がワールドに求めるもの（直接使う項目） */

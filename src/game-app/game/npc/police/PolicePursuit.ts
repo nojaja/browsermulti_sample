@@ -1,11 +1,12 @@
-import { TileType } from '../../../map/MapData';
-import { KillCause } from '../rules/GameRules';
-import { steerNpcByFrontWheel } from '../systems/vehicle/FrontWheelSteering';
-import { beginExit } from '../systems/vehicle/VehicleBoarding';
-import type { VehicleActor } from '../VehicleActor';
-import type { INpcVehicleManager, IWorldState, PlayerEntity } from '../WorldTypes';
-import { snapToLane } from './LaneDriving';
-import { deployCrewMember } from './OccupantExit';
+import { TileType } from '../../../../map/MapData';
+import { KillCause } from '../../rules/GameRules';
+import { steerNpcByFrontWheel } from '../../systems/vehicle/FrontWheelSteering';
+import { beginExit } from '../../systems/vehicle/VehicleBoarding';
+import type { VehicleActor } from '../../VehicleActor';
+import type { INpcVehicleManager, IWorldState, PlayerEntity } from '../../WorldTypes';
+import { deployCrewMember } from '../OccupantExit';
+import { angleDiff } from '../RoadNavigation';
+import { snapToLane } from '../traffic/lane/LaneDriving';
 import { isRestrictedRoadArea } from './PoliceDispatchRules';
 import {
   evaluatePoliceTacticalStep,
@@ -14,7 +15,6 @@ import {
 } from './PolicePursuitTactics';
 import type { PoliceTacticalCoreWorld } from './PoliceTacticalCore';
 import { getPoliceWantedProfile } from './PoliceWantedProfile';
-import { angleDiff } from './RoadNavigation';
 
 /** {@link PolicePursuit} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
 export type PolicePursuitWorld = Pick<

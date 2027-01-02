@@ -1,17 +1,17 @@
-import { vectorLength } from '../../../domain/math/scalar';
-import { boardingWorldToLocal } from '../../../domain/vfx/vehicleBoardingMotion';
-import { type BiomeSpawnConfig, type MapZone, TileType } from '../../../map/MapData';
-import { NpcPedestrianActor } from '../CharacterActor';
+import { vectorLength } from '../../../../domain/math/scalar';
+import { boardingWorldToLocal } from '../../../../domain/vfx/vehicleBoardingMotion';
+import { type BiomeSpawnConfig, type MapZone, TileType } from '../../../../map/MapData';
+import { NpcPedestrianActor } from '../../CharacterActor';
 import {
   PARAMEDIC_REVIVE_INTERVAL_SEC,
   PARAMEDIC_REVIVE_SUCCESS_RATE,
   PEDESTRIAN_CORPSE_DURATION_SEC,
-} from '../config/npcConfig';
-import { CRIME_SCORE_WEIGHTS, type WeaponId, WEAPONS } from '../constants';
-import { beginEjected, beginEnter, beginExit, stepBoarding } from '../systems/vehicle/VehicleBoarding';
-import { isAboveStreet } from '../systems/vehicle/VehicleLevels';
-import { computeVehicleObbContact } from '../systems/vehicle/VehiclePhysicsSystem';
-import type { VehicleActor } from '../VehicleActor';
+} from '../../config/npcConfig';
+import { CRIME_SCORE_WEIGHTS, type WeaponId, WEAPONS } from '../../constants';
+import { beginEjected, beginEnter, beginExit, stepBoarding } from '../../systems/vehicle/VehicleBoarding';
+import { isAboveStreet } from '../../systems/vehicle/VehicleLevels';
+import { computeVehicleObbContact } from '../../systems/vehicle/VehiclePhysicsSystem';
+import type { VehicleActor } from '../../VehicleActor';
 import {
   createOccupant,
   pedNumericIdOf,
@@ -19,13 +19,11 @@ import {
   placeOutside,
   seatNpcDriver,
   seatPassenger,
-} from '../VehicleOccupants';
-import type { INpcVehicleManager, IWorldState, NpcPedestrian, PlayerEntity } from '../WorldTypes';
-import { createCivilianDriverAi } from './civilianDriverAi';
-import { type NpcDriverRole, type NpcPedRole, POLICE_PED_ROLES } from './NpcTypes';
-import { PedestrianCombatAi, type PedestrianCombatAiWorld } from './pedestrian/PedestrianCombatAi';
-import { PedestrianSpatialDodge, type PedestrianSpatialDodgeWorld } from './pedestrian/PedestrianSpatialDodge';
-import { PedestrianWalkAndCarTheft, type PedestrianWalkAndCarTheftWorld } from './pedestrian/PedestrianWalkAndCarTheft';
+} from '../../VehicleOccupants';
+import type { INpcVehicleManager, IWorldState, NpcPedestrian, PlayerEntity } from '../../WorldTypes';
+import { type NpcDriverRole, type NpcPedRole, POLICE_PED_ROLES } from '../NpcTypes';
+import { createCivilianDriverAi } from '../traffic/civilianDriverAi';
+import { PedestrianCombatAi, type PedestrianCombatAiWorld } from './PedestrianCombatAi';
 import { PedestrianRecovery, type PedestrianRecoveryWorld } from './PedestrianRecovery';
 import {
   canCivilianFlee,
@@ -35,6 +33,8 @@ import {
   FLEE_SPEED,
   startCivilianFlee,
 } from './PedestrianRoadRules';
+import { PedestrianSpatialDodge, type PedestrianSpatialDodgeWorld } from './PedestrianSpatialDodge';
+import { PedestrianWalkAndCarTheft, type PedestrianWalkAndCarTheftWorld } from './PedestrianWalkAndCarTheft';
 
 /** {@link NpcPedestrianManager} がワールドに求めるもの（直接使う項目と、渡し先の部品が使うもの） */
 export type NpcPedestrianManagerWorld = Pick<

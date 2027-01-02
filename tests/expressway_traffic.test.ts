@@ -4,8 +4,12 @@ import { buildLaneNetwork, type LanePath, lanePointAt, projectOnLane } from '../
 import type { MapEdge, MapNode } from '../src/domain/schema/mapSchema';
 import { MAX_EXPRESSWAY_NPCS } from '../src/game-app/game/config/npcConfig';
 import type { VehicleCategory } from '../src/game-app/game/constants';
-import { canUseExpressway, isDrivingExpressway, isOnExpressway } from '../src/game-app/game/npc/ExpresswayDriving';
-import { ExpresswaySpawner } from '../src/game-app/game/npc/traffic/ExpresswaySpawner';
+import {
+  canUseExpressway,
+  isDrivingExpressway,
+  isOnExpressway,
+} from '../src/game-app/game/npc/traffic/lane/ExpresswayDriving';
+import { ExpresswaySpawner } from '../src/game-app/game/npc/traffic/spawning/ExpresswaySpawner';
 import type { VehicleActor, WorldState } from '../src/game-app/game/WorldState';
 import { crossRoads, gedge, gnode, makeRoadGraphWorld, runWorld } from './helpers/roadGraphWorld';
 

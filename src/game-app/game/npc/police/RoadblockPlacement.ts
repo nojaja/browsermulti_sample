@@ -5,10 +5,10 @@ import {
   ROAD_ARROW_RIGHT,
   ROAD_ARROW_UP,
   TileType,
-} from '../../../map/MapData';
-import { PLAYER_VISIBILITY_RADIUS } from '../constants';
-import type { IWorldState } from '../WorldTypes';
-import { isDrivableRoadTile } from './RoadNavigation';
+} from '../../../../map/MapData';
+import { PLAYER_VISIBILITY_RADIUS } from '../../constants';
+import type { IWorldState } from '../../WorldTypes';
+import { isDrivableRoadTile } from '../RoadNavigation';
 
 type RoadblockWorld = Pick<IWorldState, 'map' | 'isOutsideAllPlayersVisibility'>;
 type Point = { x: number; y: number };

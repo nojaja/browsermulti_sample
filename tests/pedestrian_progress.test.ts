@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest';
-import { startStuckWatch, watchNoProgress, watchStandstill } from '../src/game-app/game/npc/PedestrianProgress';
+import {
+  startStuckWatch,
+  watchNoProgress,
+  watchStandstill,
+} from '../src/game-app/game/npc/pedestrian/PedestrianProgress';
 
 it('短い往復では静止の監視だけがリセットされ、正味の移動が足りないと停滞を検出する', () => {
   const ped = { x: 0, y: 0 };

@@ -1,9 +1,9 @@
-import { vectorLength } from '../../../domain/math/scalar';
-import { type LaneHit, type LaneNetwork, type LanePath, projectOnLane } from '../../../domain/road/laneNetwork';
-import { VEHICLES, type VehicleCategory } from '../constants';
-import { isAboveStreet } from '../systems/vehicle/VehicleLevels';
-import type { VehicleActor } from '../VehicleActor';
-import type { IWorldState } from '../WorldTypes';
+import { vectorLength } from '../../../../../domain/math/scalar';
+import { type LaneHit, type LaneNetwork, type LanePath, projectOnLane } from '../../../../../domain/road/laneNetwork';
+import { VEHICLES, type VehicleCategory } from '../../../constants';
+import { isAboveStreet } from '../../../systems/vehicle/VehicleLevels';
+import type { VehicleActor } from '../../../VehicleActor';
+import type { IWorldState } from '../../../WorldTypes';
 
 /**
  * 高速道路（高架）を走る一般車の決まり（npc_vehicle_ai.md §7.7）

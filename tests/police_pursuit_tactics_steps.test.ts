@@ -10,14 +10,14 @@ import {
   computePlayerBasis,
   evaluatePoliceTacticalStep,
   type TacticalPursuitStep,
-} from '../src/game-app/game/npc/PolicePursuitTactics';
-import { clampAimToDrivableRoad, shouldEnterSideSwipe } from '../src/game-app/game/npc/PoliceRamAndFootTactics';
+} from '../src/game-app/game/npc/police/PolicePursuitTactics';
+import { clampAimToDrivableRoad, shouldEnterSideSwipe } from '../src/game-app/game/npc/police/PoliceRamAndFootTactics';
 import {
   offsetFromTarget,
   type PlayerBasis,
   type TacticalContext,
   transitionTacticalState,
-} from '../src/game-app/game/npc/PoliceTacticalCore';
+} from '../src/game-app/game/npc/police/PoliceTacticalCore';
 import { StandardVehicle } from '../src/game-app/game/VehicleActor';
 import { TileType } from '../src/map/MapData';
 import { patrol, pursuitWorld, trackingDriver } from './helpers/policePursuitFixture';

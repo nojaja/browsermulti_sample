@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { lanePointAt, projectOnLane } from '../src/domain/road/laneNetwork';
 import { VEHICLES } from '../src/game-app/game/constants';
 import { GameRandom } from '../src/game-app/game/GameRandom';
-import { decidePreferRightLane, PREFER_RIGHT_LANE_PROBABILITY } from '../src/game-app/game/npc/LaneDriving';
 import { findTrafficLightAt, getTrafficLightState } from '../src/game-app/game/npc/RoadNavigation';
+import {
+  decidePreferRightLane,
+  PREFER_RIGHT_LANE_PROBABILITY,
+} from '../src/game-app/game/npc/traffic/lane/LaneDriving';
 import type { VehicleActor, WorldState } from '../src/game-app/game/WorldState';
 import { CROSS_CENTER as C, crossRoads, gedge, gnode, makeRoadGraphWorld, runWorld } from './helpers/roadGraphWorld';
 

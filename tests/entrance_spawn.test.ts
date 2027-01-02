@@ -6,7 +6,7 @@ import {
   ENTRANCE_SPAWN_MAX_DIST,
   ENTRANCE_SPAWN_MIN_DIST,
   EntranceSpawner,
-} from '../src/game-app/game/npc/EntranceSpawner';
+} from '../src/game-app/game/npc/traffic/spawning/EntranceSpawner';
 import { WorldState } from '../src/game-app/game/WorldState';
 import { readTestMapProject } from './helpers/testMaps';
 
