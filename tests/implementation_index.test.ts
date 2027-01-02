@@ -129,3 +129,18 @@ it('索引から辿れない大きなソースだけを挙げる', () => {
   const pages = renderIndex([feature], big, tests);
   expect(findUnlistedSources(pages, big, 50)).toEqual(['src/moved/Big.ts']);
 });
+
+it('登録済みの入口も型で利用元を追い、同名の別メソッドとコメントを除く', () => {
+  const result = searchIndex(
+    [feature],
+    {
+      ...sources,
+      'src/use.ts': "import {Car as Auto} from './moved/Car';\nnew Auto().start();\nnew Auto().start();",
+      'src/unrelated.ts': 'const timer = {start(){}}; timer.start(); // new Car().start()',
+    },
+    tests,
+    ['発進'],
+  );
+  expect(result).toContain('src/use.ts:2,3');
+  expect(result).not.toContain('unrelated.ts');
+});

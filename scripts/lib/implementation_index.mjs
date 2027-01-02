@@ -1,5 +1,6 @@
 import { posix as path } from 'node:path';
 import ts from 'typescript';
+import { referenceLocations, sourceProgram } from './source_references.mjs';
 
 const header = '<!-- npm run docs で自動生成。分類と代表テストは scripts/implementation_index.json で編集 -->';
 
@@ -105,6 +106,7 @@ function renderRow([label, entry, impact, testKeys], context, feature) {
     .split(/\s+/)
     .map((key) => resolveFile(Object.keys(tests), key, '.test.ts'));
   const extra = new Set();
+  const targets = new Set();
   /** モジュールの短縮名と宣言名をソースへのリンクに置き換える。 */
   function link(text, primary) {
     return text.replace(/@([\w/-]+)(?:\.(\w+))?/g, (token, module, name) => {
@@ -113,6 +115,7 @@ function renderRow([label, entry, impact, testKeys], context, feature) {
       const line = lines.get(file).get(name);
       if (name && !line) throw new Error(`${token} の定義を一意に特定できません (${file})`);
       if (primary) {
+        if (name) targets.add(file + '#' + name);
         for (const [test, names] of refs.get(file) ?? []) {
           if ((!name || names.has(name)) && !selected.includes(test)) extra.add(test);
         }
@@ -126,7 +129,7 @@ function renderRow([label, entry, impact, testKeys], context, feature) {
   function testLink(file) {
     return `[${file.slice(6, -8)}](../../${file})`;
   }
-  context.onRow?.({ feature, label, first, next, selected, extra });
+  context.onRow?.({ feature, label, first, next, selected, extra, targets });
   const candidates = [...extra].sort().map(testLink);
   let more = extra.size ? ' ／ 自動 ' + candidates.join('、') : '';
   if (extra.size > 3) {
@@ -250,7 +253,11 @@ function searchDeclarations(sources, tests, words) {
     const lines = sources[file].split('\n');
     if (!inPath && !words.every((word) => (file + sources[file]).toLowerCase().includes(word))) continue;
     const names = [...declarations(file, sources[file])].filter(
-      ([name, line]) => line && (inPath ? OUTLINE.test(lines[line - 1]) : words.every((word) => (file + '.' + name).toLowerCase().includes(word))),
+      ([name, line]) =>
+        line &&
+        (inPath
+          ? OUTLINE.test(lines[line - 1])
+          : words.every((word) => (file + '.' + name).toLowerCase().includes(word))),
     );
     if (inPath || names.length) found.push({ file, names });
   }
@@ -263,7 +270,11 @@ function searchDeclarations(sources, tests, words) {
     const suites = [...(refs.get(file)?.keys() ?? [])];
     return [
       file,
-      '宣言  ' + shorten(names.map(([name, line]) => name + ':' + line), 8),
+      '宣言  ' +
+        shorten(
+          names.map(([name, line]) => name + ':' + line),
+          8,
+        ),
       '利用元 ' + users.length + '件  ' + shorten(users, 5),
       'テスト ' + suites.length + '件  ' + shorten(suites, 5),
     ].join('\n');
@@ -277,7 +288,9 @@ export function findUnlistedSources(pages, sources, minLength) {
   const text = Object.values(pages).join('\n');
   return Object.keys(sources)
     .sort()
-    .filter((file) => sources[file].length >= minLength && !new RegExp('/' + file.replaceAll('.', '\\.') + '[)#]').test(text));
+    .filter(
+      (file) => sources[file].length >= minLength && !new RegExp('/' + file.replaceAll('.', '\\.') + '[)#]').test(text),
+    );
 }
 
 /** 生成途中の行を全検索語で絞り、代表テストと影響先を最大5件まで表示する。 */
@@ -285,15 +298,22 @@ export function searchIndex(features, sources, tests, terms) {
   const words = terms.map((term) => term.trim().toLowerCase()).filter(Boolean);
   if (!words.length) throw new Error('--find に検索語を指定してください');
   const hits = [];
-  renderIndex(features, sources, tests, ({ feature, label, first, next, selected, extra }) => {
+  let program;
+  renderIndex(features, sources, tests, ({ feature, label, first, next, selected, extra, targets }) => {
     const text = [feature.id, feature.title, feature.keywords, label, first, next, ...selected, ...extra]
       .join(' ')
       .toLowerCase();
     if (!words.every((word) => text.includes(word))) return;
+    if (hits.length >= 5) {
+      hits.push('');
+      return;
+    }
+    const users = targets.size ? referenceLocations((program ??= sourceProgram(sources)), targets) : [];
     hits.push(
       [
         feature.id + ' / ' + label,
         '入口  ' + compactLinks(first),
+        ...(users.length ? ['参照  ' + shorten(users, 5)] : []),
         '影響  ' + compactLinks(next),
         '代表  ' + selected.join(' ') + (extra.size ? '  （追加候補 ' + extra.size + '件）' : ''),
       ].join('\n'),
