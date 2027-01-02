@@ -34,7 +34,12 @@ import { createSirenGroundWash, createSirenLight, updateSirenVfx } from '../vfx/
 import type { SkidMarkSystem } from '../vfx/SkidMarkSystem';
 import { attachVehicleDentShader } from '../vfx/VehicleDentVfx';
 import type { ActorShadeTracker } from './ActorShadeTracker';
-import { hideIfOutOfRenderRange, isOutOfRenderRange, type StackGeometryCache } from './RendererTypes';
+import {
+  hideIfOutOfRenderRange,
+  isOutOfRenderRange,
+  removeAndReleaseGeometry,
+  type StackGeometryCache,
+} from './RendererTypes';
 import type { SpriteStackAssets } from './SpriteStackAssets';
 import { resolveStackDisplaySize, type StackDisplaySize } from './SpriteStackMesh';
 import { TireSmokePool } from './TireSmokePool';
@@ -51,6 +56,8 @@ const SIREN_CATEGORIES: ReadonlySet<VehicleCategory> = new Set<VehicleCategory>(
 ]);
 /** 車体の横揺れ 1m あたりの向きの揺れ [rad] */
 const SWAY_YAW_PER_METER = 0.35;
+/** 絵を読み終えるまで見せる仮の車体の層の数 */
+const FALLBACK_LAYERS = 6;
 /** 車両の投影シャドウの最大頂点数（矩形 2 つの凸包） */
 const VEHICLE_SHADOW_MAX_POINTS = 8;
 
@@ -68,6 +75,8 @@ export class VehicleStackVisuals {
   private trainConsists = new Map<string, THREE.Group[]>();
   private contactAoMaterial: THREE.MeshBasicMaterial | null = null;
   private contactAoGeometry: THREE.PlaneGeometry | null = null;
+  /** 損傷の印の形（全車両で共有する） */
+  private readonly damageMarkerGeometry = new THREE.SphereGeometry(0.45, 6, 6);
   private readonly vehicleShadowTmpX = new Float64Array(8);
   private readonly vehicleShadowTmpY = new Float64Array(8);
   private enableHeadlights: boolean;
@@ -219,26 +228,17 @@ export class VehicleStackVisuals {
   createVehicleStack(category: VehicleCategory, paletteUnit = 0): THREE.Group {
     const spec = VEHICLES[category];
     const g = new THREE.Group();
-    const bodyGroup = new THREE.Group();
-    const layers = 6;
-    const baseColor = new THREE.Color(spec.colorHex);
-
-    for (let i = 0; i < layers; i++) {
-      bodyGroup.add(this.createVehicleFallbackSlice(spec, baseColor, category, i));
-    }
-    g.add(bodyGroup);
-    g.userData.bodyGroup = bodyGroup;
     g.userData.category = category;
-    // 灯火はテクスチャ読み込み前は物理寸法の前面・後面・屋根に置き、スプライトスタック昇格時にメタの位置へ置き直す
-    this.placeVehicleLights(g, category, resolveVehicleLightLayout(undefined, spec, 0));
     g.userData.paletteUnit = paletteUnit;
     this.upgradeVehicleToSpriteStack(g, category);
+    if (!g.userData.usingSpriteStack) this.addFallbackBody(g, category);
 
     if (category !== 'train') {
       const damageMarker = new THREE.Mesh(
-        new THREE.SphereGeometry(0.45, 6, 6),
+        this.damageMarkerGeometry,
         new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.75 }),
       );
+      damageMarker.userData.sharedGeo = true;
       damageMarker.position.set(spec.lengthMeters * 0.25, 1.5, 0);
       damageMarker.visible = false;
       g.userData.damageMarker = damageMarker;
@@ -254,6 +254,24 @@ export class VehicleStackVisuals {
       }
     }
     return g;
+  }
+
+  /**
+   * 絵を読み終えるまで見せる仮の車体と灯火を付ける
+   * 灯火は物理寸法の前面・後面・屋根に置き、スプライトスタック昇格時にメタの位置へ置き直す。
+   * @param g 車両メッシュグループ
+   * @param category 車両カテゴリ
+   */
+  private addFallbackBody(g: THREE.Group, category: VehicleCategory): void {
+    const spec = VEHICLES[category];
+    const bodyGroup = new THREE.Group();
+    const baseColor = new THREE.Color(spec.colorHex);
+    for (let i = 0; i < FALLBACK_LAYERS; i++) {
+      bodyGroup.add(this.createVehicleFallbackSlice(spec, baseColor, category, i));
+    }
+    g.add(bodyGroup);
+    g.userData.bodyGroup = bodyGroup;
+    this.placeVehicleLights(g, category, resolveVehicleLightLayout(undefined, spec, 0));
   }
 
   /**
@@ -413,6 +431,7 @@ export class VehicleStackVisuals {
     }
     const m = new THREE.Mesh(this.contactAoGeometry, this.contactAoMaterial);
     m.name = 'vehicleContactAo';
+    m.userData.sharedGeo = true;
     m.renderOrder = RENDER_LAYERS.SHADOW.renderOrder;
     m.frustumCulled = false;
     return m;
@@ -490,13 +509,13 @@ export class VehicleStackVisuals {
   private pruneInactiveVehicles(): void {
     for (const [vehId, mesh] of this.vehicleMeshes) {
       if (mesh.userData.syncFrame === this.syncFrame) continue;
-      this.group.remove(mesh);
+      removeAndReleaseGeometry(this.group, mesh);
       this.vehicleMeshes.delete(vehId);
       this.lastSkidPos.delete(vehId);
       this.shadeTracker.deleteShade(vehId);
       const shadow = this.vehicleShadows.get(vehId);
       if (shadow) {
-        this.group.remove(shadow);
+        removeAndReleaseGeometry(this.group, shadow);
         this.vehicleShadows.delete(vehId);
       }
     }
@@ -855,6 +874,7 @@ export class VehicleStackVisuals {
    */
   disposeResources(): void {
     this.tireSmoke.dispose();
+    this.damageMarkerGeometry.dispose();
     this.vehicleMeshes.clear();
     this.vehicleShadows.clear();
   }

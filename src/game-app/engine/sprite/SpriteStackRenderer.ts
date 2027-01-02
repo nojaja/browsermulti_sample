@@ -416,7 +416,7 @@ export class SpriteStackRenderer {
       });
     }
     for (const s of [...this.vehicleVisuals.collectOwnedShadows(), ...this.characterVisuals.collectOwnedShadows()]) {
-      s.geometry.dispose();
+      if (!s.userData.sharedGeo) s.geometry.dispose();
     }
     this.pickupMeshes.clear();
   }

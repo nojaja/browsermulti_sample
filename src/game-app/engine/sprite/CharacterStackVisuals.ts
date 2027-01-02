@@ -15,6 +15,7 @@ import {
   computeWalkCycleRate,
   hideIfOutOfRenderRange,
   isOutOfRenderRange,
+  removeAndReleaseGeometry,
   type StackGeometryCache,
 } from './RendererTypes';
 import type { SpriteStackAssets } from './SpriteStackAssets';
@@ -85,6 +86,8 @@ export class CharacterStackVisuals {
   readonly pedestrianMeshes = new Map<string, THREE.Group>();
   readonly pedestrianShadows = new Map<string, THREE.Mesh>();
   readonly openRiderMeshes = new Map<string, THREE.Group>();
+  /** 足元の丸い影の形（全員で共有する） */
+  private readonly shadowGeometry = new THREE.CircleGeometry(0.55, 12);
   private readonly sunDirTmp = { x: 0, y: 0 };
   private readonly shadowPosTmp = { x: 0, y: 0, groundY: 0 };
   private readonly visibilityTmp: ActorVisibility = {
@@ -167,6 +170,7 @@ export class CharacterStackVisuals {
       const downedMesh = new THREE.Mesh(downedGeo, createSpriteStackMaterial(downedTex));
       downedMesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
       downedMesh.visible = false;
+      downedMesh.userData.sharedGeo = true;
       g.add(downedMesh);
       g.userData.downedStackMesh = downedMesh;
     }
@@ -576,21 +580,39 @@ export class CharacterStackVisuals {
   }
 
   /**
-   * キャラクターメッシュ生成
+   * キャラクターメッシュグループ生成
    *
-   * フォールバック用の簡易人型メッシュを生成する（スプライトスタックへの昇格は同期処理で行う）。
-   * プレイヤー・歩行者・鬼ごっこターゲットの描画オブジェクト構築を共通化するため。
-   * @param fallbackColor フォールバック時の胴体色
-   * @param baseKey スプライトスタックベースアセットキー
-   * @param isTagTarget 鬼ごっこターゲットリングを付与するか
-   * @returns 構築されたキャラクターメッシュグループ
+   * 絵を読み終えていれば積層の人物を、まだなら円柱と球の仮の体を組み立てる。
+   * 人が現れるたびに、使わない仮の体を作って捨てないようにするため。
+   * @param appearance 人物の外見
+   * @param isTagTarget タグマッチの標的かどうか
+   * @returns キャラクターメッシュグループ
    */
-  private createCharacterMesh(
-    fallbackColor: THREE.ColorRepresentation,
-    baseKey: string,
-    isTagTarget: boolean,
-  ): THREE.Group {
+  private createCharacterMesh(appearance: CharacterAppearance, isTagTarget: boolean): THREE.Group {
     const g = new THREE.Group();
+    g.userData.baseKey = appearance.baseKey;
+    g.userData.paletteUnit = appearance.paletteUnit;
+    this.upgradeCharacterToSpriteStack(g);
+    if (!g.userData.usingSpriteStack) this.addFallbackBody(g, appearance.fallbackColor);
+
+    if (isTagTarget) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.7, 0.95, 16),
+        new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.08;
+      g.add(ring);
+    }
+    return g;
+  }
+
+  /**
+   * 絵を読み終えるまで見せる仮の体（胴・頭・銃）を付ける
+   * @param g キャラクターメッシュグループ
+   * @param fallbackColor 胴の色
+   */
+  private addFallbackBody(g: THREE.Group, fallbackColor: THREE.ColorRepresentation): void {
     const bodyGroup = new THREE.Group();
 
     const body = new THREE.Mesh(
@@ -616,18 +638,6 @@ export class CharacterStackVisuals {
 
     g.add(bodyGroup);
     g.userData.bodyGroup = bodyGroup;
-    g.userData.baseKey = baseKey;
-
-    if (isTagTarget) {
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.7, 0.95, 16),
-        new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide }),
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.08;
-      g.add(ring);
-    }
-    return g;
   }
 
   /**
@@ -645,7 +655,8 @@ export class CharacterStackVisuals {
       depthTest: true,
       depthWrite: false,
     });
-    const m = new THREE.Mesh(new THREE.CircleGeometry(0.55, 12), mat);
+    const m = new THREE.Mesh(this.shadowGeometry, mat);
+    m.userData.sharedGeo = true;
     m.rotation.x = -Math.PI / 2;
     m.renderOrder = RENDER_LAYERS.SHADOW.renderOrder;
     return m;
@@ -695,9 +706,8 @@ export class CharacterStackVisuals {
     let activeMesh = mesh;
     let activeShadow = shadow;
     if (!activeMesh) {
-      const { baseKey, fallbackColor, paletteUnit } = this.getActorAppearance(p);
-      activeMesh = this.createCharacterMesh(fallbackColor, baseKey, p.isTagTarget);
-      activeMesh.userData.paletteUnit = paletteUnit;
+      const appearance = this.getActorAppearance(p);
+      activeMesh = this.createCharacterMesh(appearance, p.isTagTarget);
       activeMesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
       this.playerMeshes.set(p.id, activeMesh);
       this.group.add(activeMesh);
@@ -730,7 +740,7 @@ export class CharacterStackVisuals {
   ): void {
     for (const [id, mesh] of meshes) {
       if (mesh.userData.syncFrame === this.syncFrame) continue;
-      this.group.remove(mesh);
+      removeAndReleaseGeometry(this.group, mesh);
       meshes.delete(id);
       this.shadeTracker.deleteShade(id);
       const shadow = shadows?.get(id);
@@ -758,9 +768,8 @@ export class CharacterStackVisuals {
       if (cMesh) cMesh.userData.syncFrame = this.syncFrame;
       if (hideIfOutOfRenderRange(corpse.x, corpse.y, camX, camY, hasCam, cMesh)) continue;
       if (!cMesh) {
-        const { baseKey, fallbackColor, paletteUnit } = getPlayerAppearance(corpse.colorIndex);
-        cMesh = this.createCharacterMesh(fallbackColor, baseKey, false);
-        cMesh.userData.paletteUnit = paletteUnit;
+        const appearance = getPlayerAppearance(corpse.colorIndex);
+        cMesh = this.createCharacterMesh(appearance, false);
         cMesh.userData.syncFrame = this.syncFrame;
         cMesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
         this.playerCorpseMeshes.set(corpse.id, cMesh);
@@ -794,9 +803,8 @@ export class CharacterStackVisuals {
       if (mesh) mesh.userData.syncFrame = this.syncFrame;
       if (hideIfOutOfRenderRange(ped.x, ped.y, camX, camY, hasCam, mesh, shadow)) continue;
       if (!mesh) {
-        const { baseKey, fallbackColor, paletteUnit } = this.getActorAppearance(ped);
-        mesh = this.createCharacterMesh(fallbackColor, baseKey, false);
-        mesh.userData.paletteUnit = paletteUnit;
+        const appearance = this.getActorAppearance(ped);
+        mesh = this.createCharacterMesh(appearance, false);
         mesh.userData.syncFrame = this.syncFrame;
         mesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
         this.pedestrianMeshes.set(ped.id, mesh);
@@ -895,10 +903,9 @@ export class CharacterStackVisuals {
     const rider = v.npcDriver ?? { role: 'civilian' as const, id: v.id, numericId: v.numericId };
     const current = this.openRiderMeshes.get(v.id);
     if (current?.userData.riderId === rider.id) return current;
-    if (current) this.group.remove(current);
-    const { baseKey, fallbackColor, paletteUnit } = this.getRoleAppearance(rider.role, rider.id, rider.numericId);
-    const mesh = this.createCharacterMesh(fallbackColor, baseKey, false);
-    mesh.userData.paletteUnit = paletteUnit;
+    if (current) removeAndReleaseGeometry(this.group, current);
+    const appearance = this.getRoleAppearance(rider.role, rider.id, rider.numericId);
+    const mesh = this.createCharacterMesh(appearance, false);
     mesh.userData.riderId = rider.id;
     mesh.renderOrder = RENDER_LAYERS.PED.renderOrder;
     this.openRiderMeshes.set(v.id, mesh);
@@ -975,6 +982,7 @@ export class CharacterStackVisuals {
    * 保持している全キャラクター・影マップをクリアする。
    */
   clear(): void {
+    this.shadowGeometry.dispose();
     this.playerMeshes.clear();
     this.playerCorpseMeshes.clear();
     this.pedestrianMeshes.clear();
