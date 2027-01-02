@@ -78,6 +78,7 @@ export class SearchlightRenderer {
         depthWrite: false,
         fog: false,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
       }),
     );
     this.beam.renderOrder = 6;

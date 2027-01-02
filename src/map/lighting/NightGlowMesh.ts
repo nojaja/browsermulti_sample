@@ -95,6 +95,7 @@ export function getNightGlowMaterial(): THREE.MeshBasicMaterial {
     depthWrite: false,
     fog: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     visible: false,
   });
   chainShaderInjection(material, 'nightGlowGains', 'nightGlowGains', injectGlowGains);

@@ -115,6 +115,7 @@ function makeGlowMaterial(
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
   });
 }
 

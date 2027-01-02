@@ -75,6 +75,7 @@ export function createFanGlareMesh(geo: THREE.BufferGeometry, colorHex: number, 
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
     }),
   );
   mesh.userData.sharedGeo = true;

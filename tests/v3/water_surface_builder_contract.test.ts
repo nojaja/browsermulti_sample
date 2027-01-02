@@ -132,6 +132,7 @@ describe('Dual-Grid 水域のマテリアル', () => {
     expect(bed.polygonOffsetUnits).toBe(-1);
     expect(water.side).toBe(THREE.DoubleSide);
     expect(water.transparent).toBe(true);
+    expect(water.forceSinglePass).toBe(true);
     expect(water.depthWrite).toBe(false);
     expect(water.polygonOffset).toBe(true);
     expect(water.polygonOffsetFactor).toBe(-2);

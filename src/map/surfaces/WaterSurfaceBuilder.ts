@@ -318,6 +318,7 @@ function createWaterLayers(
   attachDualGridShader(bedMat, BED_COLOR_FRAGMENT, timeUniform, 'dual-grid-bed');
   const waterMat = new THREE.MeshLambertMaterial({
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     transparent: true,
     depthWrite: false,
     polygonOffset: true,

@@ -23,8 +23,8 @@
 | 120 | WorldEntities.constructor | [src/game-app/game/WorldEntities.ts](../../src/game-app/game/WorldEntities.ts#L209) |
 | 117 | mountGuestForm | [src/game-app/app/screens/GuestLobby.ts](../../src/game-app/app/screens/GuestLobby.ts#L15) |
 | 109 | buildLobbyOverlayHtml | [src/game-app/app/screens/LobbyForm.ts](../../src/game-app/app/screens/LobbyForm.ts#L27) |
+| 108 | createParticleMaterial | [src/game-app/engine/vfx/ParticleMaterial.ts](../../src/game-app/engine/vfx/ParticleMaterial.ts#L49) |
 | 107 | populateV3SceneGroup | [src/map/V3SceneBuilder.ts](../../src/map/V3SceneBuilder.ts#L296) |
-| 106 | createParticleMaterial | [src/game-app/engine/vfx/ParticleMaterial.ts](../../src/game-app/engine/vfx/ParticleMaterial.ts#L49) |
 | 104 | GameApp.startMatchAsHost | [src/game-app/app/GameApp.ts](../../src/game-app/app/GameApp.ts#L146) |
 | 102 | GameMenus.bindGlobalInputs | [src/game-app/app/GameMenus.ts](../../src/game-app/app/GameMenus.ts#L418) |
 | 101 | pushPedMountAndSign | [src/map/roads/TrafficSignalMesh.ts](../../src/map/roads/TrafficSignalMesh.ts#L453) |

@@ -228,6 +228,7 @@ export function getGiantVisionGlowMaterial(): THREE.MeshBasicMaterial {
   });
   // 裏返しの板も光らせる（地面に沿わせた板の向きに依らないため）
   glowMaterial.side = THREE.DoubleSide;
+  glowMaterial.forceSinglePass = true;
   return glowMaterial;
 }
 

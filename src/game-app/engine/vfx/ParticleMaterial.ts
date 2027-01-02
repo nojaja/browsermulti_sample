@@ -57,6 +57,8 @@ export function createParticleMaterial(
     blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    // 加算合成は描く順で結果が変わらない（通常の合成は、重なりの順が変わるので 2 回のまま）
+    forceSinglePass: additive,
   });
   /**
    * インスタンス単位の UV 矩形・フェードアルファ・GPU 物理アニメーションをシェーダへ組み込む。
