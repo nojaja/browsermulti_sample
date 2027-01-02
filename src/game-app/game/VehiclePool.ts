@@ -1,3 +1,4 @@
+import { biomeCarCounts } from '../../domain/schema/biomePopulation';
 import type { BiomeDefinition } from '../../domain/schema/mapSchema';
 import { MAX_TRAFFIC_NPCS } from './config/npcConfig';
 import type { VehicleCategory } from './GameTypes';
@@ -59,9 +60,15 @@ export class VehiclePool {
    * @returns 事前確保すべき車両容量
    */
   static computeMaxPoolCapacity(biomes?: readonly BiomeDefinition[]): number {
-    let maxDensity = 0;
-    for (const b of biomes ?? []) maxDensity = Math.max(maxDensity, b.carDensity ?? 0);
-    const biomeSum = Math.ceil(maxDensity * 4);
+    let peak = 0;
+    for (const b of biomes ?? []) {
+      // 台数を一つも持たない旧マップのみ、従来の事前確保量を維持する。
+      const legacy =
+        b.goodCarCount == null && b.badCarCount == null && b.policeCarCount == null && b.hansyaCarCount == null;
+      const { total } = biomeCarCounts(b);
+      peak = Math.max(peak, legacy ? (b.carDensity ?? 0) : Math.min(total, MAX_TRAFFIC_NPCS));
+    }
+    const biomeSum = Math.ceil(peak * 4);
     // 通常交通上限 + 緊急車両・警察車両・プレイヤー放置車両の余裕分
     return Math.max(MAX_TRAFFIC_NPCS + 24, biomeSum + 24);
   }

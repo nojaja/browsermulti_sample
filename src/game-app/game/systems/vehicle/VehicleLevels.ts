@@ -1,4 +1,4 @@
-import type { IWorldState } from '../../WorldTypes';
+import type { GuardEntity, IWorldState } from '../../WorldTypes';
 
 /**
  * 立体交差での段の違い（npc_vehicle_ai.md §7.7）
@@ -82,4 +82,17 @@ export function reachesLevel(
 export function isOffFloor(world: Pick<IWorldState, 'getGroundElevationAt'>, at: Positioned): boolean {
   if (at.z - world.getGroundElevationAt(at.x, at.y) < OFF_FLOOR_LIFT) return false;
   return at.z - world.getGroundElevationAt(at.x, at.y, at.z) >= OFF_FLOOR_LIFT;
+}
+
+/**
+ * 護衛の足元の高さ（護衛は高さを持たないため、主のいる段の床で測る）
+ * @param world ワールド
+ * @param guard 護衛
+ * @returns 高さ [m]
+ */
+export function guardFloorZ(
+  world: Pick<IWorldState, 'getGroundElevationAt' | 'players'>,
+  guard: Pick<GuardEntity, 'x' | 'y' | 'ownerId'>,
+): number {
+  return world.getGroundElevationAt(guard.x, guard.y, world.players.get(guard.ownerId)?.z);
 }

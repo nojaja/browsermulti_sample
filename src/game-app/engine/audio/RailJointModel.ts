@@ -1,5 +1,6 @@
 import { TRAIN_CONSIST, TRAIN_CAR_SPACING } from '../../../domain/rail/trainTracks';
-import { VEHICLES, type VehicleCategory } from '../../game/constants';
+import { VEHICLES } from '../../game/constants';
+import type { VehicleCategory } from '../../game/GameTypes';
 import { wheelbaseOf } from '../../game/systems/vehicle/FrontWheelSteering';
 
 /** レールの継ぎ目の間隔 [m] */

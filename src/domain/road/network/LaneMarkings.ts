@@ -120,7 +120,7 @@ export function emitLaneAndCenterMarkings(
   const dashTrim1 = dashSetback[1] > 0 ? dashSetback[1] + SOLID_APPROACH_METERS : 0;
   const dashPts = len - dashTrim0 - dashTrim1 >= 1 ? trimPolyline(pts, dashTrim0, dashTrim1) : null;
 
-  // 車線破線は車線の境界に引く（npc_vehicle_ai_spec.md §7.1。6 車線は片側 2 本）
+  // 車線破線は車線の境界に引く（npc_vehicle_ai.md §7.1。6 車線は片側 2 本）
   const dash = isExpressway(edge) ? EXPRESSWAY_DASH : STREET_DASH;
   if (hasDashedCenter(edge, laneOffsets.length)) {
     emitSolidAndDashedLine(sinks, solidSegments, dashPts, 0, 0.1, nearestZ, dash);
@@ -199,7 +199,7 @@ function buildApproachSolidSegments(pts: Vec2[], len: number, dashSetback: [numb
 }
 
 /**
- * 路面標示の計画に渡す端の情報（visual_update_daytime_tokyo_spec §4.2）
+ * 路面標示の計画に渡す端の情報（visual_update_daytime_tokyo.md §4.2）
  * @param ln 端のレイアウトノード
  * @param node 端のノード
  * @param setback 口元から停止線までの距離（横断歩道・停止線が無い端は 0）
@@ -222,7 +222,7 @@ export function edgeEndContext(
 }
 
 /**
- * 地上の道路エッジに、東京らしい路面標示・色付き層・中央分離帯の植栽を出す（visual_update_daytime_tokyo_spec §4）
+ * 地上の道路エッジに、東京らしい路面標示・色付き層・中央分離帯の植栽を出す（visual_update_daytime_tokyo.md §4）
  * @param edge エッジ
  * @param pts 細分化済み中心線
  * @param zAt 位置 → 路面標高

@@ -10,7 +10,7 @@ import type { ExplosionClass, VehicleCategory, WeaponId } from './GameTypes';
 import type { NpcDriverRole, NpcPedRole, NpcPedState } from './npc/NpcTypes';
 import type { WorldObserver } from './PopulationAnchors';
 import type { KillCause, MatchRulesEngine } from './rules/GameRules';
-import type { MapCollisionQuery } from './systems/MapCollisionQuery';
+import type { MapCollisionQuery } from './systems/collision/MapCollisionQuery';
 import type { RailVehicle, VehicleActor } from './VehicleActor';
 
 export type { RailVehicle, VehicleActor };
@@ -20,7 +20,7 @@ export type NpcPedestrian = NpcPedestrianActor;
 
 export interface INpcVehicleManager {
   readonly pedestrians: NpcPedestrian[];
-  /** スクランブル交差点の群衆の波（visual_update_daytime_tokyo_spec §9.3） */
+  /** スクランブル交差点の群衆の波（visual_update_daytime_tokyo.md §9.3） */
   readonly scrambleCrowd: {
     updateWaiting(ped: NpcPedestrian, dt: number): boolean;
     steerWalker(ped: NpcPedestrian, surfaces: RoadSurfaceQuery | null, dt: number): boolean;
@@ -178,7 +178,7 @@ export interface SparkEvent {
   vx: number;
   vy: number;
   paintHex?: number;
-  /** crash_debris: 車両同士の衝突の破片（vx・vy は飛ばす向き。visual_update_daytime_tokyo_spec §8.3） */
+  /** crash_debris: 車両同士の衝突の破片（vx・vy は飛ばす向き。visual_update_daytime_tokyo.md §8.3） */
   kind?: 'bullet_spark' | 'scrape_spark' | 'crash_debris';
   /** 衝突速度 [m/秒]（火花・破片の数を決める。衝突の火花・破片だけ） */
   impact?: number;
@@ -283,17 +283,29 @@ export interface PlayerCorpse {
   timer: number;
 }
 
-export interface IWorldState {
-  /** 観測点（プレイヤーのいない実ゲームプレビューで NPC の補充の基準にする。試合では null） */
-  readonly observer?: WorldObserver | null;
+/** 地図・道路と、地面・壁の問い合わせ */
+export interface WorldMapView {
   readonly map: CityMapData;
-  /** 操作プリセット（Bot の操作性同期に使用） */
-  controlPreset?: 'type1' | 'casual';
-  /** ワールド専用のシード付き乱数 */
-  readonly random: GameRandom;
-  /** 交通（車線の選択・交差点の進路）専用のシード付き乱数（戦闘・蘇生などの乱数の並びを乱さないため分ける） */
-  readonly trafficRandom: GameRandom;
-  readonly rules: MatchRulesEngine;
+  readonly mapQuery: MapCollisionQuery;
+  /** v3 マップの車線ネットワーク（旧タイルマップは null） */
+  readonly laneNetwork: LaneNetwork | null;
+  /** 高速道路（高架）の車線網（高速道路の無いマップは null。npc_vehicle_ai.md §7.7） */
+  readonly expresswayLanes?: ExpresswayLanes | null;
+  /** 工事で塞いだ車線の区間（車線 ID → 弧長の区間） */
+  readonly laneClosures?: Map<string, LaneClosure[]>;
+  /** 店の入口（日除けの下の扉。歩行者 NPC が出てくる。Phase 7 フィードバック） */
+  readonly streetEntrances?: readonly EntrancePlacement[];
+  /** v3 マップの地上の車道・歩道の範囲（歩行者の判定。旧タイルマップは null） */
+  readonly roadSurfaces: RoadSurfaceQuery | null;
+  getTileAtWorld(wx: number, wy: number): TileType;
+  getBiomeAtWorld(wx: number, wy: number): BiomeId;
+  getGroundElevationAt(wx: number, wy: number, actorZ?: number): number;
+  isPointBlocked(wx: number, wy: number, radius: number, currentZ?: number): boolean;
+  isGuardrailBlocked?(wx: number, wy: number, radius: number, currentZ: number): boolean;
+}
+
+/** ワールドに居るもの（人・車両・落とし物・弾など）と、番号の発行 */
+export interface WorldEntityStore {
   readonly players: Map<string, PlayerEntity>;
   readonly vehicles: Map<string, VehicleActor>;
   readonly pickups: PickupEntity[];
@@ -302,6 +314,16 @@ export interface IWorldState {
   readonly fireZones: FireZone[];
   readonly guards: GuardEntity[];
   readonly playerCorpses: PlayerCorpse[];
+  readonly npcManager: INpcVehicleManager;
+  allocateNumericSeq(): number;
+  allocateEntityId(prefix: string): string;
+  getRailVehicle(): RailVehicle | null;
+  getRailVehicles(): RailVehicle[];
+  getVehicleTopAtPoint(x: number, y: number, radius?: number): number | null;
+}
+
+/** そのティックに起きた出来事（描画・音声・HUD・同期が読む） */
+export interface WorldTickEvents {
   readonly recentExplosions: ExplosionEvent[];
   readonly recentMolotovImpacts: Array<{ x: number; y: number }>;
   readonly recentSparks: SparkEvent[];
@@ -317,20 +339,41 @@ export interface IWorldState {
   readonly recentWantedIncreases: string[];
   readonly activeLightningArcs: LightningArc[];
   readonly recentWaterJets: WaterJetEvent[];
-  readonly mapQuery: MapCollisionQuery;
-  /** v3 マップの車線ネットワーク（旧タイルマップは null） */
-  readonly laneNetwork: LaneNetwork | null;
-  /** 高速道路（高架）の車線網（高速道路の無いマップは null。npc_vehicle_ai.md §7.7） */
-  readonly expresswayLanes?: ExpresswayLanes | null;
-  /** 工事で塞いだ車線の区間（車線 ID → 弧長の区間） */
-  readonly laneClosures?: Map<string, LaneClosure[]>;
-  /** 店の入口（日除けの下の扉。歩行者 NPC が出てくる。Phase 7 フィードバック） */
-  readonly streetEntrances?: readonly EntrancePlacement[];
+}
+
+/** 試合の規則・時刻・乱数・進行 */
+export interface WorldMatchContext {
+  /** 観測点（プレイヤーのいない実ゲームプレビューで NPC の補充の基準にする。試合では null） */
+  readonly observer?: WorldObserver | null;
+  /** 操作プリセット（Bot の操作性同期に使用） */
+  controlPreset?: 'type1' | 'casual';
+  /** ワールド専用のシード付き乱数 */
+  readonly random: GameRandom;
+  /** 交通（車線の選択・交差点の進路）専用のシード付き乱数（戦闘・蘇生などの乱数の並びを乱さないため分ける） */
+  readonly trafficRandom: GameRandom;
+  readonly rules: MatchRulesEngine;
   /** スクランブル交差点の群衆の波を作るか */
   readonly crowdWaveEnabled?: boolean;
-  /** v3 マップの地上の車道・歩道の範囲（歩行者の判定。旧タイルマップは null） */
-  readonly roadSurfaces: RoadSurfaceQuery | null;
-  readonly npcManager: INpcVehicleManager;
+  elapsedSec: number;
+  isOutsideAllPlayersVisibility(x: number, y: number, excludePlayerId?: string): boolean;
+  addCrimeScore(playerId: string, delta: number, crimeX?: number, crimeY?: number): void;
+  clearWantedLevel(playerId: string): void;
+  readonly tutorial?: { isEnabled(): boolean } | null;
+  vehicleMissions?: {
+    onPlayerEnterVehicle(player: PlayerEntity, vehicle: VehicleActor): void;
+    onPlayerExitVehicle(player: PlayerEntity, vehicle: VehicleActor): void;
+    getMissionSummaryForVehicle?(vehicleId: string): {
+      mode: 'delivery' | 'taxi' | 'adtruck' | 'bus';
+      phase: string;
+      hasDestination: boolean;
+      destX: number;
+      destY: number;
+    } | null;
+  };
+}
+
+/** ワールドへの働きかけ（出現・移動・損傷・爆発・乗降） */
+export interface WorldActions {
   readonly vehiclePhysics: {
     applyVehicleQuadrantDamage(v: VehicleActor, hitX: number, hitY: number): void;
     exitVehicle(p: PlayerEntity): void;
@@ -338,12 +381,6 @@ export interface IWorldState {
   readonly combat: {
     fireWaterCannon(v: VehicleActor, dt: number): void;
   };
-  elapsedSec: number;
-
-  allocateNumericSeq(): number;
-  allocateEntityId(prefix: string): string;
-  getRailVehicle(): RailVehicle | null;
-  getRailVehicles(): RailVehicle[];
   spawnVehicle(
     category: VehicleCategory,
     x: number,
@@ -354,7 +391,6 @@ export interface IWorldState {
   ): VehicleActor;
   despawnVehicle(id: string): void;
   moveActorOnFoot(actor: CharacterActor, dx: number, dy: number, resolveVehicles?: boolean): boolean;
-  getVehicleTopAtPoint(x: number, y: number, radius?: number): number | null;
   resolveActorVehicleBlocking(actor: { x: number; y: number }, radius: number, actorZ?: number): void;
   explodeVehicle(v: VehicleActor, explosionClass?: ExplosionClass, attackerId?: string | null, carBomb?: boolean): void;
   forceExitVehicle(playerId: string, stunSec?: number): boolean;
@@ -379,9 +415,6 @@ export interface IWorldState {
   ): ExplosionEvent;
   summonHansya(ownerId: string): void;
   damagePlayer(victimId: string, amount: number, attackerId: string | null, cause?: KillCause, detail?: string): void;
-  isOutsideAllPlayersVisibility(x: number, y: number, excludePlayerId?: string): boolean;
-  addCrimeScore(playerId: string, delta: number, crimeX?: number, crimeY?: number): void;
-  clearWantedLevel(playerId: string): void;
   recordMeleeHit(
     attackerId: string,
     targetX: number,
@@ -406,21 +439,10 @@ export interface IWorldState {
     deckZ?: number,
   ): void;
   bustPlayer(playerId: string): void;
-  getTileAtWorld(wx: number, wy: number): TileType;
-  getBiomeAtWorld(wx: number, wy: number): BiomeId;
-  getGroundElevationAt(wx: number, wy: number, actorZ?: number): number;
-  isPointBlocked(wx: number, wy: number, radius: number, currentZ?: number): boolean;
-  isGuardrailBlocked?(wx: number, wy: number, radius: number, currentZ: number): boolean;
-  readonly tutorial?: { isEnabled(): boolean } | null;
-  vehicleMissions?: {
-    onPlayerEnterVehicle(player: PlayerEntity, vehicle: VehicleActor): void;
-    onPlayerExitVehicle(player: PlayerEntity, vehicle: VehicleActor): void;
-    getMissionSummaryForVehicle?(vehicleId: string): {
-      mode: 'delivery' | 'taxi' | 'adtruck' | 'bus';
-      phase: string;
-      hasDestination: boolean;
-      destX: number;
-      destY: number;
-    } | null;
-  };
 }
+
+/**
+ * ワールドのすべての口。実装（WorldEntities）と組み立て役だけが使う。
+ * 各処理は、使う項目だけを Pick した型（〇〇World）を自分のファイルに宣言して受け取る。
+ */
+export interface IWorldState extends WorldMapView, WorldEntityStore, WorldTickEvents, WorldMatchContext, WorldActions {}

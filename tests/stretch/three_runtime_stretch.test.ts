@@ -4,8 +4,9 @@ import { buildProceduralEnvironment } from '../../src/domain/placement/procedura
 import type { MapProject } from '../../src/domain/schema/mapSchema';
 import { SpriteStackRenderer } from '../../src/game-app/engine/sprite/SpriteStackRenderer';
 import { WorldState } from '../../src/game-app/game/WorldState';
-import { buildProceduralBuildingsMesh, buildProceduralRoofsMesh } from '../../src/map/ProceduralMeshBuilder';
-import { PERF_TEST_MAP } from '../helpers/testMaps';
+import { buildProceduralBuildingsMesh, buildProceduralRoofsMesh } from '../../src/map/geometry/ProceduralMeshBuilder';
+import { PERF_TEST_MAP } from '../helpers/map/testMaps';
+import { testMatchConfig } from '../helpers/world/testMatchConfig';
 
 /**
  * 複数チャンクの V3 マッププロジェクトを生成する（プロシージャル環境＋多数モデル配置）
@@ -116,14 +117,7 @@ describe('Three.js ランタイムパフォーマンス負荷テスト (tests/st
   });
 
   it('SpriteStackRenderer が多数のハザード(60個)・弾丸(40発)を InstancedMesh により最小ドローコールで描画すること', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: PERF_TEST_MAP,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig({ mapId: PERF_TEST_MAP }));
     const p1 = world.addPlayer('p1', 'Alice', false);
     populateHazardsAndProjectiles(world, p1.x, p1.y);
 
@@ -137,16 +131,12 @@ describe('Three.js ランタイムパフォーマンス負荷テスト (tests/st
     const syncMs = performance.now() - t0;
 
     // ハザード＋弾丸の可視メッシュ数を計測
-    const rAny = renderer as unknown as {
-      hazardGroup: THREE.Group;
-      projectileGroup: THREE.Group;
-    };
     let visibleHazardDrawables = 0;
-    for (const c of rAny.hazardGroup.children) {
+    for (const c of renderer.combatVfxSync.hazardGroup.children) {
       if (c.visible) visibleHazardDrawables++;
     }
     let visibleProjSphereDrawables = 0;
-    for (const c of rAny.projectileGroup.children) {
+    for (const c of renderer.combatVfxSync.projectileGroup.children) {
       if (c.visible && (c as THREE.Mesh).isMesh) visibleProjSphereDrawables++;
     }
 

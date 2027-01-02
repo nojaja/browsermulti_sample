@@ -72,7 +72,7 @@ export function buildMaxGuestOptionsHtml(initialMaxGuests: number): string {
 }
 
 /**
- * 開始時間の選択肢のHTML（なし・朝・昼・夜。visual_update_daytime_tokyo_spec §10.1）
+ * 開始時間の選択肢のHTML（なし・朝・昼・夜。visual_update_daytime_tokyo.md §10.1）
  * @param initial 初期選択の開始時間
  * @returns optionタグ群のHTML文字列
  */
@@ -458,7 +458,7 @@ export interface ResultScreenContext {
   showLobbyScreen: (isMultiplayerHost: boolean) => void;
   startMatchAsHost: (config: MatchConfig, botCount: number, hostSpectator: boolean) => void;
   showTitleScreen: () => void;
-  /** リプレイ再生のリザルトか（「タイトルへ戻る」だけを出し、戦績を記録しない。replay_and_free_camera_spec §3.2） */
+  /** リプレイ再生のリザルトか（「タイトルへ戻る」だけを出し、戦績を記録しない。replay_and_free_camera.md §3.2） */
   isReplay?: boolean;
   /** 記録したリプレイのダウンロード（記録が無ければ未指定。§2.3） */
   replayDownload?: (() => void) | null;
@@ -466,7 +466,7 @@ export interface ResultScreenContext {
 
 /**
  * リザルト画面のボタン HTML
- * @param isReplay リプレイ再生のリザルトか（「タイトルへ戻る」だけ。replay_and_free_camera_spec §3.2）
+ * @param isReplay リプレイ再生のリザルトか（「タイトルへ戻る」だけ。replay_and_free_camera.md §3.2）
  * @param isGuestView ゲストの表示か
  * @param isHostView マルチプレイホストの表示か
  * @returns ボタン HTML
@@ -498,7 +498,7 @@ function buildResultButtonsHtml(isReplay: boolean, isGuestView: boolean, isHostV
 }
 
 /**
- * リプレイ関連ボタンの紐付け（保存、およびリプレイ再生のリザルトの「タイトルへ戻る」。replay_and_free_camera_spec §2.3・§3.2）
+ * リプレイ関連ボタンの紐付け（保存、およびリプレイ再生のリザルトの「タイトルへ戻る」。replay_and_free_camera.md §2.3・§3.2）
  * @param ctx リザルト画面コンテキスト
  * @param ov リザルト画面のオーバーレイ
  */

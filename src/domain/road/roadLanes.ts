@@ -2,7 +2,7 @@ import type { MapEdge, RoadProfileId } from '../schema/mapSchema';
 import { roadHalfWidth } from './profiles';
 
 /**
- * 車線の定義（npc_vehicle_ai_spec.md §7.1）
+ * 車線の定義（npc_vehicle_ai.md §7.1）
  * 区画線（路肩実線・中央線・中央分離帯の実線・車線破線）を踏まないよう、道路断面ごとに片側の車線の境界と中心を決める。
  * 値は中心線から進行方向左への距離 [m]（左側通行）。描画の車線破線も同じ境界に引く。
  */

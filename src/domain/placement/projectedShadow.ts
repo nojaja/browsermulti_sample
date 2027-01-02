@@ -5,7 +5,7 @@ import type { ProceduralBuildingDescriptor } from './proceduralStructures';
 import { buildingSteps, stepOutline } from './structures/buildingSteps';
 
 /**
- * ワールドの投影シャドウ（collision_dent_shadow_and_vehicle_tuning_spec §3）
+ * ワールドの投影シャドウ（collision_dent_shadow_and_vehicle_tuning.md §3）
  *
  * 車両・人物のドロップシャドウ（computeDropShadowOffset）と同じ太陽方向・長さで、
  * 建物・高架・配置物の影を地面へ投影した平面多角形として求める。座標は [ワールド X, ワールド Y]。
@@ -13,7 +13,7 @@ import { buildingSteps, stepOutline } from './structures/buildingSteps';
 
 /**
  * 影の伸びる方向（ワールド XY の単位ベクトル。+X = 東、+Y = 南）
- * 日本（東京）の午前の太陽は南東にあるため、影は北西 (−X, −Y) へ落とす（visual_update_daytime_tokyo_spec §3.2）。
+ * 日本（東京）の午前の太陽は南東にあるため、影は北西 (−X, −Y) へ落とす（visual_update_daytime_tokyo.md §3.2）。
  */
 export const SHADOW_DIR = { x: -Math.SQRT1_2, y: -Math.SQRT1_2 } as const;
 /** 高さ 1m あたりの影の長さ [m] */
@@ -133,7 +133,7 @@ export function buildingShadowCasters(b: ProceduralBuildingDescriptor): ShadowCa
 }
 
 /**
- * 太陽光（DirectionalLight）の位置を投影影の向きから求める（visual_update_daytime_tokyo_spec §3.2）
+ * 太陽光（DirectionalLight）の位置を投影影の向きから求める（visual_update_daytime_tokyo.md §3.2）
  *
  * 光と影の向きを一致させるため、影の向き SHADOW_DIR と長さ SHADOW_LENGTH_PER_METER を正とし、
  * 水平成分 = -SHADOW_DIR × SHADOW_LENGTH_PER_METER、鉛直成分 = 1 の向きに distance 離して置く（仰角 ≈ 61.2°）。
@@ -181,7 +181,7 @@ export function elevatedTriangleHeights(
  * @param verts 三角形頂点列（[x, 高さ, y] の並び）
  * @param groundAt 地面の高さ
  * @param minHeight 影を落とす最低の高さ [m]（地上の道路などは除く）
- * @param heightsOut 渡せば、出力の頂点ごとの地面からの高さを足す（影を今の太陽へずらすため。visual_update_daytime_tokyo_spec §10.6）
+ * @param heightsOut 渡せば、出力の頂点ごとの地面からの高さを足す（影を今の太陽へずらすため。visual_update_daytime_tokyo.md §10.6）
  * @returns 投影した三角形頂点列（[x, 高さ, y]。高さは地面 + SHADOW_GROUND_OFFSET）
  */
 export function projectElevatedTrianglesToGround(
@@ -205,7 +205,7 @@ export function projectElevatedTrianglesToGround(
   return new Float32Array(out);
 }
 
-/** 建物・高架の影の中にある草・車両・人物の明るさ係数（shadow_sfx_and_casual_controls_spec §1.4） */
+/** 建物・高架の影の中にある草・車両・人物の明るさ係数（shadow_sfx_and_casual_controls.md §1.4） */
 export const IN_SHADOW_BRIGHTNESS = 0.55;
 
 /** 矩形の角 1 つ */
@@ -250,7 +250,7 @@ function pickShadowLength(facing: number, bottom: number, top: number): number {
  * @param width 幅 [m]
  * @param bottomHeight 下端の地面からの高さ [m]
  * @param topHeight 上端の地面からの高さ [m]
- * @param sun 影の向きと長さ（省略時は固定の太陽。visual_update_daytime_tokyo_spec §10.6）
+ * @param sun 影の向きと長さ（省略時は固定の太陽。visual_update_daytime_tokyo.md §10.6）
  * @returns 書き込んだ実頂点数（最大 6）
  */
 export function fillOrientedBoxShadowPositions(

@@ -1,3 +1,4 @@
+import { DEFAULT_CAR_COUNTS } from '../domain/schema/biomePopulation';
 import { type MapProject, TERRAIN_CELLS_PER_CHUNK } from '../domain/schema/mapSchema';
 
 /**
@@ -26,7 +27,7 @@ export function createInitialSampleProject(): MapProject {
           id: 'shibuya_neon',
           name: '渋谷・原宿繁華街',
           color: '#ec4899',
-          carDensity: 850,
+          ...DEFAULT_CAR_COUNTS,
           civilianCount: 22,
           policePedCount: 2,
           carthiefCount: 2,
@@ -38,7 +39,7 @@ export function createInitialSampleProject(): MapProject {
           id: 'marunouchi_cbd',
           name: '丸の内ビジネス街',
           color: '#38bdf8',
-          carDensity: 850,
+          ...DEFAULT_CAR_COUNTS,
           civilianCount: 20,
           policePedCount: 3,
           carthiefCount: 1,
@@ -50,7 +51,7 @@ export function createInitialSampleProject(): MapProject {
           id: 'bunkyo_hill',
           name: '本郷・文京台地',
           color: '#22c55e',
-          carDensity: 450,
+          ...DEFAULT_CAR_COUNTS,
           civilianCount: 14,
           policePedCount: 1,
           carthiefCount: 0,

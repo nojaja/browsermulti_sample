@@ -1,8 +1,10 @@
 import { resolveCruiseGear } from '../../game/config/vehicleDrivetrainConfig';
-import { VEHICLES, type VehicleCategory } from '../../game/constants';
+import { VEHICLES } from '../../game/constants';
+import type { VehicleCategory } from '../../game/GameTypes';
 import { computeDopplerRatio, type MovingPoint } from './Doppler';
 import {
-  computeEnginePitchAndCutoff,
+  computeEnginePlaybackRate,
+  computeEngineTargetRpm,
   computeSpatialAttenuationAndPan,
   type EngineGear,
   getEngineSoundProfile,
@@ -80,16 +82,19 @@ export class CruiseEngines {
    * @returns 再生速度
    */
   playbackRateOf(v: VehicleEngineSource, speed: number): number {
-    if (!v.isNpc && !v.isPoliceNpc && v.driverId !== null) {
-      return computeEnginePitchAndCutoff(speed, v.gear, v.category).playbackRate;
-    }
+    const usesVehicleGear = !v.isNpc && !v.isPoliceNpc && v.driverId !== null;
     const spec = VEHICLES[v.category];
-    const last = this.records.get(v);
-    const gear = resolveCruiseGear(last?.gear ?? 1, speed, spec.maxSpeed, spec.engineSound);
-    const target = computeEnginePitchAndCutoff(speed, gear, v.category).playbackRate;
-    const rate = last ? last.rate + (target - last.rate) * this.follow : target;
-    this.records.set(v, { gear, rate });
-    return rate;
+    const last = usesVehicleGear ? undefined : this.records.get(v);
+    const gear = usesVehicleGear ? v.gear : resolveCruiseGear(last?.gear ?? 1, speed, spec.maxSpeed, spec.engineSound);
+    const target = computeEnginePlaybackRate(spec.engineSound, computeEngineTargetRpm(speed, gear, v.category));
+    if (usesVehicleGear) return target;
+    if (!last) {
+      this.records.set(v, { gear, rate: target });
+      return target;
+    }
+    last.gear = gear;
+    last.rate += (target - last.rate) * this.follow;
+    return last.rate;
   }
 }
 
@@ -175,6 +180,16 @@ export function mixOtherVehicleEngines(
 export function limitVehicleMix<T extends { gain: number }>(list: T[], count: number, limit: number): T[] {
   list.sort((a, b) => b.gain - a.gain);
   if (list.length > count) list.length = count;
+  return normalizeVehicleGain(list, limit);
+}
+
+/**
+ * 選択済みの車両の合成音量を二乗和の平方根で制限する。
+ * @param list 音量順の再生指定
+ * @param limit 合成音量の上限
+ * @returns 調整した一覧
+ */
+export function normalizeVehicleGain<T extends { gain: number }>(list: T[], limit: number): T[] {
   let squared = 0;
   for (const e of list) squared += e.gain * e.gain;
   const total = Math.sqrt(squared);

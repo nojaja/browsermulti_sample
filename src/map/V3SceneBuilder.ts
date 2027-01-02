@@ -11,6 +11,7 @@ import { type BusStopPlacement, planBusStops } from '../domain/road/busStops';
 import { getProjectRoadSurfaces } from '../domain/road/walkSurface';
 import { type MapProject, projectPlayableBounds } from '../domain/schema/mapSchema';
 import type { CrowRoost } from '../domain/vfx/crows';
+import type { GroundHeightFn } from './lighting/WorldShadowBuilder';
 import {
   addProceduralEnvironment,
   buildChunkEnvGroup,
@@ -47,7 +48,6 @@ import type {
 } from './scene/SceneTypes';
 import { addWorldBorderWalls } from './scene/WorldBorder';
 import { buildPreviewSceneDescriptor, buildPreviewSceneDescriptorInSlices, settlePlants } from './V3RuntimeBridge';
-import type { GroundHeightFn } from './WorldShadowBuilder';
 
 export {
   type GrassSubCellEntry,
@@ -198,7 +198,7 @@ function sceneStreetTrees(
 }
 
 /**
- * カラスの止まり場の候補（陸屋根の屋上・歩道・ビルの間の空き地。visual_update_daytime_tokyo_spec §9.1）
+ * カラスの止まり場の候補（陸屋根の屋上・歩道・ビルの間の空き地。visual_update_daytime_tokyo.md §9.1）
  * @param project マッププロジェクト
  * @param buildings 建物
  * @param groundAt 地面の高さ
@@ -287,7 +287,7 @@ async function addInitialBuildingLights(
 
 /**
  * 共通ドメイン (buildPreviewSceneDescriptor) を使って Three.js グループに
- * 25m連続地形メッシュ・4レイヤープロシージャル道路・横断歩道・停止線・v2/v3ビル・GLB 3Dアセットを構築する。
+ * 25m連続地形メッシュ・4レイヤープロシージャル道路・横断歩道・停止線・プロシージャル建物を構築する。
  * 実ゲーム (GameApp) と実ゲームプレビュー (V3PreviewRunner) で完全に同一の描画結果を生成する。
  * @param worldGroup 構築先（既存の子は取り除く）
  * @param project マッププロジェクト
@@ -495,12 +495,17 @@ async function buildSingleChunkFromCache(
   const cx = Number(cxStr);
   const cy = Number(cyStr);
   const entry = ensureChunkEntry(entries, worldGroup, cx, cy);
+  /**
+   * 増分ロードの予算を超えていれば、次のフレームへ制御を返す
+   * @returns 制御が戻れば完了
+   */
+  const pause = (): Promise<void> => maybeYieldToMain(sliceState, STREAM_YIELD_BUDGET_MS);
 
   if (project.terrainCells.length > 0) {
     const verts = buildTerrainChunkMeshVertices(project, cx, cy, cache.surface, cache.footprint);
     addTerrainChunkMesh(worldGroup, verts, cache.terrainMaterial, cx, cy, entries);
   }
-  await maybeYieldToMain(sliceState, STREAM_YIELD_BUDGET_MS);
+  await pause();
 
   const env = buildProceduralEnvironment(project, {
     chunkKeysFilter: new Set([key]),
@@ -509,7 +514,7 @@ async function buildSingleChunkFromCache(
     skipGlobalWaterAndWalls: true,
   });
   settlePlants(env, cache.footprint);
-  await maybeYieldToMain(sliceState, STREAM_YIELD_BUDGET_MS);
+  await pause();
   const bucket = splitEnvByChunk(
     env,
     cache.streetDressing,
@@ -518,11 +523,9 @@ async function buildSingleChunkFromCache(
     cache.busStops,
     cache.streetTrees,
   ).get(key);
-  if (bucket) buildChunkEnvGroup(bucket, cache.assets, entry);
-  await maybeYieldToMain(sliceState, STREAM_YIELD_BUDGET_MS);
-  await addChunkBuildingLights(entry.group, env.buildings, cache.buildingLights, () =>
-    maybeYieldToMain(sliceState, STREAM_YIELD_BUDGET_MS),
-  );
+  if (bucket) await buildChunkEnvGroup(bucket, cache.assets, entry, pause);
+  await pause();
+  await addChunkBuildingLights(entry.group, env.buildings, cache.buildingLights, pause);
   for (const child of entry.group.children) {
     child.userData.v3TerrainOrEnv = true;
   }

@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { BotPathfinder } from '../../src/game-app/game/systems/BotPathfinder';
-import { computeVehicleObbContact, isVehicleObbWithinDist } from '../../src/game-app/game/systems/VehiclePhysicsSystem';
+import { BotPathfinder } from '../../src/game-app/game/systems/bot/BotPathfinder';
+import {
+  computeVehicleObbContact,
+  isVehicleObbWithinDist,
+} from '../../src/game-app/game/systems/vehicle/VehiclePhysicsSystem';
 import { WorldState } from '../../src/game-app/game/WorldState';
-import { PERF_TEST_MAP } from '../helpers/testMaps';
+import { PERF_TEST_MAP } from '../helpers/map/testMaps';
+import { testMatchConfig } from '../helpers/world/testMatchConfig';
 
 /**
  * 高負荷な検証用ワールドを生成する。
@@ -12,17 +16,9 @@ import { PERF_TEST_MAP } from '../helpers/testMaps';
  * @returns 構築された WorldState
  */
 function createHeavyWorld(playerCount = 6, extraVehicles = 30, extraPeds = 80): WorldState {
-  const world = new WorldState(
-    {
-      mode: 'points',
-      mapId: PERF_TEST_MAP,
-      targetValue: 100000,
-      timeLimitSec: 300,
-      copsEnabled: true,
-      maxWantedLevel: 4,
-    },
-    { seed: 12345 },
-  );
+  const world = new WorldState(testMatchConfig({ mapId: PERF_TEST_MAP, targetValue: 100000, copsEnabled: true }), {
+    seed: 12345,
+  });
 
   const p1 = world.addPlayer('p1', 'Human', false);
   for (let i = 1; i < playerCount; i++) {

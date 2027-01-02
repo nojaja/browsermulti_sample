@@ -21,7 +21,7 @@ const LABEL_WEAPON_SWITCH = '武器切替';
 const LABEL_ATTACK = '攻撃 / パンチ';
 const LABEL_SPECIAL = '特殊 / クラクション';
 
-/** プリセットごとのPCキー操作ガイド（shadow_sfx_and_casual_controls_spec §3） */
+/** プリセットごとのPCキー操作ガイド（shadow_sfx_and_casual_controls.md §3） */
 const CONTROL_HELP_ROWS: Record<ControlPreset, ControlHelpRow[]> = {
   type1: [
     [LABEL_MOVE, '↑↓←→ / WASD'],

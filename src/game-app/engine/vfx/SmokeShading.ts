@@ -12,7 +12,7 @@ import {
 } from '../../../domain/vfx/smokeShading';
 
 /**
- * 煙のノイズ溶解と片側からの光のシェーダ部品（visual_update_daytime_tokyo_spec §8.1）
+ * 煙のノイズ溶解と片側からの光のシェーダ部品（visual_update_daytime_tokyo.md §8.1）
  *
  * タイヤ煙（SpriteStackRenderer）と爆発・炎上の煙（CombatVfxPool のアルファ合成プール）が共有する。
  * ノイズテクスチャ・uniform は 1 組だけ作り、全マテリアルで使い回す。式の定数は domain/vfx/smokeShading と同じ。

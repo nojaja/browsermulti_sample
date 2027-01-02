@@ -153,4 +153,4 @@ Bot の目的スタック（[game_rules_and_master_data.md](./game_rules_and_mas
 
 * Bot AI はホストの端末だけで動くため、ゲストの観戦・リプレイ再生では判断の記録がない。そのときは「目標情報なし（この端末では Bot AI を実行していません）」と表示する。
 * 情報の取得: `BotAiController.describeGoals(botId)`（直近の判断・判断した時刻・目的スタックの写し・経路の目標 ID）。
-* 受け入れ条件: `tests/bot_goal_debug_overlay.test.ts`。
+* 受け入れ条件: `tests/game-app/game/systems/bot/bot_goal_debug_overlay.test.ts`。

@@ -151,8 +151,8 @@
 
 | 対象 | テスト |
 | :--- | :--- |
-| §1 | `tests/v3/building_collision_tiles.test.ts`: `shibuya` の全建物矩形の中心タイルが `BUILDING`、(175, 220) の箱ビルに当たり判定がある、斜め道路の偽 ROAD を上書きする |
-| §2 | `tests/vehicle_dent_vfx.test.ts`: 象限ビットと耐久比から凹みの位置・半径・深さ・歪み量、車両マテリアルへのシェーダ注入と uniform 更新 |
-| §3 | `tests/world_shadow.test.ts`: 凸包・投影多角形、建物の高さと影、高架の三角形の投影、草・配置物の影、ステンシル設定 |
-| §4 | `tests/v3/grass_shell_budget.test.ts`・`tests/v3/procedural_structures.test.ts`: 層数・上限・生成数 |
-| §5 | `tests/vehicle_speed_durability.test.ts`: 全車種がアクセル全開で `maxSpeed` の 95% 以上に届く、主要車種の最高速・耐久、車載機関銃の弾速。`tests/combat_explosion.test.ts`: 車両の屋根への着地で死亡が確定する |
+| §1 | `tests/map/building_collision_tiles.test.ts`: `shibuya` の全建物矩形の中心タイルが `BUILDING`、(175, 220) の箱ビルに当たり判定がある、斜め道路の偽 ROAD を上書きする |
+| §2 | `tests/game-app/engine/sprite/vehicle_dent_vfx.test.ts`: 象限ビットと耐久比から凹みの位置・半径・深さ・歪み量、車両マテリアルへのシェーダ注入と uniform 更新 |
+| §3 | `tests/map/scene/world_shadow.test.ts`: 凸包・投影多角形、建物の高さと影、高架の三角形の投影、草・配置物の影、ステンシル設定 |
+| §4 | `tests/domain/grass_shell_budget.test.ts`・`tests/domain/procedural_structures.test.ts`: 層数・上限・生成数 |
+| §5 | `tests/game-app/game/systems/vehicle/vehicle_speed_durability.test.ts`: 全車種がアクセル全開で `maxSpeed` の 95% 以上に届く、主要車種の最高速・耐久、車載機関銃の弾速。`tests/game-app/game/systems/combat/combat_explosion.test.ts`: 車両の屋根への着地で死亡が確定する |

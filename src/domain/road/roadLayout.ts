@@ -12,7 +12,7 @@ import {
 } from './centerline';
 import { ROAD_LANE_COUNT, ROAD_WIDTH_METERS, roadHalfWidth, SIDEWALK_WIDTH_METERS } from './profiles';
 
-/** ノード種別（road_geometry_and_junction_spec §4.1） */
+/** ノード種別（road_geometry_and_junction.md §4.1） */
 export type JunctionKind = 'dead_end' | 'waypoint' | 'none' | 'pedestrian_crossing' | 'junction';
 
 /** ノードに接続する枝 */
@@ -373,7 +373,7 @@ function findBend(arms: AngledIncidence[], tried: Set<string>): BendPlan | null 
 }
 
 /**
- * 浅角度の枝を L 字に曲げた外向き中心線を作る（road_geometry_and_junction_spec §4.3）
+ * 浅角度の枝を L 字に曲げた外向き中心線を作る（road_geometry_and_junction.md §4.3）
  * @param node ノード座標
  * @param outward 元の外向き中心線
  * @param plan 曲げ計画
@@ -650,7 +650,7 @@ function buildLayoutNode(ctx: LayoutContext, node: MapNode, trimOf: Map<string, 
 }
 
 /**
- * 道路グラフから枝のトリム・浅角度の曲げ・交差点舗装を解決する（road_geometry_and_junction_spec §4）
+ * 道路グラフから枝のトリム・浅角度の曲げ・交差点舗装を解決する（road_geometry_and_junction.md §4）
  * @param nodes ノード
  * @param edges エッジ
  * @returns レイアウト

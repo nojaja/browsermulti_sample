@@ -2,8 +2,8 @@
  * シーン全体で共有するテクスチャの読み込み
  */
 import * as THREE from 'three';
-import type { BuildingAtlasMeta } from '../ProceduralMeshBuilder';
-import { setWindowMaskTexture } from '../WindowGlowShader';
+import type { BuildingAtlasMeta } from '../geometry/ProceduralMeshBuilder';
+import { setWindowMaskTexture } from '../shaders/WindowGlowShader';
 
 const sharedTextureLoader = new THREE.TextureLoader();
 
@@ -38,7 +38,7 @@ export function loadBuildingAtlas(): Promise<{ meta: BuildingAtlasMeta | null; t
         if (!res.ok) return { meta: null, tex: null };
         const meta = (await res.json()) as BuildingAtlasMeta;
         const tex = configurePixelTexture(sharedTextureLoader.load('./assets/buildings/building_atlas.png'));
-        // 夜の窓の発光の位置（アトラスと同じ並び。visual_update_daytime_tokyo_spec §10.2）
+        // 夜の窓の発光の位置（アトラスと同じ並び。visual_update_daytime_tokyo.md §10.2）
         if (meta.windowMask) {
           setWindowMaskTexture(
             configurePixelTexture(sharedTextureLoader.load(`./assets/buildings/${meta.windowMask}`)),

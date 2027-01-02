@@ -1,5 +1,5 @@
 /**
- * 夕方・夜の灯り（visual_update_daytime_tokyo_spec §10.2〜§10.5）
+ * 夕方・夜の灯り（visual_update_daytime_tokyo.md §10.2〜§10.5）
  *
  * - 灯りの強さは時間帯の補間（§10.1）から求める（昼 0・夕方 0.8・夜 1）
  * - ビル窓の発光は 3.4m の階・2.5m の柱間ごとに決定論的なハッシュで点灯・消灯を決める（GLSL と同じ式）
@@ -631,7 +631,7 @@ export function tailPoolPose(v: LitVehicle, out: LightPoolPose): LightPoolPose {
   return out;
 }
 
-// ---- 回転灯の路面の光（env_water_grass_and_emergency_vfx_spec §5.3。ヘッドライトと同じ作り方） ----
+// ---- 回転灯の路面の光（env_water_grass_and_emergency_vfx.md §5.3。ヘッドライトと同じ作り方） ----
 
 /** 回転式の光束・点滅式・路面照射の板の半径 [m] */
 export const SIREN_SWEEP_RADIUS = 10;

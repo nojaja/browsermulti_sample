@@ -1,5 +1,5 @@
 /**
- * 警察ヘリのサーチライト（visual_update_daytime_tokyo_spec §10.5）
+ * 警察ヘリのサーチライト（visual_update_daytime_tokyo.md §10.5）
  *
  * 手配度 4 以上で、夕方・夜だけ自機の周りを追う円形の光（地面への加算合成の円板 + 薄い光の柱）を出す。
  * ヘリ本体は描かない。2 枚のメッシュ（最大 2 ドローコール）で、毎フレームの更新は割り当てなし。
@@ -12,7 +12,7 @@ import {
   SEARCHLIGHT_RADIUS,
   searchlightOffset,
 } from '../../../domain/vfx/nightLights';
-import { createFalloffTexture } from '../../../map/FalloffTexture';
+import { createFalloffTexture } from '../../../map/environment/FalloffTexture';
 
 /** 円板を地面から浮かせる高さ [m] */
 const DISC_LIFT = 0.1;
@@ -78,6 +78,7 @@ export class SearchlightRenderer {
         depthWrite: false,
         fog: false,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
       }),
     );
     this.beam.renderOrder = 6;

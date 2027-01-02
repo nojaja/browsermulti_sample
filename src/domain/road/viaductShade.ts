@@ -10,7 +10,7 @@ import {
 import { VIADUCT_DECK_THICKNESS, type ViaductDeckOutline, type ViaductPillarBox } from './viaductStructure';
 
 /**
- * 首都高の高架下（visual_update_daytime_tokyo_spec §7.5）
+ * 首都高の高架下（visual_update_daytime_tokyo.md §7.5）
  *
  * 床版の真下にいる車両・人物を「高架下」の暗さにするための判定を作る。
  * 床版は光を通さないため、床版の投影影に明暗の縞は入れない（オーナーレビューで決定）。

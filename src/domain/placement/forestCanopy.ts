@@ -1,5 +1,5 @@
 /**
- * 森（visual_update_daytime_tokyo_spec §7.2.2）
+ * 森（visual_update_daytime_tokyo.md §7.2.2）
  *
  * 公園・緑地のタイルが並ぶ所では、街路樹と同じ形の木を、樹冠が重なる間隔で並べる。
  * 位置・大きさ・明るさは決定論的なハッシュで決める。

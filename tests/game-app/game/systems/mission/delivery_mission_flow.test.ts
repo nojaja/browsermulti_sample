@@ -1,0 +1,446 @@
+import { describe, expect, it } from 'vitest';
+import {
+  board,
+  finishNpcBoarding,
+  makeMissionPort,
+  makePlayer,
+  type MissionContext,
+} from '../../../../helpers/game/missionPortFixture';
+import { ped, pickUpPassenger, startTaxi } from '../../../../helpers/game/vehicleMissionFlowFixture';
+
+/**
+ * 目的地 (255, 5) だけが候補になる配達ミッションを始める。
+ * @param ground 地面標高
+ * @returns テスト文脈
+ */
+function startDelivery(ground?: (x: number, y: number, refZ?: number) => number): MissionContext {
+  return board(makeMissionPort({ rows: [`R${'x'.repeat(24)}R`], ground }), 'compact', 5, 5);
+}
+
+/**
+ * 配達車両を目的地へ運び、指定位置でプレイヤーを降車させる。
+ * @param ctx テスト文脈
+ * @param px 降車プレイヤーX
+ * @param py 降車プレイヤーY
+ * @param carX 降車時の車両X
+ */
+function exitAtDestination(ctx: MissionContext, px = 255, py = 5, carX = 255): void {
+  ctx.car.x = carX;
+  ctx.car.y = 5;
+  ctx.player.x = px;
+  ctx.player.y = py;
+  ctx.player.vehicleId = null;
+  ctx.sys.onPlayerExitVehicle(ctx.player, ctx.car);
+}
+
+/**
+ * 配達を完了させ、NPC運転に切り替わった時点の車両の向きを返す。
+ * @param dx 車両から見たプレイヤーの相対X
+ * @param dy 車両から見たプレイヤーの相対Y
+ * @param carAngle 降車時の車両の向き
+ * @returns NPC運転へ切り替わったときの車両の向き
+ */
+function angleAfterDelivery(dx: number, dy: number, carAngle = 0): number | undefined {
+  const ctx = startDelivery();
+  ctx.car.angle = carAngle;
+  exitAtDestination(ctx, 255 + dx, 5 + dy);
+  ctx.sys.step(1);
+  finishNpcBoarding(ctx);
+  return ctx.assignedDrivers[0]?.angle;
+}
+
+describe('配達ミッション: 開始', () => {
+  it('初回乗車で目的地・待機NPC・開始イベント・通知を作る', () => {
+    const ctx = startDelivery((x, _y, refZ) => (refZ ?? 0) + x / 100);
+    const m = ctx.sys.getMissionByVehicle(ctx.car.id);
+    expect(m).toMatchObject({
+      id: 'mission_2',
+      mode: 'delivery',
+      phase: 'driving',
+      hasDestination: true,
+      destX: 255,
+      destY: 5,
+      destYaw: 0,
+      destKind: 'road',
+      startX: 5,
+      startY: 5,
+      distanceMeters: 250,
+      npcId: 'mission_npc_1',
+      activePlayerId: 'p1',
+      ownerId: 'p1',
+      rewardPlayerId: null,
+    });
+    expect(m?.destZ).toBeCloseTo(2.55, 9);
+    const npc = ped(ctx, 'mission_npc_1');
+    expect(npc?.x).toBeCloseTo(255, 9);
+    expect(npc?.y).toBeCloseTo(9.7, 9);
+    expect(npc?.z).toBeCloseTo(5.1, 9);
+    expect(npc?.angle).toBeCloseTo(-Math.PI / 2, 9);
+    expect(npc?.missionOwnerId).toBe(ctx.car.id);
+    expect(ctx.sys.recentEvents).toEqual([
+      expect.objectContaining({ type: 'started', ownerId: 'p1', missionId: 'mission_2', x: 255, y: 5 }),
+    ]);
+    expect(ctx.port.recentHudNotices).toEqual([{ playerId: 'p1', kind: 'pickup', text: '目的地へ向かえ！' }]);
+  });
+
+  it('待機NPCは目的地脇の左右・前後のうち、ふさがっていない位置に立つ', () => {
+    /**
+     * NPC の立ち位置だけをふさいだときの待機NPC座標を返す
+     * @param blocked ふさぐ位置の判定
+     * @returns 待機NPCの座標
+     */
+    const at = (blocked: (x: number, y: number) => boolean) => {
+      const fx = makeMissionPort({ rows: [`R${'x'.repeat(24)}R`] });
+      /**
+       * 半径 0.5m の判定（NPCの立ち位置）だけをふさぐ
+       * @param x X座標
+       * @param y Y座標
+       * @param r 半径
+       * @returns ふさがっていれば true
+       */
+      fx.blocked.fn = (x, y, r) => r === 0.5 && blocked(x, y);
+      const ctx = board(fx, 'compact', 5, 5);
+      const npc = ped(ctx, 'mission_npc_1');
+      return [npc?.x, npc?.y];
+    };
+    const [x1, y1] = at((_x, y) => y > 9);
+    expect(x1).toBeCloseTo(255, 9);
+    expect(y1).toBeCloseTo(0.3, 9);
+    const [x2, y2] = at((x) => Math.abs(x - 255) < 1e-6);
+    expect(x2).toBeCloseTo(259.7, 9);
+    expect(y2).toBeCloseTo(5, 9);
+    const [x3, y3] = at((x) => x > 250.5);
+    expect(x3).toBeCloseTo(250.3, 9);
+    expect(y3).toBeCloseTo(5, 9);
+    expect(at(() => true)).toEqual([255, 5]);
+  });
+
+  it('目的地が無ければミッションを作らない', () => {
+    const ctx = board(makeMissionPort({ rows: ['R'] }), 'compact', 5, 5);
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toBeNull();
+    expect(ctx.port.pedestrians).toHaveLength(0);
+  });
+
+  it('対象外車両ではミッションを作らない', () => {
+    const ctx = board(makeMissionPort({ rows: [`R${'x'.repeat(24)}R`] }), 'police', 5, 5);
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toBeNull();
+    expect(ctx.port.recentHudNotices).toHaveLength(0);
+  });
+
+  it('既存ミッションへ別プレイヤーが乗ると乗車者だけ更新し、目的地があれば通知する', () => {
+    const ctx = startDelivery();
+    const p2 = makePlayer('p2');
+    ctx.sys.onPlayerEnterVehicle(p2, ctx.car);
+    const m = ctx.sys.getMissionByVehicle(ctx.car.id);
+    expect(m).toMatchObject({ activePlayerId: 'p2', ownerId: 'p2', destX: 255, id: 'mission_2' });
+    expect(ctx.port.recentHudNotices.at(-1)).toEqual({ playerId: 'p2', kind: 'pickup', text: '目的地へ向かえ！' });
+    expect(ctx.port.pedestrians).toHaveLength(1);
+  });
+
+  it('目的地が無い既存ミッションへの乗車では通知しない', () => {
+    const fx = makeMissionPort({ rows: ['x'] });
+    const ctx = board(fx, 'taxi', 0, 0);
+    const before = ctx.port.recentHudNotices.length;
+    ctx.sys.onPlayerEnterVehicle(makePlayer('p2'), ctx.car);
+    expect(ctx.port.recentHudNotices).toHaveLength(before);
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)?.activePlayerId).toBe('p2');
+  });
+});
+
+describe('配達ミッション: 降車と到着判定', () => {
+  it('目的地から 5.5m 以内で降車すると乗り込みフェーズへ進み、配達済み車両と耐久度を記録する', () => {
+    const ctx = startDelivery();
+    ctx.car.hp = ctx.car.maxHp / 2;
+    exitAtDestination(ctx, 250, 7, 260.5);
+    const m = ctx.sys.getMissionByVehicle(ctx.car.id);
+    expect(m).toMatchObject({
+      phase: 'boarding',
+      phaseElapsedSec: 0,
+      rewardPlayerId: 'p1',
+      activePlayerId: null,
+      avoidPlayerX: 250,
+      avoidPlayerY: 7,
+      lockedHpRatio: 0.5,
+    });
+    expect(ctx.player.deliveredVehicleIds?.has(ctx.car.id)).toBe(true);
+  });
+
+  it('5.5m を超えた位置で降車しても到着にならない', () => {
+    const ctx = startDelivery();
+    exitAtDestination(ctx, 255, 5, 260.51);
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toMatchObject({ phase: 'driving', activePlayerId: null });
+    expect(ctx.player.deliveredVehicleIds).toBeUndefined();
+  });
+
+  it.each([
+    [300, 260, 1],
+    [-10, 260, 0],
+    [100, 0, 0],
+  ])('耐久度比は 0〜1 に丸めて記録する（hp=%d, maxHp=%d）', (hp, maxHp, expected) => {
+    const ctx = startDelivery();
+    ctx.car.hp = hp;
+    ctx.car.maxHp = maxHp;
+    exitAtDestination(ctx);
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)?.lockedHpRatio).toBe(expected);
+  });
+
+  it('乗車中でないプレイヤーの降車では乗車者を解除しない', () => {
+    const ctx = startDelivery();
+    ctx.sys.onPlayerExitVehicle(makePlayer('p2', 500, 500), ctx.car);
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)?.activePlayerId).toBe('p1');
+  });
+
+  it('乗り込み中に別プレイヤーが降車しても報酬対象は変わらない', () => {
+    const ctx = startDelivery();
+    exitAtDestination(ctx);
+    const p2 = makePlayer('p2', 255, 5);
+    ctx.sys.onPlayerEnterVehicle(p2, ctx.car);
+    ctx.sys.onPlayerExitVehicle(p2, ctx.car);
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toMatchObject({ rewardPlayerId: 'p1', phase: 'boarding' });
+    expect(p2.deliveredVehicleIds).toBeUndefined();
+  });
+
+  it('配達以外のミッションは降車で到着判定しない', () => {
+    const ctx = startTaxi();
+    pickUpPassenger(ctx);
+    ctx.car.x = 400;
+    ctx.player.vehicleId = null;
+    ctx.sys.onPlayerExitVehicle(ctx.player, ctx.car);
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toMatchObject({ phase: 'driving', rewardPlayerId: 'p1' });
+  });
+});
+
+describe('配達ミッション: NPCの乗り込みと報酬', () => {
+  it('NPCが車に着くと報酬を付与し、ミッションを終えてNPC運転に切り替える', () => {
+    const ctx = startDelivery(() => 2);
+    exitAtDestination(ctx);
+    ctx.sys.clearTickEvents();
+    ctx.sys.step(1);
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)?.phase).toBe('boarding');
+    finishNpcBoarding(ctx);
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toBeNull();
+    expect(ped(ctx, 'mission_npc_1')).toBeUndefined();
+    expect(ctx.scores.get('p1')).toBe(750);
+    expect(ctx.assignedDrivers).toEqual([{ vehicleId: 'car1', npcId: 'mission_npc_1', angle: expect.any(Number) }]);
+    expect(ctx.port.recentScorePopups).toEqual([{ x: 255, y: 5, z: 3.2, amount: 750, category: 'mission_complete' }]);
+    expect(ctx.port.recentHudNotices.at(-1)?.text).toMatch(/^ミッションクリア！ \+\$750$/);
+    expect(ctx.sys.recentEvents).toEqual([
+      {
+        ownerId: 'p1',
+        vehicleId: 'car1',
+        missionId: 'mission_2',
+        type: 'completed',
+        x: 255,
+        y: 5,
+        z: 2,
+        yaw: 0,
+        reward: 750,
+      },
+    ]);
+  });
+
+  it('報酬は降車時に固定した耐久度で計算し、届けたプレイヤーへ付与する', () => {
+    const ctx = startDelivery();
+    ctx.car.hp = ctx.car.maxHp / 2;
+    exitAtDestination(ctx);
+    ctx.car.hp = ctx.car.maxHp;
+    ctx.sys.onPlayerEnterVehicle(makePlayer('p2'), ctx.car);
+    ctx.sys.step(1);
+    finishNpcBoarding(ctx);
+    expect(ctx.scores.get('p1')).toBe(470);
+    expect(ctx.scores.has('p2')).toBe(false);
+  });
+
+  it('NPCは歩行速度で車へ向かい、着かなくても 4.5 秒で乗り込む', () => {
+    const ctx = startDelivery((x) => x / 1000);
+    exitAtDestination(ctx);
+    ctx.car.x = 355;
+    ctx.sys.step(1);
+    const npc = ped(ctx, 'mission_npc_1');
+    const dist = Math.hypot(100, -4.7);
+    expect(npc?.x).toBeCloseTo(255 + (4.2 * 100) / dist, 9);
+    expect(npc?.y).toBeCloseTo(9.7 - (4.2 * 4.7) / dist, 9);
+    expect(npc?.z).toBeCloseTo((npc?.x ?? 0) / 1000, 9);
+    expect(npc?.angle).toBeCloseTo(Math.atan2(-4.7, 100), 9);
+    expect(npc?.vx).toBeCloseTo((4.2 * 100) / dist, 9);
+    expect(npc?.vy).toBeCloseTo((-4.2 * 4.7) / dist, 9);
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)?.phaseElapsedSec).toBe(1);
+    ctx.sys.step(1);
+    ctx.sys.step(1);
+    ctx.sys.step(1);
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)?.phase).toBe('boarding');
+    ctx.sys.step(0.5);
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toBeNull();
+    expect(ctx.assignedDrivers).toHaveLength(1);
+  });
+
+  it('到着判定距離ちょうどで止まる歩行は到着とみなす', () => {
+    const ctx = startDelivery();
+    exitAtDestination(ctx);
+    const npc = ped(ctx, 'mission_npc_1');
+    const d = 1.8 + 4.2 * 0.25;
+    expect(d - 4.2 * 0.25).toBe(1.8);
+    Object.assign(npc ?? {}, { x: 255, y: 0 });
+    ctx.car.y = -d;
+    ctx.sys.step(0.25);
+    expect(npc?.boarding).toMatchObject({ kind: 'enter', vehicleId: 'car1', side: 1, asPassenger: false });
+  });
+
+  it('到着判定距離より遠い位置で止まる歩行は到着としない', () => {
+    const ctx = startDelivery();
+    exitAtDestination(ctx);
+    ctx.car.y = 5 + 4.7 - 1.9 - 4.2 * 0.5;
+    ctx.sys.step(0.5);
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)?.phase).toBe('boarding');
+    const npc = ped(ctx, 'mission_npc_1');
+    expect(npc?.y).toBeCloseTo(9.7 - 2.1, 9);
+    expect(npc?.boarding).toBeNull();
+  });
+
+  it('既に到着判定距離内のNPCは歩かずに乗り込み始める', () => {
+    const ctx = startDelivery();
+    exitAtDestination(ctx);
+    ctx.car.y = 9.7 - 1.8;
+    ctx.sys.step(0.01);
+    expect(ped(ctx, 'mission_npc_1')?.boarding).toMatchObject({ phase: 'moveToDoor', clock: 0 });
+  });
+
+  it('乗り込みフェーズ前は時間が経ってもNPCは歩かない', () => {
+    const ctx = startDelivery();
+    ctx.sys.step(10);
+    expect(ped(ctx, 'mission_npc_1')?.y).toBeCloseTo(9.7, 9);
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)?.phase).toBe('driving');
+  });
+});
+
+describe('配達ミッション: NPC運転へ切り替える際のプレイヤー回避', () => {
+  it('前方左にいるプレイヤーからは右へ、前方右からは左へ向きを逃がす', () => {
+    const left = Math.atan2(1, 3);
+    expect(angleAfterDelivery(3, 1)).toBeCloseTo(left - Math.PI * 0.65, 9);
+    expect(angleAfterDelivery(3, -1)).toBeCloseTo(-left + Math.PI * 0.65, 9);
+    expect(angleAfterDelivery(3, 0)).toBeCloseTo(-Math.PI * 0.65, 9);
+  });
+
+  it('車両の向きに対する相対角で前方 65 度以内かを判定する', () => {
+    const toPlayer = 1.2;
+    expect(angleAfterDelivery(3 * Math.cos(toPlayer), 3 * Math.sin(toPlayer), 1)).toBeCloseTo(
+      toPlayer - Math.PI * 0.65,
+      9,
+    );
+    expect(angleAfterDelivery(3 * Math.cos(0.8), 3 * Math.sin(0.8), 1)).toBeCloseTo(0.8 + Math.PI * 0.65, 9);
+    const deg64 = (64 * Math.PI) / 180;
+    const deg66 = (66 * Math.PI) / 180;
+    expect(angleAfterDelivery(3 * Math.cos(deg64), 3 * Math.sin(deg64))).toBeCloseTo(deg64 - Math.PI * 0.65, 9);
+    expect(angleAfterDelivery(3 * Math.cos(deg66), 3 * Math.sin(deg66))).toBe(0);
+    expect(angleAfterDelivery(-3, 0)).toBe(0);
+  });
+
+  it('0.01m 未満と 8m 超のプレイヤーは避けない', () => {
+    expect(angleAfterDelivery(8, 0)).toBeCloseTo(-Math.PI * 0.65, 9);
+    expect(angleAfterDelivery(8.01, 0)).toBe(0);
+    expect(angleAfterDelivery(0.02, 0)).toBeCloseTo(-Math.PI * 0.65, 9);
+    expect(angleAfterDelivery(0.005, 0)).toBe(0);
+  });
+
+  it('ちょうど 0.01m 離れたプレイヤーは避ける', () => {
+    const ctx = startDelivery();
+    exitAtDestination(ctx, 0.01, 5);
+    ctx.car.x = 0;
+    for (let i = 0; i < 9; i++) ctx.sys.step(0.5);
+    expect(ctx.assignedDrivers[0]?.angle).toBeCloseTo(-Math.PI * 0.65, 9);
+  });
+});
+
+describe('配達ミッション: 失敗とキャンセル', () => {
+  it.each([
+    ['死亡状態', { state: 'dead' as const }],
+    ['生存フラグなし', { alive: false }],
+  ])('待機NPCが%sならミッション失敗となり、NPCは専用フラグを外して残す', (_label, patch) => {
+    const ctx = startDelivery();
+    const npc = ped(ctx, 'mission_npc_1');
+    Object.assign(npc ?? {}, patch);
+    ctx.sys.clearTickEvents();
+    ctx.sys.step(0.1);
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toBeNull();
+    expect(ctx.sys.recentEvents).toEqual([expect.objectContaining({ type: 'failed', ownerId: 'p1' })]);
+    expect(ctx.port.recentHudNotices.at(-1)).toEqual({ playerId: 'p1', kind: 'busted', text: 'ミッション失敗！' });
+    expect(npc?.missionOwnerId).toBeNull();
+    expect(ctx.port.pedestrians).toContain(npc);
+  });
+
+  it('待機NPCが居なくなったらミッション失敗', () => {
+    const ctx = startDelivery();
+    ctx.port.pedestrians.length = 0;
+    ctx.sys.step(0.1);
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toBeNull();
+    expect(ctx.port.recentHudNotices.at(-1)?.kind).toBe('busted');
+  });
+
+  it('キャンセルではNPCを消し、失敗通知を出さずにキャンセルイベントを積む', () => {
+    const ctx = startDelivery();
+    ctx.sys.clearTickEvents();
+    const notices = ctx.port.recentHudNotices.length;
+    ctx.sys.cancelMission(ctx.car.id, 'cancelled');
+    expect(ctx.sys.getMissionByVehicle(ctx.car.id)).toBeNull();
+    expect(ctx.port.pedestrians).toHaveLength(0);
+    expect(ctx.port.recentHudNotices).toHaveLength(notices);
+    expect(ctx.sys.recentEvents).toEqual([
+      { ownerId: 'p1', vehicleId: 'car1', missionId: 'mission_2', type: 'cancelled', x: 255, y: 5, z: 0, yaw: 0 },
+    ]);
+  });
+
+  it('キャンセル時に該当NPCが居なければ他の歩行者は消さない', () => {
+    const ctx = startDelivery();
+    const npc = ped(ctx, 'mission_npc_1');
+    ctx.port.pedestrians.length = 0;
+    const other = { ...npc, id: 'other' } as NonNullable<typeof npc>;
+    ctx.port.pedestrians.push(other);
+    ctx.sys.cancelMission(ctx.car.id, 'cancelled');
+    expect(ctx.port.pedestrians).toEqual([other]);
+  });
+
+  it('プレイヤーIDでも乗車中・所有者のミッションをキャンセルできる', () => {
+    const active = startDelivery();
+    active.sys.cancelMission('p1', 'cancelled');
+    expect(active.sys.getMissionByVehicle(active.car.id)).toBeNull();
+
+    const owner = startDelivery();
+    owner.sys.onPlayerExitVehicle(owner.player, owner.car);
+    owner.sys.cancelMission('p1', 'npc_dead');
+    expect(owner.sys.getMissionByVehicle(owner.car.id)).toBeNull();
+    expect(owner.sys.recentEvents.at(-1)).toMatchObject({ type: 'failed', ownerId: 'p1' });
+
+    const none = startDelivery();
+    none.sys.cancelMission('nobody', 'cancelled');
+    expect(none.sys.getMissionByVehicle(none.car.id)).not.toBeNull();
+  });
+
+  it('キャンセルイベントは報酬対象 → 乗車中 → 所有者の順で宛先を決める', () => {
+    const ctx = startDelivery();
+    exitAtDestination(ctx);
+    ctx.sys.onPlayerEnterVehicle(makePlayer('p2'), ctx.car);
+    ctx.sys.cancelMission(ctx.car.id, 'cancelled');
+    expect(ctx.sys.recentEvents.at(-1)?.ownerId).toBe('p1');
+  });
+
+  it('車両が消えるか爆発するとミッションをキャンセルする', () => {
+    const gone = startDelivery();
+    gone.port.vehicles.delete(gone.car.id);
+    gone.sys.step(0.1);
+    expect(gone.sys.getMissionByVehicle(gone.car.id)).toBeNull();
+    expect(gone.sys.recentEvents.at(-1)?.type).toBe('cancelled');
+
+    const exploded = startDelivery();
+    exploded.car.exploded = true;
+    exploded.sys.step(0.1);
+    expect(exploded.sys.getMissionByVehicle(exploded.car.id)).toBeNull();
+    expect(exploded.port.pedestrians).toHaveLength(0);
+  });
+
+  it('ティック冒頭でミッションイベントを消す', () => {
+    const ctx = startDelivery();
+    expect(ctx.sys.recentEvents).toHaveLength(1);
+    ctx.sys.clearTickEvents();
+    expect(ctx.sys.recentEvents).toHaveLength(0);
+  });
+});

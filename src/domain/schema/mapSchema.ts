@@ -203,15 +203,6 @@ export interface TerrainCell {
   slopeWest?: boolean;
 }
 
-export interface ManualStamp {
-  id: string;
-  x: number;
-  y: number;
-  z: number;
-  rotationRad: number;
-  assetId: string;
-}
-
 export type MapObjectKind =
   | 'pickup_weapon'
   | 'pickup_health'
@@ -244,8 +235,10 @@ export interface BiomeDefinition {
   id: string;
   name: string;
   color?: string;
+  /** @deprecated 車種別台数が全て未指定の場合に限り車両プールの事前確保に使う。 */
   carDensity?: number;
   carMultiplier?: number;
+  /** @deprecated 以下の車種比率は旧データの互換用。通常交通の目標台数は各 Count で指定する。 */
   goodCarRatio?: number;
   badCarRatio?: number;
   policeCarRatio?: number;
@@ -281,7 +274,7 @@ export interface MapSpecMeta {
   seed: number;
   hasCircularTrain: boolean;
   hasBorderPadding?: boolean;
-  /** 公園・緑地のタイルが並ぶ所を森にするか（省略時はまばらな木。visual_update_daytime_tokyo_spec §7.2.2） */
+  /** 公園・緑地のタイルが並ぶ所を森にするか（省略時はまばらな木。visual_update_daytime_tokyo.md §7.2.2） */
   forestParks?: boolean;
   biomes: BiomeDefinition[];
 }

@@ -129,7 +129,7 @@ export interface ParkPadDescriptor {
   zSE?: number;
 }
 
-/** 地表の種別が混ざるセルの地面（形と塗り分けは描画時に決める。env_water_grass_and_emergency_vfx_spec §3.5） */
+/** 地表の種別が混ざるセルの地面（形と塗り分けは描画時に決める。env_water_grass_and_emergency_vfx.md §3.5） */
 export interface GroundEdgePadDescriptor extends Omit<ParkPadDescriptor, 'colorHex'>, GroundCell {
   parkColorHex: number;
   plazaColorHex: number;
@@ -201,7 +201,7 @@ export interface ProceduralEnvironmentResult {
   /** 河川エッジの水面の帯（river_and_bridge §4） */
   riverStrips: RiverStrip[];
   grassClumps: GrassClumpPlacement[];
-  /** 公園の木（visual_update_daytime_tokyo_spec §7.2） */
+  /** 公園の木（visual_update_daytime_tokyo.md §7.2） */
   parkTrees: ParkTreePlacement[];
   /** 森の樹冠（`spec.forestParks` のマップだけ。同 §7.2.2） */
   forestCrowns?: ForestCrown[];

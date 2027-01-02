@@ -461,7 +461,7 @@ const BUILDING_OVERWRITABLE_TILES: ReadonlySet<TileType> = new Set([TileType.SID
  * v3 マップでは建物はグラフ（道路・歩道）を避けて実形状で配置するため、建物の下の ROAD タイルは
  * 旧コンパイラが routingStyle: 'diagonal_allowed' を読まずに斜め道路を L 字経路でタイル化した誤りであり、
  * 上書きしないと当たり矩形の中心タイルが ROAD のまま残って当たり判定が無効になる
- * （collision_dent_shadow_and_vehicle_tuning_spec §1）。
+ * （collision_dent_shadow_and_vehicle_tuning.md §1）。
  * @param cityMap コンパイル済みマップ
  * @param idx タイル番号
  */

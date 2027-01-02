@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CHUNK_METERS, type MapProject } from '../domain/schema/mapSchema';
-import { buildNightGlowMeshInSlices } from '../map/NightGlowMesh';
+import { buildNightGlowMeshInSlices } from '../map/lighting/NightGlowMesh';
 import {
   CHUNK_CULL_RADIUS_METERS,
   type PopulateV3SceneOptions,

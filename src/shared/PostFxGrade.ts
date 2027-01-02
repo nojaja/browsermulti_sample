@@ -1,5 +1,5 @@
 /**
- * ポストエフェクトの純粋関数（visual_update_daytime_tokyo_spec §6.2）
+ * ポストエフェクトの純粋関数（visual_update_daytime_tokyo.md §6.2）
  *
  * - C5 3D LUT: 時間帯ごとの色調補正を 32³ の LUT（1024×32 の 2D 帯）へ焼く
  * - 陽炎・色収差: 爆発の強さと、発生からの経過時間による減衰
@@ -159,7 +159,7 @@ export function getColorGradeLut(tod: TimeOfDay): Uint8Array {
 }
 
 /**
- * 2 つの時間帯の LUT を混ぜる（visual_update_daytime_tokyo_spec §10.1。色調補正を LUT ごと作り直さず、画素の値を線形に混ぜる）
+ * 2 つの時間帯の LUT を混ぜる（visual_update_daytime_tokyo.md §10.1。色調補正を LUT ごと作り直さず、画素の値を線形に混ぜる）
  * @param a 時間帯 a
  * @param b 時間帯 b
  * @param t 割合（0 = a、1 = b）

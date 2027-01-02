@@ -1,4 +1,4 @@
-import type { PathPoint } from '../BotPathfinder';
+import type { PathPoint } from './BotPathfinder';
 
 /** 先読み距離の下限（m。§15-2） */
 export const PURSUIT_MIN_LOOKAHEAD_METERS = 6.0;

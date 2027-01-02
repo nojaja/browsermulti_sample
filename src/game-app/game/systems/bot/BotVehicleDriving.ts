@@ -1,8 +1,13 @@
 import { InputAction, type PlayerInputState } from '../../../input/InputManager';
-import type { PlayerEntity, VehicleActor } from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
+import type { IWorldState, PlayerEntity } from '../../WorldTypes';
 import { missionArrivalRadius } from './BotMissionApproach';
-import { BotPathFollowing } from './BotPathFollowing';
+import type { BotPathFollowing } from './BotPathFollowing';
 import { isInsideTurningCircle } from './BotPursuit';
+import type { BotWorldSense } from './BotWorldSense';
+
+/** {@link BotVehicleDriving} がワールドに求めるもの（直接使う項目） */
+export type BotVehicleDrivingWorld = Pick<IWorldState, 'isPointBlocked' | 'vehicleMissions' | 'vehicles'>;
 
 const REVERSE_HOLD_SEC = 0.45;
 
@@ -83,7 +88,18 @@ export const MISSION_WAIT_PHASES: ReadonlySet<string> = new Set(['boarding', 'wa
 /**
  * 車の運転（ハンドル・加減速・切り返し）と、乗車中の停滞の検出。
  */
-export abstract class BotVehicleDriving extends BotPathFollowing {
+export class BotVehicleDriving {
+  /**
+   * @param world ワールド状態インターフェース
+   * @param sense 周囲の把握
+   * @param path 経路の追従
+   */
+  constructor(
+    private readonly world: BotVehicleDrivingWorld,
+    private readonly sense: BotWorldSense,
+    private readonly path: BotPathFollowing,
+  ) {}
+
   /**
    * 車両操舵時の後退ヒステリシス状態を更新し、後退継続中なら使用する操舵値を返す。
    * @param bot 対象BOTプレイヤー
@@ -204,8 +220,8 @@ export abstract class BotVehicleDriving extends BotPathFollowing {
    * @returns 車速の上限（m/s）
    */
   private takeRouteSpeedLimit(botId: string): number {
-    const limit = this.botRouteSpeedLimit.get(botId) ?? Infinity;
-    this.botRouteSpeedLimit.delete(botId);
+    const limit = this.path.botRouteSpeedLimit.get(botId) ?? Infinity;
+    this.path.botRouteSpeedLimit.delete(botId);
     return limit;
   }
 
@@ -286,8 +302,8 @@ export abstract class BotVehicleDriving extends BotPathFollowing {
    * @returns 最終目標なら true
    */
   private takeIsFinalWaypoint(botId: string): boolean {
-    const val = this.botFinalTargetFlag.get(botId);
-    this.botFinalTargetFlag.delete(botId);
+    const val = this.path.botFinalTargetFlag.get(botId);
+    this.path.botFinalTargetFlag.delete(botId);
     return val ?? true;
   }
 
@@ -378,7 +394,7 @@ export abstract class BotVehicleDriving extends BotPathFollowing {
    * @param dist ターゲットまでの距離（m）
    * @returns 後退を抑止すべき場合は true
    */
-  protected shouldSuppressRamReverse(bot: PlayerEntity, dist: number): boolean {
+  shouldSuppressRamReverse(bot: PlayerEntity, dist: number): boolean {
     return bot.botVehiclePhase === 'ram' && dist <= 5.0;
   }
 
@@ -390,9 +406,9 @@ export abstract class BotVehicleDriving extends BotPathFollowing {
    * @param dt 経過時間（秒）
    * @returns 強制降車すべき場合は true
    */
-  protected shouldForceExitCurrentVehicle(bot: PlayerEntity, hasWeapon: boolean, dt: number): boolean {
+  shouldForceExitCurrentVehicle(bot: PlayerEntity, hasWeapon: boolean, dt: number): boolean {
     const currentVeh = bot.vehicleId ? this.world.vehicles.get(bot.vehicleId) : null;
-    if (currentVeh && this.isVehicleDangerous(currentVeh)) return true;
+    if (currentVeh && this.sense.isVehicleDangerous(currentVeh)) return true;
     const summary = currentVeh ? this.world.vehicleMissions?.getMissionSummaryForVehicle?.(currentVeh.id) : null;
     if (summary && this.isMissionStationaryExpected(bot, summary)) {
       this.clearVehicleStuckTracking(bot.id);
@@ -489,25 +505,25 @@ export abstract class BotVehicleDriving extends BotPathFollowing {
     return dist <= missionArrivalRadius(summary.mode) * MISSION_HOLD_STUCK_EXEMPT_RATIO;
   }
 
-  protected botVehicleStuck = new Map<string, { x: number; y: number; timer: number }>();
+  botVehicleStuck = new Map<string, { x: number; y: number; timer: number }>();
 
-  protected botVehicleProgress = new Map<string, { x: number; y: number; timer: number }>();
+  botVehicleProgress = new Map<string, { x: number; y: number; timer: number }>();
 
-  protected botVehicleReverse = new Map<string, { timer: number; steer: number }>();
+  botVehicleReverse = new Map<string, { timer: number; steer: number }>();
 
-  protected botVehicleReverseEscalation = new Map<string, { streak: number; clearTimer: number }>();
+  botVehicleReverseEscalation = new Map<string, { streak: number; clearTimer: number }>();
 
-  protected botLastSteerError = new Map<string, number>();
+  botLastSteerError = new Map<string, number>();
 
-  protected botTurnaroundCooldown = new Map<string, number>();
+  botTurnaroundCooldown = new Map<string, number>();
 
-  protected botVehicleLoop = new Map<string, OscillationWindow>();
+  botVehicleLoop = new Map<string, OscillationWindow>();
 
   /** スタック・ループで強制降車した車両の再搭乗ブラックリスト（vehicleId -> 残り秒数。§16-2） */
-  protected botStuckVehicleBlacklist = new Map<string, number>();
+  botStuckVehicleBlacklist = new Map<string, number>();
 
   /** 車両ミッション目的地への最短到達距離追跡（§16-2） */
-  protected botMissionProgress = new Map<string, { destX: number; destY: number; minDist: number; timer: number }>();
+  botMissionProgress = new Map<string, { destX: number; destY: number; minDist: number; timer: number }>();
 
   /**
    * 車両乗車中のBOTが狭い道等で停滞しているかを検知する（単一点停滞＋往復低進展の二重監視）。
@@ -602,7 +618,7 @@ export abstract class BotVehicleDriving extends BotPathFollowing {
    * @param travelMin 累積移動距離の下限（m）
    * @returns 往復ループ検知時は true
    */
-  protected updateOscillationCheck(
+  updateOscillationCheck(
     bot: PlayerEntity,
     st: OscillationWindow,
     dt: number,

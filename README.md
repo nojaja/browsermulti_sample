@@ -1,5 +1,7 @@
 # browsermulti_sample
 
+[機能別の実装・テスト索引](docs/implementation/INDEX.md) で、変更したい機能から実装とテストを探せます。[更新手順](docs/implementation-guide.md) に従い、`npm run docs` で API リファレンスと索引を再生成できます。 フォルダから関連機能を探す場合は[ソース構成](docs/implementation/source-tree.md)を参照してください。
+
 ## ゲームのミューテーションテスト
 
 `src/game-app/game` 配下を分割して実行できます。必要な範囲のコマンドを選んでください。
@@ -9,13 +11,17 @@
 | `src/game-app/game` 直下                 | `npm run test:mutation:game:root`            |
 | `src/game-app/game/config` 配下          | `npm run test:mutation:game:config`          |
 | `src/game-app/game/rules` 配下           | `npm run test:mutation:game:rules`           |
-| `src/game-app/game/npc` 直下             | `npm run test:mutation:game:npc:root`        |
-| `src/game-app/game/npc/pedestrian` 配下  | `npm run test:mutation:game:npc:pedestrian`  |
-| `src/game-app/game/npc/traffic` 配下     | `npm run test:mutation:game:npc:traffic`     |
-| `src/game-app/game/systems` 直下         | `npm run test:mutation:game:systems:root`    |
-| `src/game-app/game/systems/combat` 配下  | `npm run test:mutation:game:systems:combat`  |
-| `src/game-app/game/systems/vehicle` 配下 | `npm run test:mutation:game:systems:vehicle` |
-| `src/game-app/game/systems/bot` 配下     | `npm run test:mutation:game:systems:bot`     |
+| `src/game-app/game/npc/*.ts` | `npm run test:mutation:game:npc:root` |
+| `src/game-app/game/npc/pedestrian/**/*.ts` | `npm run test:mutation:game:npc:pedestrian` |
+| `src/game-app/game/npc/police/**/*.ts` | `npm run test:mutation:game:npc:police` |
+| `src/game-app/game/npc/traffic/**/*.ts` | `npm run test:mutation:game:npc:traffic` |
+| `src/game-app/game/systems/bot/**/*.ts` | `npm run test:mutation:game:systems:bot` |
+| `src/game-app/game/systems/collision/**/*.ts` | `npm run test:mutation:game:systems:collision` |
+| `src/game-app/game/systems/combat/**/*.ts` | `npm run test:mutation:game:systems:combat` |
+| `src/game-app/game/systems/mission/**/*.ts` | `npm run test:mutation:game:systems:mission` |
+| `src/game-app/game/systems/player/**/*.ts` | `npm run test:mutation:game:systems:player` |
+| `src/game-app/game/systems/tutorial/**/*.ts` | `npm run test:mutation:game:systems:tutorial` |
+| `src/game-app/game/systems/vehicle/**/*.ts` | `npm run test:mutation:game:systems:vehicle` |
 
 レポートの保存先はコマンドごとに異なります。たとえば `npc:traffic` の HTML と JSON は `.mutator/report/game-npc-traffic/` に保存されます。全体を一括実行する場合は `npm run test:mutation:game` を使います。
 
@@ -59,20 +65,17 @@ npm run test:mutation:game:systems:vehicle -- --focus-file src/game-app/game/sys
 | `MapLinter.ts`                                                                                                                                | `npm run test:mutation:map:linter`               |
 | `MapTopology.ts`                                                                                                                              | `npm run test:mutation:map:topology-layout`      |
 | `V3RuntimeBridge.ts`                                                                                                                          | `npm run test:mutation:map:runtime-bridge`       |
-| `V3SceneBuilder.ts`                                                                                                                           | `npm run test:mutation:map:scene`                |
-| `ProceduralMeshBuilder.ts`                                                                                                                    | `npm run test:mutation:map:procedural-mesh`      |
-| `NightGlowMesh.ts`、`TrafficSignalMesh.ts`                                                                                                    | `npm run test:mutation:map:lighting-mesh`        |
-| `FalloffTexture.ts`、`ParkTreeMesh.ts`                                                                                                        | `npm run test:mutation:map:park-tree-rendering`  |
-| `StreetDressingMesh.ts`                                                                                                                       | `npm run test:mutation:map:street-dressing`      |
-| `AviationLights.ts`、`GlassGlareMesh.ts`、`SunShadow.ts`、`WindowGlowShader.ts`、`WorldLightShader.ts`、`WorldShadowBuilder.ts`               | `npm run test:mutation:map:lights-and-shadows`   |
-| `ProceduralTextures.ts`、`RoadDetailShader.ts`、`RoadMarkingMaterial.ts`、`RoadSurfaceLayers.ts`、`RooftopLayer.ts`、`WaterSurfaceBuilder.ts` | `npm run test:mutation:map:surfaces`             |
-| `DayTimeSlider.ts`、`PreviewLights.ts`、`PreviewSeeThrough.ts`、`SeeThroughShader.ts`、`ShaderChain.ts`                                       | `npm run test:mutation:map:preview`              |
-| `ConstructionSiteMesh.ts`                                                                                                                     | `npm run test:mutation:map:construction-site`    |
-| `src/map/runtime/` 配下                                                                                                                       | `npm run test:mutation:map:runtime`              |
-| `src/map/scene/` 配下                                                                                                                         | `npm run test:mutation:map:scene-parts`          |
-| 建物・看板・駅（`Facade.ts`、`BuildingSignageMesh.ts`、`StationMesh.ts` など）                                                                | `npm run test:mutation:map:buildings`            |
-| 道路脇・高架の付属物（`GroundEdgeMesh.ts`、`BusStopMesh.ts`、`WallGuardrailMesh.ts` など）                                                    | `npm run test:mutation:map:roadside`             |
-| 保存・読み込みと形状の共通処理（`opfsMapStorage.ts`、`v4ChunkStreamer.ts`、`CompactGeometry.ts` など）                                        | `npm run test:mutation:map:storage-and-geometry` |
+| `src/map/buildings/**/*.ts` | `npm run test:mutation:map:buildings` |
+| `src/map/environment/**/*.ts` | `npm run test:mutation:map:environment` |
+| `src/map/geometry/**/*.ts` | `npm run test:mutation:map:geometry` |
+| `src/map/lighting/**/*.ts` | `npm run test:mutation:map:lighting` |
+| `src/map/preview/**/*.ts` | `npm run test:mutation:map:preview` |
+| `src/map/roads/**/*.ts` | `npm run test:mutation:map:roads` |
+| `src/map/runtime/**/*.ts` | `npm run test:mutation:map:runtime` |
+| `src/map/scene/**/*.ts` と `V3SceneBuilder.ts` | `npm run test:mutation:map:scene` |
+| `src/map/shaders/**/*.ts` | `npm run test:mutation:map:shaders` |
+| `src/map/storage/**/*.ts` | `npm run test:mutation:map:storage` |
+| `src/map/surfaces/**/*.ts` | `npm run test:mutation:map:surfaces` |
 
 HTML・JSON レポートとシャードのログは、コマンド別に `.mutator/report/map-<名前>/` に保存されます。たとえば `compiler` の保存先は `.mutator/report/map-compiler/` です。新しく `src/map/` 直下にファイルを追加するときは、対応するコマンドの `--include` とこの表も更新してください。
 

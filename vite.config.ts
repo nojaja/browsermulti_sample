@@ -1,8 +1,12 @@
 import path from 'node:path';
 import { defineConfig } from 'vite';
+import { computeSpriteAssetVersion } from './scripts/lib/sprite_asset_version.mjs';
 
 export default defineConfig({
   base: './',
+  define: {
+    __SPRITE_ASSET_VERSION__: JSON.stringify(computeSpriteAssetVersion(path.resolve(__dirname, 'public/assets'))),
+  },
   build: {
     target: 'es2022',
     outDir: 'dist',

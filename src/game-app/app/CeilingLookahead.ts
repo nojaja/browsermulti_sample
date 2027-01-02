@@ -4,7 +4,7 @@ import {
   CEILING_LANE_STEPS,
   type CeilingSamples,
   detectCameraOcclusion,
-} from '../../map/SeeThroughShader';
+} from '../../map/shaders/SeeThroughShader';
 
 /**
  * 進行方向と左右の天井（高架の床版など）の先読み（graphics_shadow_and_occlusion §2.3）

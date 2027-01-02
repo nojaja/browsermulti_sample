@@ -1,5 +1,5 @@
 /**
- * 公園の木（visual_update_daytime_tokyo_spec §7.2）
+ * 公園の木（visual_update_daytime_tokyo.md §7.2）
  *
  * 公園タイル（10m の配置ブロック）ごとに、草と同じく決定論的なハッシュで木を置く。
  * 木漏れ日はこの木の影（植生の影）に入る。

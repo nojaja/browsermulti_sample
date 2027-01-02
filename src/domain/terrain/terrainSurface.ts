@@ -4,7 +4,7 @@ import { closestPointOnSegment, pointInPolygon } from '../math/scalar';
 import { TERRAIN_CELL_METERS, TERRAIN_CELLS_PER_CHUNK, type TerrainCell } from '../schema/mapSchema';
 
 /**
- * 地形表面（terrain_elevation_and_road_draping_spec §3・§5）
+ * 地形表面（terrain_elevation_and_road_draping.md §3・§5）
  *
  * セル内は四隅標高の双線形補間を正とする。地上道路の道路帯と重なるサブ区画では、
  * セルの境界フラグを東・南とも「補間」として扱い、崖を道路帯の範囲だけ坂にする。
@@ -288,6 +288,9 @@ const EDGE_FLAG_EAST = 1;
 /** セル南境界が補間スロープ有効であることを示すフラグ */
 const EDGE_FLAG_SOUTH = 2;
 
+/** 四隅の高さを覚えておくサブ区画の数（2 のべき乗。番号の下位ビットが同じ区画は同じ場所を使い回す） */
+const QUAD_CACHE_SIZE = 4096;
+
 /** 25m 地形グリッド + 崖のスロープ化による地形表面 */
 class GridTerrainSurface implements TerrainSurface {
   readonly cols: number;
@@ -298,6 +301,10 @@ class GridTerrainSurface implements TerrainSurface {
   private readonly mask: RampMask;
   /** セルごとの実効境界フラグ（EDGE_FLAG_EAST / EDGE_FLAG_SOUTH）。meshHeightAt で隣接セルを毎回引かないため */
   private readonly edgeFlags: Uint8Array;
+  /** 四隅の高さを覚えているサブ区画の番号（覚えていなければ -1。番号の下位ビットで置き場所を決める） */
+  private readonly quadTags = new Int32Array(QUAD_CACHE_SIZE).fill(-1);
+  /** 覚えているサブ区画の四隅の高さ [北西, 北東, 南西, 南東]（セルは生成後に書き換えない前提） */
+  private readonly quadHeights = new Float64Array(QUAD_CACHE_SIZE * 4);
   /** locate・corners の結果の入れ物（1 点ごとに作り直さない） */
   private readonly located: { k: CellCorners; u: number; v: number } = {
     k: { z00: 0, z10: 0, z01: 0, z11: 0, east: false, south: false },
@@ -482,9 +489,36 @@ class GridTerrainSurface implements TerrainSurface {
     const fx = fx0 - sx;
     const fy = fy0 - sy;
     if (sx < 0 || sy < 0 || sx >= this.subCols || sy >= this.subRows) {
-      const [nw, ne, sw, se] = this.outOfBoundsSubCorners(sx, sy);
-      return fy <= fx ? nw + (ne - nw) * fx + (se - ne) * fy : nw + (sw - nw) * fy + (se - sw) * fx;
+      // 端の高さを外へ延ばすので、外側の向きには傾かず、2 三角形は必ず同じ平面になる
+      const [nw, ne, sw] = this.outOfBoundsSubCorners(sx, sy);
+      return nw + (ne - nw) * fx + (sw - nw) * fy;
     }
+    const quad = sy * this.subCols + sx;
+    const slot = quad & (QUAD_CACHE_SIZE - 1);
+    const o = slot * 4;
+    const h = this.quadHeights;
+    if (this.quadTags[slot] !== quad) {
+      this.computeQuadHeights(sx, sy, o);
+      this.quadTags[slot] = quad;
+    }
+    const nw = h[o];
+    const se = h[o + 3];
+    // 北西-南東の対角線で分けた 2 三角形（地形メッシュと同じ）
+    if (fy <= fx) {
+      const ne = h[o + 1];
+      return nw + (ne - nw) * fx + (se - ne) * fy;
+    }
+    const sw = h[o + 2];
+    return nw + (sw - nw) * fy + (se - sw) * fx;
+  }
+
+  /**
+   * 範囲内のサブ区画の四隅の高さを求めて quadHeights へ書く
+   * @param sx サブ区画の列
+   * @param sy サブ区画の行
+   * @param o 書き込み先の先頭
+   */
+  private computeQuadHeights(sx: number, sy: number, o: number): void {
     const rx = Math.floor(sx / TERRAIN_SUBDIVISIONS);
     const ry = Math.floor(sy / TERRAIN_SUBDIVISIONS);
     const c = this.cellAt(rx, ry);
@@ -501,12 +535,11 @@ class GridTerrainSurface implements TerrainSurface {
     const v0 = (sy - ry * TERRAIN_SUBDIVISIONS) * invSub;
     const u1 = u0 + invSub;
     const v1 = v0 + invSub;
-    const nw = z00 * (1 - u0) * (1 - v0) + z10 * u0 * (1 - v0) + z01 * (1 - u0) * v0 + z11 * u0 * v0;
-    const ne = z00 * (1 - u1) * (1 - v0) + z10 * u1 * (1 - v0) + z01 * (1 - u1) * v0 + z11 * u1 * v0;
-    const sw = z00 * (1 - u0) * (1 - v1) + z10 * u0 * (1 - v1) + z01 * (1 - u0) * v1 + z11 * u0 * v1;
-    const se = z00 * (1 - u1) * (1 - v1) + z10 * u1 * (1 - v1) + z01 * (1 - u1) * v1 + z11 * u1 * v1;
-    // 北西-南東の対角線で分けた 2 三角形（地形メッシュと同じ）
-    return fy <= fx ? nw + (ne - nw) * fx + (se - ne) * fy : nw + (sw - nw) * fy + (se - sw) * fx;
+    const h = this.quadHeights;
+    h[o] = z00 * (1 - u0) * (1 - v0) + z10 * u0 * (1 - v0) + z01 * (1 - u0) * v0 + z11 * u0 * v0;
+    h[o + 1] = z00 * (1 - u1) * (1 - v0) + z10 * u1 * (1 - v0) + z01 * (1 - u1) * v0 + z11 * u1 * v0;
+    h[o + 2] = z00 * (1 - u0) * (1 - v1) + z10 * u0 * (1 - v1) + z01 * (1 - u0) * v1 + z11 * u0 * v1;
+    h[o + 3] = z00 * (1 - u1) * (1 - v1) + z10 * u1 * (1 - v1) + z01 * (1 - u1) * v1 + z11 * u1 * v1;
   }
 
   /**

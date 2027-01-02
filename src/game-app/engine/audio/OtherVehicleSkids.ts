@@ -1,7 +1,8 @@
 /**
  * 自車以外の車両のドリフト・急ブレーキの音（shadow_sfx_and_casual_controls §2.5）
  */
-import { VEHICLES, type VehicleCategory } from '../../game/constants';
+import { VEHICLES } from '../../game/constants';
+import type { VehicleCategory } from '../../game/GameTypes';
 import { computeDopplerRatio, type MovingPoint } from './Doppler';
 import {
   type BrakeSkidParams,

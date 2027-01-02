@@ -261,10 +261,10 @@ function mergeHtml(merge: NodeSel['merge']): string {
  */
 function bindNodeDetail(binder: DetailBinder): void {
   bindValue(binder, 'detail-node-override', (value) =>
-    binder.layerCtrl.updateSelectedNode({ override: (value || undefined) as NodeSel['override'] }),
+    binder.layerCtrl.selection.updateSelectedNode({ override: (value || undefined) as NodeSel['override'] }),
   );
   binder.panel.querySelector('#detail-node-merge')?.addEventListener('click', () => {
-    if (binder.layerCtrl.mergeAtSelectedNode()) binder.onEdited();
+    if (binder.layerCtrl.selection.mergeAtSelectedNode()) binder.onEdited();
   });
 }
 
@@ -573,52 +573,58 @@ function onOffHtml(id: string, label: string, value: boolean | undefined): strin
 function bindEdgeDetail(binder: DetailBinder): void {
   const { layerCtrl } = binder;
   bindValue(binder, 'detail-edge-geometry', (value) =>
-    layerCtrl.updateSelectedEdge({ geometryType: value as ConnectorType }),
+    layerCtrl.selection.updateSelectedEdge({ geometryType: value as ConnectorType }),
   );
   bindValue(binder, 'detail-edge-rail-kind', (value) =>
-    layerCtrl.updateSelectedEdge({ kind: toSchemaEdgeKind(value as EdgeKind) }),
+    layerCtrl.selection.updateSelectedEdge({ kind: toSchemaEdgeKind(value as EdgeKind) }),
   );
-  bindValue(binder, 'detail-edge-station-name', (value) => layerCtrl.updateSelectedEdge({ stationName: value }));
+  bindValue(binder, 'detail-edge-station-name', (value) =>
+    layerCtrl.selection.updateSelectedEdge({ stationName: value }),
+  );
   bindValue(binder, 'detail-edge-station-form', (value) =>
-    layerCtrl.updateSelectedEdge({ stationForm: value as RailStationForm }),
+    layerCtrl.selection.updateSelectedEdge({ stationForm: value as RailStationForm }),
   );
   bindValue(binder, 'detail-edge-road-class', (value) =>
-    layerCtrl.updateSelectedEdge({ roadClass: value as RoadClassChoice }),
+    layerCtrl.selection.updateSelectedEdge({ roadClass: value as RoadClassChoice }),
   );
   bindValue(binder, 'detail-edge-deck-profile', (value) =>
-    layerCtrl.updateSelectedEdge({ deckProfile: value as DeckProfileChoice }),
+    layerCtrl.selection.updateSelectedEdge({ deckProfile: value as DeckProfileChoice }),
   );
-  bindValue(binder, 'detail-edge-sound-wall', (value) => layerCtrl.updateSelectedEdge({ soundWall: value === 'on' }));
-  bindValue(binder, 'detail-edge-deck-lights', (value) => layerCtrl.updateSelectedEdge({ deckLights: value === 'on' }));
+  bindValue(binder, 'detail-edge-sound-wall', (value) =>
+    layerCtrl.selection.updateSelectedEdge({ soundWall: value === 'on' }),
+  );
+  bindValue(binder, 'detail-edge-deck-lights', (value) =>
+    layerCtrl.selection.updateSelectedEdge({ deckLights: value === 'on' }),
+  );
   bindValue(binder, 'detail-edge-interchange-name', (value) =>
-    layerCtrl.updateSelectedEdge({ interchangeName: value }),
+    layerCtrl.selection.updateSelectedEdge({ interchangeName: value }),
   );
   bindValue(binder, 'detail-edge-profile', (value) =>
-    layerCtrl.updateSelectedEdge({ roadProfile: value as RoadProfileId }),
+    layerCtrl.selection.updateSelectedEdge({ roadProfile: value as RoadProfileId }),
   );
   bindMixedValue(binder, 'detail-edge-sidewalk-both', (value) => {
     const pattern = value as SidewalkPatternId;
-    layerCtrl.updateSelectedEdge({ sidewalkLeft: pattern, sidewalkRight: pattern });
+    layerCtrl.selection.updateSelectedEdge({ sidewalkLeft: pattern, sidewalkRight: pattern });
   });
   bindValue(binder, 'detail-edge-sidewalk-left', (value) =>
-    layerCtrl.updateSelectedEdge({ sidewalkLeft: value as SidewalkPatternId }),
+    layerCtrl.selection.updateSelectedEdge({ sidewalkLeft: value as SidewalkPatternId }),
   );
   bindValue(binder, 'detail-edge-sidewalk-right', (value) =>
-    layerCtrl.updateSelectedEdge({ sidewalkRight: value as SidewalkPatternId }),
+    layerCtrl.selection.updateSelectedEdge({ sidewalkRight: value as SidewalkPatternId }),
   );
   bindValue(binder, 'detail-edge-oneway', (value) =>
-    layerCtrl.updateSelectedEdge({ onewayDirection: value as 'forward' | 'backward' }),
+    layerCtrl.selection.updateSelectedEdge({ onewayDirection: value as 'forward' | 'backward' }),
   );
   bindValue(binder, 'detail-edge-elev', (value) =>
-    layerCtrl.updateSelectedEdge({ elevationMode: value as EdgeElevationMode }),
+    layerCtrl.selection.updateSelectedEdge({ elevationMode: value as EdgeElevationMode }),
   );
   bindValue(binder, 'detail-edge-viaduct-height', (value) =>
-    layerCtrl.updateSelectedEdge({ viaductHeightMeters: Number(value) }),
+    layerCtrl.selection.updateSelectedEdge({ viaductHeightMeters: Number(value) }),
   );
   bindValue(binder, 'detail-edge-custom-height', (value) =>
-    layerCtrl.updateSelectedEdge({ customHeightMeters: Number(value) }),
+    layerCtrl.selection.updateSelectedEdge({ customHeightMeters: Number(value) }),
   );
   bindValue(binder, 'detail-edge-river-width', (value) =>
-    layerCtrl.updateSelectedEdge({ riverWidthMeters: Number(value) }),
+    layerCtrl.selection.updateSelectedEdge({ riverWidthMeters: Number(value) }),
   );
 }

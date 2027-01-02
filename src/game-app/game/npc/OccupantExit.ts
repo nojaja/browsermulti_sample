@@ -1,5 +1,5 @@
 import type { NpcPedestrianActor } from '../CharacterActor';
-import type { WeaponId } from '../constants';
+import type { WeaponId } from '../GameTypes';
 import { type BoardingOptions, type BoardingWorld, beginExit } from '../systems/vehicle/VehicleBoarding';
 import { isAboveStreet } from '../systems/vehicle/VehicleLevels';
 import type { VehicleActor } from '../VehicleActor';

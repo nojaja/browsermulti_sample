@@ -602,7 +602,7 @@ export class CombatEventVfxSync {
   }
 
   /**
-   * 火花・衝突の破片イベントを VFX へ発行する（破片は visual_update_daytime_tokyo_spec §8.3）
+   * 火花・衝突の破片イベントを VFX へ発行する（破片は visual_update_daytime_tokyo.md §8.3）
    * @param sp 火花イベント
    */
   private emitSparkEvent(sp: WorldState['recentSparks'][number]): void {

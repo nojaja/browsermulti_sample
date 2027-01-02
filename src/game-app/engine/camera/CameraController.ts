@@ -1,5 +1,6 @@
 import { BaseCameraController } from '../../../shared/BaseCameraController';
-import { EXPLOSION_SPECS, type ExplosionClass } from '../../game/constants';
+import { EXPLOSION_SPECS } from '../../game/constants';
+import type { ExplosionClass } from '../../game/GameTypes';
 
 export {
   BaseCameraController,

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { VEHICLES, type VehicleCategory } from '../../game/constants';
+import { VEHICLES } from '../../game/constants';
+import type { VehicleCategory } from '../../game/GameTypes';
 import type { SkidSize } from '../vfx/DecalParticlePool';
 import type { SpriteStackAssets, SpriteStackMetaEntry } from './SpriteStackAssets';
 import {
@@ -11,7 +12,7 @@ import {
 
 export const RENDER_CULL_RANGE_METERS = 160;
 
-/** 描画機能の指定（visual_update_daytime_tokyo_spec §12。省略した機能は無効） */
+/** 描画機能の指定（visual_update_daytime_tokyo.md §12。省略した機能は無効） */
 export interface SpriteStackRendererOptions {
   /** 車両の接地 AO（§3.4） */
   contactAo?: boolean;
@@ -101,6 +102,20 @@ export function hideIfOutOfRenderRange(
 }
 
 /**
+ * 表示物をグループから外し、その表示物だけが使う頂点データを GPU から解放する
+ * three.js の描画器は破棄されない形状の頂点配列を持ち続けるため、外すだけでは現れて消えるたびに溜まっていく。
+ * マテリアルは破棄しない（最後の 1 つを破棄するとシェーダも消え、次に現れたときに作り直しで止まるため）。
+ * @param parent 表示物を持つグループ
+ * @param object 外す表示物（他と共有する形状のメッシュには userData.sharedGeo を付けておく）
+ */
+export function removeAndReleaseGeometry(parent: THREE.Object3D, object: THREE.Object3D): void {
+  parent.remove(object);
+  object.traverse((o) => {
+    if (o instanceof THREE.Mesh && !o.userData.sharedGeo) o.geometry.dispose();
+  });
+}
+
+/**
  * スプライトスタックジオメトリの共有キャッシュおよびメッシュ差し替え管理クラス。
  */
 export class StackGeometryCache {
@@ -156,10 +171,11 @@ export class StackGeometryCache {
    */
   attachStackMesh(g: THREE.Group, geo: THREE.BufferGeometry, tex: THREE.Texture, renderOrder: number): void {
     const bodyGroup = g.userData.bodyGroup as THREE.Group | undefined;
-    if (bodyGroup) g.remove(bodyGroup);
+    if (bodyGroup) removeAndReleaseGeometry(g, bodyGroup);
 
     const stackMesh = new THREE.Mesh(geo, createSpriteStackMaterial(tex));
     stackMesh.renderOrder = renderOrder;
+    stackMesh.userData.sharedGeo = true;
     g.add(stackMesh);
     g.userData.stackMesh = stackMesh;
   }

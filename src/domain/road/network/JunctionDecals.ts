@@ -47,7 +47,7 @@ function stopLineAt(
     return { kind: 'stop_line', x: at.p[0], y: at.p[1], z: jz(at.p), angle: at.angle, width: arm.halfWidth * 1.5 };
   }
   const off = arm.halfWidth * 0.48;
-  // 左側通行: ノードへ進入する車線は枝の +n 側（npc_vehicle_ai_spec.md §7.2）
+  // 左側通行: ノードへ進入する車線は枝の +n 側（npc_vehicle_ai.md §7.2）
   const p: Vec2 = [at.p[0] + at.n[0] * off, at.p[1] + at.n[1] * off];
   return { kind: 'stop_line', x: p[0], y: p[1], z: jz(p), angle: at.angle, width: arm.halfWidth * 0.85 };
 }

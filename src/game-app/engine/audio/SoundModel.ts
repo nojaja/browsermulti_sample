@@ -8,7 +8,8 @@ import {
   ENGINE_SOUND_PROFILES,
   type EngineGear,
 } from '../../game/config/vehicleDrivetrainConfig';
-import { VEHICLES, type VehicleCategory, type VehicleEngineSound } from '../../game/constants';
+import { VEHICLES } from '../../game/constants';
+import type { VehicleCategory, VehicleEngineSound } from '../../game/GameTypes';
 
 export type { EngineGear };
 
@@ -94,7 +95,7 @@ export function computeSpatialAttenuationAndPan(
   return { distance, attenuation, pan };
 }
 
-/** ロケット飛行音: 最大音量と聞こえる距離 [m]（shadow_sfx_and_casual_controls_spec §2.2） */
+/** ロケット飛行音: 最大音量と聞こえる距離 [m]（shadow_sfx_and_casual_controls.md §2.2） */
 const ROCKET_LOOP_GAIN = 0.32;
 const ROCKET_LOOP_MAX_DISTANCE = 80;
 /** 吹き飛び悲鳴: 最大音量と聞こえる距離 [m] */
@@ -218,6 +219,20 @@ export function computeEngineTargetRpm(
 }
 
 /**
+ * 自車・他車に共通の WAV 再生倍率を求める。共鳴やフィルタの計算は不要。
+ * @param profileKey エンジン音プロファイル
+ * @param rpm エンジン回転数
+ * @param airborneBoost 滞空時の負荷抜け
+ * @returns 再生倍率
+ */
+export function computeEnginePlaybackRate(profileKey: EngineProfile, rpm: number, airborneBoost = 0): number {
+  const profile = ENGINE_SOUND_PROFILES[profileKey];
+  const ratio = rpm / Math.max(1, profile.refRpm);
+  if (profile.cylinders === 0) return Math.max(0.25, Math.min(2.8, ratio));
+  return Math.max(0.28, Math.min(2.95, ratio * (1 + airborneBoost * 0.12)));
+}
+
+/**
  * エンジン音ピッチ・カットオフ算出
  *
  * 車両速度・ギア段数・カテゴリからエンジン音の周波数・ローパスカットオフ・WAV 再生速度倍率を算出する。
@@ -247,9 +262,9 @@ export function computeEnginePitchAndCutoff(
   const rpm =
     rpmOverride ?? computeEngineTargetRpm(speedMetersPerSec, gear, category, maxSpeedScale, airborneBoost, throttle, 0);
 
+  const playbackRate = computeEnginePlaybackRate(profileKey, rpm, airborneBoost);
   if (profile.cylinders === 0) {
     const rev = Math.max(0, rpm / Math.max(1, maxRpm));
-    const playbackRate = Math.max(0.25, Math.min(2.8, rpm / Math.max(1, profile.refRpm)));
     const pitchHz = Math.max(30, (rpm / 60) * 5);
     const cutoffHz = (600 + rev * 3200) * (1 + airborneBoost * 0.2);
     return { pitchHz, cutoffHz, playbackRate };
@@ -258,7 +273,6 @@ export function computeEnginePitchAndCutoff(
   const rev = Math.max(0, Math.min(1.4, rpm / Math.max(1, maxRpm)));
   const bodyFactor = computeBodyResonanceFactor(category);
   // 再生倍率は実回転数と WAV 基準回転数の比で決め、bodyFactor は排気音色（カットオフ）へ反映する
-  const playbackRate = Math.max(0.28, Math.min(2.95, (rpm / Math.max(1, profile.refRpm)) * (1 + airborneBoost * 0.12)));
   // フォールバック鋸波発振器が甲高いブザー音にならないよう中低域へスケーリングしつつ滞空ブーストを反映
   const pitchHz = (42 + rev * 145) * (0.7 + profile.tone * 0.25) * (1 + airborneBoost * 0.22);
   // WAV 側で既にプロファイル固有の共鳴を焼き込んでいるため、過度な二重ローパスでディーゼル中域を潰さない設定とする

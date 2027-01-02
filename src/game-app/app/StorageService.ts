@@ -1,10 +1,11 @@
 import { DEFAULT_START_TIME, type StartTimeSetting } from '../../domain/vfx/dayCycle';
 import { type NightTuning, normalizeNightTuning } from '../../domain/vfx/nightTuning';
 import type { CameraMode } from '../engine/camera/CameraController';
-import type { MapId } from '../game/constants';
+import type { MapId } from '../game/GameTypes';
 import type { GameMode } from '../game/rules/GameRules';
 import type { ControlPreset } from '../input/InputManager';
 import { DEFAULT_TOUCH_MODE, type TouchControlMode } from '../input/TouchOverlay';
+import { isTouchPrimaryDevice } from '../ui/orientation';
 
 export type QualityPreset = 'low' | 'medium' | 'high';
 
@@ -28,7 +29,7 @@ export interface GameSettings {
   cameraMode?: CameraMode;
   /** 隠しモードのスマホ表示で使う基礎ズーム倍率。 */
   mobileBaseZoom?: number;
-  /** 夜の見え方の調整（スライダーの倍率。visual_update_daytime_tokyo_spec §10.11） */
+  /** 夜の見え方の調整（スライダーの倍率。visual_update_daytime_tokyo.md §10.11） */
   nightTuning?: NightTuning;
 }
 
@@ -48,7 +49,7 @@ export interface HostLobbySettings {
   maxGuests: number;
   hostSpectator: boolean;
   allowMidGameJoin: boolean;
-  /** 開始時間（朝・昼・夜・なし。なしは昼固定。試合の設定。visual_update_daytime_tokyo_spec §10.1） */
+  /** 開始時間（朝・昼・夜・なし。なしは昼固定。試合の設定。visual_update_daytime_tokyo.md §10.1） */
   startTime?: StartTimeSetting;
 }
 
@@ -154,12 +155,15 @@ export class StorageService {
 
   /**
    * 処理名: ゲーム設定読込
-   * 処理概要: 保存済みの音量・画質・操作設定を取得する。
+   * 処理概要: 保存済みの音量・画質・操作設定を取得する。画質が未保存なら、スマホ・タブレットは Low、それ以外は Medium とする。
    * 実装理由: ユーザーが調整した各種環境設定をセッション間で維持するため。
    * @returns ゲーム設定オブジェクト
    */
   loadSettings(): GameSettings {
-    const s = this.readJson('settings', DEFAULT_SETTINGS);
+    const s = this.readJson('settings', {
+      ...DEFAULT_SETTINGS,
+      quality: isTouchPrimaryDevice() ? 'low' : DEFAULT_SETTINGS.quality,
+    });
     const zoom = s.mobileBaseZoom;
     const mobileBaseZoom =
       typeof zoom === 'number' && zoom >= MOBILE_BASE_ZOOM.min && zoom <= MOBILE_BASE_ZOOM.max

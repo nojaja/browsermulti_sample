@@ -214,8 +214,9 @@ function computeMaxConsecutiveArchetype(map: CityMapData): number {
 
 /**
  * 都市マップ自動検査
+ * 未接続。`npm run lint:map` は scripts/cli_pipeline.ts の検査を使い、こちらの指標はテストだけが確認する。
  *
- * yamanote_map_generation_spec_v2.md 7.3節に基づき、BFS による道路連結性、不正スポーン、
+ * tokyo_yamanote_map_generation.md 7.3節に基づき、BFS による道路連結性、不正スポーン、
  * 短区間中央分離帯、走行可能面積比率、高度遷移密度、街区アーキタイプ連続性を検証する。
  * マップ生成結果の品質とプレイ可能性を自動的に保証するために実装。
  * @param map 検査対象の都市マップデータ

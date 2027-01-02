@@ -236,7 +236,7 @@ export class WorldHudRenderer {
     for (let i = 0; i < count; i++) {
       const mat = new THREE.SpriteMaterial({
         transparent: true,
-        // 高さのかすみ（霧）で HUD のコントラストを下げない（visual_update_daytime_tokyo_spec §3.3）
+        // 高さのかすみ（霧）で HUD のコントラストを下げない（visual_update_daytime_tokyo.md §3.3）
         fog: false,
         depthTest: false,
         depthWrite: false,

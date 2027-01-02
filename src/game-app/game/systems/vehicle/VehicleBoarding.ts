@@ -24,7 +24,7 @@ import {
 import type { BoardingState } from '../../BoardingState';
 import type { CharacterActor } from '../../CharacterActor';
 import { VEHICLES } from '../../constants';
-import type { VehicleActor } from '../../WorldTypes';
+import type { VehicleActor } from '../../VehicleActor';
 import {
   type BoardingWorld,
   type DoorChoice,

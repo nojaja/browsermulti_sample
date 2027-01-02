@@ -49,7 +49,7 @@ description: 外部効果音（Pixabay 等）をプロジェクトへ追加し�
    - `this.world.step(fixedDt)` の後にある効果音再生ループで `this.world.recentXxx` を走査し、聴取範囲内であれば `this.audio.playXxx(...)` を呼び出す。
 
 ## 4. テストの追加（CI 互換ルール）
-`tests/milestone4_audio_hud.test.ts` などにテストを追加する際、**外部音声ファイルの実在チェックを無条件で `expect(fs.existsSync(...)).toBe(true)` にしてはいけない**。
+`tests/sfx_assets_and_run_over.test.ts` などにテストを追加する際、**外部音声ファイルの実在チェックを無条件で `expect(fs.existsSync(...)).toBe(true)` にしてはいけない**。
 PR 時や `gh-pages` への事前配置前に GitHub Actions が実行されると、`public/assets/sfx/<ファイル名>` が存在せずテストが失敗するためである。
 
 - **実ファイル・`credits.json` の検証**: 必ず `if (fs.existsSync(filePath))` でガードする。

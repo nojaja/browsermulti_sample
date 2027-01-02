@@ -7,18 +7,28 @@ export interface LogicalViewportSize {
 }
 
 /**
+ * 処理名: タッチ主体端末判定
+ * 処理概要: 主に使うポインターの精度だけから、スマートフォン・タブレットかを判定する。
+ * 実装理由: マウスを主に使うタッチ画面付きの PC を、性能の低い端末として扱わないため。
+ * @returns 主に使うポインターが指であれば true
+ */
+export function isTouchPrimaryDevice(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches
+  );
+}
+
+/**
  * 処理名: タッチ端末判定
  * 処理概要: ポインター精度または最大タッチ点数からスマートフォン等のタッチ主体端末かを判定する。
  * 実装理由: PCの縦長ウィンドウでは回転表示を行わず、モバイル端末のみで90度回転を有効にするため。
  * @returns タッチ主体端末であれば true
  */
 export function detectTouchDevice(): boolean {
-  const hasCoarsePointer =
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(pointer: coarse)').matches;
   const hasTouchPoints = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
-  return hasCoarsePointer || hasTouchPoints;
+  return isTouchPrimaryDevice() || hasTouchPoints;
 }
 
 /**

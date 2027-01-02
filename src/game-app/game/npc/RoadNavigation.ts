@@ -8,8 +8,11 @@ import {
   TileType,
   type TrafficLightZone,
 } from '../../../map/MapData';
-import type { VehicleCategory } from '../constants';
+import type { VehicleCategory } from '../GameTypes';
 import type { IWorldState } from '../WorldTypes';
+
+/** このファイルの処理がワールドに求めるもの（直接使う項目） */
+export type RoadNavigationWorld = Pick<IWorldState, 'isOutsideAllPlayersVisibility' | 'map'>;
 
 const DIR_ANGLES: Array<{ bit: number; angle: number }> = [
   { bit: ROAD_ARROW_RIGHT, angle: 0 },
@@ -17,17 +20,6 @@ const DIR_ANGLES: Array<{ bit: number; angle: number }> = [
   { bit: ROAD_ARROW_LEFT, angle: Math.PI },
   { bit: ROAD_ARROW_UP, angle: -Math.PI / 2 },
 ];
-
-/**
- * 角度の正規化
- * 概要: 任意の角度を -π〜+π の範囲に正規化する
- * 理由: 角度比較や差分計算での周回誤差を防ぐため
- * @param a - 入力角度（ラジアン）
- * @returns 正規化された角度（-π〜+π）
- */
-export function normalizeAngle(a: number): number {
-  return Math.atan2(Math.sin(a), Math.cos(a));
-}
 
 /**
  * 2角度間の最短差分角算出
@@ -172,7 +164,7 @@ export function findTrafficLightAt(map: CityMapData, x: number, y: number): Traf
  * @param y - Y座標
  * @returns 境界外かつ不可視なら true
  */
-export function isOutsidePlayableAndInvisible(world: IWorldState, x: number, y: number): boolean {
+export function isOutsidePlayableAndInvisible(world: RoadNavigationWorld, x: number, y: number): boolean {
   const pb = world.map.playableBounds;
   if (!pb?.hasBorder) return false;
   const outside = x < pb.minX || x > pb.maxX || y < pb.minY || y > pb.maxY;

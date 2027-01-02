@@ -1,4 +1,4 @@
-import type { ExplosionClass } from '../game/constants';
+import type { ExplosionClass } from '../game/GameTypes';
 import type { PlayerInputState } from '../input/InputManager';
 
 export interface SnapshotEntity {
@@ -18,7 +18,7 @@ export interface DecodedSnapshot {
   entities: SnapshotEntity[];
 }
 
-/** 入力パケット長（末尾 1 バイトは武器スロット番号。shadow_sfx_and_casual_controls_spec §3.3） */
+/** 入力パケット長（末尾 1 バイトは武器スロット番号。shadow_sfx_and_casual_controls.md §3.3） */
 const INPUT_PACKET_BYTES = 13;
 const SNAPSHOT_HEADER_BYTES = 6;
 const SNAPSHOT_ENTITY_BYTES = 12;
@@ -162,7 +162,7 @@ export interface ExplosionPacketData {
 }
 
 /**
- * 処理名: 爆発パケットエンコード
+ * 処理名: 爆発パケットエンコード（未接続。combat_vfx_and_damage.md §5.1 の仕様で、本番の送受信はまだ使わない）
  * 処理概要: 爆発イベント情報を 11 bytes 固定長のバイナリパケットへシリアライズする。
  * 実装理由: 爆発エフェクトと判定結果を低遅延・低帯域で全ゲストへ通知するため。
  * @param data 爆発イベントデータ
@@ -182,7 +182,7 @@ export function encodeExplosionPacket(data: ExplosionPacketData): ArrayBuffer {
 }
 
 /**
- * 処理名: 爆発パケットデコード
+ * 処理名: 爆発パケットデコード（未接続。combat_vfx_and_damage.md §5.1 の仕様で、本番の送受信はまだ使わない）
  * 処理概要: 11 bytes の爆発バイナリパケットを爆発イベントデータへ復元する。
  * 実装理由: ゲスト側でホスト発生の爆発エフェクトを正確に再現するため。
  * @param buf 受信した爆発パケットバッファ
@@ -210,7 +210,7 @@ export interface DamageNotifyPacketData {
 }
 
 /**
- * 処理名: 被弾通知パケットエンコード
+ * 処理名: 被弾通知パケットエンコード（未接続。combat_vfx_and_damage.md §5.1 の仕様で、本番の送受信はまだ使わない）
  * 処理概要: 被弾エンティティID・残HP・フラグ・被弾方向を 6 bytes バイナリへ変換する。
  * 実装理由: ホスト権威のダメージ確定結果を軽量に通知するため。
  * @param data 被弾通知データ
@@ -228,7 +228,7 @@ export function encodeDamageNotifyPacket(data: DamageNotifyPacketData): ArrayBuf
 }
 
 /**
- * 処理名: 被弾通知パケットデコード
+ * 処理名: 被弾通知パケットデコード（未接続。combat_vfx_and_damage.md §5.1 の仕様で、本番の送受信はまだ使わない）
  * 処理概要: 6 bytes の被弾通知パケットを構造化データへ復元する。
  * 実装理由: ゲスト側で被弾エフェクトやHP表示を更新するため。
  * @param buf 受信した被弾通知パケットバッファ
@@ -251,7 +251,7 @@ export interface VehicleDamageSyncItem {
 }
 
 /**
- * 処理名: 車両損傷パケットエンコード
+ * 処理名: 車両損傷パケットエンコード（未接続。combat_vfx_and_damage.md §5.1 の仕様で、本番の送受信はまだ使わない）
  * 処理概要: 車両のエンジン状態と部位破損マスクを1台あたり3バイトでパッキングする。
  * 実装理由: 車両の見た目・煙・炎上状態を効率よく同期するため。
  * @param items 同期対象の車両損傷状態配列
@@ -272,7 +272,7 @@ export function encodeVehicleStatePacket(items: VehicleDamageSyncItem[]): ArrayB
 }
 
 /**
- * 処理名: 車両損傷パケットデコード
+ * 処理名: 車両損傷パケットデコード（未接続。combat_vfx_and_damage.md §5.1 の仕様で、本番の送受信はまだ使わない）
  * 処理概要: 車両損傷バイナリパケットから各車両のエンジン状態と部位破損マスクを復元する。
  * 実装理由: ゲスト側の車両描画に破損表現を反映するため。
  * @param buf 受信した車両損傷パケットバッファ

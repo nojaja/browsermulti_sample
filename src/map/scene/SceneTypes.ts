@@ -14,28 +14,28 @@ import type { GroundFootprint } from '../../domain/road/groundFootprint';
 import type { SignalPole } from '../../domain/road/signalPoles';
 import type { MapProject } from '../../domain/schema/mapSchema';
 import type { TerrainSurface } from '../../domain/terrain/terrainSurface';
-import type { AviationLightUniforms } from '../AviationLights';
-import { collectNightGlowQuads } from '../NightGlowMesh';
-import type { WindUniform } from '../ProceduralMeshBuilder';
-import { type RoadSurfaceOptions, createRoadLayerMaterials } from '../RoadSurfaceLayers';
-import type { BiomeLookup, RooftopOptions } from '../RooftopLayer';
+import type { BiomeLookup, RooftopOptions } from '../buildings/RooftopLayer';
+import type { WindUniform } from '../geometry/ShellWindShader';
+import type { AviationLightUniforms } from '../lighting/AviationLights';
+import { collectNightGlowQuads } from '../lighting/NightGlowMesh';
+import type { GroundHeightFn } from '../lighting/WorldShadowBuilder';
+import { type RoadSurfaceOptions, createRoadLayerMaterials } from '../surfaces/RoadSurfaceLayers';
 import { type PreviewDescriptorCache, buildPreviewSceneDescriptor } from '../V3RuntimeBridge';
-import type { GroundHeightFn } from '../WorldShadowBuilder';
 import { loadBuildingAtlas } from './SceneTextures';
 
 export interface PopulateV3SceneOptions {
   includePickupMarkers?: boolean;
-  /** 建物の足元の接地 AO 帯を描くか（visual_update_daytime_tokyo_spec §3.4。省略時は描かない） */
+  /** 建物の足元の接地 AO 帯を描くか（visual_update_daytime_tokyo.md §3.4。省略時は描かない） */
   footprintAo?: boolean;
-  /** 路面ディテール・路面標示・中央分離帯の植栽（visual_update_daytime_tokyo_spec §4。省略時は従来の描画） */
+  /** 路面ディテール・路面標示・中央分離帯の植栽（visual_update_daytime_tokyo.md §4。省略時は従来の描画） */
   roadSurface?: RoadSurfaceOptions;
-  /** 屋上設備・縁の帯・航空障害灯（visual_update_daytime_tokyo_spec §5。省略時は従来の描画） */
+  /** 屋上設備・縁の帯・航空障害灯（visual_update_daytime_tokyo.md §5。省略時は従来の描画） */
   rooftop?: RooftopOptions;
-  /** 窓ガラスの照り返し（visual_update_daytime_tokyo_spec §7.3。省略時は描かない） */
+  /** 窓ガラスの照り返し（visual_update_daytime_tokyo.md §7.3。省略時は描かない） */
   glassGlare?: boolean;
-  /** 公園の木と街路樹（visual_update_daytime_tokyo_spec §7.2。省略時は描かない） */
+  /** 公園の木と街路樹（visual_update_daytime_tokyo.md §7.2。省略時は描かない） */
   parkTrees?: boolean;
-  /** のぼり旗・日除け（visual_update_daytime_tokyo_spec §9.2。省略時は描かない） */
+  /** のぼり旗・日除け（visual_update_daytime_tokyo.md §9.2。省略時は描かない） */
   streetDressing?: boolean;
   /**
    * カラスの止まり場の候補を userData.crowRoostCandidates に置くか（同 §9.1。省略時は置かない）。
@@ -44,9 +44,9 @@ export interface PopulateV3SceneOptions {
   crowRoosts?: boolean;
   /** 日本の信号機（柱・灯器・灯火）をプロシージャルに描くか（後方互換のため残置。常にプロシージャル信号機を描く） */
   japaneseSignals?: boolean;
-  /** ネオン看板・街灯の光（加算合成の板。visual_update_daytime_tokyo_spec §10.3。省略時は置かない） */
+  /** ネオン看板・街灯の光（加算合成の板。visual_update_daytime_tokyo.md §10.3。省略時は置かない） */
   nightLights?: boolean;
-  /** 道路沿いの街灯（visual_update_daytime_tokyo_spec §10.8。地形セルのあるマップだけ。省略時は置かない） */
+  /** 道路沿いの街灯（visual_update_daytime_tokyo.md §10.8。地形セルのあるマップだけ。省略時は置かない） */
   streetLights?: boolean;
   /** 構築対象とするチャンクキー（`"cx,cy"`）のフィルタ。省略時は全チャンクを構築する */
   chunkKeysFilter?: Set<string>;

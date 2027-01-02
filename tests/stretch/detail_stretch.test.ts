@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { SpriteStackRenderer } from '../../src/game-app/engine/sprite/SpriteStackRenderer';
 import { WorldState } from '../../src/game-app/game/WorldState';
-import { PERF_TEST_MAP } from '../helpers/testMaps';
+import { PERF_TEST_MAP } from '../helpers/map/testMaps';
+import { testMatchConfig } from '../helpers/world/testMatchConfig';
 
 /**
  * 高負荷な検証用ワールドを生成する。
@@ -12,14 +13,7 @@ import { PERF_TEST_MAP } from '../helpers/testMaps';
  */
 function createHeavyWorld(playerCount = 6, extraVehicles = 30, extraPeds = 80): WorldState {
   const world = new WorldState(
-    {
-      mode: 'points',
-      mapId: PERF_TEST_MAP,
-      targetValue: 100000,
-      timeLimitSec: 300,
-      copsEnabled: true,
-      maxWantedLevel: 4,
-    },
+    testMatchConfig({ mapId: PERF_TEST_MAP, targetValue: 100000, copsEnabled: true }),
     { seed: 12345 },
   );
 
@@ -160,14 +154,7 @@ describe('Detail Profile / サブフェーズ・近距離描画プロファイ�
   });
 
   it('SpriteStackRenderer.sync 近距離高密度エンティティ (車両40台+歩行者60体) の描画同期負荷', () => {
-    const world = new WorldState({
-      mode: 'points',
-      mapId: PERF_TEST_MAP,
-      targetValue: 50000,
-      timeLimitSec: 300,
-      copsEnabled: false,
-      maxWantedLevel: 4,
-    });
+    const world = new WorldState(testMatchConfig({ mapId: PERF_TEST_MAP }));
     const p1 = world.addPlayer('p1', 'Alice', false);
 
     world.vehicles.clear();
@@ -206,13 +193,13 @@ describe('Detail Profile / サブフェーズ・近距離描画プロファイ�
     };
 
     const rAny = renderer as unknown as Record<string, unknown>;
-    rWrap(rAny as object, 'syncVehicles' as never, 'r:syncVehicles');
-    rWrap(rAny as object, 'syncPedestrians' as never, 'r:syncPedestrians');
-    rWrap(rAny as object, 'syncPlayers' as never, 'r:syncPlayers');
+    rWrap(renderer.vehicleVisuals, 'syncVehicles', 'r:syncVehicles');
+    rWrap(renderer.characterVisuals, 'syncPedestrians', 'r:syncPedestrians');
+    rWrap(renderer.characterVisuals, 'syncPlayers', 'r:syncPlayers');
     rWrap(rAny as object, 'syncPickups' as never, 'r:syncPickups');
     rWrap(rAny.vfxPool as object, 'update' as never, 'r:vfxPool');
     rWrap(rAny.lightPool as object, 'update' as never, 'r:lightPool');
-    rWrap(rAny as object, 'syncDynamicPointLights' as never, 'r:dynLights');
+    rWrap(renderer.combatVfxSync, 'syncDynamicPointLights', 'r:dynLights');
     rWrap(rAny.skidMarks as object, 'flushToGPU' as never, 'r:skidMarks');
 
     const t0 = performance.now();

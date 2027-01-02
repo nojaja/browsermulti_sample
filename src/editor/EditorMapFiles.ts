@@ -1,6 +1,6 @@
 import { assembleMapProjectFromV4 } from '../domain/map/v4ChunkArchive';
 import type { MapProject } from '../domain/schema/mapSchema';
-import { unpackV4MapTarGz } from '../map/v4TarGz';
+import { unpackV4MapTarGz } from '../map/storage/v4TarGz';
 import { deleteEditorOpfsMap, listEditorOpfsMaps, loadEditorOpfsMap, saveEditorOpfsMap } from './EditorOpfsController';
 import { MapEditorStore } from './MapEditorStore';
 

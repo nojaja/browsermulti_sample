@@ -15,7 +15,7 @@
 * **マップグリッド構成（参考ゲーム基準）**: 参考ゲーム原典は **256×256ブロック（高さ8ブロック）** のグリッドで構成され、矩形ゾーンごとにNPCや車両の出現密度と種類別比率が定義される。**本プロジェクトへの適用時**は [map_architecture_and_editor.md](./map_architecture_and_editor.md) に従い、$200\text{m}$ チャンク・多角形ゾーニングエリア・ベクターグラフ（曲線スプライン・左右車線レーン）上の進行度 $t \in [0, 1]$ 追従として実装し、路線バス・電車等の周回 NPC は非ロードチャンク（Summary Only）ではエッジ ID・進行度 $t$・速度のみで抽象運行してロード済みチャンク進入時に実体化する。
 
 ### 1.1 ゾーン別の交通密度・車種比率制御（`MAP_ZONE`）
-各エリア・地区（Information Zone）には11個の数値パラメータが割り当てられており、道路上に出現するNPC車両および歩道上の歩行者NPCの密度と種別割合をリアルタイムに決定する。
+v3 マップでは `spec.biomes` の車種別台数を非負整数に丸め、`car_counts` として使用する。通常交通は各車種の不足分を全体上限 `MAX_TRAFFIC_NPCS` の範囲で補う。実効密度が0以下なら生成を止める。以下の密度と比率による通常車両の抽選は、ランタイムに `car_counts` がない場合に使う。
 
 | パラメータ名 | 制御対象 | 仕様・役割 |
 | :--- | :--- | :--- |
@@ -157,7 +157,7 @@
   * セーフエリア内の終点では、相手の線路へ移って 3 秒停車し、折り返す。
   * セーフエリア外の終点では、始点も外なら同じ線路を始点から走り直し、始点が中なら相手の線路を外側から走り始める。
 * **駅**: 区画は線路の点の順に入口 → 停車 → 出口と並ぶ。逆向きに走る列車には入口と出口を入れ替えて使うため、上り・下り・往復のどの列車も停車する。区画の横幅は、いちばん外側の線路まで届く広さ（最低 12m）とする。駅の線（`station`）があれば、その線を通る列車だけが線の中央で停まる（[rail_station.md](./rail_station.md) §5）。
-* 受け入れ条件: `tests/train_rail_controller.test.ts`、`tests/train_stations.test.ts`。
+* 受け入れ条件: `tests/domain/rail/train_rail_controller.test.ts`、`tests/domain/rail/train_stations.test.ts`。
 
 ---
 
@@ -203,7 +203,7 @@
 
 ## 7. v3 道路グラフでの交通・歩行者（左側通行）
 
-v3 マップ（ベクター道路グラフ）では、§2.1 のタイル矢印の代わりに、道路グラフから作る**車線ネットワーク**に沿って通常交通を走らせる。舞台は東京のため**左側通行**とする（`src/domain/road/roadLanes.ts`・`src/domain/road/laneNetwork.ts`・`src/game-app/game/npc/LaneDriving.ts`）。車線ネットワークの無いマップには通常交通を出さない（§7.5）。
+v3 マップ（ベクター道路グラフ）では、§2.1 のタイル矢印の代わりに、道路グラフから作る**車線ネットワーク**に沿って通常交通を走らせる。舞台は東京のため**左側通行**とする（`src/domain/road/roadLanes.ts`・`src/domain/road/laneNetwork.ts`・`src/game-app/game/npc/traffic/lane/LaneDriving.ts`）。車線ネットワークの無いマップには通常交通を出さない（§7.5）。
 
 座標系はワールド X = 東、Y = 南（画面下）。進行方向 $\mathbf{d}$ の左は $(d_y, -d_x)$ とする。
 
@@ -287,7 +287,7 @@ v3 マップ（ベクター道路グラフ）では、§2.1 のタイル矢印�
 
 ### 7.7 高速道路の交通（高架・取付道路）
 
-高速道路（`roadClass: 'expressway'` の高架と取付道路）にも一般車を走らせる。車線網は `src/domain/road/expresswayLanes.ts`、走り方は `src/game-app/game/npc/ExpresswayDriving.ts`、出現は `src/game-app/game/npc/traffic/ExpresswaySpawner.ts`、段の違いの判定は `src/game-app/game/systems/vehicle/VehicleLevels.ts` に置く。高速道路の無いマップの交通は変わらない。
+高速道路（`roadClass: 'expressway'` の高架と取付道路）にも一般車を走らせる。車線網は `src/domain/road/expresswayLanes.ts`、走り方は `src/game-app/game/npc/traffic/lane/ExpresswayDriving.ts`、出現は `src/game-app/game/npc/traffic/spawning/ExpresswaySpawner.ts`、段の違いの判定は `src/game-app/game/systems/vehicle/VehicleLevels.ts` に置く。高速道路の無いマップの交通は変わらない。
 
 * **車線網を分ける**: 一般道の車線網（§7.2）は、歩行者・ミッション・Bot が地上の道として使うので変えない。高速道路の車線は別の車線網に持ち、一般車の走行だけが、両方を出入口でつないだ車線網を使う。
 * **車線**: 一方通行の高速道路は、両側の 2 車線を同じ向きに使う。

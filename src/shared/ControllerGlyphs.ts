@@ -367,7 +367,7 @@ const GLYPH_REPLACE_RE = /\{glyph:([a-z_]+)\}/g;
 export function renderTutorialDescriptionHtml(text: string, device: GlyphInputDevice): string {
   const escaped = escapeHtml(text);
   return escaped.replace(GLYPH_REPLACE_RE, (full, rawId: string) => {
-    if (rawId in GLYPH_ACTION_LABELS) {
+    if (Object.hasOwn(GLYPH_ACTION_LABELS, rawId)) {
       return renderGlyphActionHtml(rawId as GlyphActionId, device);
     }
     return full;

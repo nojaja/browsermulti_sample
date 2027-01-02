@@ -1,5 +1,5 @@
 /**
- * 車両の煤・焦げ（visual_update_daytime_tokyo_spec §8.2）
+ * 車両の煤・焦げ（visual_update_daytime_tokyo.md §8.2）
  *
  * 車体のスライスのローカル座標から作るノイズマスクで、黒ずみと艶消しを加える。
  * 量は損傷段階（getVehicleDamageStage）と炎上状態から導く。GPU のシェーダはここの定数と同じ式を使う。

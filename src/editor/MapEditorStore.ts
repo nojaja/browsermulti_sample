@@ -8,6 +8,49 @@ export interface EditorCommand {
 }
 
 /**
+ * 処理名: 履歴用の控え
+ *
+ * 処理概要:
+ * spec だけを複製し、残りの項目は元のプロジェクトと共有する
+ *
+ * 実装理由:
+ * 編集は変更した項目を新しい値へ差し替えるため、地形セルなどの大きな配列は複製しなくても履歴の中身が変わらない。
+ * マップの保存では ID を直接書き込むため、書き込み先の最上位と spec だけを切り離す
+ * @param project 控えるプロジェクト（id と spec 以外は直接書き換えないこと）
+ * @returns 控え
+ */
+function snapshotOf(project: MapProject): MapProject {
+  return { ...project, spec: structuredClone(project.spec) };
+}
+
+/**
+ * 2 つの項目の内容が同じか（配列は差し替わった要素だけを比べる）
+ * @param a 項目
+ * @param b 項目
+ * @returns 内容が同じ場合は true
+ */
+function hasSameContent(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return (
+      a.length === b.length && a.every((item, i) => item === b[i] || JSON.stringify(item) === JSON.stringify(b[i]))
+    );
+  }
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * 2 つのプロジェクトの内容が同じか
+ * @param a プロジェクト
+ * @param b プロジェクト
+ * @returns すべての項目の内容が同じ場合は true
+ */
+function isSameProject(a: MapProject, b: MapProject): boolean {
+  const keys = Object.keys({ ...a, ...b }) as Array<keyof MapProject>;
+  return keys.every((key) => hasSameContent(a[key], b[key]));
+}
+
+/**
  * マップエディタの状態管理・Undo/Redo・I/O・別タブプレビュー連携ストア
  */
 export class MapEditorStore {
@@ -36,7 +79,7 @@ export class MapEditorStore {
    * ドラッグ操作の開始時点を記録し、以降の一時更新を 1 回の Undo 単位にまとめる
    */
   beginDragTransaction(): void {
-    this.dragSnapshot = structuredClone(this.project);
+    this.dragSnapshot = snapshotOf(this.project);
   }
 
   /**
@@ -54,20 +97,20 @@ export class MapEditorStore {
   commitDragTransaction(): boolean {
     if (!this.dragSnapshot) return false;
     const before = this.dragSnapshot;
-    const after = structuredClone(this.project);
+    const after = snapshotOf(this.project);
     this.dragSnapshot = null;
-    if (JSON.stringify(before) === JSON.stringify(after)) return false;
+    if (isSameProject(before, after)) return false;
     this.undoStack.push({
       /**
        * ドラッグ後の状態へ進める
        * @returns ドラッグ後のプロジェクト
        */
-      execute: () => structuredClone(after),
+      execute: () => snapshotOf(after),
       /**
        * ドラッグ前の状態へ戻す
        * @returns ドラッグ前のプロジェクト
        */
-      undo: () => structuredClone(before),
+      undo: () => snapshotOf(before),
     });
     this.redoStack.length = 0;
     return true;

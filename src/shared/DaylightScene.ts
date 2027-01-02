@@ -7,7 +7,7 @@ import { applyHeightHaze, getTimeOfDayPalette, type TimeOfDay, type TimeOfDayPal
  * ゲーム本体と同じ描画環境（トーンマッピング・空の色・高さのかすみ・環境光・太陽光）を作る
  *
  * ゲーム本体・実ゲームプレビュー・マップエディタの 3D 簡易プレビューで同じ見え方にするため、
- * シーンの光と色の設定をここにまとめる（visual_update_daytime_tokyo_spec §3.5）。
+ * シーンの光と色の設定をここにまとめる（visual_update_daytime_tokyo.md §3.5）。
  */
 
 /** トーンマッピングの露出 */

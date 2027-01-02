@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { WorldState } from '../../src/game-app/game/WorldState';
-import { findOpenFlatArea } from '../helpers/openArea';
-import { PERF_TEST_MAP } from '../helpers/testMaps';
+import { findOpenFlatArea } from '../helpers/world/openArea';
+import { PERF_TEST_MAP } from '../helpers/map/testMaps';
+import { testMatchConfig } from '../helpers/world/testMatchConfig';
 
 /**
  * 高負荷な検証用ワールドを生成する。
@@ -12,14 +13,7 @@ import { PERF_TEST_MAP } from '../helpers/testMaps';
  */
 function createHeavyWorld(playerCount = 6, extraVehicles = 30, extraPeds = 80): WorldState {
   const world = new WorldState(
-    {
-      mode: 'points',
-      mapId: PERF_TEST_MAP,
-      targetValue: 100000,
-      timeLimitSec: 300,
-      copsEnabled: true,
-      maxWantedLevel: 4,
-    },
+    testMatchConfig({ mapId: PERF_TEST_MAP, targetValue: 100000, copsEnabled: true }),
     { seed: 12345 },
   );
 

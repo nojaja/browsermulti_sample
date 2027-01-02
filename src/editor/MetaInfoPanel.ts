@@ -1,3 +1,4 @@
+import { DEFAULT_BIOME_POPULATION } from '../domain/schema/biomePopulation';
 import type { BiomeDefinition, MapProject, MapSpecMeta } from '../domain/schema/mapSchema';
 import type { EditorLayerController } from './EditorLayerController';
 
@@ -8,13 +9,13 @@ const CARD_STYLE =
 
 /** 台数・人数の入力欄: [更新する項目, class の末尾, 見出し, 未設定のときの値] */
 const CAR_COUNT_FIELDS = [
-  ['goodCarCount', 'good-car', '高級・スポーツ(台)', 4],
-  ['badCarCount', 'bad-car', '一般・商用(台)', 6],
-  ['policeCarCount', 'police-car', 'パトカー(台)', 1],
-  ['hansyaCarCount', 'hansya-car', '反社勢車(台)', 0],
+  ['goodCarCount', 'good-car', '高級・スポーツ(台)', DEFAULT_BIOME_POPULATION.goodCarCount],
+  ['badCarCount', 'bad-car', '一般・商用(台)', DEFAULT_BIOME_POPULATION.badCarCount],
+  ['policeCarCount', 'police-car', 'パトカー(台)', DEFAULT_BIOME_POPULATION.policeCarCount],
+  ['hansyaCarCount', 'hansya-car', '反社勢車(台)', DEFAULT_BIOME_POPULATION.hansyaCarCount],
 ] as const;
 const PERSON_COUNT_FIELDS = [
-  ['civilianCount', 'civilian', '一般市民(人)', 20],
+  ['civilianCount', 'civilian', '一般市民(人)', DEFAULT_BIOME_POPULATION.civilianCount],
   ['policePedCount', 'police-ped', '警官(人)', 0],
   ['carthiefCount', 'carthief', '車泥棒(人)', 0],
   ['muggerCount', 'mugger', 'スリ(人)', 0],
@@ -200,11 +201,7 @@ function bindBiomeListInputs(
         id: `biome_${n}`,
         name: `新規バイオーム ${n}`,
         color: '#38bdf8',
-        goodCarCount: 4,
-        badCarCount: 6,
-        policeCarCount: 1,
-        hansyaCarCount: 0,
-        civilianCount: 20,
+        ...DEFAULT_BIOME_POPULATION,
       },
     ];
     layerCtrl.updateMetaSpec({ biomes: next });

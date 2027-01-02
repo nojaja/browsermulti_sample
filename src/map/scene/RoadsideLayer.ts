@@ -6,10 +6,10 @@ import { buildSurfaceKindGrid } from '../../domain/placement/proceduralStructure
 import { type GroundPatch, paintGroundTriangle } from '../../domain/placement/structures/GroundPatches';
 import type { WallGuardrail } from '../../domain/road/network/WallGuardrails';
 import type { MapProject } from '../../domain/schema/mapSchema';
-import { compactStaticGeometry } from '../CompactGeometry';
-import { buildGroundPatchMesh } from '../GroundEdgeMesh';
-import { buildRoadsideSlopeMesh } from '../ProceduralMeshBuilder';
-import { buildWallGuardrailMeshes } from '../WallGuardrailMesh';
+import { compactStaticGeometry } from '../geometry/CompactGeometry';
+import { buildRoadsideSlopeMesh } from '../geometry/ProceduralMeshBuilder';
+import { buildGroundPatchMesh } from '../roads/GroundEdgeMesh';
+import { buildWallGuardrailMeshes } from '../roads/WallGuardrailMesh';
 import { ensureChunkEntry, markGround, markNoOcclusion, toChunkIdx } from './ChunkMeshes';
 import { getPlazaTexture } from './SceneTextures';
 import type { PreviewSceneDescriptor, V3ChunkRenderEntry } from './SceneTypes';
